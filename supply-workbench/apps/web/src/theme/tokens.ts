@@ -1,13 +1,14 @@
 export const brand = {
-  600: '#805D9D',
-  800: '#4A2D5E',
-  400: '#A088BF',
-  300: '#C2AED5',
-  200: '#D3C3E8',
-  100: '#E8DCF0',
+  100: '#F4EFFF',
+  200: '#EEE5FF',
+  300: '#E2D3FF',
+  400: '#9C79F4',
+  600: '#7033FF',
+  800: '#4719A8',
 } as const;
 
-export const primaryHover = '#6D4C83';
+export const primaryHover = '#5B26D8';
+export const focusRing = brand[600];
 
 export const dwellColor = {
   '0-3': brand[400],
@@ -22,17 +23,28 @@ export const text = {
   tertiary: '#6E6777',
 } as const;
 
-export const border = '#E6E1EA';
-export const controlBorder = '#918A99';
+export const border = '#E7E7EE';
+export const controlBorder = '#7F7889';
 
 export const bg = {
-  page: '#F7F5F9',
+  page: '#FDFDFD',
   surface: '#FFFFFF',
+  muted: '#F5F5F5',
+} as const;
+
+export const navigationColor = {
+  background: '#F5F8FB',
+  foreground: text.primary,
+  muted: text.secondary,
+  border,
+  hover: brand[100],
+  selectedBg: brand[200],
+  selectedText: brand[800],
+  focus: focusRing,
 } as const;
 
 export const onBrand = {
   solid: '#FFFFFF',
-  muted: '#C0B6C7',
 } as const;
 
 export const statusColor = {
@@ -103,13 +115,26 @@ export const contrastPairs: readonly ContrastPair[] = [
   { name: 'white/brand.600', foreground: onBrand.solid, background: brand[600], kind: 'text' },
   { name: 'white/primaryHover', foreground: onBrand.solid, background: primaryHover, kind: 'text' },
   { name: 'white/brand.800', foreground: onBrand.solid, background: brand[800], kind: 'text' },
-  { name: 'onBrand.muted/brand.800', foreground: onBrand.muted, background: brand[800], kind: 'text' },
   { name: 'brand.600/surface', foreground: brand[600], background: bg.surface, kind: 'text' },
   { name: 'brand.600/page', foreground: brand[600], background: bg.page, kind: 'text' },
   { name: 'primaryHover/surface', foreground: primaryHover, background: bg.surface, kind: 'text' },
   { name: 'primaryHover/page', foreground: primaryHover, background: bg.page, kind: 'text' },
   { name: 'brand.800/brand.200', foreground: brand[800], background: brand[200], kind: 'text' },
   { name: 'brand.800/brand.300', foreground: brand[800], background: brand[300], kind: 'text' },
+  { name: 'navigation.foreground/background', foreground: navigationColor.foreground, background: navigationColor.background, kind: 'text' },
+  { name: 'navigation.muted/background', foreground: navigationColor.muted, background: navigationColor.background, kind: 'text' },
+  { name: 'navigation.foreground/hover', foreground: navigationColor.foreground, background: navigationColor.hover, kind: 'text' },
+  { name: 'navigation.muted/hover', foreground: navigationColor.muted, background: navigationColor.hover, kind: 'text' },
+  { name: 'navigation.selectedText/selectedBg', foreground: navigationColor.selectedText, background: navigationColor.selectedBg, kind: 'text' },
+  { name: 'navigation.focus/background', foreground: navigationColor.focus, background: navigationColor.background, kind: 'border' },
+  { name: 'navigation.focus/hover', foreground: navigationColor.focus, background: navigationColor.hover, kind: 'border' },
+  { name: 'navigation.focus/selectedBg', foreground: navigationColor.focus, background: navigationColor.selectedBg, kind: 'border' },
+  { name: 'focusRing/surface', foreground: focusRing, background: bg.surface, kind: 'border' },
+  { name: 'focusRing/page', foreground: focusRing, background: bg.page, kind: 'border' },
+  { name: 'focusRing/muted', foreground: focusRing, background: bg.muted, kind: 'border' },
+  { name: 'focusRing/brand.300', foreground: focusRing, background: brand[300], kind: 'border' },
   { name: 'controlBorder/surface', foreground: controlBorder, background: bg.surface, kind: 'border' },
   { name: 'controlBorder/page', foreground: controlBorder, background: bg.page, kind: 'border' },
+  { name: 'controlBorder/muted', foreground: controlBorder, background: bg.muted, kind: 'border' },
+  { name: 'controlBorder/brand.300', foreground: controlBorder, background: brand[300], kind: 'border' },
 ];

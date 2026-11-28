@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { Page, Response } from '../node_modules/.pnpm/node_modules/playwright/index.js';
-import { sidebarLink } from './sidebar.ts';
+import { sidebarLink, sidebarNavigation } from './sidebar.ts';
 
 const workspace = '/today';
 const lineId = 'hz09-line-1';
@@ -19,7 +19,7 @@ export async function checkPersonalWorkspace(input: {
   const { buyer, peer, origin } = input;
   const buyerMain = buyer.getByRole('main');
   const peerMain = peer.getByRole('main');
-  const menu = buyer.locator('aside');
+  const menu = sidebarNavigation(buyer);
   const workspaceLink = await sidebarLink(menu, '今日事项', '行动板');
   await workspaceLink.click();
   await buyer.waitForURL((url) => url.pathname === workspace);

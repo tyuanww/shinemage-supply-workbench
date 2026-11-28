@@ -1,5 +1,6 @@
 import { matchPath } from 'react-router';
 import { currentProgressPath, isScheduleRiskAddress, progressViewOf, schedulePath, scheduleRiskLabel, type PlanningEntry } from '../features/progress/index.js';
+import type { NavRow } from '../features/shell/index.js';
 import { planningScope, planningSectionOf, planningSectionPath, planningSections } from '../pages/progress/planning-navigation.js';
 import { todaySectionOf, todaySectionPath, todaySections } from '../pages/today/today-section-navigation.js';
 import type { NavDestination, NavPath } from '../shared/page-manifest.js';
@@ -32,9 +33,10 @@ export const destinations: Partial<Record<NavPath, readonly NavDestination[]>> =
 };
 
 type TabGroup = '/today' | '/progress';
-type TabLocation = { readonly pathname: string; readonly search: string };
+export type NavLocation = { readonly pathname: string; readonly search: string };
+export type NavSelection = { readonly row: NavRow; readonly destination?: NavDestination };
 
-export function tabDestination(group: TabGroup, location: TabLocation): string | undefined {
+export function tabDestination(group: TabGroup, location: NavLocation): string | undefined {
   const params = new URLSearchParams(location.search);
   if (group === '/today') return todaySections.find(({ key }) => key === todaySectionOf(params))?.to;
 
@@ -52,7 +54,7 @@ function planningDestination(params: URLSearchParams, entry: PlanningEntry) {
   return planningSections.find(({ key }) => key === current)?.to;
 }
 
-export function tabDestinationHref(input: { readonly group: NavPath; readonly to: string; readonly location: TabLocation }): string | undefined {
+export function tabDestinationHref(input: { readonly group: NavPath; readonly to: string; readonly location: NavLocation }): string | undefined {
   const { group, to, location } = input;
   const search = matchPath({ path: group, end: false }, location.pathname) === null ? '' : location.search;
   if (group === '/today') {
@@ -68,4 +70,61 @@ export function tabDestinationHref(input: { readonly group: NavPath; readonly to
     if (section !== undefined) return planningSectionPath({ to: section.key, search });
   }
   return undefined;
+}
+
+export function navigationSelection(rows: readonly NavRow[], location: NavLocation): NavSelection | undefined {
+  if (isScheduleRiskAddress(location.pathname, location.search)) {
+    const row = rows.find(({ to }) => to === '/dashboard');
+    const destination = row?.destinations?.find(({ to }) => {
+      const [path = '', search = ''] = to.split('?');
+      return isScheduleRiskAddress(path, search);
+    });
+    return row === undefined || destination === undefined ? undefined : { row, destination };
+  }
+  const query = new URLSearchParams(location.search);
+  const [match] = rows.flatMap((row) => (row.destinations ?? []).flatMap((destination) => [destination.to, ...(destination.aliases ?? [])]
+    .map((target) => ({ row, destination, score: matchDestination({ target, pathname: location.pathname, query }) }))
+    .filter(({ score }) => score >= 0))).sort((left, right) => right.score - left.score);
+  if (match !== undefined) return { row: match.row, destination: match.destination };
+  const row = rows.flatMap((candidate) => candidate.matchPaths
+    .filter((path) => matchPath({ path, end: false }, location.pathname) !== null)
+    .map((path) => ({ candidate, length: path.length })))
+    .sort((left, right) => right.length - left.length)[0]?.candidate;
+  return row === undefined ? undefined : { row };
+}
+
+export function selectedDestination(active: NavSelection | undefined, location: NavLocation): string | undefined {
+  if (active?.row.destinations === undefined) return active?.row.to;
+  const { row } = active;
+  return row.to === '/today' || row.to === '/progress' ? tabDestination(row.to, location) : active.destination?.to ?? row.to;
+}
+
+function matchDestination({ target, pathname, query }: { readonly target: string; readonly pathname: string; readonly query: URLSearchParams }): number {
+  const [path = '', search] = target.split('?');
+  if (path === '' || matchPath({ path, end: false }, pathname) === null) return -1;
+  const expected = new URLSearchParams(search);
+  for (const [key, value] of expected) if (query.get(key) !== value) return -1;
+  return path.length + expected.size;
+}
+
+export function destinationHref({ row, destination, location }: { readonly row: NavRow; readonly destination: NavDestination; readonly location: NavLocation }): string {
+  const tabHref = tabDestinationHref({ group: row.to, to: destination.to, location });
+  if (tabHref !== undefined) return tabHref;
+  return row.to === '/dashboard' ? dashboardDestinationHref(destination.to, location) : destination.to;
+}
+
+function dashboardDestinationHref(to: string, location: NavLocation): string {
+  const [path = '', search = ''] = to.split('?');
+  if (!isDashboardView({ pathname: path, search }) || !isDashboardView(location)) return to;
+  const previous = new URLSearchParams(location.search);
+  const next = new URLSearchParams(search);
+  for (const key of ['preset', 'from', 'to', 'lane']) {
+    const value = previous.get(key);
+    if (value !== null) next.set(key, value);
+  }
+  return next.size === 0 ? to : `${path}?${next}`;
+}
+
+function isDashboardView({ pathname, search }: NavLocation): boolean {
+  return matchPath('/dashboard', pathname) !== null || isScheduleRiskAddress(pathname, search);
 }

@@ -1,4 +1,4 @@
-import { App, Badge, Button, Dropdown, Tag, Typography, theme, type BadgeProps } from 'antd';
+import { App, Button, Dropdown, Tag, Typography, theme } from 'antd';
 import { DownOutlined, LogoutOutlined, SettingOutlined, UserOutlined } from '@ant-design/icons';
 import { Fragment, useId, useRef, useState, type FocusEvent, type KeyboardEvent, type Ref } from 'react';
 import { Link } from 'react-router';
@@ -6,31 +6,10 @@ import { SETTINGS_PATH } from '../shared/page-manifest.js';
 import {
   endSession,
   type AccountEntry,
-  type BadgeMark,
   type ShellView,
 } from '../features/shell/index.js';
-import { brand, rowCompact } from '../theme/tokens.js';
+import { rowCompact } from '../theme/tokens.js';
 import './shell-account.css';
-
-export function NavBadge({ mark, compact, countProps }: {
-  readonly mark: BadgeMark;
-  readonly compact: boolean;
-  readonly countProps?: Pick<BadgeProps, 'overflowCount' | 'title'>;
-}) {
-  switch (mark.kind) {
-    case 'count':
-      if (compact) return null;
-      return <Badge {...countProps} count={mark.value} color={brand[100]} styles={{ indicator: { color: brand[800] } }} />;
-    case 'missing':
-      return <span style={{ color: brand[100] }}>—</span>;
-    case 'none':
-      return null;
-    case 'pending':
-      return null;
-    default:
-      return unreachable(mark);
-  }
-}
 
 export function AccountMenu({ account, hitPx }: { readonly account: ShellView['account']; readonly hitPx: number | undefined }) {
   const { isOpen, setOpen, trigger, panel, close, handleBlur, handleKeyDown } = useAccountDisclosure();
@@ -140,8 +119,4 @@ function AccountAction({ entry, hitPx, onClose, onFail }: {
     </Button>
   );
   return null;
-}
-
-function unreachable(value: never): never {
-  throw new Error(`未覆盖的种类 ${JSON.stringify(value)}`);
 }

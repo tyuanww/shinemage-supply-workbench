@@ -10,7 +10,7 @@
 2. 本文和 `apps/web/src/theme/tokens.ts`。
 3. antd 6.6.5 的默认值。覆盖默认值时遵循本文的可用性和对比度要求。
 
-对比度用 WCAG 2.x 相对亮度，公式与 `apps/web/src/theme/contrast.ts` 相同。正文至少 4.5 比 1。输入框边框至少 3 比 1。
+对比度用 WCAG 2.x 相对亮度，公式见 `apps/web/src/theme/contrast.ts`。正文至少 4.5 比 1。控件边框和键盘焦点至少 3 比 1。
 
 ## 1. 已经定下的六条
 
@@ -21,136 +21,30 @@
 3. 表格里的日期，同一年写 `MM-DD`，跨年写 `YYYY-MM-DD`。悬停用 Tooltip 显示完整日期和星期。详情、时间线、审计、导入时间和导出用 `YYYY-MM-DD HH:mm`，24 小时制，时区 `Asia/Shanghai`。
 4. 抽屉宽度只有 480 和 720。480 给六个字段以内的快捷动作。720 给产品编辑、别名关联、导入冲突和跟进中心预览。不要第三档。
 5. 行高以 antd 在本主题下的实际渲染为准，不写 36 或 44。2026-11-03 在本地 Node 24、antd 6.6.5、视口 1440×900 上用 Playwright 量过，结论在第 5 节。
-6. 输入框边框用 `#918A99`。不采用 `#D3CDD9`。对比度写在第 2 节。
+6. 输入框边框用 `#7F7889`。对比度见第 2 节。
 
 ## 2. 主题 token
 
-下面这组替换 `apps/web/src/theme/antd.ts`。常量从 `tokens.ts` 引。字面量写在这里，方便对照。
+Violet Bloom 是工作台的浅色主题。颜色由 [`tokens.ts`](apps/web/src/theme/tokens.ts) 维护。[Ant Design 配置](apps/web/src/theme/antd.ts) 将共享颜色应用到布局、表格和控件。
 
-```tsx
-import { theme, type ThemeConfig } from 'antd';
+### 2.1 颜色与对比度
 
-const brand = { 100: '#E8DCF0', 200: '#D3C3E8', 300: '#C2AED5', 400: '#A088BF', 600: '#805D9D', 800: '#4A2D5E' } as const;
-const primaryHover = '#6D4C83';
-const textTertiary = '#6E6777';
-const controlBorder = '#918A99';
+| 用途 | 颜色 | 应用 |
+| --- | --- | --- |
+| 页面与内容块 | `#FDFDFD` 和 `#FFFFFF` | 近白页面、白色卡片与浮层 |
+| 次级背景 | `#F5F5F5` | 表头、表格行悬停和分段控件轨道 |
+| 侧栏背景 | `#F5F8FB` | 展开、收起及手机菜单 |
+| 品牌色 | `#7033FF` | 主按钮、链接和焦点。主按钮白字为 5.82 比 1 |
+| 主按钮悬停与按下 | `#5B26D8` 和 `#4719A8` | 白字分别为 7.74 和 10.65 比 1 |
+| 导航和分段控件选中 | `#EEE5FF` 底与 `#4719A8` 字 | 深紫文字与浅紫底为 8.76 比 1 |
+| 表格选中与选中后悬停 | `#EEE5FF` 和 `#E2D3FF` | 选中行内链接用 `#4719A8` |
+| 说明、占位和缺值 | `#6E6777` | 白底为 5.43 比 1。选中行内的缺值用 `#1F1A24` |
+| 控件边框 | `#7F7889` | 白底为 4.24 比 1，选中表格行悬停时为 3.03 比 1 |
+| 分割线 | `#E7E7EE` | 容器边缘和内容分隔 |
 
-export const antdTheme: ThemeConfig = {
-  algorithm: theme.defaultAlgorithm,
-  token: {
-    colorPrimary: brand[600],
-    colorPrimaryHover: primaryHover,
-    colorPrimaryActive: brand[800],
-    colorPrimaryBg: brand[100],
-    colorPrimaryBgHover: brand[200],
-    colorPrimaryBorder: brand[300],
-    colorPrimaryBorderHover: brand[400],
-    colorLink: brand[600],
-    colorLinkHover: primaryHover,
-    colorLinkActive: brand[800],
-    controlItemBgActive: brand[100],
-    colorInfo: '#1849A9',
-    colorInfoText: '#1849A9',
-    colorInfoBg: '#EFF8FF',
-    colorInfoBorder: '#B9CCEA',
-    colorSuccess: '#067647',
-    colorSuccessText: '#067647',
-    colorSuccessBg: '#ECFDF3',
-    colorSuccessBorder: '#B2DBC8',
-    colorWarning: '#93370D',
-    colorWarningText: '#93370D',
-    colorWarningBg: '#FFFAEB',
-    colorWarningBorder: '#E4C9B4',
-    colorError: '#B42318',
-    colorErrorText: '#B42318',
-    colorErrorBg: '#FEF3F2',
-    colorErrorBorder: '#ECBFBC',
-    colorText: '#1F1A24',
-    colorTextHeading: '#1F1A24',
-    colorTextSecondary: '#5C5566',
-    colorTextTertiary: textTertiary,
-    colorTextDescription: textTertiary,
-    colorTextPlaceholder: textTertiary,
-    colorIcon: textTertiary,
-    colorBorder: controlBorder,
-    colorBorderSecondary: '#E6E1EA',
-    colorSplit: '#E6E1EA',
-    colorBgLayout: '#F7F5F9',
-    colorBgContainer: '#FFFFFF',
-    colorBgElevated: '#FFFFFF',
-    fontFamily:
-      '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif',
-    fontSize: 14,
-    fontSizeSM: 12,
-    fontSizeLG: 16,
-    fontSizeHeading1: 20,
-    fontSizeHeading2: 16,
-    fontSizeHeading3: 14,
-    fontSizeHeading4: 14,
-    fontSizeHeading5: 14,
-    lineHeightHeading1: 1.4,
-    lineHeightHeading2: 1.5,
-    borderRadius: 6,
-    borderRadiusSM: 4,
-    borderRadiusLG: 8,
-    controlHeight: 32,
-    controlHeightSM: 24,
-    controlHeightLG: 40,
-  },
-  components: {
-    Layout: {
-      siderBg: brand[800],
-      headerBg: '#FFFFFF',
-      headerHeight: 52,
-      headerPadding: '0 16px',
-      bodyBg: '#F7F5F9',
-    },
-    Menu: {
-      collapsedWidth: 56,
-      itemHeight: 40,
-      darkItemBg: brand[800],
-      darkSubMenuItemBg: brand[800],
-      darkPopupBg: brand[800],
-      darkItemColor: '#C0B6C7',
-      darkItemHoverColor: '#FFFFFF',
-      darkItemHoverBg: 'rgba(255,255,255,0.08)',
-      darkItemSelectedBg: brand[600],
-      darkItemSelectedColor: '#FFFFFF',
-    },
-    Table: {
-      headerBg: '#F7F5F9',
-      headerColor: '#5C5566',
-      headerSplitColor: 'transparent',
-      rowHoverBg: '#F7F5F9',
-      rowSelectedBg: brand[200],
-      rowSelectedHoverBg: brand[300],
-      borderColor: '#E6E1EA',
-      cellFontSize: 13,
-      cellFontSizeMD: 13,
-      cellFontSizeSM: 13,
-      cellPaddingBlockSM: 8,
-      cellPaddingInlineSM: 8,
-      cellPaddingBlockMD: 12,
-      cellPaddingInlineMD: 12,
-    },
-    Statistic: { contentFontSize: 28, titleFontSize: 12 },
-    Tag: { defaultBg: '#F2F0F4', defaultColor: '#5C5566' },
-    Drawer: { footerPaddingBlock: 12, footerPaddingInline: 24 },
-  },
-};
-```
+键盘焦点用 `#7033FF`，对浅色侧栏底为 5.46 比 1，对导航选中底为 4.79 比 1。主题用可见轮廓标出键盘焦点。系统启用强制色彩时，表单控件焦点使用系统强调色轮廓。
 
-### 2.1 颜色为什么是这些值
-
-`colorPrimary` 保持 `#805D9D`。白字对比度 5.29。品牌紫只用于主按钮、链接、选中和焦点环。
-
-`colorPrimaryHover` 用 `#6D4C83`。它是 brand.600 朝 brand.800 走 35% 的 OKLab 插值。白字 6.97。antd 从 seed 派生的悬停色和 brand.400 `#A088BF` 白字只有 3.10，都不能放白字。brand.400 只做边框和图形。
-
-`colorInfo` 用 `#1849A9`，也就是 `tokens.ts` 里的 status.info。现在 `antd.ts` 把 `colorInfo` 设成 brand.600，信息提示会变成紫色，和「状态色不用紫」冲突。链接仍显式设成 brand.600，不跟着 colorInfo 走。选中行里的链接用 `#4A2D5E`。
-
-`colorTextTertiary`、说明、占位和图标用 `#6E6777`。现在的 `#8A8494` 在白底是 3.62，在页面底 `#F7F5F9` 是 3.34，都不到 4.5。`contrastPairs` 没包含 tertiary，所以单测没拦住。`#6E6777` 白底 5.43，页面底 5.01，中性底 `#F2F0F4` 上 4.79。不要把 `#6E6777` 放在 brand.100 上，那个组合只有 4.12。brand.600 的字放在 brand.100 上只有 4.01，这个底上的字用 `colorText`。
-
-状态色的文字和底色沿用 `tokens.ts`。必须写进 antd 的 `colorErrorText`、`colorWarningText`、`colorSuccessText`。只设 `colorPrimary` 时，这三色仍是 antd 默认的 `#ff4d4f`、`#faad14`、`#52c41a`。白底对比度分别是 3.27、1.90、2.27。`Typography` 的 danger、表单校验和 Alert 图标都会不达标。
+状态标签同时显示文字、图标和颜色。警示、异常和完成分别用琥珀、红和绿。信息提示用蓝。Ant Design 的提示图标、表单校验和文字沿用相同状态色。
 
 | 语义 | 文字 | 底 | 实心边框 |
 | --- | --- | --- | --- |
@@ -161,13 +55,7 @@ export const antdTheme: ThemeConfig = {
 | attention | `#B93815` | `#FEF6EE` | `#EDC6B8` |
 | neutral | `#5C5566` | `#F2F0F4` | `#CCC9D0` |
 
-attention 和 neutral 不映射成 antd 的种子色。实心 Tag 用浅边。描边 Tag 底透明，边用前景色。
-
-输入框边框 `#918A99` 落在 `#D3CDD9` 到 `#5C5566` 这条中性紫灰上。按 `contrast.ts` 的公式，对白底 3.33，对页面底 `#F7F5F9` 3.08，两处都超过 3。`#D3CDD9` 对白底只有 1.56。建议稿里的 `#958F9E` 对白底 3.13，对页面底只有 2.89，输入框若直接放在页面底上仍不达标，所以不采用。分割线 `#E6E1EA` 对白底 1.29，只做分割，不做控件唯一边界。
-
-`colorBorderSecondary` 和 `colorSplit` 传 `#E6E1EA`。现在没传给 antd，表格线会落到默认灰。
-
-导航未选中字色用实色 `#C0B6C7`。对 brand.800 的对比度是 5.88。不用半透明白。
+实心 Tag 用浅边。描边 Tag 底透明，边用前景色。实际在同一位置使用的颜色组合由 `contrastPairs` 和 [`w01.test.ts`](test/web/w01.test.ts) 检查。
 
 ### 2.2 字体
 
@@ -201,21 +89,19 @@ attention 和 neutral 不映射成 antd 的种子色。实心 Tag 用浅边。�
 | 侧栏收起 | 56。antd 默认 80，不采用 |
 | 菜单项高 | 40 |
 | 顶栏高 | 52。antd 默认 64，不采用 |
-| 顶栏底边 | `1px solid #E6E1EA` |
+| 顶栏底边 | `1px solid #E7E7EE` |
 | 顶栏定位 | `position: sticky; top: 0; z-index: 10` |
 | 侧栏定位 | `position: sticky; top: 0; height: 100vh; z-index: 11` |
 | 内容边距 | 宽度小于 1440 时 16，大于等于 1440 时 24 |
 | Logo 区高度 | 52，与顶栏对齐 |
 
-2026-11-03 实测。采购甲登录后在 `/lines`，视口 1440×900。展开时侧栏和菜单都是 208，`scrollWidth` 减 `clientWidth` 为 0，顶栏高 52。点击收起按钮后，侧栏和菜单都是 56，溢出仍是 0。菜单没有被 antd 默认的 80 撑出侧栏。`Menu` 的 `collapsedWidth` 仍写成 56，和 `Sider` 的 `collapsedWidth` 锁在一起，避免以后样式改回 80。
+桌面侧栏宽 208 像素，收起后宽 56 像素。768 到 1279 像素默认收起。小于 768 像素使用抽屉菜单，点击目标至少 44 像素。收起按钮放在侧栏底部。
 
-1279 宽不会自动收起。代码里没有 `matchMedia`。把视口改成 1279 时，只有已经手动收起的侧栏保持 56。规格要求 768 到 1279 默认收起，用 `matchMedia('(max-width: 1279px)')`。不要用 antd 的 `breakpoint="xl"`，因为 antd 的 xl 是 1200，不是 04 的 1280。小于 768 时侧栏改成抽屉菜单，点击目标至少 44。
-
-收起按钮放在侧栏底部，用 `MenuFoldOutlined` 和 `MenuUnfoldOutlined`。现在是字符 `«` 和 `»`，见 `shell-frame.tsx` 第 50 行到第 52 行。
+打开有子页的板块时显示该板块的子菜单。子菜单顶部提供返回入口。直接打开子页或刷新时，根据当前路由显示板块与当前页。侧栏和手机抽屉按当前用户权限显示菜单。
 
 宽屏顶栏统一用 `shell-header`。左侧显示当前位置，右侧依次是全局搜索和账号。搜索按钮宽 280，文案为「搜索单号、品名、供应商」。快捷键在 Mac 显示 `⌘K`，在 Windows 显示 `Ctrl+K`。需要说明采购数据时效的页面，取最近一次生效的采购订单总表文件的上传日期。用灰色的「*数据截止 YYYY-MM-DD」放在现有筛选或操作容器的最右侧，桌面与筛选同一行。手机顶栏依次显示菜单、搜索和账号，当前位置显示在内容区顶部。顶栏在页面滚动时保持可见。
 
-页面底是 `#F7F5F9`。内容块是白底，1 像素 `#E6E1EA` 边，圆角 8，无阴影。浮层用 antd 默认阴影。现在 `Shell.tsx` 的 `PageFrame` 把整页包进一个白框，并设了 `minHeight`。删掉这层大白框和这个 `minHeight`。空态自己占高度。
+页面底是 `#FDFDFD`。内容块用白底、1 像素 `#E7E7EE` 边和 8 像素圆角。浮层用 antd 默认阴影。
 
 主页面用 `Breadcrumb` 标明当前位置，页面保留可访问名称。内容区只放有实际信息的摘要、次数或主操作。对象详情可以把订单号、产品名等对象身份用作标题。
 
@@ -247,7 +133,7 @@ z-index 只使用 antd 的分层。顶栏 10，侧栏 11。Drawer、Modal 和搜
 
 视图用 `Radio.Group` `optionType="button"`。右侧放列、密度和导出。密度只有紧凑 `small` 和舒适 `middle`。视图被改过时显示「已修改」，并给出清除和保存。
 
-有选中行时，批量条换掉视图条，位置不跳。底色 `#E8DCF0`，高 40。文案是「已选 N 行」。分配用 antd `Select`，不要原生 `select`。
+有选中行时，批量条换掉视图条，位置不跳。底色 `#F4EFFF`，高 40。文案是「已选 N 行」。分配用 antd `Select`，不要原生 `select`。
 
 表格 `size="small"`，勾选列和采购单号列 `fixed: 'left'`，`scroll={{ x: 'max-content' }}`，`sticky={{ offsetHeader: 52 }}`。去掉现在的 `scroll.y: 480`。数量列右对齐。
 
@@ -326,7 +212,7 @@ pagination={{
 
 ### 6.2 缺值
 
-缺值符号是 U+2014。不要用连字符或全角减号。颜色用 `#6E6777`。选中行底是 `#D3C3E8` 或 `#C2AED5` 时，缺值改用 `#1F1A24`。`#6E6777` 在这两层底上只有 3.29 和 2.66。原因放在 antd `Tooltip` 里，键盘聚焦也能看到。原因词只用未填写、原文无法识别、代工厂表无对应记录、不适用、暂无数据来源。数字列里的缺值右对齐。一律走 `MissingValue`。不要把缺失显示成 0。
+缺值符号是 U+2014。不要用连字符或全角减号。颜色用 `#6E6777`。选中行底是 `#EEE5FF` 或 `#E2D3FF` 时，缺值用 `#1F1A24`。原因放在 antd `Tooltip` 里，键盘聚焦也能看到。原因词只用未填写、原文无法识别、代工厂表无对应记录、不适用、暂无数据来源。数字列里的缺值右对齐。一律走 `MissingValue`。不要把缺失显示成 0。
 
 `ProgressPage.tsx` 的到货标签直接返回字符串缺值，没有颜色和原因。物料线「代工厂需求日」的 `factoryRequiredCell` 不读行，永远返回缺值符号。列表契约里没有这个日期。列要么接上批次上的日期，要么不要出现。
 
@@ -367,10 +253,10 @@ pagination={{
 
 1. 页面内没有 `#1677ff`、`#ff4d4f`、`#faad14`、`#52c41a`。抽查主按钮、链接、Alert、校验文字和涨跌色。
 2. Alert info 和 message info 是 `#1849A9`，不是紫色。
-3. 主按钮悬停是 `#6D4C83`，是变深，不是变浅。
+3. 主按钮默认是 `#7033FF`，悬停后变为 `#5B26D8`。使用 Tab 键时可见紫色焦点轮廓。
 4. 缺值、占位和说明文字是 `#6E6777`。`contrastPairs` 含 tertiary，单测通过，对比度至少 4.5。
 5. 实心 Tag 的边是浅色，描边 Tag 的底透明。`rg` 搜 `Tag color=` 结果为 0。
-6. 选中行底色是 `#D3C3E8`，选中后悬停是 `#C2AED5`。选中行里的链接用 `#4A2D5E`。
+6. 选中行底色是 `#EEE5FF`，选中后悬停是 `#E2D3FF`。选中行里的链接用 `#4719A8`。
 7. 主页面的面包屑标明当前位置，内容区无重复页面名。详情页的可见对象标题字号 20，行高 28。区块标题 16。
 8. 表格正文和表头都是 13px。表头颜色 `#5C5566`。没有小于 12px 的文字。
 9. 数字列右对齐、等宽、有千分位。同一列的个位上下对齐。
@@ -378,7 +264,7 @@ pagination={{
 11. 侧栏展开 208，收起 56。收起后菜单宽度等于侧栏，不溢出。
 12. 顶栏高 52，滚动后仍在顶部。浮层盖住顶栏。
 13. 1280 下内容左右边距 16。1440 及以上是 24。1279 宽自动收起侧栏。
-14. 页面底是 `#F7F5F9`。内容块白底加 1px `#E6E1EA`。没有整页大白框。只有浮层有阴影。
+14. 页面底是 `#FDFDFD`，侧栏底是 `#F5F8FB`。内容块用白底和 1 像素 `#E7E7EE` 边。浮层带阴影。
 15. 收起按钮是图标，不是 `«` 或 `»`。
 16. 跟进中心默认每页 50 行。分页在表格右下，有「共 N 行」和 20、50、100。没有独立的 `Pagination`。
 17. 紧凑档单行按第 5 节的实测验收。当前主题下是 39px。品名换行可以更高。不要求 36 或 44。舒适档在有 `size="middle"` 的页面后，用同一次量法重测再勾。
@@ -396,7 +282,7 @@ pagination={{
 29. 撤销提示停留 10 秒，层级在抽屉之上。
 30. 跟进中心日期同年是 `MM-DD`，跨年是 `YYYY-MM-DD`。详情和审计时间是 `YYYY-MM-DD HH:mm`。时区是上海。
 
-输入框边框另测一条。取色是 `#918A99`。对白底至少 3.33，对页面底至少 3.08。
+输入框边框为 `#7F7889`，对白底为 4.24 比 1，对页面底为 4.17 比 1。
 
 ## 9. 以后用脚本卡住的规则
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BATCH_STATUSES, LINE_STAGES, MISSING_REASONS, TODO_REASONS } from '../../packages/domain/src/index.js';
 import { antdTheme, paintedTheme, themePatchCss } from '../../apps/web/src/theme/antd.js';
-import { brand, contrastPairs, controlBorder, fontFamily, primaryHover, statusColor, text, type ContrastKind } from '../../apps/web/src/theme/tokens.js';
+import { bg, brand, contrastPairs, controlBorder, focusRing, fontFamily, primaryHover, statusColor, text, type ContrastKind } from '../../apps/web/src/theme/tokens.js';
 import { contrastRatio } from '../../apps/web/src/theme/contrast.js';
 import { missingText } from '../../apps/web/src/shared/ui/missing.js';
 import { sourceHover } from '../../apps/web/src/shared/ui/source.js';
@@ -20,12 +20,23 @@ const REQUIRED_TEXT = [
   'white/brand.600',
   'white/primaryHover',
   'brand.800/brand.200',
+  'navigation.foreground/background',
+  'navigation.muted/background',
+  'navigation.selectedText/selectedBg',
 ] as const;
 
-const REQUIRED_BORDER = ['controlBorder/surface', 'controlBorder/page'] as const;
+const REQUIRED_BORDER = [
+  'controlBorder/surface',
+  'controlBorder/page',
+  'controlBorder/brand.300',
+  'focusRing/surface',
+  'focusRing/page',
+  'navigation.focus/background',
+  'navigation.focus/selectedBg',
+] as const;
 
 describe('设计令牌对比度', () => {
-  it('文字至少 4.5，控件边框至少 3', () => {
+  it('文字至少 4.5，控件边框和键盘焦点至少 3', () => {
     for (const name of REQUIRED_TEXT) expect(kindOf(name)).toBe('text');
     for (const name of REQUIRED_BORDER) expect(kindOf(name)).toBe('border');
     for (const pair of contrastPairs) {
@@ -33,8 +44,14 @@ describe('设计令牌对比度', () => {
     }
   });
 
-  it('算出来的 antd 主题用规范色，而不是种子派生色', () => {
+  it('实际的 antd 主题绘制浅色页面、Violet Bloom 控件和业务状态', () => {
     const painted = paintedTheme();
+    expect(lower(painted.colorBgLayout)).toBe(lower(bg.page));
+    expect(lower(painted.colorBgContainer)).toBe(lower(bg.surface));
+    expect(lower(painted.colorPrimary)).toBe('#7033ff');
+    expect(lower(painted.colorPrimaryBorder)).toBe(lower(focusRing));
+    expect(lower(painted.controlOutline)).toBe(lower(focusRing));
+    expect(contrastRatio(painted.colorTextLightSolid, painted.colorPrimary)).toBeGreaterThanOrEqual(4.5);
     expect(lower(painted.colorInfo)).toBe(lower(statusColor.info.text));
     expect(lower(painted.colorInfoBg)).toBe(lower(statusColor.info.bg));
     expect(lower(painted.colorInfoBorder)).toBe(lower(statusColor.info.border));

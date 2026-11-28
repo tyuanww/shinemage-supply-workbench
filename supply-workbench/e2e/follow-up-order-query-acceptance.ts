@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import type { Page } from '../node_modules/.pnpm/node_modules/playwright/index.js';
+import { sidebarNavigation, sidebarRoot } from './sidebar.ts';
 
 export async function checkFollowUpOrderQuery({ page, origin, out, po, materialCode, warehouse }: {
   readonly page: Page;
@@ -12,7 +13,9 @@ export async function checkFollowUpOrderQuery({ page, origin, out, po, materialC
 }) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(new URL('/today', origin).href);
-  await page.locator('aside').getByRole('link', { name: '跟进中心', exact: true }).click();
+  const sidebar = sidebarNavigation(page);
+  await sidebarRoot(sidebar);
+  await sidebar.getByRole('link', { name: '跟进中心', exact: true }).click();
   const search = page.getByPlaceholder('搜索单号 / 品名 / 编码');
   await search.fill(po);
   await search.press('Enter');

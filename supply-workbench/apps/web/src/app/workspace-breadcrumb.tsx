@@ -5,7 +5,7 @@ import { useActorRoles, useCan } from '../shared/actor.js';
 import { isScheduleRiskAddress } from '../features/progress/index.js';
 import { space } from '../theme/tokens.js';
 import { PAGE_MANIFEST, type PageManifestEntry } from './page-manifest.js';
-import { navigationSelection, type NavSelection } from './shell-nav.js';
+import { navigationSelection, type NavSelection } from './navigation-destinations.js';
 
 export function WorkspaceBreadcrumb({ rows, inline = false }: { readonly rows: readonly NavRow[]; readonly inline?: boolean }) {
   const location = useLocation();

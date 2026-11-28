@@ -17,7 +17,7 @@ import {
 } from '../features/shell/index.js';
 import { matchesShortcut, searchShortcut, type Shortcut } from '../shared/hooks/shortcuts.js';
 import { bg } from '../theme/tokens.js';
-import { ShellDrawer, ShellSider, ShellTop, type MenuButton } from './shell-frame.js';
+import { ShellSidebar, ShellTop, type MenuButton } from './shell-frame.js';
 import { WorkspaceBreadcrumb } from './workspace-breadcrumb.js';
 import { SearchDialogFocus, useCanRestoreEntryFocus } from '../shared/hooks/browser-entry-history.js';
 
@@ -71,7 +71,7 @@ function ShellColumns(input: {
   const isBreadcrumbInHeader = input.chrome.kind === 'sider';
   return (
     <>
-      <FrameSlot chrome={input.chrome} nav={input.view.nav} onToggle={input.onToggle} onClose={input.onClose} />
+      <ShellSidebar chrome={input.chrome} nav={input.view.nav} onToggle={input.onToggle} onClose={input.onClose} />
       <Layout style={{ background: bg.page }}>
         <ShellTop
           account={input.view.account}
@@ -87,18 +87,6 @@ function ShellColumns(input: {
       </Layout>
     </>
   );
-}
-
-function FrameSlot(input: {
-  readonly chrome: ShellChrome;
-  readonly nav: ShellView['nav'];
-  readonly onToggle: () => void;
-  readonly onClose: () => void;
-}) {
-  if (input.chrome.kind === 'drawer') {
-    return <ShellDrawer chrome={input.chrome} nav={input.nav} onClose={input.onClose} />;
-  }
-  return <ShellSider chrome={input.chrome} nav={input.nav} onToggle={input.onToggle} />;
 }
 
 function menuButtonOf(input: { readonly chrome: ShellChrome; readonly onToggle: () => void }): MenuButton | null {

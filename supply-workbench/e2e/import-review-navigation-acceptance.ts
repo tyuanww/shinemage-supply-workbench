@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import type { Locator, Page, Route } from '../node_modules/.pnpm/node_modules/playwright/index.js';
-import { sidebarEntries, sidebarGroup, sidebarLink } from './sidebar.ts';
+import { sidebarBack, sidebarEntries, sidebarGroup, sidebarLink, sidebarNavigation, sidebarRoot } from './sidebar.ts';
 
 const GROUP_LABEL = '导入与审核';
 const IMPORT_LABEL = '导入中心';
@@ -46,7 +46,7 @@ export async function checkImportReviewNavigation({ admin, buyer, lead, manager,
   }
   return {
     buyerEntries: 5, adminEntries: ADMIN_NAV_ENTRIES, legacyBatch, historyFocus: true, keyboardFilePicker: true,
-    reviewPhoneWidth: 320, deniedRoles: ['manager', 'lead'],
+    reviewPhoneWidth: 320, reviewPhoneGroupFocusRestored: true, deniedRoles: ['manager', 'lead'],
     settings: { soleAdminLanding: '/settings', keyboardLink: true, phoneWidth: 320, deniedRoles: settingsDeniedRoles },
     header: { alignmentWidths: [1440, 320], phoneTargetPx: 44, phoneSearchLabel: '搜索', roleTag: true, keyboardLogout: true },
   };
@@ -59,9 +59,10 @@ async function checkAdminSettings(page: Page, origin: URL): Promise<void> {
   const heading = page.getByRole('heading', { name: '设置', exact: true });
   assert.equal(page.url(), settingsUrl);
   await heading.waitFor();
-  assert.equal(await page.locator('aside a[href="/settings"]').count(), 0);
+  const sidebar = sidebarNavigation(page);
+  assert.equal(await sidebar.locator('a[href="/settings"]').count(), 0);
 
-  await (await sidebarLink(page.getByRole('complementary'), '今日事项', '行动板')).click();
+  await (await sidebarLink(sidebar, '今日事项', '行动板')).click();
   await page.waitForURL(new URL('/today', origin).href);
   await trigger.press('Enter');
   await settings.waitFor();
@@ -79,11 +80,13 @@ async function checkAdminSettings(page: Page, origin: URL): Promise<void> {
   await page.getByRole('button', { name: '打开菜单', exact: true }).click();
   const drawer = page.getByRole('dialog', { name: '导航', exact: true });
   await drawer.waitFor();
-  const entries = sidebarEntries(drawer);
+  const mobileSidebar = sidebarNavigation(drawer);
+  await sidebarRoot(mobileSidebar);
+  const entries = sidebarEntries(mobileSidebar);
   assert.equal(await entries.count(), ADMIN_NAV_ENTRIES);
   await entries.first().getByRole('link', { name: '首页', exact: true }).waitFor();
   assert.equal(await drawer.locator('a[href="/settings"]').count(), 0);
-  await (await sidebarLink(drawer, '今日事项', '行动板')).click();
+  await (await sidebarLink(mobileSidebar, '今日事项', '行动板')).click();
   await drawer.waitFor({ state: 'hidden' });
   await trigger.click();
   await settings.click();
@@ -207,7 +210,8 @@ export async function checkAccountLogout(page: Page, origin: URL, expectFailure:
 async function checkBuyerNavigation(page: Page, origin: URL): Promise<string> {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(new URL('/today', origin).href);
-  const sidebar = page.locator('aside');
+  const sidebar = sidebarNavigation(page);
+  await sidebarRoot(sidebar);
   await sidebar.getByRole('link', { name: IMPORT_LABEL, exact: true }).click();
   await page.waitForURL(new URL('/imports', origin).href);
   await page.getByRole('heading', { name: IMPORT_LABEL, exact: true }).waitFor();
@@ -294,34 +298,45 @@ export async function checkImportFactoryDetail(page: Page, origin: URL) {
 }
 
 async function checkReviewNavigation(page: Page, origin: URL, expectedEntries: number): Promise<void> {
-  const sidebar = page.locator('aside');
+  const sidebar = sidebarNavigation(page);
+  await sidebarRoot(sidebar);
+  assert.equal(await sidebarEntries(sidebar).count(), expectedEntries);
   const imports = await sidebarLink(sidebar, GROUP_LABEL, IMPORT_LABEL);
   const selected = sidebar.locator('[aria-current="page"]');
   await imports.click();
   await page.waitForURL(new URL('/imports', origin).href);
-  assert.equal(await sidebarEntries(sidebar).count(), expectedEntries);
-  const group = sidebarGroup(sidebar, GROUP_LABEL);
   const master = sidebar.getByRole('link', { name: MASTER_LABEL, exact: true });
   await imports.and(selected).waitFor();
-  assert.equal(await group.getAttribute('aria-expanded'), 'true');
+  assert.equal(await sidebarGroup(sidebar, GROUP_LABEL).count(), 0);
   await master.click();
   await page.waitForURL(new URL('/master', origin).href);
   await page.getByRole('heading', { name: MASTER_LABEL, exact: true, level: 1 }).waitFor();
   await master.and(selected).waitFor();
   assert.equal(await page.getByRole('main').getByRole('tab').count(), 0);
+  await page.reload();
+  await master.and(selected).waitFor();
   await imports.click();
   await page.waitForURL(new URL('/imports', origin).href);
 }
 
 async function checkReviewPhone(page: Page, origin: URL): Promise<void> {
   await page.setViewportSize({ width: 320, height: 780 });
-  await page.getByRole('button', { name: '打开菜单', exact: true }).click();
+  const opener = page.getByRole('button', { name: '打开菜单', exact: true });
+  await opener.click();
   const drawer = page.getByRole('dialog', { name: '导航', exact: true });
-  await drawer.getByRole('link', { name: MASTER_LABEL, exact: true }).click();
+  const sidebar = sidebarNavigation(drawer);
+  const focused = page.locator(':focus');
+  const back = sidebarBack(sidebar);
+  await back.press('Enter');
+  const group = sidebarGroup(sidebar, GROUP_LABEL);
+  await group.and(focused).waitFor();
+  await page.keyboard.press('Enter');
+  await back.and(focused).waitFor();
+  await sidebar.getByRole('link', { name: MASTER_LABEL, exact: true }).click();
   await page.waitForURL(new URL('/master', origin).href);
   await drawer.waitFor({ state: 'hidden' });
-  await page.getByRole('button', { name: '打开菜单', exact: true }).click();
-  await drawer.getByRole('link', { name: IMPORT_LABEL, exact: true }).click();
+  await opener.click();
+  await sidebar.getByRole('link', { name: IMPORT_LABEL, exact: true }).click();
   await page.waitForURL(new URL('/imports', origin).href);
   await drawer.waitFor({ state: 'hidden' });
 
@@ -349,14 +364,18 @@ async function checkLegacyBatch(page: Page, legacyBatch: string, origin: URL, si
   const back = page.getByRole('link', { name: '返回导入中心', exact: true });
   await page.getByText(/已提交 · 共 \d+ 行/).waitFor();
   assert.equal(await back.getAttribute('href'), HISTORY_PATH);
-  await page.locator('aside .ant-menu-item-selected').getByRole('link', { name: sidebarLabel, exact: true }).waitFor();
+  const sidebar = sidebarNavigation(page);
+  await sidebar.getByRole('link', { name: sidebarLabel, exact: true }).and(sidebar.locator('[aria-current="page"]')).waitFor();
 }
 
 async function checkWithoutImportAccess(page: Page, origin: URL, legacyBatch: string): Promise<void> {
   await page.setViewportSize({ width: 1440, height: 900 });
   await checkEmptySchedule(page, origin, false);
   await checkProcurementCutoff(page, page.getByText(/^\*数据截止/u), page.getByRole('tab', { name: '订单与任务排期', exact: true }));
-  assert.equal(await page.locator('aside a[href="/imports"], aside a[href="/master"]').count(), 0);
+  const sidebar = sidebarNavigation(page);
+  await sidebarRoot(sidebar);
+  assert.equal(await sidebarGroup(sidebar, GROUP_LABEL).count(), 0);
+  assert.equal(await sidebar.getByRole('link', { name: IMPORT_LABEL, exact: true }).count(), 0);
 
   const batchPath = new URL(legacyBatch, origin).pathname;
   for (const path of ['/imports', legacyBatch, '/master']) {

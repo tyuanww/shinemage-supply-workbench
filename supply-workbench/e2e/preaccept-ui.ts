@@ -23,7 +23,7 @@ import { checkPoMasterTemplate } from './po-master-template-acceptance.ts';
 import { checkChaseToday, checkFirstBatch, checkKeyboardReceipt, checkTodayDrawer, seedChaseSample, seedDemoFixture } from './procurement-today-acceptance.ts';
 import { addStuckSecondBatch, checkStuckRoundTrip, openStuckSecondBatch } from './stuck-follow-up-acceptance.ts';
 import { checkRedReview } from './red-review-acceptance.ts';
-import { sidebarGroup, sidebarLink } from './sidebar.ts';
+import { sidebarBack, sidebarGroup, sidebarLink, sidebarNavigation, sidebarRoot } from './sidebar.ts';
 
 const workbook = new URL('../fixtures/synthetic/po-master-procurement.xlsx', import.meta.url);
 const workbookName = 'po-master-procurement.xlsx';
@@ -132,7 +132,7 @@ async function procurementAcceptance(): Promise<void> {
   result.checks.receipt = await checkKeyboardReceipt({ page: buyer, origin, out });
   const { page: manager } = await open('manager', '/', '/home');
   await manager.getByRole('region', { name: '新品开发进度', exact: true }).waitFor();
-  const directorMenu = manager.locator('aside');
+  const directorMenu = sidebarNavigation(manager);
   const home = await directorMenu.getByRole('link', { name: '首页', exact: true }).boundingBox();
   const today = sidebarGroup(directorMenu, '今日事项');
   const todayBox = await today.boundingBox();
@@ -157,7 +157,10 @@ async function procurementAcceptance(): Promise<void> {
   await buyer.getByRole('heading', { name: '这个角色看不到这页。', exact: true }).waitFor();
   await buyer.goto(new URL('/home', origin).href);
   await buyer.getByRole('heading', { name: '这个角色看不到这页。', exact: true }).waitFor();
-  assert.equal(await buyer.locator('aside').getByRole('link', { name: '首页', exact: true }).count(), 0);
+  const buyerMenu = sidebarNavigation(buyer);
+  await sidebarRoot(buyerMenu);
+  assert.equal(await buyerMenu.getByRole('link', { name: '首页', exact: true }).count(), 0);
+  assert.equal(await sidebarGroup(buyerMenu, '管理看板').count(), 0);
   result.checks.procurementHome = { buyer: '/today', manager: '/home', restoredDeepLink: deep, forbiddenReports: true, forbiddenHome: true };
   result.checks.orderLineNote = await checkOrderLineNote({ page: buyer, manager, origin, out });
 
@@ -170,13 +173,15 @@ async function procurementAcceptance(): Promise<void> {
   result.checks.pageStories = await checkPageStories({ buyer, manager });
   const { page: lead } = await open('lead', '/', '/reports');
   result.checks.managementNavigation = await checkManagementNavigation({ manager, lead, buyer, reviewer, reportPath: meeting.frozenReport });
-  const badge = sidebarGroup(reviewer.locator('aside'), '导入与审核').locator('.ant-badge');
+  const reviewerMenu = sidebarNavigation(reviewer);
+  await sidebarRoot(reviewerMenu);
+  const badge = sidebarGroup(reviewerMenu, '导入与审核').getByText(/^[1-9]\d*\+?$/u);
   await badge.waitFor();
   const visibleCount = (await badge.innerText()).trim();
   assert.match(visibleCount, /^[1-9]\d*\+?$/);
   await devtools.send('Accessibility.enable');
   const { nodes } = await devtools.send('Accessibility.getFullAXTree');
-  const reviewGroup = nodes.find((node) => node.role?.value === 'menuitem' && node.name?.value === '导入与审核');
+  const reviewGroup = nodes.find((node) => node.role?.value === 'button' && node.name?.value === '导入与审核');
   assert.equal(reviewGroup?.description?.value, `${visibleCount} 项待办`);
   const queueReads = result.network.filter((row) => row.path === queuePath);
   assert.ok(queueReads.length > 0 && queueReads.every(({ role, status }) => role === 'reviewer' && status === 200));
@@ -209,7 +214,7 @@ async function procurementAcceptance(): Promise<void> {
 
 async function checkPageStories({ buyer, manager }: { readonly buyer: Page; readonly manager: Page }) {
   await buyer.goto(new URL('/progress?view=development&store=dafuyan', origin).href);
-  const progress = buyer.locator('aside');
+  const progress = sidebarNavigation(buyer);
   const development = await sidebarLink(progress, '计划与新品', '新品开发');
   await development.and(progress.locator('[aria-current="page"]')).waitFor();
   await progress.getByRole('link', { name: '当前进度', exact: true }).press('Enter');
@@ -246,7 +251,7 @@ async function checkPageStories({ buyer, manager }: { readonly buyer: Page; read
   await buyer.goto(opened.href);
   await buyer.getByRole('heading', { name: '这个角色看不到这页。', exact: true }).waitFor();
 
-  const sidebar = manager.locator('aside');
+  const sidebar = sidebarNavigation(manager);
   const suppliers = await sidebarLink(sidebar, '管理看板', '供应商表现');
   await suppliers.click();
   assert.equal(new URL(manager.url()).searchParams.get('from'), '2025-01-01');
@@ -258,15 +263,23 @@ async function checkPageStories({ buyer, manager }: { readonly buyer: Page; read
   assert.equal(new URL(manager.url()).searchParams.get('view'), 'suppliers');
   await manager.keyboard.press('Escape');
   await supplierDetails.waitFor({ state: 'hidden' });
-  await (await sidebarLink(sidebar, '管理看板', '采购负荷')).click();
-  await manager.getByRole('heading', { name: '采购负荷', level: 1, exact: true }).waitFor();
+  const workload = await sidebarLink(sidebar, '管理看板', '采购负荷');
+  await workload.click();
+  const workloadHeading = manager.getByRole('heading', { name: '采购负荷', level: 1, exact: true });
+  await workloadHeading.waitFor();
   const risk = await sidebarLink(sidebar, '管理看板', '排期任务进度');
   await risk.click();
   await manager.getByRole('heading', { name: '排期任务进度', level: 1, exact: true }).waitFor();
   await risk.and(sidebar.locator('[aria-current="page"]')).waitFor();
   assertDashboardPeriod(manager, stuckUrl);
-  await (await sidebarLink(sidebar, '管理看板', '采购负荷')).click();
-  await manager.getByRole('heading', { name: '采购负荷', level: 1, exact: true }).waitFor();
+  await workload.click();
+  await workloadHeading.waitFor();
+  assertDashboardPeriod(manager, stuckUrl);
+  await manager.goBack();
+  await risk.and(sidebar.locator('[aria-current="page"]')).waitFor();
+  assertDashboardPeriod(manager, stuckUrl);
+  await manager.goForward();
+  await workload.and(sidebar.locator('[aria-current="page"]')).waitFor();
   assertDashboardPeriod(manager, stuckUrl);
   await manager.setViewportSize({ width: 320, height: 780 });
   await manager.goto(stuckUrl.href);
@@ -293,7 +306,7 @@ async function checkPageStories({ buyer, manager }: { readonly buyer: Page; read
   const list = manager.getByRole('region', { name: '卡点明细', exact: true });
   await list.getByText('原批次已不在当前卡点清单，原筛选已保留。', { exact: true }).waitFor();
   await list.and(manager.locator(':focus')).waitFor();
-  return { legacyDevelopment: true, scope: 'dafuyan', hiddenPageBanner: true, localDetails: ['卡点', '供应商表现'], focusedStuckBatch: true, phoneWidth: 320 };
+  return { legacyDevelopment: true, scope: 'dafuyan', hiddenPageBanner: true, localDetails: ['卡点', '供应商表现'], dashboardHistoryFilters: true, focusedStuckBatch: true, phoneWidth: 320 };
 }
 
 function assertDashboardPeriod(page: Page, expected: URL): void {
@@ -381,7 +394,7 @@ async function checkManagementNavigation({ manager, lead, buyer, reviewer, repor
   readonly reportPath: string;
 }) {
   await manager.goto(new URL(reportPath, origin).href);
-  const sidebar = manager.locator('aside');
+  const sidebar = sidebarNavigation(manager);
   const current = sidebar.locator('[aria-current="page"]');
   const bottlenecks = await sidebarLink(sidebar, '管理看板', '卡点');
   await bottlenecks.click();
@@ -432,15 +445,35 @@ async function checkShell(page: Page, entry: { readonly asset: string; readonly 
   await page.keyboard.press('Escape');
   await page.getByRole('dialog', { name: '搜索' }).waitFor({ state: 'hidden' });
 
-  const icon = await page.locator('link[rel="icon"]').getAttribute('href');
-  assert.equal(icon, '/favicon.png');
-  const iconResponse = await page.request.get(new URL(icon, origin).href);
+  const icon = page.locator('link[rel="icon"]');
+  const iconHref = await icon.getAttribute('href');
+  assert.ok(iconHref);
+  const iconUrl = new URL(iconHref, origin);
+  assert.equal(iconUrl.pathname, '/favicon.png');
+  assert.equal(await icon.getAttribute('sizes'), '64x64');
+  const iconResponse = await page.request.get(iconUrl.href);
   assert.equal(iconResponse.status(), 200);
   assert.match(iconResponse.headers()['content-type'] ?? '', /^image\/png/);
+  const iconSize = await page.evaluate(async (href) => {
+    const image = document.createElement('img');
+    image.src = href;
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight];
+  }, iconUrl.href);
+  assert.deepEqual(iconSize, [64, 64]);
+  const brand = page.getByRole('link', { name: 'SHINE MAGE Supply', exact: true });
+  await brand.waitFor();
+  assert.equal(await brand.getAttribute('href'), '/');
+  const brandAssets = await brand.locator('img').evaluateAll(async (images) => Promise.all(images.map(async (image) => {
+    if (!(image instanceof globalThis.HTMLImageElement)) throw new Error('品牌资源需要为可解码的图片');
+    await image.decode();
+    return new URL(image.src).pathname;
+  })));
+  assert.deepEqual(brandAssets, ['/brand-symbol.png', '/brand-wordmark.png']);
   const asset = await page.locator('script[type="module"][src]').getAttribute('src');
   assert.match(asset ?? '', /^\/assets\/[^/]+\.js$/);
   assert.equal(entry.asset, asset);
-  result.checks.shell = { shortcut: label, favicon: icon, ...entry };
+  result.checks.shell = { shortcut: label, favicon: iconHref, iconSize, brandAssets, ...entry };
 }
 
 async function checkMobileOrders(page: Page) {
@@ -583,7 +616,13 @@ async function downloadLineHeaders(page: Page, link: Locator): Promise<string[]>
 async function checkNavigation(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(new URL('/progress', origin).href);
-  await page.locator('aside').getByRole('link', { name: '跟进中心', exact: true }).waitFor();
+  const desktopSidebar = sidebarNavigation(page);
+  const focused = page.locator(':focus');
+  await sidebarBack(desktopSidebar).press('Enter');
+  const planning = sidebarGroup(desktopSidebar, '计划与新品');
+  await planning.and(focused).waitFor();
+  assert.equal(await planning.getAttribute('aria-current'), 'true');
+  await desktopSidebar.getByRole('link', { name: '跟进中心', exact: true }).waitFor();
   await page.setViewportSize({ width: 320, height: 780 });
   const toggle = page.getByRole('button', { name: '打开菜单', exact: true });
   await toggle.waitFor();
@@ -591,9 +630,11 @@ async function checkNavigation(page: Page) {
   assert.ok(target && target.width >= 44 && target.height >= 44);
   await toggle.press('Enter');
   const navigation = page.getByRole('dialog', { name: '导航', exact: true });
-  const link = navigation.getByRole('link', { name: '跟进中心', exact: true });
+  const mobileSidebar = sidebarNavigation(navigation);
+  await sidebarRoot(mobileSidebar);
+  const link = mobileSidebar.getByRole('link', { name: '跟进中心', exact: true });
   await link.waitFor();
-  const item = await navigation.getByRole('menuitem', { name: '跟进中心', exact: true }).boundingBox();
+  const item = await link.boundingBox();
   assert.ok(item && item.width >= 44 && item.height >= 44);
   await page.screenshot({ path: join(out, 'mobile-navigation.png'), animations: 'disabled' });
   const hasFocus = () => link.evaluate((node: BrowserElement) => node.ownerDocument.activeElement === node);
@@ -603,7 +644,10 @@ async function checkNavigation(page: Page) {
   await page.waitForURL(new URL('/lines', origin).href);
   await page.getByRole('heading', { name: '跟进中心', exact: true }).waitFor();
   await navigation.waitFor({ state: 'hidden' });
-  result.checks.navigation = { accessibleName: '跟进中心', touch: [target.width, target.height], itemTouch: [item.width, item.height], keyboardNavigated: true };
+  const brand = page.getByRole('banner').getByRole('link', { name: 'SHINE MAGE Supply', exact: true });
+  await brand.click();
+  await page.waitForURL(new URL('/today', origin).href);
+  result.checks.navigation = { accessibleName: '跟进中心', touch: [target.width, target.height], itemTouch: [item.width, item.height], keyboardNavigated: true, desktopGroupFocusRestored: true, mobileBrandHome: '/today' };
 }
 
 async function checkPartyOrderNavigation(page: Page) {

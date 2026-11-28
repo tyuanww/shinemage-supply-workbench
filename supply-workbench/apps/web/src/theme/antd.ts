@@ -4,7 +4,9 @@ import {
   border,
   brand,
   controlBorder,
+  focusRing,
   fontFamily,
+  navigationColor,
   onBrand,
   primaryHover,
   statusColor,
@@ -19,8 +21,9 @@ export const antdTheme: ThemeConfig = {
     colorPrimaryActive: brand[800],
     colorPrimaryBg: brand[100],
     colorPrimaryBgHover: brand[200],
-    colorPrimaryBorder: brand[300],
-    colorPrimaryBorderHover: brand[400],
+    colorPrimaryBorder: focusRing,
+    colorPrimaryBorderHover: primaryHover,
+    controlOutline: focusRing,
     colorLink: brand[600],
     colorLinkHover: primaryHover,
     colorLinkActive: brand[800],
@@ -47,6 +50,7 @@ export const antdTheme: ThemeConfig = {
     colorTextTertiary: text.tertiary,
     colorTextDescription: text.tertiary,
     colorTextPlaceholder: text.tertiary,
+    colorTextLightSolid: onBrand.solid,
     colorIcon: text.tertiary,
     colorBorder: controlBorder,
     colorBorderSecondary: border,
@@ -74,29 +78,18 @@ export const antdTheme: ThemeConfig = {
   },
   components: {
     Layout: {
-      siderBg: brand[800],
+      siderBg: navigationColor.background,
+      lightSiderBg: navigationColor.background,
       headerBg: bg.surface,
       headerHeight: 52,
       headerPadding: '0 16px',
       bodyBg: bg.page,
     },
-    Menu: {
-      collapsedWidth: 56,
-      itemHeight: 40,
-      darkItemBg: brand[800],
-      darkSubMenuItemBg: brand[800],
-      darkPopupBg: brand[800],
-      darkItemColor: onBrand.muted,
-      darkItemHoverColor: onBrand.solid,
-      darkItemHoverBg: 'rgba(255,255,255,0.08)',
-      darkItemSelectedBg: brand[600],
-      darkItemSelectedColor: onBrand.solid,
-    },
     Table: {
-      headerBg: bg.page,
+      headerBg: bg.muted,
       headerColor: text.secondary,
       headerSplitColor: 'transparent',
-      rowHoverBg: bg.page,
+      rowHoverBg: bg.muted,
       rowSelectedBg: brand[200],
       rowSelectedHoverBg: brand[300],
       borderColor: border,
@@ -110,7 +103,7 @@ export const antdTheme: ThemeConfig = {
     },
     Statistic: { contentFontSize: 28, titleFontSize: 12 },
     Button: { primaryShadow: 'none', defaultShadow: 'none', dangerShadow: 'none' },
-    Segmented: { trackBg: bg.page, itemSelectedBg: brand[100], itemSelectedColor: brand[800] },
+    Segmented: { trackBg: bg.muted, itemHoverBg: brand[100], itemSelectedBg: brand[200], itemSelectedColor: brand[800] },
     Tabs: { itemSelectedColor: brand[800], inkBarColor: brand[600] },
     Tag: { defaultBg: statusColor.neutral.bg, defaultColor: statusColor.neutral.text },
     Drawer: { footerPaddingBlock: 12, footerPaddingInline: 24 },
@@ -120,6 +113,18 @@ export const antdTheme: ThemeConfig = {
 const nativeControlBorder =
   `input:not([class^="ant-"]):not([class*=" ant-"]),select:not([class^="ant-"]):not([class*=" ant-"]),textarea:not([class^="ant-"]):not([class*=" ant-"]),button:not([class^="ant-"]):not([class*=" ant-"]){border-color:${controlBorder}}input:not([class^="ant-"])::placeholder,textarea:not([class^="ant-"])::placeholder{color:${text.tertiary};opacity:1}`;
 
+const focusStyles = `
+  :where(a:any-link, button, input, select, textarea):focus-visible {
+    outline: 2px solid ${focusRing};
+    outline-offset: 2px;
+  }
+  @media (forced-colors: active) {
+    :is(.ant-input-outlined, .ant-select-outlined, .ant-picker-outlined):focus-within:not([disabled]) {
+      outline: 2px solid Highlight;
+      outline-offset: 1px;
+    }
+  }`;
+
 const mobileSegmented =
   '@media (max-width:767px){.shell-page .ant-segmented{max-width:100%;overflow:visible}.shell-page .ant-segmented-group{flex-wrap:wrap}.shell-page .ant-segmented-thumb{display:none}}';
 
@@ -128,7 +133,7 @@ const selectedRowLink =
 
 const hiddenMeasurementRows = '.ant-table-measure-row[aria-hidden="true"]{visibility:hidden}';
 
-export const themePatchCss = `${nativeControlBorder}${selectedRowLink}${mobileSegmented}${hiddenMeasurementRows}`;
+export const themePatchCss = `${nativeControlBorder}${focusStyles}${selectedRowLink}${mobileSegmented}${hiddenMeasurementRows}`;
 
 export function paintedTheme() {
   return theme.getDesignToken(antdTheme);
