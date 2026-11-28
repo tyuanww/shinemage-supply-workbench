@@ -141,10 +141,13 @@ async function checkAccountFocusExit(page: Page, origin: URL) {
     await settings.waitFor();
     await logout.waitFor();
     await sidebar.locator('.ant-tag').filter({ hasText: /^管理员$/u }).waitFor();
-    const [settingsBox, logoutBox] = await Promise.all([settings.boundingBox(), logout.boundingBox()]);
-    assert.ok(settingsBox && logoutBox, '账户菜单应显示系统设置和退出');
-    assert.equal(settingsBox.height, logoutBox.height, '系统设置和退出应等高');
-    if (isPhone) assert.ok(logoutBox.height >= 44, '手机账户菜单操作应至少 44 高');
+    const [settingsHeight, logoutHeight] = await Promise.all([
+      settings.evaluate((item) => item instanceof HTMLElement ? item.offsetHeight : 0),
+      logout.evaluate((item) => item instanceof HTMLElement ? item.offsetHeight : 0),
+    ]);
+    assert.ok(settingsHeight && logoutHeight, '账户菜单应显示系统设置和退出');
+    assert.equal(settingsHeight, logoutHeight, '系统设置和退出应等高');
+    if (isPhone) assert.ok(logoutHeight >= 44, '手机账户菜单操作应至少 44 高');
     await page.keyboard.press('Tab');
     await settings.and(focused).waitFor();
     await page.keyboard.press('Tab');

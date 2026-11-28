@@ -478,6 +478,7 @@ async function checkBatchProgressChart(page: Page, row: Locator, out: string): P
   const canvas = drawer.locator('canvas');
   await canvas.waitFor();
   await page.waitForFunction((node) => {
+    if (!(node instanceof HTMLCanvasElement)) return false;
     const context = node.getContext('2d');
     return context !== null && context.getImageData(0, 0, node.width, node.height).data
       .some((value, index) => index % 4 === 3 && value > 0);
