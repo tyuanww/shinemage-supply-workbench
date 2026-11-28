@@ -2,11 +2,13 @@ import { Card, Flex, Skeleton, Typography } from 'antd';
 import { lazy, Suspense } from 'react';
 import type { BatchFulfillment } from '@sw/domain';
 import { formatQuantity } from '../../shared/ui/format.js';
-import { space, statusColor } from '../../theme/tokens.js';
+import { useColorMode } from '../../theme/color-mode.js';
+import { resolvedPalette, space } from '../../theme/tokens.js';
 
 const BatchProgressChart = lazy(() => import('./batch-progress-chart.js'));
 
 export function BatchProgress({ facts }: { readonly facts: BatchFulfillment | undefined }) {
+  const { statusColor } = resolvedPalette[useColorMode().mode];
   if (facts === undefined || facts.unit === null) {
     return <Typography.Text type="secondary">批次交付数量待核实</Typography.Text>;
   }
