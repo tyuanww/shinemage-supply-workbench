@@ -1,14 +1,14 @@
 export const brand = {
-  100: '#F4EFFF',
-  200: '#EEE5FF',
-  300: '#E2D3FF',
-  400: '#9C79F4',
-  600: '#7033FF',
-  800: '#4719A8',
+  100: '#EAE7F0',
+  200: '#E5E0EF',
+  300: '#DFD9EC',
+  400: '#8A79AB',
+  600: '#766597',
+  800: '#4C3E64',
 } as const;
 
-export const primaryHover = '#5B26D8';
-export const focusRing = brand[600];
+export const primaryHover = '#695985';
+export const focusRing = primaryHover;
 
 export const dwellColor = {
   '0-3': brand[400],
@@ -18,28 +18,28 @@ export const dwellColor = {
 } as const;
 
 export const text = {
-  primary: '#1F1A24',
-  secondary: '#5C5566',
-  tertiary: '#6E6777',
+  primary: '#3D3C4F',
+  secondary: '#57546A',
+  tertiary: '#6B6880',
 } as const;
 
-export const border = '#E7E7EE';
-export const controlBorder = '#7F7889';
+export const border = '#CEC9D9';
+export const controlBorder = '#797287';
 
 export const bg = {
-  page: '#FDFDFD',
+  page: '#F8F7FA',
   surface: '#FFFFFF',
-  muted: '#F5F5F5',
+  muted: '#F3F1F6',
 } as const;
 
 export const navigationColor = {
-  background: '#F5F8FB',
+  background: '#F1EFF5',
   foreground: text.primary,
   muted: text.secondary,
-  border,
-  hover: brand[100],
-  selectedBg: brand[200],
-  selectedText: brand[800],
+  border: '#D7D2E0',
+  selectedBg: '#E6A5B8',
+  selectedText: '#4B2E36',
+  selectedBorder: '#7C5863',
   focus: focusRing,
 } as const;
 
@@ -53,7 +53,7 @@ export const statusColor = {
   info: { text: '#1849A9', bg: '#EFF8FF', border: '#B9CCEA' },
   success: { text: '#067647', bg: '#ECFDF3', border: '#B2DBC8' },
   attention: { text: '#B93815', bg: '#FEF6EE', border: '#EDC6B8' },
-  neutral: { text: '#5C5566', bg: '#F2F0F4', border: '#CCC9D0' },
+  neutral: { text: text.secondary, bg: '#F2F0F4', border: '#CCC9D0' },
 } as const;
 
 export const fontFamily =
@@ -97,6 +97,7 @@ export const contrastPairs: readonly ContrastPair[] = [
   { name: 'text.primary/brand.300', foreground: text.primary, background: brand[300], kind: 'text' },
   { name: 'text.secondary/page', foreground: text.secondary, background: bg.page, kind: 'text' },
   { name: 'text.secondary/surface', foreground: text.secondary, background: bg.surface, kind: 'text' },
+  { name: 'text.secondary/muted', foreground: text.secondary, background: bg.muted, kind: 'text' },
   { name: 'text.secondary/neutral', foreground: text.secondary, background: statusColor.neutral.bg, kind: 'text' },
   { name: 'text.tertiary/page', foreground: text.tertiary, background: bg.page, kind: 'text' },
   { name: 'text.tertiary/surface', foreground: text.tertiary, background: bg.surface, kind: 'text' },
@@ -117,17 +118,22 @@ export const contrastPairs: readonly ContrastPair[] = [
   { name: 'white/brand.800', foreground: onBrand.solid, background: brand[800], kind: 'text' },
   { name: 'brand.600/surface', foreground: brand[600], background: bg.surface, kind: 'text' },
   { name: 'brand.600/page', foreground: brand[600], background: bg.page, kind: 'text' },
+  { name: 'brand.600/muted', foreground: brand[600], background: bg.muted, kind: 'text' },
+  { name: 'brand.600/navigation', foreground: brand[600], background: navigationColor.background, kind: 'text' },
   { name: 'primaryHover/surface', foreground: primaryHover, background: bg.surface, kind: 'text' },
   { name: 'primaryHover/page', foreground: primaryHover, background: bg.page, kind: 'text' },
+  { name: 'primaryHover/muted', foreground: primaryHover, background: bg.muted, kind: 'text' },
   { name: 'brand.800/brand.200', foreground: brand[800], background: brand[200], kind: 'text' },
   { name: 'brand.800/brand.300', foreground: brand[800], background: brand[300], kind: 'text' },
   { name: 'navigation.foreground/background', foreground: navigationColor.foreground, background: navigationColor.background, kind: 'text' },
   { name: 'navigation.muted/background', foreground: navigationColor.muted, background: navigationColor.background, kind: 'text' },
-  { name: 'navigation.foreground/hover', foreground: navigationColor.foreground, background: navigationColor.hover, kind: 'text' },
-  { name: 'navigation.muted/hover', foreground: navigationColor.muted, background: navigationColor.hover, kind: 'text' },
+  { name: 'navigation.foreground/selectedBg', foreground: navigationColor.foreground, background: navigationColor.selectedBg, kind: 'text' },
   { name: 'navigation.selectedText/selectedBg', foreground: navigationColor.selectedText, background: navigationColor.selectedBg, kind: 'text' },
+  { name: 'navigation.selectedText/page', foreground: navigationColor.selectedText, background: bg.page, kind: 'text' },
+  { name: 'brand.800/navigation.selectedBg', foreground: brand[800], background: navigationColor.selectedBg, kind: 'text' },
+  { name: 'navigation.selectedBorder/background', foreground: navigationColor.selectedBorder, background: navigationColor.background, kind: 'border' },
+  { name: 'navigation.selectedBorder/selectedBg', foreground: navigationColor.selectedBorder, background: navigationColor.selectedBg, kind: 'border' },
   { name: 'navigation.focus/background', foreground: navigationColor.focus, background: navigationColor.background, kind: 'border' },
-  { name: 'navigation.focus/hover', foreground: navigationColor.focus, background: navigationColor.hover, kind: 'border' },
   { name: 'navigation.focus/selectedBg', foreground: navigationColor.focus, background: navigationColor.selectedBg, kind: 'border' },
   { name: 'focusRing/surface', foreground: focusRing, background: bg.surface, kind: 'border' },
   { name: 'focusRing/page', foreground: focusRing, background: bg.page, kind: 'border' },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BATCH_STATUSES, LINE_STAGES, MISSING_REASONS, TODO_REASONS } from '../../packages/domain/src/index.js';
 import { antdTheme, paintedTheme, themePatchCss } from '../../apps/web/src/theme/antd.js';
-import { bg, brand, contrastPairs, controlBorder, focusRing, fontFamily, primaryHover, statusColor, text, type ContrastKind } from '../../apps/web/src/theme/tokens.js';
+import { bg, brand, contrastPairs, controlBorder, focusRing, fontFamily, navigationColor, primaryHover, statusColor, text, type ContrastKind } from '../../apps/web/src/theme/tokens.js';
 import { contrastRatio } from '../../apps/web/src/theme/contrast.js';
 import { missingText } from '../../apps/web/src/shared/ui/missing.js';
 import { sourceHover } from '../../apps/web/src/shared/ui/source.js';
@@ -20,9 +20,12 @@ const REQUIRED_TEXT = [
   'white/brand.600',
   'white/primaryHover',
   'brand.800/brand.200',
+  'brand.600/muted',
+  'primaryHover/muted',
   'navigation.foreground/background',
   'navigation.muted/background',
   'navigation.selectedText/selectedBg',
+  'navigation.selectedText/page',
 ] as const;
 
 const REQUIRED_BORDER = [
@@ -33,6 +36,8 @@ const REQUIRED_BORDER = [
   'focusRing/page',
   'navigation.focus/background',
   'navigation.focus/selectedBg',
+  'navigation.selectedBorder/background',
+  'navigation.selectedBorder/selectedBg',
 ] as const;
 
 describe('设计令牌对比度', () => {
@@ -44,11 +49,11 @@ describe('设计令牌对比度', () => {
     }
   });
 
-  it('实际的 antd 主题绘制浅色页面、Violet Bloom 控件和业务状态', () => {
+  it('实际的 antd 主题绘制 Amethyst Haze 浅色页面和控件，保留独立的业务状态', () => {
     const painted = paintedTheme();
-    expect(lower(painted.colorBgLayout)).toBe(lower(bg.page));
+    expect(lower(painted.colorBgLayout)).toBe('#f8f7fa');
     expect(lower(painted.colorBgContainer)).toBe(lower(bg.surface));
-    expect(lower(painted.colorPrimary)).toBe('#7033ff');
+    expect(lower(painted.colorPrimary)).toBe('#766597');
     expect(lower(painted.colorPrimaryBorder)).toBe(lower(focusRing));
     expect(lower(painted.controlOutline)).toBe(lower(focusRing));
     expect(contrastRatio(painted.colorTextLightSolid, painted.colorPrimary)).toBeGreaterThanOrEqual(4.5);
@@ -73,12 +78,22 @@ describe('设计令牌对比度', () => {
     expect(fontFamily.startsWith('-apple-system')).toBe(true);
     expect(themePatchCss.includes(brand[800])).toBe(true);
     expect(themePatchCss.includes(controlBorder)).toBe(true);
-    expect(themePatchCss.includes('.ant-table-tbody>tr.ant-table-row-selected>td a')).toBe(true);
+    expect(themePatchCss.includes('.ant-table-row-selected>:is(td,th) :is(a,.ant-btn-variant-link')).toBe(true);
     expect(themePatchCss.includes('.missing-value')).toBe(true);
     const table = antdTheme.components?.Table;
     if (!isTableToken(table)) throw new Error('表格 token 缺失');
     expect(table.rowSelectedBg).toBe(brand[200]);
     expect(table.rowSelectedHoverBg).toBe(brand[300]);
+    expect(contrastRatio(painted.colorLink, table.rowHoverBg)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('保留 Amethyst Haze 的品牌图形色和侧栏原色', () => {
+    expect(lower(brand[400])).toBe('#8a79ab');
+    expect(contrastRatio(brand[400], bg.surface)).toBeGreaterThanOrEqual(3);
+    expect(navigationColor).toMatchObject({
+      background: '#F1EFF5', selectedBg: '#E6A5B8', selectedText: '#4B2E36',
+    });
+    expect(antdTheme.components?.Layout?.siderBg).toBe(navigationColor.background);
   });
 });
 
@@ -92,9 +107,9 @@ function lower(color: string): string {
   return color.toLowerCase();
 }
 
-function isTableToken(value: unknown): value is { readonly rowSelectedBg: string; readonly rowSelectedHoverBg: string } {
+function isTableToken(value: unknown): value is { readonly rowSelectedBg: string; readonly rowSelectedHoverBg: string; readonly rowHoverBg: string } {
   if (typeof value !== 'object' || value === null) return false;
-  return 'rowSelectedBg' in value && 'rowSelectedHoverBg' in value;
+  return 'rowSelectedBg' in value && 'rowSelectedHoverBg' in value && 'rowHoverBg' in value && typeof value.rowHoverBg === 'string';
 }
 
 describe('缺失和来源', () => {

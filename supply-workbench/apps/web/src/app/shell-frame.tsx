@@ -35,13 +35,12 @@ export function headerBarStyle(input: { readonly contentInset: 16 | 24; readonly
 }
 
 const sidebarPalette = {
-  '--shell-nav-background': navigationColor.background,
   '--shell-nav-foreground': navigationColor.foreground,
   '--shell-nav-muted': navigationColor.muted,
   '--shell-nav-border': navigationColor.border,
-  '--shell-nav-hover': navigationColor.hover,
   '--shell-nav-selected-bg': navigationColor.selectedBg,
   '--shell-nav-selected-text': navigationColor.selectedText,
+  '--shell-nav-selected-border': navigationColor.selectedBorder,
   '--shell-nav-focus': navigationColor.focus,
 };
 

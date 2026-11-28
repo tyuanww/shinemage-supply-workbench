@@ -128,8 +128,9 @@ const focusStyles = `
 const mobileSegmented =
   '@media (max-width:767px){.shell-page .ant-segmented{max-width:100%;overflow:visible}.shell-page .ant-segmented-group{flex-wrap:wrap}.shell-page .ant-segmented-thumb{display:none}}';
 
+const selectedCell = '.ant-table-tbody>tr.ant-table-row-selected>:is(td,th)';
 const selectedRowLink =
-  `.missing-value{color:${text.tertiary}}.ant-table-tbody>tr.ant-table-row-selected>td a,.ant-table-tbody>tr.ant-table-row-selected>td a:hover{color:${brand[800]}}.ant-table-tbody>tr.ant-table-row-selected>td .missing-value{color:${text.primary}}`;
+  `.missing-value{color:${text.tertiary}}${selectedCell} :is(a,.ant-btn-variant-link:not(:disabled,.ant-btn-dangerous)){color:${brand[800]}}${selectedCell} .missing-value{color:${text.primary}}`;
 
 const hiddenMeasurementRows = '.ant-table-measure-row[aria-hidden="true"]{visibility:hidden}';
 

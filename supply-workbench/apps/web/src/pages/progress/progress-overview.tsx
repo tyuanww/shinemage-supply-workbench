@@ -4,7 +4,7 @@ import type { OrderLineRow } from '@sw/contracts';
 import type { ReactNode } from 'react';
 import { PROGRESS_STAYS, type ProgressDrill, type ProgressInsight, type ProgressStageCount, type ProgressStay } from '../../features/progress/index.js';
 import { formatQuantity } from '../../shared/ui/format.js';
-import { bg, space } from '../../theme/tokens.js';
+import { bg, space, text } from '../../theme/tokens.js';
 import { progressFilterStyle, ProgressOaFilter } from './store-order.js';
 
 const STAGE_COLOR: Partial<Record<ProgressStageCount['key'], string>> = {
@@ -90,7 +90,7 @@ export function ProgressBreakdown({ insight, drill, onDrill }: {
 
 function stageSlices(insight: ProgressInsight) {
   if (insight.total === 0 || insight.stages.reduce((sum, stage) => sum + stage.count, 0) !== insight.total) return null;
-  const stages = insight.stages.map((stage) => ({ ...stage, color: STAGE_COLOR[stage.key] ?? '#6e6777' }));
+  const stages = insight.stages.map((stage) => ({ ...stage, color: STAGE_COLOR[stage.key] ?? text.tertiary }));
   let accumulated = 0;
   const stops = stages.map(({ count, color }) => {
     const from = accumulated / insight.total;

@@ -622,6 +622,13 @@ async function checkNavigation(page: Page) {
   const planning = sidebarGroup(desktopSidebar, '计划与新品');
   await planning.and(focused).waitFor();
   assert.equal(await planning.getAttribute('aria-current'), 'true');
+  const desktopItem = await planning.boundingBox();
+  assert.ok(desktopItem && desktopItem.height >= 40);
+  const desktopPaint = await sidebarItemPaint(planning);
+  assert.deepEqual(desktopPaint, {
+    height: '32px', radius: '12px', background: 'rgb(230, 165, 184)',
+    selectionBorder: '1px', focusStyle: 'solid', focusRing: '3px', focusColor: 'rgb(105, 89, 133)',
+  });
   await desktopSidebar.getByRole('link', { name: '跟进中心', exact: true }).waitFor();
   await page.setViewportSize({ width: 320, height: 780 });
   const toggle = page.getByRole('button', { name: '打开菜单', exact: true });
@@ -636,6 +643,12 @@ async function checkNavigation(page: Page) {
   await link.waitFor();
   const item = await link.boundingBox();
   assert.ok(item && item.width >= 44 && item.height >= 44);
+  await link.hover();
+  const mobilePaint = await sidebarItemPaint(link);
+  assert.equal(mobilePaint.height, desktopPaint.height);
+  assert.equal(mobilePaint.radius, desktopPaint.radius);
+  assert.equal(mobilePaint.background, desktopPaint.background);
+  assert.equal(mobilePaint.selectionBorder, '0px');
   await page.screenshot({ path: join(out, 'mobile-navigation.png'), animations: 'disabled' });
   const hasFocus = () => link.evaluate((node: BrowserElement) => node.ownerDocument.activeElement === node);
   for (let step = 0; step < 24 && !await hasFocus(); step++) await page.keyboard.press('Tab');
@@ -647,7 +660,17 @@ async function checkNavigation(page: Page) {
   const brand = page.getByRole('banner').getByRole('link', { name: 'SHINE MAGE Supply', exact: true });
   await brand.click();
   await page.waitForURL(new URL('/today', origin).href);
-  result.checks.navigation = { accessibleName: '跟进中心', touch: [target.width, target.height], itemTouch: [item.width, item.height], keyboardNavigated: true, desktopGroupFocusRestored: true, mobileBrandHome: '/today' };
+  result.checks.navigation = { accessibleName: '跟进中心', touch: [target.width, target.height], itemTouch: [item.width, item.height], desktopPaint, mobilePaint, keyboardNavigated: true, desktopGroupFocusRestored: true, mobileBrandHome: '/today' };
+}
+
+function sidebarItemPaint(item: Locator) {
+  return item.evaluate((node) => {
+    const style = getComputedStyle(node, '::before');
+    return {
+      height: style.height, radius: style.borderTopLeftRadius, background: style.backgroundColor,
+      selectionBorder: style.borderTopWidth, focusStyle: style.outlineStyle, focusRing: style.outlineWidth, focusColor: style.outlineColor,
+    };
+  });
 }
 
 async function checkPartyOrderNavigation(page: Page) {

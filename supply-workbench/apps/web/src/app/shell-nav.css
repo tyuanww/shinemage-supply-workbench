@@ -23,7 +23,7 @@
 }
 
 .shell-brand:hover {
-  background: var(--shell-nav-hover);
+  background: var(--shell-nav-selected-bg);
   color: var(--shell-nav-foreground);
 }
 
@@ -72,7 +72,7 @@
 }
 
 .shell-brand-descriptor {
-  color: var(--shell-nav-selected-text);
+  color: var(--ant-color-primary-active);
   font-size: var(--ant-font-size-sm);
   font-weight: 600;
   letter-spacing: 0.12em;
@@ -84,22 +84,25 @@
   flex: 1;
   min-block-size: 0;
   overflow: auto;
-  padding: 12px 8px;
+  padding: 8px;
   color: var(--shell-nav-foreground);
   scrollbar-width: thin;
 }
 
 .shell-nav-root-label {
-  padding: 4px 8px 8px;
+  display: flex;
+  align-items: center;
+  min-block-size: 32px;
+  padding-inline: 12px;
   color: var(--shell-nav-muted);
   font-size: var(--ant-font-size-sm);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.5;
 }
 
 .shell-nav-group-heading {
-  margin-block-end: 8px;
-  padding-block-end: 8px;
+  margin-block-end: 4px;
+  padding-block-end: 4px;
   border-block-end: 1px solid var(--shell-nav-border);
 }
 
@@ -107,17 +110,18 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  min-block-size: 32px;
   margin: 0;
-  padding: 4px 8px 2px;
+  padding: 2px 10px;
   color: var(--shell-nav-muted);
   font-size: var(--ant-font-size-sm);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.5;
 }
 
 .shell-nav-list {
   display: grid;
-  gap: 4px;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -127,6 +131,9 @@
 .shell-nav-back.ant-btn,
 .shell-nav-close.ant-btn,
 .shell-sider-collapse.ant-btn {
+  --shell-nav-surface-inset: 4px;
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -135,9 +142,9 @@
   min-block-size: 40px;
   inline-size: 100%;
   block-size: auto;
-  padding: 0 8px;
+  padding: 2px 10px;
   border: 0;
-  border-radius: var(--ant-border-radius-lg);
+  border-radius: 12px;
   background: transparent;
   color: var(--shell-nav-foreground);
   font: inherit;
@@ -147,36 +154,49 @@
   cursor: pointer;
 }
 
-.shell-nav-item {
-  position: relative;
+:is(.shell-nav-item, .shell-nav-back, .shell-nav-close, .shell-sider-collapse)::before {
+  position: absolute;
+  z-index: -1;
+  inset-block: var(--shell-nav-surface-inset);
+  inset-inline: 0;
+  border-radius: inherit;
+  content: '';
 }
 
-.shell-nav-item:hover,
+.shell-nav-item:has(.shell-nav-note)::before {
+  inset-block: calc(var(--shell-nav-surface-inset) - 2px);
+}
+
+.shell-nav-item:is(:hover, :active),
 button.ant-btn:not(:disabled):is(.shell-nav-item, .shell-nav-back, .shell-nav-close, .shell-sider-collapse):is(:hover, :active) {
-  border: 0;
-  background: var(--shell-nav-hover);
-  color: var(--shell-nav-foreground);
+  background: transparent;
+  color: var(--shell-nav-selected-text);
+}
+
+:is(.shell-nav-item, .shell-nav-back, .shell-nav-close, .shell-sider-collapse):is(:hover, :active)::before {
+  background: var(--shell-nav-selected-bg);
 }
 
 .shell-nav-item[aria-current]:is(a, .ant-btn),
 button.ant-btn:not(:disabled).shell-nav-item[aria-current]:is(:hover, :active) {
-  background: var(--shell-nav-selected-bg);
   color: var(--shell-nav-selected-text);
   font-weight: 600;
 }
 
 .shell-nav-item[aria-current]::before {
-  position: absolute;
-  inset-block: 8px;
-  inset-inline-start: 0;
-  inline-size: 3px;
-  border-radius: 3px;
-  background: currentColor;
-  content: '';
+  border: 1px solid var(--shell-nav-selected-border);
+  background: var(--shell-nav-selected-bg);
 }
 
 .shell-nav-item:focus-visible,
-button.ant-btn:not(:disabled):is(.shell-nav-item, .shell-nav-back, .shell-nav-close, .shell-sider-collapse):focus-visible,
+button.ant-btn:not(:disabled):is(.shell-nav-item, .shell-nav-back, .shell-nav-close, .shell-sider-collapse):focus-visible {
+  outline: none;
+}
+
+:is(.shell-nav-item, .shell-nav-back, .shell-nav-close, .shell-sider-collapse):focus-visible::before {
+  outline: 3px solid var(--shell-nav-focus);
+}
+
 .shell-brand:focus-visible {
   outline: 2px solid var(--shell-nav-focus, var(--ant-color-primary));
   outline-offset: -2px;
@@ -211,21 +231,22 @@ button.ant-btn:not(:disabled):is(.shell-nav-item, .shell-nav-back, .shell-nav-cl
   font-weight: 400;
 }
 
+.shell-nav-item:is([aria-current], :hover, :active) :is(.shell-nav-note, .shell-nav-missing) {
+  color: inherit;
+}
+
 .shell-nav-badge {
+  flex: none;
   min-inline-size: 20px;
   padding-inline: 4px;
-  border-radius: 10px;
-  background: var(--shell-nav-selected-bg);
+  border-radius: 12px;
+  background: var(--ant-color-bg-layout);
   color: var(--shell-nav-selected-text);
   font-size: var(--ant-font-size-sm);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   line-height: 20px;
   text-align: center;
-}
-
-.shell-nav-item[aria-current] .shell-nav-badge {
-  background: var(--shell-nav-background);
 }
 
 .shell-nav-chevron {
@@ -245,14 +266,22 @@ button.ant-btn:not(:disabled):is(.shell-nav-item, .shell-nav-back, .shell-nav-cl
   font-size: var(--ant-font-size-sm);
 }
 
+:is(.shell-nav-back, .shell-nav-close, .shell-sider-collapse) > .anticon {
+  font-size: 16px;
+}
+
 .shell-nav-close.ant-btn {
   justify-content: center;
   inline-size: 44px;
   min-block-size: 44px;
 }
 
+.shell-nav-close::before {
+  inset: 6px;
+}
+
 .shell-sider-footer {
-  padding: 4px 8px;
+  padding: 8px;
   border-block-start: 1px solid var(--shell-nav-border);
 }
 
@@ -260,9 +289,19 @@ button.ant-btn:not(:disabled):is(.shell-nav-item, .shell-nav-back, .shell-nav-cl
   display: none;
 }
 
+.shell-sider[data-collapsed='true'] :is(.shell-nav, .shell-sider-footer) {
+  padding-inline: 7px;
+}
+
 .shell-sider[data-collapsed='true'] :is(.shell-nav-item, .shell-nav-back, .shell-sider-collapse) {
   justify-content: center;
+  inline-size: 40px;
+  margin-inline: auto;
   padding-inline: 0;
+}
+
+.shell-sider[data-collapsed='true'] :is(.shell-nav-item, .shell-nav-back, .shell-sider-collapse)::before {
+  inset-inline: 4px;
 }
 
 .shell-header-mobile-start {
@@ -296,13 +335,17 @@ button.ant-btn:not(:disabled):is(.shell-nav-item, .shell-nav-back, .shell-nav-cl
 @media (max-width: 767px) {
   .shell-nav-item:is(a, .ant-btn),
   .shell-nav-back.ant-btn {
+    --shell-nav-surface-inset: 6px;
     min-block-size: 44px;
   }
 }
 
 @media (forced-colors: active) {
   .shell-nav-item[aria-current]::before {
-    background: Highlight;
-    forced-color-adjust: none;
+    border-color: Highlight;
+  }
+
+  :is(.shell-nav-item, .shell-nav-back, .shell-nav-close, .shell-sider-collapse):focus-visible::before {
+    outline-color: Highlight;
   }
 }
