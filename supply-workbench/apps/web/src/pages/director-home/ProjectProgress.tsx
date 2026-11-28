@@ -8,7 +8,8 @@ export function ProjectProgress({ projects, today, empty, onList, onProject }: {
   readonly onList: (group: ProjectGroup) => void; readonly onProject: (project: DirectorProject) => void;
 }) {
   const focus = projectFocus(projects, today);
-  return <section className="director-development" aria-label="新品开发进度"><Card title="新品开发进度" size="small"
+  return <section className="director-development" aria-label="新品开发进度"><Card
+    title={<h2 className="director-heading">新品开发进度</h2>} size="small"
     extra={projects.length > 0 && <Button type="link" size="small"
       onClick={() => onList({ label: '全部新品项目', projects })}>查看全部 {projects.length} 个</Button>}>
     {focus ? <Flex vertical gap={space[2]}>

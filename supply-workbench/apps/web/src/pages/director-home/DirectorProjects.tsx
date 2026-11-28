@@ -22,8 +22,8 @@ export function DirectorProjects({ schedule, scope, today }: { readonly today: s
   });
   return <>
     <ProjectProgress projects={projects} today={today} empty={empty} onList={setList} onProject={setDetail} />
-    <section className="director-staff" aria-label="员工负责事项"><Card size="small" title={<Flex align="baseline" gap={space[1]}>
-      <span style={{ flexShrink: 0 }}>员工负责事项</span>
+    <section className="director-staff" aria-label="员工负责事项"><Card size="small" title={<Flex align="baseline" wrap gap={space[1]}>
+      <h2 className="director-heading">员工负责事项</h2>
       <Typography.Text type="secondary" className="director-caption" style={{ minWidth: 0, whiteSpace: 'normal' }}>
         按项目对接人负责的新品数量排行
       </Typography.Text>

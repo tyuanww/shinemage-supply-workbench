@@ -38,7 +38,7 @@ export function CauseFilter(props: {
     ...BOTTLENECK_CAUSES.map((cause) => ({ value: cause, label: `${CAUSE_LABEL[cause]} ${formatQuantity(props.counts[cause])}` })),
   ];
   return (
-    <Flex vertical align="start" gap={space[1]} role="group" aria-label="当前卡点清单">
+    <Flex align="center" wrap gap={space[1]} role="group" aria-label="当前卡点清单">
       <Select<BottleneckCause | ''> aria-label="卡点原因" value={props.cause ?? ''} virtual={false}
         options={options} style={{ minWidth: 168 }} onChange={(cause) => props.onSearch({ cause: cause === '' ? null : cause })} />
       <Typography.Text style={{ color: text.tertiary, fontSize: fontSize.meta }}>按当前阶段、停留天数和逾期筛选的全部批次统计</Typography.Text>

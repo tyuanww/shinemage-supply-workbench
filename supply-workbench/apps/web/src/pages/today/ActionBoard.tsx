@@ -4,7 +4,8 @@ import { CopyOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { ACTION_LANES, type ActionDetail, type BoardGroup, type BoardRow, type QuickAction } from '../../features/today/index.js';
 import { useCanWrite } from '../../shared/actor.js';
-import { fontSize } from '../../theme/tokens.js';
+import { fontSize, space } from '../../theme/tokens.js';
+import { surfaceStyle } from '../../shared/ui/page.js';
 import { ActionPagination, ActionResult, batchCopy, type ActionPageControls } from './ActionControls.js';
 import { ActionToolbar, type ActionToolbarProps } from './ActionToolbar.js';
 import type { ReceiptWork } from './TodayAgenda.js';
@@ -28,6 +29,7 @@ export type ActionBoardProps = ActionToolbarProps & {
   readonly internalCards?: readonly ReactNode[] | undefined;
   readonly internalPagination?: ReactNode;
   readonly shortcuts?: ReactNode;
+  readonly summary?: ReactNode;
   readonly boardFocusId?: string | null;
   readonly selectedLane?: ActionLane | undefined;
   readonly onSelectLane?: (lane: ActionLane) => void;
@@ -43,16 +45,32 @@ export function ActionBoard(props: ActionBoardProps): ReactNode {
   const layout = displayed ?? props;
   const isList = resultView(layout) === 'list';
   const main = <Flex vertical className={isList ? 'today-action-main today-workspace-results today-list-panel' : 'today-action-main'}>
-    <ActionToolbar {...props} />
     <ActionView layout={layout} displayed={displayed} current={props} isList={isList} />
   </Flex>;
   return <section id="today-chase" className="today-jump-target" tabIndex={-1} aria-label="工作台待办">
-    <TodaySplit className="today-actions-layout" defaultPrimary={76}
-      label="调整行动清单与事项助手宽度" primary={main}
-      secondary={layout.shortcuts === undefined ? undefined :
-        <div className="today-action-assistant-slot" inert={displayed !== props}>{layout.shortcuts}</div>} />
+    <style>{actionLayoutStyle}</style>
+    <Flex vertical gap={space[3]}>
+      <div className="today-action-controls" style={surfaceStyle()}>
+        <ActionToolbar {...props} />
+      </div>
+      {props.summary}
+      <TodaySplit className="today-actions-layout" defaultPrimary={76}
+        label="调整行动清单与事项助手宽度" primary={main}
+        secondary={layout.shortcuts === undefined ? undefined :
+          <div className="today-action-assistant-slot" inert={displayed !== props}>{layout.shortcuts}</div>} />
+    </Flex>
   </section>;
 }
+
+const actionLayoutStyle = `
+  .today-action-controls > .today-toolbar { border-block-end: 0; }
+  .today-action-controls > :is(.today-touch:not(.today-toolbar), [role="status"]) {
+    padding: 0 ${space[2]}px ${space[1]}px;
+  }
+  @container today-workspace (width > 22rem) {
+    #today-chase .today-action-summary { --metric-height: 76px; --metric-padding: ${space[1]}px ${space[2]}px; }
+  }
+`;
 
 function useDisplayedResults(props: ActionBoardProps) {
   const [lastSettled, setLastSettled] = useState<ActionBoardProps>();

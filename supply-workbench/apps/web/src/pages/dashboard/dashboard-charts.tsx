@@ -31,9 +31,9 @@ export function BuyerLoadSummary(input: { readonly inputs: DashboardLoad['buyers
     <MetricStrip
       ariaLabel="采购负荷汇总"
       items={[
-        { key: 'open', label: '开放批次', value: open, tone: 'neutral' },
-        { key: 'overdue', label: '逾期', value: overdue, tone: 'danger' },
-        { key: 'missing', label: '缺确认日期', value: missing, tone: 'warning' },
+        { key: 'open', label: '开放批次', value: open, unit: '批', tone: 'neutral' },
+        { key: 'overdue', label: '逾期', value: overdue, unit: '批', tone: 'danger' },
+        { key: 'missing', label: '缺确认日期', value: missing, unit: '批', tone: 'warning' },
       ]}
     />
   );

@@ -7,7 +7,7 @@ import type { ShellView } from '../../features/shell/index.js';
 import { failureText, readFailureOf } from '../../shared/api/reads.js';
 import { MetricStrip, type MetricItem } from '../../shared/ui/analytics.js';
 import { navGlyph } from '../../shared/ui/nav-glyph.js';
-import { bg, border, brand, radiusCard, space } from '../../theme/tokens.js';
+import { space } from '../../theme/tokens.js';
 import { WorkDetails } from './WorkDetails.js';
 import { WorkRiskDrawer } from './WorkRiskDrawer.js';
 import { homeRiskStore, homeScopeLabel, homeWorkParams, type HomeWorkLocation } from './home-location.js';
@@ -33,13 +33,10 @@ function useWorkRegister(today: LocalDate) {
 function Shortcuts() {
   const { nav } = useOutletContext<ShellView>();
   const routes = nav.filter((row) => row.to !== '/home');
-  return <nav aria-label="可用功能" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 88px), 1fr))', gap: space[1] }}>
-    {routes.map((row) => <Link key={row.to} to={row.destinations?.[0]?.to ?? row.to}
-      style={{ background: bg.surface, border: `1px solid ${border}`, borderRadius: radiusCard, color: brand[800], paddingBlock: space[2] }}>
-      <Flex vertical align="center" justify="center" gap={space[1]}>
-        <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>{navGlyph(row.to)}</span>
-        <span>{row.label}</span>
-      </Flex>
+  return <nav aria-label="可用功能" className="director-shortcuts">
+    {routes.map((row) => <Link key={row.to} to={row.destinations?.[0]?.to ?? row.to}>
+      <span aria-hidden="true">{navGlyph(row.to)}</span>
+      {row.label}
     </Link>)}
   </nav>;
 }

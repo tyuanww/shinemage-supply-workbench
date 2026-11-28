@@ -49,7 +49,8 @@ export function WorkDetails({ rows, owners, location, onLocationChange }: {
   return <section className="director-work-details" aria-label="事项跟踪明细"><Card size="small" title={
     <div className="director-work-header">
       <Flex align="baseline" gap={space[1]}>
-        <span>事项跟踪明细</span><Typography.Text type="secondary" className="director-caption" role="status">{filtered.length} 件</Typography.Text>
+        <h2 className="director-heading">事项跟踪明细</h2>
+        <Typography.Text type="secondary" className="director-caption" role="status">{filtered.length} 件</Typography.Text>
       </Flex>
       <WorkFilters owners={owners} filter={filter} isSearchOpen={isSearchOpen}
         onFilter={(next) => onLocationChange({ ...location, filter: next, page: 1 })}

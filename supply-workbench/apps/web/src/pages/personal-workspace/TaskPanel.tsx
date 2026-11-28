@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { CalendarOutlined, ProjectOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import { Button, Card, Empty, Flex, Typography } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -18,6 +18,7 @@ type TaskPanelProps = {
   onScope: (scope: MetricScope) => void;
   onOpen: (id: string) => void;
   onOpenEvent: (id: string) => void;
+  overview: ReactNode;
 };
 
 type View = 'list' | 'board' | 'calendar';
@@ -109,12 +110,15 @@ export function TaskPanel(props: TaskPanelProps) {
     filters, scope: props.scope, onChange: changeFilters, onClear: view === 'list' && tasks.length === 0 ? undefined : onClear,
   };
   return (
-    <Card size="small" className="personal-task-panel">
+    <Flex vertical gap={space[3]} className="personal-task-panel">
       <style>{taskStyles}</style>
-      <Flex vertical gap={space[2]}>
+      <Card size="small">
         <TaskToolbar view={view} onView={setView} controls={controls} />
+      </Card>
+      {props.overview}
+      <Card size="small">
         <TaskResults view={view} month={month} onMonth={setMonth} data={{ ...props, tasks }} onClear={onClear} />
-      </Flex>
-    </Card>
+      </Card>
+    </Flex>
   );
 }

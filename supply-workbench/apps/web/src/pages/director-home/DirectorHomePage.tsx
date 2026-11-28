@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { apiErrorMessage, apiGetWithSignal } from '../../shared/api/client.js';
 import { businessTimeZone } from '../../shared/business-time-zone.js';
-import { WorkbenchPage } from '../../shared/ui/page.js';
+import { surfaceStyle, WorkbenchPage } from '../../shared/ui/page.js';
 import { meetingStoreLabels } from '../../features/reporting/index.js';
 import { space } from '../../theme/tokens.js';
 import { projectStyles } from './director-projects.styles.js';
@@ -69,7 +69,8 @@ function BrandButtons({ names, scope, onChange }: {
   readonly names: string[]; readonly scope: BrandScope; readonly onChange: (value: BrandScope) => void;
 }) {
   const choices: [BrandScope, string][] = [['all', '全部店铺'], ...names.map((name): [BrandScope, string] => [`brand:${name}`, name]), ['unassigned', '未分店铺']];
-  return <Flex role="group" aria-label="店铺范围" wrap align="center" gap={space[1]}>
+  return <Flex className="director-store-filters" role="group" aria-label="店铺范围" wrap align="center" gap={space[1]}
+    style={surfaceStyle()}>
     {choices.map(([value, label]) => <Button key={value} aria-pressed={value === scope} type={value === scope ? 'primary' : 'default'}
       onClick={() => onChange(value)}>{label}</Button>)}
     <ProcurementCutoff />
