@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
-import { Alert, Button, Flex, Form, Input, Result, Skeleton, Tag, Typography } from 'antd';
-import { FeishuPublishResultSchema, WeeklyReportDetailSchema, WeeklyReportListItemSchema, WeeklyReportSchema, listResponseSchema, type WeeklyReport, type WeeklyReportDetail, type WeeklyReportListItem } from '@sw/contracts';
+import { Alert, Button, Card, Flex, Form, Input, Result, Skeleton, Tag, Typography } from 'antd';
+import { FeishuPublishResultSchema, WeeklyReportDetailSchema, WeeklyReportListItemSchema, WeeklyReportSchema, listResponseSchema, type WeeklyReportDetail, type WeeklyReportListItem } from '@sw/contracts';
 import { apiDownload, apiErrorMessage, apiGet, apiSend } from '../../shared/api/client.js';
-import { feishuButton, printStyle } from '../../features/reporting/index.js';
+import { feishuButton } from '../../features/reporting/index.js';
 import { useCanWrite } from '../../shared/actor.js';
-import { PageHeader, WorkbenchPage } from '../../shared/ui/page.js';
-import { horizontalFormLayout } from '../../shared/ui/form.js';
+import { WorkbenchPage } from '../../shared/ui/page.js';
 import type { UiNotice } from '../../shared/ui/notice.js';
-import { SectionGroup } from '../../shared/ui/section.js';
 import { space } from '../../theme/tokens.js';
 import { ReportHistory } from './report-history.js';
 import { ReportSections } from './report-sections.js';
+import './reports.css';
+
+export { ReportPrintPage } from './ReportPrintPage.js';
 
 const fileSchema = {
   safeParse(value: unknown) {
@@ -70,11 +71,11 @@ function ReportListBody(props: {
 }) {
   const { items, message, canGenerate } = props;
   return (
-    <>
+    <Flex vertical gap={space[3]} className="report-workspace">
+      {message === null ? null : <Alert type={message.kind} showIcon title={message.text} />}
       {canGenerate ? <ReportForm setItems={props.setItems} setMessage={props.setMessage} /> : null}
       <ReportHistory items={items} {...(canGenerate ? { onFocusWeek: () => document.getElementById(REPORT_WEEK_INPUT_ID)?.focus() } : {})} />
-      {message === null ? null : <Alert type={message.kind} showIcon title={message.text} />}
-    </>
+    </Flex>
   );
 }
 
@@ -91,11 +92,11 @@ function ReportForm({ setItems, setMessage }: {
     setCreating(true);
     void createReport({ weekStart, setItems, setMessage }).finally(() => setCreating(false));
   }
-  return <SectionGroup title="生成周报">
+  return <Card className="report-compose">
+    <Typography.Title level={2} style={{ marginTop: 0 }}>生成周报</Typography.Title>
     <Form<{ readonly weekStart: string }>
-      {...horizontalFormLayout}
+      layout="vertical"
       key={requestedWeekStart}
-      className="settings-form"
       initialValues={{ weekStart: initialWeekStart }}
       scrollToFirstError={{ focus: true }}
       onFinish={submit}
@@ -107,11 +108,11 @@ function ReportForm({ setItems, setMessage }: {
       ]}>
         <Input id={REPORT_WEEK_INPUT_ID} type="date" style={{ width: 160, maxWidth: '100%' }} />
       </Form.Item>
-      <Form.Item label=" " colon={false}>
+      <Form.Item style={{ marginBottom: 0 }}>
         <Button type="primary" htmlType="submit" loading={isCreating} disabled={isCreating}>生成全店周报</Button>
       </Form.Item>
     </Form>
-  </SectionGroup>;
+  </Card>;
 }
 
 export function ReportDetailPage() {
@@ -160,21 +161,35 @@ function ReportDetailContent(input: {
   if (!input.isLoaded) return <Skeleton active paragraph={{ rows: 6 }} />;
   if (input.report === null) return <Result status="error" title="周报没有读出来" subTitle={input.message?.text || '检查登录或网络后重试。'} extra={<Button type="primary" onClick={input.load}>重试</Button>} />;
   return (
-    <>
-      <SectionGroup title={`${input.report.weekStart} 到 ${input.report.weekEnd}`} meta={`全店 · 逾期 ${input.report.data.overview.overdue.value}`}>
-        <Flex gap={space[1]} align="center" wrap>
-          {input.report.supersededBy === null ? <Tag color="success">当前版本</Tag> : <Tag>历史版本</Tag>}
-          <Typography.Text type="secondary">生成于 {new Date(input.report.generatedAt).toLocaleString('zh-CN')}</Typography.Text>
-          {canExport ? <Button loading={input.exporting === 'xlsx'} disabled={input.exporting !== null} onClick={() => { input.setExporting('xlsx'); void download({ id: input.id, format: 'xlsx', setMessage: input.setMessage }).finally(() => input.setExporting(null)); }}>导出 Excel</Button> : null}
-          {canExport ? <Button loading={input.exporting === 'pdf'} disabled={input.exporting !== null} onClick={() => { input.setExporting('pdf'); void download({ id: input.id, format: 'pdf', setMessage: input.setMessage }).finally(() => input.setExporting(null)); }}>导出 PDF</Button> : null}
-          {canPublish ? <FeishuPublish configured={input.isConfigured} isPending={input.isPublishing} onPublish={() => { void publish({ id: input.id, configured: input.isConfigured, setMessage: input.setMessage, setPublishing: input.setPublishing }); }} /> : null}
-          <Button href={`/reports/${input.id}/print`}>打印页</Button>
+    <div className="report-workspace">
+      {input.message === null ? null : <Alert type={input.message.kind} showIcon title={input.message.text} style={{ marginBottom: space[3] }} />}
+      <Card className="report-summary" style={{ marginBottom: space[3] }}>
+        <Flex vertical gap={space[2]}>
+          <ReportIdentity report={input.report} />
+          <Flex gap={space[1]} align="center" wrap className="report-actions">
+            {canExport ? <Button loading={input.exporting === 'xlsx'} disabled={input.exporting !== null} onClick={() => { input.setExporting('xlsx'); void download({ id: input.id, format: 'xlsx', setMessage: input.setMessage }).finally(() => input.setExporting(null)); }}>导出 Excel</Button> : null}
+            {canExport ? <Button loading={input.exporting === 'pdf'} disabled={input.exporting !== null} onClick={() => { input.setExporting('pdf'); void download({ id: input.id, format: 'pdf', setMessage: input.setMessage }).finally(() => input.setExporting(null)); }}>导出 PDF</Button> : null}
+            <Button href={`/reports/${input.id}/print`}>打印页</Button>
+            {canPublish ? <FeishuPublish configured={input.isConfigured} isPending={input.isPublishing} onPublish={() => { void publish({ id: input.id, configured: input.isConfigured, setMessage: input.setMessage, setPublishing: input.setPublishing }); }} /> : null}
+          </Flex>
         </Flex>
-      </SectionGroup>
+      </Card>
       <ReportSections data={input.report.data} />
-      {input.message === null ? null : <Alert type={input.message.kind} showIcon title={input.message.text} />}
-    </>
+    </div>
   );
+}
+
+function ReportIdentity({ report }: { readonly report: WeeklyReportDetail }) {
+  return <>
+    <Flex gap={space[1]} align="baseline" wrap>
+      <Typography.Title level={2} style={{ margin: 0 }}>{report.weekStart} 到 {report.weekEnd}</Typography.Title>
+      <Typography.Text type="secondary">全店</Typography.Text>
+    </Flex>
+    <Flex gap={space[1]} align="center" wrap>
+      {report.supersededBy === null ? <Tag color="success">当前版本</Tag> : <Tag>历史版本</Tag>}
+      <Typography.Text type="secondary">生成于 {new Date(report.generatedAt).toLocaleString('zh-CN')}</Typography.Text>
+    </Flex>
+  </>;
 }
 
 export function FeishuPublish(props: {
@@ -188,38 +203,8 @@ export function FeishuPublish(props: {
   return (
     <>
       <Button disabled={button.disabled} loading={props.isPending} onClick={props.onPublish}>写入飞书文档</Button>
-      {button.hint === '' ? null : <p>{button.hint}</p>}
+      {button.hint === '' ? null : <Typography.Text type="secondary">{button.hint}</Typography.Text>}
     </>
-  );
-}
-
-export function ReportPrintPage() {
-  const params = useParams();
-  const [report, setReport] = useState<WeeklyReport | null>(null);
-  const [error, setError] = useState('');
-  const [isLoaded, setLoaded] = useState(false);
-  const id = params.id ?? '';
-  const load = () => {
-    if (id === '') {
-      setError('缺少周报编号。');
-      setLoaded(true);
-      return;
-    }
-    setLoaded(false);
-    setError('');
-    void apiGet(`/api/v1/reports/weekly/${encodeURIComponent(id)}`, WeeklyReportDetailSchema)
-      .then((value) => { setReport(value); setLoaded(true); })
-      .catch((caught: unknown) => { setReport(null); setError(apiErrorMessage(caught) ?? '周报没有读出来。'); setLoaded(true); });
-  };
-  useEffect(() => { load(); }, [id]);
-  return (
-    <main className="report-print">
-      <style>{printStyle()}</style>
-      <PageHeader title="周报" showIdentity browserTitle={report === null ? '周报打印' : `周报打印 ${report.weekStart}`} />
-      {!isLoaded ? <Skeleton active paragraph={{ rows: 8 }} /> : null}
-      {isLoaded && report === null ? <Result status="error" title="周报没有读出来" subTitle={error || '检查登录或网络后重试。'} extra={<Button type="primary" onClick={load}>重试</Button>} /> : null}
-      {isLoaded && report !== null ? <><p>全店 · {report.weekStart} 到 {report.weekEnd}</p><ReportSections data={report.data} print /></> : null}
-    </main>
   );
 }
 

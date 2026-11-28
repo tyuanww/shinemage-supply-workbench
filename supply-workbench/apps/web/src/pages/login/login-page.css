@@ -1,0 +1,29 @@
+.login-page {
+  display: grid;
+  place-items: center;
+  min-block-size: 100svh;
+  padding: 16px;
+  background: var(--ant-color-bg-layout);
+}
+
+.login-card.ant-card {
+  inline-size: min(100%, 400px);
+}
+
+.login-card .ant-card-body {
+  padding: clamp(16px, 5vw, 24px);
+}
+
+.login-identity {
+  display: grid;
+  gap: 8px;
+}
+
+.login-identity img {
+  object-fit: contain;
+  object-position: left;
+}
+
+.login-identity .login-title.ant-typography {
+  margin: 0;
+}

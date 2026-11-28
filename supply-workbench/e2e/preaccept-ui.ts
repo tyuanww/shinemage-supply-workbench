@@ -422,6 +422,7 @@ async function checkManagementNavigation({ manager, lead, buyer, reviewer, repor
   await lead.goto(new URL(reportPath + '/print', origin).href);
   await lead.getByRole('heading', { name: '管理周会 · 达肤妍', exact: true }).waitFor();
   assert.equal(await lead.getByRole('navigation', { name: '管理视图' }).count(), 0);
+  await checkReportPaper(lead);
 
   const forbidden = { name: '这个角色看不到这页。', exact: true };
   await buyer.goto(new URL(reportPath + '/print', origin).href);
@@ -430,6 +431,26 @@ async function checkManagementNavigation({ manager, lead, buyer, reviewer, repor
   await reviewer.getByRole('heading', forbidden).waitFor();
   await reviewer.goto(new URL('/progress', origin).href);
   return { manager: ['/dashboard', '/reports', reportPath], leadHome: '/reports', phoneWidth: 320, deniedRoles: ['buyer', 'reviewer'] };
+}
+
+async function checkReportPaper(page: Page) {
+  await page.emulateMedia({ media: 'print', colorScheme: 'dark' });
+  try {
+    const paper = await page.locator('main.report-print').evaluate((main) => ({
+      background: getComputedStyle(main).backgroundColor,
+      scheme: getComputedStyle(main).colorScheme,
+      header: getComputedStyle(main.querySelector('thead') ?? main).display,
+      row: getComputedStyle(main.querySelector('tbody tr') ?? main).breakInside,
+    }));
+    assert.deepEqual(paper, { background: 'rgb(255, 255, 255)', scheme: 'light', header: 'table-header-group', row: 'avoid' });
+    await page.screenshot({ path: join(out, 'weekly-print-320.png'), animations: 'disabled' });
+    if (headless) {
+      const pdf = await page.pdf({ path: join(out, 'weekly-print-a4.pdf'), preferCSSPageSize: true });
+      assert.equal(pdf.subarray(0, 4).toString(), '%PDF');
+    }
+  } finally {
+    await page.emulateMedia({ media: null, colorScheme: null });
+  }
 }
 
 async function checkShell(page: Page, entry: { readonly asset: string; readonly sha256: string }) {

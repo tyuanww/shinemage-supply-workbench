@@ -48,9 +48,9 @@ type SettingsValues = {
 
 export function UsersPanel(input: UsersPanelProps) {
   return (
-    <Flex vertical gap={space[5]} style={{ width: '100%' }}>
+    <Flex vertical gap={space[3]} style={{ width: '100%' }}>
       <UserForm onDone={input.onRefresh} setMessage={input.setMessage} />
-      <SettingsGroup title="现有用户">
+      <SettingsGroup title="现有用户" meta={`${input.users.length} 人`}>
         <UserRows
           users={input.users}
           onRefresh={input.onRefresh}
@@ -144,7 +144,7 @@ export function ThresholdPanel(input: ThresholdPanelProps) {
 
 export function AuditPanel(input: AuditPanelProps) {
   return (
-    <SettingsGroup title="变更记录">
+    <SettingsGroup title="变更记录" meta={`${input.audit.length} 条`}>
       <Flex vertical style={{ width: '100%' }}>
         {input.audit.map((entry) => (
           <Flex key={entry.id} vertical gap={space[1]} style={rowStyle()}>

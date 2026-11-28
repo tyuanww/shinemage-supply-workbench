@@ -1,13 +1,15 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { Typography } from 'antd';
+import { Flex, Typography } from 'antd';
+import { surfaceStyle } from '../../shared/ui/page.js';
 import { border, space } from '../../theme/tokens.js';
 
-export function SettingsGroup(input: { readonly title: string; readonly children: ReactNode }) {
+export function SettingsGroup(input: { readonly title: string; readonly meta?: string; readonly children: ReactNode }) {
   return (
-    <section style={{ marginBottom: space[5] }}>
-      <Typography.Title level={2} style={{ margin: 0, marginBottom: space[3] }}>
-        {input.title}
-      </Typography.Title>
+    <section style={{ ...surfaceStyle(), padding: space[3] }}>
+      <Flex align="baseline" wrap gap={space[1]} style={{ marginBottom: space[2] }}>
+        <Typography.Title level={2} style={{ margin: 0 }}>{input.title}</Typography.Title>
+        {input.meta === undefined ? null : <Typography.Text type="secondary">{input.meta}</Typography.Text>}
+      </Flex>
       {input.children}
     </section>
   );
