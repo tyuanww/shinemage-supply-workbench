@@ -1,4 +1,4 @@
-import { ClockCircleOutlined, FilterOutlined } from '@ant-design/icons';
+import { AppstoreOutlined, ClockCircleOutlined, FilterOutlined, InboxOutlined, ShoppingOutlined, ToolOutlined } from '@ant-design/icons';
 import { Button, Card, Dropdown, Empty, Flex, Select, Timeline, Typography } from 'antd';
 import { useId, useState, type ReactNode } from 'react';
 import { WorkItemStatusSchema } from '@sw/contracts';
@@ -25,6 +25,12 @@ const projectViews = [
 const managementModes = [{ label: '项目进度', value: 'progress' }, { label: '需要协调', value: 'coordination' }];
 const stageKeys: readonly ProjectStageFilter[] = ['development', 'ordered', 'received', 'review'];
 const stages = stageKeys.map((value) => ({ value, label: displayedProjectStages[value] }));
+const stageIcons = {
+  development: <ToolOutlined aria-hidden />,
+  ordered: <ShoppingOutlined aria-hidden />,
+  received: <InboxOutlined aria-hidden />,
+  review: <ClockCircleOutlined aria-hidden />,
+} satisfies Record<ProjectStageFilter, ReactNode>;
 
 type Overview = {
   readonly filters: DevelopmentFilters;
@@ -87,10 +93,13 @@ function OverviewToolbar({ count, view, ...props }: OverviewFilterProps & { read
   const { write, isCoordinating } = props;
   const presentation = <ViewSwitch aria-label="新品项目视图" options={projectViews} value={view}
     onChange={(value) => write('developmentOverview', value)} />;
-  const heading = <Flex align="baseline" gap={8}>
-    <Typography.Title level={2}>{props.isMine ? '我的项目' : '新品项目'}</Typography.Title>
-    <Typography.Text type="secondary" className="development-project-count" role="status">{count} 个项目</Typography.Text>
-  </Flex>;
+  const heading = <>
+    <span className="planning-heading-icon" aria-hidden="true"><AppstoreOutlined /></span>
+    <Flex align="baseline" wrap gap={8}>
+      <Typography.Title level={2}>{props.isMine ? '我的项目' : '新品项目'}</Typography.Title>
+      <Typography.Text type="secondary" className="development-project-count" role="status">{count} 个项目</Typography.Text>
+    </Flex>
+  </>;
   const management = props.isManagement ? <ViewSwitch aria-label="新品管理视图" options={managementModes}
     value={isCoordinating ? 'coordination' : 'progress'} onChange={(value) => write('developmentFocus', value)} /> : null;
   return <Card size="small" className="development-toolbar">
@@ -116,19 +125,20 @@ function OverviewFilters({ filters, period, storePicker, isManagement, projects,
   const id = useId();
   const [isFiltersOpen, setFiltersOpen] = useState(false);
   return <>
+    <div className="development-toolbar-header">
+      <div className="development-overview-heading">{heading}</div>
+      {createAction}
+    </div>
     <div className="development-toolbar-controls">
-      <div className="development-overview-heading">{heading}{isPhone ? createAction : null}</div>
-      {management}
+      <div className="development-view-controls">{management}{presentation}</div>
       <DevelopmentPeriodControls {...{ period, write, isPhone }} actions={<div className="development-quick-actions">
         <DevelopmentSearch value={filters.keyword} onSearch={(value) => write('planSearch', value || null)} />
         <Button className="development-filter-toggle" aria-expanded={isFiltersOpen} aria-controls={id}
           aria-description={hasSecondaryFilters ? '已应用筛选' : undefined} type={hasSecondaryFilters ? 'primary' : 'default'}
           icon={<FilterOutlined aria-hidden />} onClick={() => setFiltersOpen((value) => !value)}>筛选</Button>
       </div>} />
-      {isPhone ? null : <div className="development-toolbar-end">{presentation}{createAction}</div>}
     </div>
     <div className="development-filters" id={id} hidden={!isFiltersOpen}>
-      {isPhone ? <div className="development-display-options">{presentation}</div> : null}
       {storePicker}
       {isManagement ? <Select aria-label="项目负责人" placeholder="全部负责人" value={filters.productLead} allowClear
         options={groupDevelopmentByLead(projects).map((lead) => ({ value: lead.id, label: lead.name }))}
@@ -171,7 +181,7 @@ function StageSummary({ projects, stage, write }: Pick<Overview, 'projects' | 'w
   const counts: Record<ProjectStageFilter, number> = { development: 0, ordered: 0, received: 0, review: 0 };
   for (const { project } of projects) counts[projectStageFilter(project)] += 1;
   return <div className="weekly-delivery-summary development-stage-summary" role="group" aria-label="按项目阶段筛选">
-    {stages.map(({ label, value }) => <PlanningMetric key={value} title={label} unit="个"
+    {stages.map(({ label, value }) => <PlanningMetric key={value} title={label} unit="个" icon={stageIcons[value]}
       value={counts[value]} isSelected={stage === value}
       onClick={() => write('developmentStage', stage === value ? null : value)} />)}
   </div>;

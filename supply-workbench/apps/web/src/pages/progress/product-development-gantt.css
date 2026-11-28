@@ -1,7 +1,7 @@
 .development-gantt {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: 16px;
   min-inline-size: 0;
   container-type: inline-size;
 }
@@ -90,10 +90,13 @@
 .development-projects-without-rows:only-child > li:first-child { border-block-start: 0; }
 .development-projects-without-rows .ant-typography { display: block; font-size: 12px; }
 .development-gantt .planning-group-title { max-inline-size: min(100%, 58cqi); }
-.development-gantt .planning-legend { padding-inline: 12px; }
+.development-gantt .planning-legend { padding: 8px 16px; }
 .development-gantt .planning-gantt-scroll { scroll-padding-inline-start: var(--development-gantt-sticky, 246px); }
 .development-gantt .planning-gantt { inline-size: fit-content; min-inline-size: 100%; }
-.development-gantt .planning-axis-day { flex-direction: column; gap: 0; white-space: nowrap; }
+.development-gantt .planning-axis-day { flex-direction: column; gap: 0; min-block-size: 42px; white-space: nowrap; }
+.development-gantt .planning-axis-day::first-line { font-weight: 600; }
+.development-gantt .planning-row-title { color: var(--ant-color-text); }
+.development-gantt .planning-group-title { color: var(--ant-color-text); }
 
 @container (width < 1142px) {
   .development-gantt-pan { display: inline; }

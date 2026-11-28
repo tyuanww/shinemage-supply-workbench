@@ -1,5 +1,6 @@
 import { CheckOutlined } from '@ant-design/icons';
 import { Button } from 'antd';
+import type { ReactNode } from 'react';
 import type { WeeklyDeliveryBucket, weeklyDelivery } from './weekly-delivery.js';
 import './weekly-delivery.css';
 
@@ -15,12 +16,14 @@ export function WeeklyDeliverySummary({ delivery: { counts, titles }, bucket, on
   </section>;
 }
 
-export function PlanningMetric({ title, value, unit, isSelected, onClick }: {
+export function PlanningMetric({ title, value, unit, icon, isSelected, onClick }: {
   readonly title: string; readonly value: number; readonly unit: string; readonly isSelected: boolean; readonly onClick: () => void;
+  readonly icon?: ReactNode;
 }) {
   return <Button className="weekly-delivery-card" aria-label={`${title} ${value} ${unit}`} aria-pressed={isSelected} onClick={onClick}>
     <span className="weekly-delivery-label">{title}</span>
     <span className="weekly-delivery-value">{value}<span className="weekly-delivery-unit">{unit}</span></span>
+    {icon === undefined ? null : <span className="planning-metric-icon" aria-hidden="true">{icon}</span>}
     {isSelected ? <CheckOutlined className="weekly-delivery-selected" aria-hidden="true" /> : null}
   </Button>;
 }

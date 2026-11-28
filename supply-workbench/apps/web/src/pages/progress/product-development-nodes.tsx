@@ -4,9 +4,9 @@ import { useCallback, useLayoutEffect, useRef, useState, type DragEvent, type Ke
 import { WorkItemStatusSchema } from '@sw/contracts';
 import type { LocalDate } from '@sw/domain';
 import { TaskTagView, WorkItemStatusTag } from '../../features/plan/index.js';
-import { canSetStatus, workItemStatusLabel, type WorkItemStatus } from '../../features/today/index.js';
+import { canSetStatus, workItemStatusLabel, workItemStatusTone, type WorkItemStatus } from '../../features/today/index.js';
 import { ApiError, apiErrorMessage } from '../../shared/api/client.js';
-import { space } from '../../theme/tokens.js';
+import { space, statusColor } from '../../theme/tokens.js';
 import { planningRowTriggerId } from './planning-navigation.js';
 import type { PlanningSource } from './planning-rows.js';
 import { updateDevelopmentNode } from './product-development-api.js';
@@ -167,10 +167,14 @@ function DevelopmentNodeLane({ status, nodes, open, drag, isSaving, changeStatus
     onDragOver={isValidDrop ? (event) => drag.dragOver(event, status) : undefined}
     onDragLeave={isValidDrop ? (event) => drag.leave(event, status) : undefined}
     onDrop={isValidDrop ? (event) => drag.drop(event, status) : undefined}
-    title={<Typography.Title level={3}>{workItemStatusLabel(status)} <span>{nodes.length}</span></Typography.Title>}>
+    title={<div className="development-node-lane-heading">
+      <span className="development-node-lane-marker" style={{ color: statusColor[workItemStatusTone(status)].text }} aria-hidden="true" />
+      <Typography.Title level={3}>{workItemStatusLabel(status)}</Typography.Title>
+      <span className="development-node-lane-count">{nodes.length}</span>
+    </div>}>
     {nodes.length === 0 ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} className="development-empty" description="暂无节点" />
       : nodes.map((view) => <DevelopmentNodeRow key={view.node.id} view={view} open={open}
-        isDragged={view.node.id === dragged?.node.id}
+        boardCard={true} isDragged={view.node.id === dragged?.node.id}
         actions={!view.project.canManage ? undefined : <NodeStatusActions view={view} isSaving={isSaving}
           changeStatus={(next, trigger) => void changeStatus({ view, status: next, trigger })}
           startDrag={(event) => drag.start(event, view)} endDrag={drag.end} />} />)}
@@ -250,12 +254,13 @@ export function DevelopmentNodeTimeline({ nodes, open, showProject = false, coor
   }))} />;
 }
 
-function DevelopmentNodeRow({ view, open, showProject = false, showStart = false, actions, isDragged, coordinationDate }: {
+function DevelopmentNodeRow({ view, open, showProject = false, showStart = false, actions, boardCard = false, isDragged, coordinationDate }: {
   readonly view: DevelopmentNodeView;
   readonly open: OpenDevelopmentNode;
   readonly showProject?: boolean;
   readonly showStart?: boolean;
   readonly actions?: ReactNode;
+  readonly boardCard?: boolean;
   readonly isDragged?: boolean;
   readonly coordinationDate?: LocalDate | undefined;
 }): ReactNode {
@@ -263,10 +268,10 @@ function DevelopmentNodeRow({ view, open, showProject = false, showStart = false
   const item = coordinationDate === undefined ? null : developmentNodeCoordination({ node, today: coordinationDate });
   const trigger = developmentNodeTrigger(view);
   return <section className="development-node-row" data-dragged={isDragged || undefined}>
-    <Flex align="center" wrap gap={space[1]}>
+    <Flex align="center" wrap gap={space[1]} className="development-node-title">
       <Button type="link" id={trigger} aria-haspopup="dialog" className="development-node-open"
         onClick={() => open({ kind: 'development', project, node }, trigger)}>{node.title}</Button>
-      {item === null ? <WorkItemStatusTag status={node.status} /> : <DevelopmentCoordinationTag item={item} />}
+      {item === null ? boardCard ? null : <WorkItemStatusTag status={node.status} /> : <DevelopmentCoordinationTag item={item} />}
     </Flex>
     {coordinationDate === undefined ? <DevelopmentTimelineFacts {...{ view, showProject, showStart }} /> : <>
       {showProject ? <Typography.Text type="secondary">{project.title}</Typography.Text> : null}
