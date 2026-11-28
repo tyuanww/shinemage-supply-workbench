@@ -18,7 +18,7 @@
 @keyframes planning-search-reveal {
   from { opacity: 0; transform: translateY(-3px); }
 }
-.planning-toolbar-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; align-self: stretch; gap: 4px 8px; color: var(--ant-color-text-secondary); font-size: 12px; }
+.planning-toolbar-summary { display: flex; flex-direction: column; align-items: end; justify-content: center; align-self: stretch; gap: 2px; color: var(--ant-color-text-secondary); font-size: 12px; }
 .planning-result-context { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .planning-result-summary { border-inline-start: 1px solid var(--ant-color-border-secondary); padding-inline-start: 8px; }
 .planning-direct-filters, .planning-extra-filters:not([hidden]), .planning-applied-filters {
@@ -167,7 +167,10 @@
   .planning-toolbox[data-compact=true] .planning-direct-filters > .ant-btn { min-inline-size: 44px; padding-inline: 8px; column-gap: 4px; }
   .planning-compact-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block-start: 8px; padding-block-start: 8px; border-block-start: 1px solid var(--ant-color-border-secondary); }
   .planning-compact-summary .planning-applied-filters { margin-block-start: 0; }
-  .planning-compact-summary .planning-toolbar-summary { max-inline-size: 100%; margin-inline-start: auto; }
+  .planning-compact-summary .planning-toolbar-summary {
+    flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: end;
+    gap: 4px 8px; max-inline-size: 100%; margin-inline-start: auto;
+  }
   .planning-compact-summary .planning-result-summary { border-inline-start: 0; padding-inline-start: 0; }
   .planning-group-meta { text-align: end; margin-inline-start: auto; }
   .development-project-card[data-priority=true] > .development-project-header { min-block-size: 32px; }

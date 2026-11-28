@@ -169,3 +169,7 @@
   .development-filters { inline-size: 100%; }
   .development-filters > .ant-select { flex: 1 1 7rem; min-inline-size: 0; }
 }
+
+@media (max-width: 360px) {
+  .development-view-controls .ant-segmented-item-label { padding-inline: 8px; }
+}
