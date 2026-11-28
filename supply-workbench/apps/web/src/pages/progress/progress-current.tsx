@@ -265,7 +265,7 @@ function ProgressTable(props: ProgressTableProps) {
       }}
       {...(isPhone ? {} : { sticky: { offsetHeader: topBar } })}
       tableLayout="fixed"
-      columns={isPhone ? progressMobileColumns({ isNarrowPhone, lineOf, lineLink, overdueLink, now, showFullIdentity: origin === 'delivery' }) : progressColumns({ lines, lineLink, overdueLink, note, now })}
+      columns={isPhone ? progressMobileColumns({ isNarrowPhone, lineOf, lineLink, overdueLink, now }) : progressColumns({ lines, lineLink, overdueLink, note, now })}
       pagination={tablePagination({
         page: Math.min(props.page, Math.max(1, Math.ceil(props.rows.length / props.pageSize))),
         pageSize: props.pageSize,
