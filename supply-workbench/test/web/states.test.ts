@@ -6,6 +6,7 @@ import { TodayScreen } from '../../apps/web/src/pages/today/TodayBoard.js';
 import { DashboardPage } from '../../apps/web/src/pages/dashboard/DashboardPage.js';
 import { LineListPage } from '../../apps/web/src/pages/lines/list/LineListPage.js';
 import { ProgressPage } from '../../apps/web/src/pages/progress/ProgressPage.js';
+import { statusColor } from '../../apps/web/src/theme/tokens.js';
 
 const requireWeb = createRequire(new URL('../../apps/web/package.json', import.meta.url));
 
@@ -57,11 +58,11 @@ describe('缺值和状态', () => {
 
   it('实心 Tag 用浅边，描边 Tag 底透明', () => {
     const solid = render(StatusTag, { status: 'overdue' });
-    expect(solid).toContain('border-color:#ECBFBC');
-    expect(solid).toContain('background:#FEF3F2');
+    expect(solid).toContain(`border-color:${statusColor.danger.border}`);
+    expect(solid).toContain(`background:${statusColor.danger.bg}`);
     const outline = render(StatusTag, { status: 'confirmed' });
     expect(outline).toContain('background:transparent');
-    expect(outline).toContain('border-color:#1849A9');
+    expect(outline).toContain(`border-color:${statusColor.info.text}`);
   });
 
   it('状态 Tag 用领域词表文案，取消带删除线', () => {
