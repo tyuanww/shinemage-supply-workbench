@@ -111,6 +111,7 @@ async function checkCollapsedTodayBadge(page: Page, sidebar: Locator, attention:
   await page.keyboard.press('Tab');
   await today.focus();
   await attention.waitFor();
+  await tooltip.filter({ hasNotText: '全范围需关注 1000 项' }).first().waitFor({ state: 'hidden' });
   assert.equal(await tooltip.count(), 1);
   await page.keyboard.press('Escape');
   await attention.waitFor({ state: 'hidden' });
