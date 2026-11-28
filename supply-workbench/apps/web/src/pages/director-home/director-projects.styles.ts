@@ -13,7 +13,7 @@ export const projectStyles = `
 }
 .director-shortcuts > a:is(:hover, :focus-visible) { background: ${brand[100]}; }
 .director-shortcuts > a > span { display: flex; flex: none; }
-.director-heading { margin: 0; font-size: ${fontSize.section}px; line-height: 1.375; font-weight: 600; color: ${text.primary}; }
+.director-heading.ant-typography { margin: 0; font-size: ${fontSize.section}px; line-height: 1.375; font-weight: 600; color: ${text.primary}; }
 .director-podium { display: flex; justify-content: center; align-items: flex-end; gap: 8px; }
 .director-rank.ant-btn { display: flex; height: auto; flex: 1 1 0; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 4px 2px; cursor: pointer; background: transparent; border: 0; border-radius: 8px; color: inherit; font: inherit; }
 .director-rank:hover, .director-rank:focus-visible { background: var(--ant-color-fill-quaternary); }
