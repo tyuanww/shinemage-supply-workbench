@@ -168,8 +168,13 @@ async function checkAccountFocusExit(page: Page, origin: URL) {
 async function checkWithoutSettingsAccess(page: Page, origin: URL, name: string): Promise<void> {
   await page.goto(new URL('/settings', origin).href);
   await page.getByRole('heading', { name: '这个角色看不到这页。', exact: true }).waitFor();
-  const trigger = page.locator('aside[data-collapsed]').getByRole('button', { name, exact: true });
-  const logout = page.getByRole('button', { name: '退出', exact: true });
+  const isPhone = (page.viewportSize()?.width ?? 1440) < 768;
+  const drawer = page.getByRole('dialog', { name: '导航', exact: true });
+  const opener = page.getByRole('button', { name: '打开菜单', exact: true });
+  if (isPhone) await opener.click();
+  const sidebar = isPhone ? drawer : page.locator('aside[data-collapsed]');
+  const trigger = sidebar.getByRole('button', { name, exact: true });
+  const logout = sidebar.getByRole('button', { name: '退出', exact: true });
   const focused = page.locator(':focus');
   await trigger.press('Enter');
   await logout.waitFor();
@@ -183,6 +188,11 @@ async function checkWithoutSettingsAccess(page: Page, origin: URL, name: string)
   await page.keyboard.press('Escape');
   assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
   await trigger.and(focused).waitFor();
+  if (isPhone) {
+    await page.keyboard.press('Escape');
+    await drawer.waitFor({ state: 'hidden' });
+    await opener.and(focused).waitFor();
+  }
 }
 
 export async function checkAccountLogout(page: Page, origin: URL, expectFailure: (path: string) => void) {
