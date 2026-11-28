@@ -31,7 +31,7 @@ export function ProgressFilters({ filters, lines, oa, stay, drill, overdue, onOa
 }) {
   return (
     <Card size="small" style={{ marginBottom: space[3] }}>
-      <Flex gap={space[2]} wrap align="center" role="group" aria-label={isDelivery ? '店铺交付筛选' : '当前进度筛选'}>
+      <Flex gap={isDelivery ? space[2] : space[1]} wrap align="center" role="group" aria-label={isDelivery ? '店铺交付筛选' : '当前进度筛选'}>
         {filters}
         <ProgressOaFilter lines={lines} value={oa} onChange={onOa} />
         <Select

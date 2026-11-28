@@ -1,16 +1,16 @@
-import { Button, Card, Drawer, Empty, Flex, Select, Table, Tag, Typography, type TableColumnsType } from 'antd';
+import { Button, Card, Drawer, Empty, Flex, Select, Table, Typography, type TableColumnsType } from 'antd';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import type { ProjectProgress, ProjectProgressGroupView } from '@sw/contracts';
 import { useShellViewport } from '../../features/shell/index.js';
-import { workItemStatusLabel } from '../../features/today/index.js';
+import { WorkItemStatusTag } from '../../features/plan/index.js';
 import { useDetailFocusLink, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
 import { MetricStrip, type MetricItem } from '../../shared/ui/analytics.js';
-import { SectionGroup } from '../../shared/ui/section.js';
 import { StatusTag } from '../../shared/ui/widgets.js';
 import { drawerWide, space, statusColor, text } from '../../theme/tokens.js';
 import { scheduleRiskTaskPath } from '../../features/progress/index.js';
 import { riskHistoryIndex } from './schedule-risk-history.js';
+import './progress-presentation.css';
 
 const DIMENSIONS = { all: '全部维度', owner: '负责人', supplier: '供应商', factory: '工厂' } as const;
 type Dimension = keyof typeof DIMENSIONS;
@@ -40,16 +40,18 @@ export function ScheduleRiskPanel({ project, scopeLabels, isFiltered }: {
           riskMetric({ project, kind: 'overdue', onSelect: filters.select }),
           riskMetric({ project, kind: 'blocked', onSelect: filters.select }),
         ]} />
-        <SectionGroup title="任务分布" meta={project.details === undefined ? `${project.total} 条任务` : `状态截至 ${project.details.asOf}`}>
-          <Flex vertical gap={space[2]}>
-            <Select<Dimension> aria-label="分组维度" value={filters.dimension} options={dimensionOptions} onChange={filters.selectDimension} style={{ width: 160 }} />
-            <Table<ProgressRow> rowKey="key" size="small" {...tableScroll(isPhone)}
-              pagination={{ pageSize: GROUPS_PER_PAGE, current: filters.groupPage,
-                hideOnSinglePage: true, showSizeChanger: false, onChange: (page) => filters.selectPage({ key: 'groupPage', page }) }}
-              dataSource={filters.groups} columns={groupColumns({ isPhone, onSelect: (key) => filters.select({ kind: 'group', key }) })}
-              locale={{ emptyText: '所选维度没有任务' }} />
-          </Flex>
-        </SectionGroup>
+        <Card size="small" className="progress-risk-results" title={<Flex align="baseline" wrap gap={space[1]}>
+          <Typography.Title level={2}>任务分布</Typography.Title>
+          <Typography.Text type="secondary">{project.details === undefined ? `${project.total} 条任务` : `状态截至 ${project.details.asOf}`}</Typography.Text>
+        </Flex>}
+        extra={<Select<Dimension> aria-label="分组维度" value={filters.dimension} options={dimensionOptions}
+          onChange={filters.selectDimension} style={{ width: 160 }} />}>
+          <Table<ProgressRow> className="progress-list-table" rowKey="key" size="small" {...tableScroll(isPhone)}
+            pagination={{ pageSize: GROUPS_PER_PAGE, current: filters.groupPage,
+              hideOnSinglePage: true, showSizeChanger: false, onChange: (page) => filters.selectPage({ key: 'groupPage', page }) }}
+            dataSource={filters.groups} columns={groupColumns({ isPhone, onSelect: (key) => filters.select({ kind: 'group', key }) })}
+            locale={{ emptyText: '所选维度没有任务' }} />
+        </Card>
       </>}
       <TaskList filters={filters} project={project} scopeLabels={scopeLabels} isPhone={isPhone} />
     </Flex>
@@ -238,7 +240,7 @@ function RiskTaskLink({ task: { item, overdue }, to }: { readonly task: Progress
   return <Flex vertical gap={space[0]}>
     <Link to={to} {...focus} state={state} style={{ alignSelf: 'start', overflowWrap: 'anywhere' }}>{item.title}</Link>
     <Flex gap={space[0]} wrap>
-      <Tag>{workItemStatusLabel(item.status)}</Tag>
+      <WorkItemStatusTag status={item.status} />
       {overdue ? <StatusTag status="overdue" label="逾期" /> : null}
     </Flex>
   </Flex>;

@@ -1,4 +1,4 @@
-import { CaretDownOutlined, CaretRightOutlined } from '@ant-design/icons';
+import { CaretDownOutlined, CaretRightOutlined, RightOutlined } from '@ant-design/icons';
 import { Button, Tag, Tooltip, Typography } from 'antd';
 import { Fragment, useState, type ReactNode } from 'react';
 import { addDays, diffDays, type LocalDate } from '@sw/domain';
@@ -28,6 +28,7 @@ type TimelineProps = {
 export function PlanningTimeline(props: TimelineProps & {
   readonly isList: boolean;
   readonly ganttLabel?: string;
+  readonly recordLabel?: string;
   readonly legend?: ReactNode;
   readonly renderGroupExtra?: ((group: PlanningGroup) => ReactNode) | undefined;
 }): ReactNode {
@@ -57,12 +58,21 @@ export function PlanningTimeline(props: TimelineProps & {
     <div className="planning-gantt-scroll" role="region" aria-label={props.ganttLabel ?? '排期甘特图'} tabIndex={0}>
       <div className={props.compactWeek ? 'planning-gantt weekly-gantt' : 'planning-gantt'} data-scale={props.scale}
         style={{ gridTemplateColumns: `var(--planning-record-width) repeat(${days.length}, minmax(${props.scale === 'week' ? 64 : 32}px, 1fr))` }}>
-        <div className="planning-axis-record" aria-hidden="true" />
-        {days.map((day) => <time key={day.date} dateTime={day.date} className="planning-axis-day" data-today={day.isToday}
-          aria-current={day.isToday ? 'date' : undefined}>{day.label}<span>{day.isToday ? '今天' : `周${day.weekday}`}</span></time>)}
+        <TimelineAxis days={days} recordLabel={props.recordLabel} />
         {rows}
       </div>
     </div>
+  </>;
+}
+
+function TimelineAxis({ days, recordLabel }: { readonly days: ReturnType<typeof scheduleDays>; readonly recordLabel: string | undefined }) {
+  return <>
+    <div className="planning-axis-record">{recordLabel}</div>
+    {days.map((day) => <time key={day.date} dateTime={day.date} className="planning-axis-day" data-today={day.isToday}
+      aria-current={day.isToday ? 'date' : undefined}>
+      <span className="planning-axis-date">{day.label}</span>
+      <span className="planning-axis-weekday">{day.isToday ? '今天' : `周${day.weekday}`}</span>
+    </time>)}
   </>;
 }
 
@@ -124,7 +134,7 @@ function WeeklyBatchSummary({ facts: { confirmed, plannedQty, receivedQty, outst
       <span className="planning-row-meta">采购确认交期 {confirmed === null ? '未确认' : batchDate(confirmed, today)}</span>
       <strong>{outstandingQty === null ? '欠收待核实' : `欠收 ${quantity(outstandingQty)}`}</strong>
     </span>
-    <span className="weekly-batch-entry">查看批次</span>
+    <span className="weekly-batch-entry">查看批次 <RightOutlined aria-hidden /></span>
     <span className="weekly-batch-quantities planning-row-meta">计划 {quantity(plannedQty)}{unit === null ? '（单位待核）' : ''} · {receivedQty === null ? '实收待核实' : `确认实收 ${quantity(receivedQty)}`}</span>
   </>;
 }

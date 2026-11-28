@@ -67,11 +67,12 @@
   justify-content: center;
   justify-self: start;
   min-block-size: 44px;
-  padding-inline: 14px;
-  border: 1px solid var(--ant-color-border);
+  gap: 8px;
+  padding-inline: 12px;
+  border: 1px solid var(--ant-color-border-secondary);
   border-radius: var(--ant-border-radius);
-  background: var(--ant-color-bg-container);
-  color: var(--ant-color-text);
+  background: var(--ant-color-primary-bg);
+  color: var(--ant-color-primary-active);
   white-space: nowrap;
 }
 
@@ -89,5 +90,20 @@
 }
 
 @media (max-width: 479px) {
-  .weekly-delivery-card.ant-btn { padding-inline: 8px; }
+  .weekly-delivery-card.ant-btn { padding: 8px; }
+  .weekly-delivery-card:has(.planning-metric-icon) .weekly-delivery-label { padding-inline-end: 0; }
+  .planning-metric-icon { display: none; }
+}
+
+@media (max-width: 767px) {
+  .planning-list-row.weekly-batch-row.ant-btn {
+    width: calc(100% - 16px); margin: 8px; border: 1px solid var(--ant-color-border-secondary);
+    border-radius: var(--ant-border-radius); background: var(--ant-color-bg-container);
+  }
+  .planning-list-row.weekly-batch-row.ant-btn[data-selected=true] {
+    border-color: var(--ant-color-primary-border); background: var(--ant-color-primary-bg);
+  }
+  .weekly-batch-list { row-gap: 8px; }
+  .weekly-batch-identity { gap: 4px; }
+  .weekly-batch-title { gap: 4px 8px; }
 }

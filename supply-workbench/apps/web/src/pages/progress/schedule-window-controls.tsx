@@ -24,16 +24,16 @@ export function ScheduleWindowControls({ className, label, scale, window, today,
     <Flex className={className} wrap align="center" gap={space[1]}>
       <ViewSwitch<ScheduleScale> aria-label={label} value={scale}
         options={[{ label: '日', value: 'day' }, { label: '周', value: 'week' }, { label: '月', value: 'month' }]} onChange={onScale} />
-      <Flex align="center" gap={space[0]}>
-        <Button icon={<LeftOutlined />} aria-label={previous} title={previous}
+      <Flex align="center" gap={space[0]} className="planning-period-navigation" role="group" aria-label="排期日期">
+        <Button icon={<LeftOutlined aria-hidden />} aria-label={previous} title={previous}
           onClick={() => onAnchor(shiftScheduleWindow({ scale, window, direction: -1 }).from)} />
         {scale === 'day' ? <DatePicker className="planning-day-picker" aria-label="选择排期日期" value={dayjs(window.from)}
           format="YYYY-MM-DD" allowClear={false} showToday={false}
           onChange={(date) => { if (date !== null) onAnchor(localDate(date.format('YYYY-MM-DD'))); }} />
-          : <Typography.Text aria-live="polite" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+          : <Typography.Text aria-live="polite" className="planning-period-date">
             {scheduleWindowLabel({ window, today })}
           </Typography.Text>}
-        <Button icon={<RightOutlined />} aria-label={next} title={next}
+        <Button icon={<RightOutlined aria-hidden />} aria-label={next} title={next}
           onClick={() => onAnchor(shiftScheduleWindow({ scale, window, direction: 1 }).from)} />
       </Flex>
       {today < window.from || today > window.to ? <Button onClick={() => onAnchor(today)}>{scale === 'day' ? '今天' : `本${unit}`}</Button> : null}
