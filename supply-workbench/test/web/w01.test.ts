@@ -37,8 +37,6 @@ const REQUIRED_BORDER = [
   'focusRing/page',
   'navigation.focus/background',
   'navigation.focus/selectedBg',
-  'navigation.selectedBorder/background',
-  'navigation.selectedBorder/selectedBg',
 ] as const;
 
 const MODES: readonly ColorMode[] = ['light', 'dark'];

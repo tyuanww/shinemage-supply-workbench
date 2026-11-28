@@ -628,7 +628,7 @@ async function checkNavigation(page: Page) {
   const desktopPaint = await sidebarItemPaint(planning);
   assert.deepEqual(desktopPaint, {
     height: '32px', radius: '12px', background: 'rgb(230, 165, 184)',
-    selectionBorder: '1px', focusStyle: 'solid', focusRing: '3px', focusColor: 'rgb(105, 89, 133)',
+    selectionBorder: '0px', focusStyle: 'solid', focusRing: '3px', focusColor: 'rgb(105, 89, 133)',
   });
   const followUp = desktopSidebar.getByRole('link', { name: '跟进中心', exact: true });
   const location = page.url();
@@ -642,10 +642,18 @@ async function checkNavigation(page: Page) {
   await page.mouse.up();
   assert.equal(page.url(), location);
   assert.equal((await sidebarItemPaint(followUp)).focusStyle, 'none');
+  assert.equal((await sidebarItemPaint(planning)).selectionBorder, '0px');
   assert.equal(await followUp.getAttribute('draggable'), 'false');
   await planning.press('Enter');
   await sidebarBack(desktopSidebar).and(focused).waitFor();
-  assert.equal((await sidebarItemPaint(sidebarBack(desktopSidebar))).focusStyle, 'solid');
+  const back = sidebarBack(desktopSidebar);
+  assert.equal((await sidebarItemPaint(back)).focusStyle, 'solid');
+  await back.click();
+  await planning.and(focused).waitFor();
+  const pointerReturn = await sidebarItemPaint(planning);
+  assert.equal(pointerReturn.focusStyle, 'none');
+  assert.equal(pointerReturn.selectionBorder, '0px');
+  assert.equal(pointerReturn.background, desktopPaint.background);
   await page.setViewportSize({ width: 320, height: 780 });
   const toggle = page.getByRole('button', { name: '打开菜单', exact: true });
   await toggle.waitFor();
@@ -663,7 +671,8 @@ async function checkNavigation(page: Page) {
   const mobilePaint = await sidebarItemPaint(link);
   assert.equal(mobilePaint.height, desktopPaint.height);
   assert.equal(mobilePaint.radius, desktopPaint.radius);
-  assert.equal(mobilePaint.background, desktopPaint.background);
+  assert.notEqual(mobilePaint.background, desktopPaint.background);
+  assert.notEqual(mobilePaint.background, 'rgba(0, 0, 0, 0)');
   assert.equal(mobilePaint.selectionBorder, '0px');
   await page.screenshot({ path: join(out, 'mobile-navigation.png'), animations: 'disabled' });
   const hasFocus = () => link.evaluate((node: BrowserElement) => node.ownerDocument.activeElement === node);

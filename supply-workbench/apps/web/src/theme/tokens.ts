@@ -95,8 +95,6 @@ function interactionPairs(palette: ColorPalette): readonly ContrastPair[] {
     { name: 'navigation.selectedText/selectedBg', foreground: navigationColor.selectedText, background: navigationColor.selectedBg, kind: 'text' },
     { name: 'navigation.selectedText/page', foreground: navigationColor.selectedText, background: bg.page, kind: 'text' },
     { name: 'brand.800/navigation.selectedBg', foreground: brand[800], background: navigationColor.selectedBg, kind: 'text' },
-    { name: 'navigation.selectedBorder/background', foreground: navigationColor.selectedBorder, background: navigationColor.background, kind: 'border' },
-    { name: 'navigation.selectedBorder/selectedBg', foreground: navigationColor.selectedBorder, background: navigationColor.selectedBg, kind: 'border' },
     { name: 'navigation.focus/background', foreground: navigationColor.focus, background: navigationColor.background, kind: 'border' },
     { name: 'navigation.focus/selectedBg', foreground: navigationColor.focus, background: navigationColor.selectedBg, kind: 'border' },
     { name: 'focusRing/surface', foreground: focusRing, background: bg.surface, kind: 'border' },

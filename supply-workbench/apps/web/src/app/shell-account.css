@@ -12,6 +12,7 @@
   min-inline-size: 0;
   min-block-size: 48px;
   padding-inline: 8px;
+  border-radius: var(--ant-border-radius-lg);
   color: var(--shell-nav-foreground);
   font-size: var(--ant-font-size);
   line-height: 1.25;
@@ -23,9 +24,16 @@
   color: var(--shell-nav-selected-text);
 }
 
+.shell-account .shell-account-trigger.ant-btn:focus-visible {
+  outline: 2px solid var(--shell-nav-focus);
+  outline-offset: -2px;
+}
+
 .shell-account[data-variant='rail'] .shell-account-trigger.ant-btn {
   justify-content: center;
+  inline-size: 40px;
   min-block-size: 40px;
+  margin-inline: auto;
   padding: 0;
 }
 
@@ -43,6 +51,7 @@
 }
 
 .shell-account-label {
+  font-size: var(--ant-font-size);
   font-weight: 600;
 }
 
@@ -51,33 +60,37 @@
   font-size: var(--ant-font-size-sm);
 }
 
-.shell-account-trigger:is(:hover, :active, [aria-expanded='true']) .shell-account-role-summary {
+.shell-account-trigger:is(:hover, :active, [aria-expanded='true']) :is(.shell-account-role-summary, .shell-account-indicator) {
   color: inherit;
 }
 
-.shell-account-user-icon {
+.shell-account-avatar {
   display: grid;
   flex: none;
   place-items: center;
   inline-size: 32px;
   block-size: 32px;
   border-radius: var(--ant-border-radius-lg);
-  background: var(--ant-color-bg-container);
+  background: var(--ant-color-primary-bg);
+  color: var(--sw-color-brand-800);
   font-size: 16px;
 }
 
 .shell-account-indicator {
   flex: none;
-  color: var(--ant-color-text-secondary);
-  font-size: var(--ant-font-size-sm);
+  margin-inline-start: auto;
+  color: var(--shell-nav-muted);
 }
 
 .shell-account-panel {
-  inline-size: min(13rem, calc(100vw - 2rem));
-  padding: var(--ant-padding-xs);
+  box-sizing: border-box;
+  inline-size: min(14rem, calc(100vw - 2rem));
+  padding: 4px;
   border: 1px solid var(--ant-color-border-secondary);
   border-radius: var(--ant-border-radius-lg);
   background: var(--ant-color-bg-elevated);
+  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.12), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  color: var(--ant-color-text);
 }
 
 .shell-account[data-variant='drawer'] .shell-account-panel {
@@ -86,20 +99,19 @@
 
 .shell-account-identity {
   display: flex;
-  flex-direction: column;
-  gap: var(--ant-margin-xxs);
-  padding: var(--ant-padding-xxs) var(--ant-padding-xs) var(--ant-padding-xs);
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  line-height: 1.25;
+}
+
+.shell-account-identity :is(.shell-account-label, .shell-account-role-summary) {
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 
-.shell-account-roles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ant-margin-xxs);
-}
-
-.shell-account-roles .ant-tag {
-  margin-inline-end: 0;
+.shell-account-identity .shell-account-role-summary {
+  color: var(--ant-color-text-secondary);
 }
 
 .shell-account-actions .shell-account-action {
@@ -109,12 +121,18 @@
   gap: var(--ant-margin-xs);
   inline-size: 100%;
   block-size: auto;
-  padding-inline: var(--ant-padding-xs);
+  padding-inline: 8px;
   border: 1px solid transparent;
   border-radius: var(--ant-border-radius);
   color: var(--ant-color-text);
   font-size: var(--ant-font-size);
   text-decoration: none;
+}
+
+.shell-account-action .anticon {
+  flex: none;
+  color: var(--ant-color-text-secondary);
+  font-size: 16px;
 }
 
 .shell-account-actions .shell-account-action:hover,
@@ -123,13 +141,13 @@
   color: var(--ant-color-text);
 }
 
-.shell-account-action:focus-visible {
-  outline: 2px solid var(--ant-color-primary);
+.shell-account-actions .shell-account-action:focus-visible {
+  outline: 2px solid var(--shell-nav-focus);
   outline-offset: -2px;
 }
 
 .shell-account-divider {
-  margin: var(--ant-margin-xxs) var(--ant-margin-xs);
+  margin: 4px 0;
   border: 0;
   border-block-start: 1px solid var(--ant-color-border-secondary);
 }

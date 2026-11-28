@@ -40,7 +40,6 @@ const sidebarPalette = {
   '--shell-nav-border': navigationColor.border,
   '--shell-nav-selected-bg': navigationColor.selectedBg,
   '--shell-nav-selected-text': navigationColor.selectedText,
-  '--shell-nav-selected-border': navigationColor.selectedBorder,
   '--shell-nav-focus': navigationColor.focus,
 };
 

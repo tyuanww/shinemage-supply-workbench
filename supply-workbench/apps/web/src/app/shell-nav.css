@@ -206,7 +206,7 @@ button.ant-btn:not(:disabled):is(.shell-nav-item, .shell-nav-back, .shell-nav-cl
 }
 
 :is(.shell-nav-item, .shell-nav-back, .shell-nav-close, .shell-sider-collapse):is(:hover, :active)::before {
-  background: var(--shell-nav-selected-bg);
+  background: color-mix(in srgb, var(--shell-nav-selected-bg) 55%, transparent);
 }
 
 .shell-nav-item[aria-current]:is(a, .ant-btn),
@@ -216,7 +216,6 @@ button.ant-btn:not(:disabled).shell-nav-item[aria-current]:is(:hover, :active) {
 }
 
 .shell-nav-item[aria-current]::before {
-  border: 1px solid var(--shell-nav-selected-border);
   background: var(--shell-nav-selected-bg);
 }
 
@@ -380,8 +379,14 @@ button.ant-btn:not(:disabled):is(.shell-nav-item, .shell-nav-back, .shell-nav-cl
 }
 
 @media (forced-colors: active) {
+  .shell-nav-item[aria-current]:is(a, .ant-btn),
+  button.ant-btn:not(:disabled).shell-nav-item[aria-current]:is(:hover, :active) {
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
   .shell-nav-item[aria-current]::before {
-    border-color: Highlight;
+    background: Highlight;
   }
 
   .shell-nav:not([data-pointer]) :is(.shell-nav-item, .shell-nav-back):focus-visible::before,

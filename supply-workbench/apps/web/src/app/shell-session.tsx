@@ -1,5 +1,5 @@
-import { App, Button, Dropdown, Tag, Typography, theme } from 'antd';
-import { CheckOutlined, DesktopOutlined, DownOutlined, LogoutOutlined, MoonOutlined, SettingOutlined, SunOutlined, UpOutlined, UserOutlined } from '@ant-design/icons';
+import { App, Button, Dropdown } from 'antd';
+import { CheckOutlined, DesktopOutlined, LogoutOutlined, MoonOutlined, SettingOutlined, SunOutlined, UserOutlined } from '@ant-design/icons';
 import { Fragment, useCallback, useId, useRef, useState, type FocusEvent, type KeyboardEvent, type Ref } from 'react';
 import { Link } from 'react-router';
 import { SETTINGS_PATH } from '../shared/page-manifest.js';
@@ -22,6 +22,7 @@ export function AccountMenu({ account, variant, onNavigate }: {
   const { message } = App.useApp();
   const panelId = useId();
   const label = account.entries.find((entry) => entry.kind === 'name')?.label ?? '';
+  const roleSummary = account.entries.filter((entry) => entry.kind === 'role').map((entry) => entry.label).join(' · ');
   const isDrawer = variant === 'drawer';
   const isRail = variant === 'rail';
   return (
@@ -30,38 +31,48 @@ export function AccountMenu({ account, variant, onNavigate }: {
         trigger={['click']}
         open={isOpen}
         onOpenChange={setOpen}
+        destroyOnHidden
         placement={isDrawer ? 'topLeft' : 'rightBottom'}
         getPopupContainer={(node) => node.parentElement ?? node.ownerDocument.body}
         popupRender={() => (
-          <AccountPanel id={panelId} panelRef={panel} label={label} entries={account.entries} hitPx={isDrawer ? 44 : rowCompact}
-            onClose={close} onNavigate={onNavigate} onFail={() => { void message.error('退出没有完成'); }} />
+          <AccountPanel id={panelId} panelRef={panel} label={label} roleSummary={roleSummary} entries={account.entries}
+            hitPx={isDrawer ? 44 : rowCompact} isOpen={isOpen} onClose={close} onNavigate={onNavigate}
+            onFail={() => { void message.error('退出没有完成'); }} />
         )}
       >
         <Button ref={trigger} type="text" className="shell-account-trigger" title={isRail ? label : undefined}
           aria-label={label} aria-expanded={isOpen} aria-controls={isOpen ? panelId : undefined}>
-          <span className="shell-account-user-icon" aria-hidden="true"><UserOutlined /></span>
-          {isRail ? null : <AccountSummary label={label} entries={account.entries} isDrawer={isDrawer} />}
+          <AccountAvatar />
+          {isRail ? null : <AccountSummary label={label} roleSummary={roleSummary} />}
+          {isRail ? null : <AccountIndicator />}
         </Button>
       </Dropdown>
     </div>
   );
 }
 
-function AccountSummary({ label, entries, isDrawer }: {
+function AccountAvatar() {
+  return <span className="shell-account-avatar" aria-hidden="true"><UserOutlined /></span>;
+}
+
+function AccountSummary({ label, roleSummary }: {
   readonly label: string;
-  readonly entries: readonly AccountEntry[];
-  readonly isDrawer: boolean;
+  readonly roleSummary: string;
 }) {
-  const roles = entries.filter((entry) => entry.kind === 'role').map((entry) => entry.label);
-  const Indicator = isDrawer ? UpOutlined : DownOutlined;
   return (
-    <>
-      <span className="shell-account-copy">
-        <span className="shell-account-label">{label}</span>
-        {roles.length === 0 ? null : <span className="shell-account-role-summary">{roles.join(' · ')}</span>}
-      </span>
-      <Indicator aria-hidden="true" className="shell-account-indicator" />
-    </>
+    <span className="shell-account-copy">
+      <span className="shell-account-label">{label}</span>
+      {roleSummary === '' ? null : <span className="shell-account-role-summary">{roleSummary}</span>}
+    </span>
+  );
+}
+
+function AccountIndicator() {
+  return (
+    <svg className="shell-account-indicator" width="16" height="16" viewBox="0 0 24 24"
+      fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m8 9 4-4 4 4M8 15l4 4 4-4" />
+    </svg>
   );
 }
 
@@ -72,7 +83,7 @@ function useAccountDisclosure() {
 
   function close(): void {
     setOpen(false);
-    trigger.current?.focus();
+    trigger.current?.focus({ preventScroll: true });
   }
 
   function handleBlur({ relatedTarget }: FocusEvent<HTMLDivElement>): void {
@@ -83,7 +94,10 @@ function useAccountDisclosure() {
     if (!isOpen || (event.key !== 'Tab' && event.key !== 'Escape')) return;
     // Allow native Tab navigation through the disclosure actions.
     event.stopPropagation();
-    if (event.key === 'Escape') close();
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      close();
+    }
   }
 
   return { isOpen, setOpen, trigger, panel, close, handleBlur, handleKeyDown };
@@ -93,23 +107,22 @@ function AccountPanel(input: {
   readonly id: string;
   readonly panelRef: Ref<HTMLDivElement>;
   readonly label: string;
+  readonly roleSummary: string;
   readonly entries: readonly AccountEntry[];
   readonly hitPx: number;
+  readonly isOpen: boolean;
   readonly onClose: () => void;
   readonly onNavigate: (() => void) | undefined;
   readonly onFail: () => void;
 }) {
-  const { token } = theme.useToken();
-  const roles = input.entries.filter((entry) => entry.kind === 'role');
   const actions = input.entries.filter((entry) => entry.kind === 'settings' || entry.kind === 'logout');
   return (
-    <div ref={input.panelRef} id={input.id} className="shell-account-panel" style={{ boxShadow: token.boxShadowSecondary }}>
+    <div ref={input.panelRef} id={input.id} className="shell-account-panel" inert={!input.isOpen}>
       <div className="shell-account-identity">
-        <Typography.Text strong>{input.label}</Typography.Text>
-        {roles.length === 0 ? null : (
-          <div className="shell-account-roles">{roles.map((entry) => <Tag key={entry.key}>{entry.label}</Tag>)}</div>
-        )}
+        <AccountAvatar />
+        <AccountSummary label={input.label} roleSummary={input.roleSummary} />
       </div>
+      <hr className="shell-account-divider" />
       <div className="shell-account-actions">
         {actions.map((entry, index) => (
           <Fragment key={entry.key}>

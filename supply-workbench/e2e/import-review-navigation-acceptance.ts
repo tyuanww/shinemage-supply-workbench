@@ -48,7 +48,7 @@ export async function checkImportReviewNavigation({ admin, buyer, lead, manager,
     buyerEntries: 5, adminEntries: ADMIN_NAV_ENTRIES, legacyBatch, historyFocus: true, keyboardFilePicker: true,
     reviewPhoneWidth: 320, reviewPhoneGroupFocusRestored: true, deniedRoles: ['manager', 'lead'],
     settings: { soleAdminLanding: '/settings', keyboardLink: true, phoneWidth: 320, deniedRoles: settingsDeniedRoles },
-    account: { sidebarFooterWidths: [1440, 320], phoneTargetPx: 44, phoneSearchLabel: '搜索', roleTag: true, keyboardLogout: true },
+    account: { sidebarFooterWidths: [1440, 320], phoneTargetPx: 44, phoneSearchLabel: '搜索', identityRoleLine: true, keyboardLogout: true },
   };
 }
 
@@ -140,7 +140,18 @@ async function checkAccountFocusExit(page: Page, origin: URL) {
     await trigger.press('Enter');
     await settings.waitFor();
     await logout.waitFor();
-    await sidebar.locator('.ant-tag').filter({ hasText: /^管理员$/u }).waitFor();
+    const identity = sidebar.locator('.shell-account-identity');
+    const identityName = identity.locator('.shell-account-label').filter({ hasText: /^管理员$/u });
+    const identityRole = identity.locator('.shell-account-role-summary').filter({ hasText: /^管理员$/u });
+    await identityName.waitFor();
+    await identityRole.waitFor();
+    assert.equal(await identityName.evaluate((name) => getComputedStyle(name).fontSize), '14px');
+    assert.equal(await identityRole.evaluate((role) => getComputedStyle(role).fontSize), '12px');
+    const avatarSize = await identity.locator('.shell-account-avatar').evaluate((avatar) => {
+      const { width, height } = getComputedStyle(avatar);
+      return { width, height };
+    });
+    assert.deepEqual(avatarSize, { width: '32px', height: '32px' });
     const [settingsHeight, logoutHeight] = await Promise.all([
       settings.evaluate((item) => 'offsetHeight' in item && item.offsetHeight),
       logout.evaluate((item) => 'offsetHeight' in item && item.offsetHeight),
