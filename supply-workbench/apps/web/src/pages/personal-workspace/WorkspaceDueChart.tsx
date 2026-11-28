@@ -1,7 +1,8 @@
 import { Chart } from '@antv/g2';
 import { memo, useEffect, useRef } from 'react';
 import { formatQuantity } from '../../shared/ui/format.js';
-import { border, brand, fontSize, radius, text } from '../../theme/tokens.js';
+import { useColorMode } from '../../theme/color-mode.js';
+import { border, fontSize, radius, resolvedPalette, text } from '../../theme/tokens.js';
 
 type DueDay = { readonly date: string; readonly count: number };
 type DueChartProps = { readonly days: readonly DueDay[] };
@@ -20,6 +21,7 @@ const chartCss = `
 
 function WorkspaceDueChart({ days }: DueChartProps) {
   const container = useRef<HTMLDivElement>(null);
+  const fill = resolvedPalette[useColorMode().mode].brand[600];
   useEffect(() => {
     if (container.current === null) return;
     const chart = new Chart({ container: container.current, autoFit: true, height, padding: 0 });
@@ -28,13 +30,13 @@ function WorkspaceDueChart({ days }: DueChartProps) {
       encode: { x: 'date', y: 'count' },
       scale: { x: { padding: 0 }, y: { domainMin: 0, nice: false } },
       axis: false, legend: false, animate: false,
-      style: { fill: brand[600], maxWidth: 24, insetLeft: 1, insetRight: 1, radiusTopLeft: radius - 2, radiusTopRight: radius - 2 },
+      style: { fill, maxWidth: 24, insetLeft: 1, insetRight: 1, radiusTopLeft: radius - 2, radiusTopRight: radius - 2 },
       tooltip: { title: 'date', items: [{ field: 'count', name: '到期任务', valueFormatter: (count: number) => `${formatQuantity(count)} 项` }] },
       interaction: { tooltip: { series: true, shared: true, marker: false, crosshairs: false } },
     });
     void chart.render();
     return () => chart.destroy();
-  }, [days]);
+  }, [days, fill]);
 
   return (
     <>

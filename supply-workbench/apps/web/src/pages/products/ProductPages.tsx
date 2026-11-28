@@ -219,9 +219,15 @@ function useProductDetail(id: string) {
 }
 
 function ProductCatalogReturn({ detailPath, locationState }: { readonly detailPath: string; readonly locationState: unknown }) {
+  return <Typography.Paragraph><Link {...productCatalogReturn({ detailPath, locationState })}>返回产品档案</Link></Typography.Paragraph>;
+}
+
+export function productCatalogReturn({ detailPath, locationState }: { readonly detailPath: string; readonly locationState: unknown }) {
   const search = catalogSearchOf(locationState);
-  return <Typography.Paragraph><Link to={{ pathname: '/products', search }}
-    state={detailReturnState(locationState, catalogOriginPathOf(locationState) ?? detailPath)}>返回产品档案</Link></Typography.Paragraph>;
+  return {
+    to: { pathname: '/products', search },
+    state: detailReturnState(locationState, catalogOriginPathOf(locationState) ?? detailPath),
+  };
 }
 
 function catalogReceiptState(state: unknown, pathname: string): unknown {

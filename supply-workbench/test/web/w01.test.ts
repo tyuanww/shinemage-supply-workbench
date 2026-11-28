@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BATCH_STATUSES, LINE_STAGES, MISSING_REASONS, TODO_REASONS } from '../../packages/domain/src/index.js';
-import { antdTheme, paintedTheme, themePatchCss } from '../../apps/web/src/theme/antd.js';
-import { bg, brand, contrastPairs, controlBorder, focusRing, fontFamily, navigationColor, primaryHover, statusColor, text, type ContrastKind } from '../../apps/web/src/theme/tokens.js';
+import { antdThemes, paintedTheme, themePatchCss } from '../../apps/web/src/theme/antd.js';
+import { resolvedPalette, type ColorMode } from '../../apps/web/src/theme/palette.js';
+import { contrastPairs, darkContrastPairs, fontFamily, fontSize, type ContrastKind, type ContrastPair } from '../../apps/web/src/theme/tokens.js';
 import { contrastRatio } from '../../apps/web/src/theme/contrast.js';
 import { missingText } from '../../apps/web/src/shared/ui/missing.js';
 import { sourceHover } from '../../apps/web/src/shared/ui/source.js';
@@ -17,8 +18,8 @@ const REQUIRED_TEXT = [
   'text.tertiary/page',
   'text.primary/brand.200',
   'text.primary/brand.300',
-  'white/brand.600',
-  'white/primaryHover',
+  'onBrand/brand.600',
+  'onBrand/primaryHover',
   'brand.800/brand.200',
   'brand.600/muted',
   'primaryHover/muted',
@@ -40,71 +41,77 @@ const REQUIRED_BORDER = [
   'navigation.selectedBorder/selectedBg',
 ] as const;
 
-describe('设计令牌对比度', () => {
+const MODES: readonly ColorMode[] = ['light', 'dark'];
+
+describe.each(MODES)('设计令牌对比度 (%s)', (mode) => {
+  const colors = resolvedPalette[mode];
+  const antdTheme = antdThemes[mode];
+
   it('文字至少 4.5，控件边框和键盘焦点至少 3', () => {
-    for (const name of REQUIRED_TEXT) expect(kindOf(name)).toBe('text');
-    for (const name of REQUIRED_BORDER) expect(kindOf(name)).toBe('border');
-    for (const pair of contrastPairs) {
+    const pairs = mode === 'light' ? contrastPairs : darkContrastPairs;
+    for (const name of REQUIRED_TEXT) expect(kindOf({ pairs, name })).toBe('text');
+    for (const name of REQUIRED_BORDER) expect(kindOf({ pairs, name })).toBe('border');
+    for (const pair of pairs) {
       expect(contrastRatio(pair.foreground, pair.background), pair.name).toBeGreaterThanOrEqual(FLOOR[pair.kind]);
     }
   });
 
-  it('实际的 antd 主题绘制 Amethyst Haze 浅色页面和控件，保留独立的业务状态', () => {
-    const painted = paintedTheme();
-    expect(lower(painted.colorBgLayout)).toBe('#f8f7fa');
-    expect(lower(painted.colorBgContainer)).toBe(lower(bg.surface));
-    expect(lower(painted.colorPrimary)).toBe('#766597');
-    expect(lower(painted.colorPrimaryBorder)).toBe(lower(focusRing));
-    expect(lower(painted.controlOutline)).toBe(lower(focusRing));
+  it('实际的 antd 主题使用配色、字号和独立的业务状态', () => {
+    const painted = paintedTheme(mode);
+    expect(painted).toMatchObject({
+      colorBgLayout: colors.bg.page, colorBgContainer: colors.bg.surface, colorBgElevated: colors.bg.surface,
+      colorPrimary: colors.brand[600], colorPrimaryHover: colors.primaryHover, colorPrimaryBorder: colors.focusRing,
+      colorLink: colors.brand[600], colorLinkHover: colors.primaryHover, controlOutline: colors.focusRing,
+      colorText: colors.text.primary, colorTextSecondary: colors.text.secondary, colorTextTertiary: colors.text.tertiary,
+      colorTextPlaceholder: colors.text.tertiary, colorBorder: colors.controlBorder, fontFamily,
+      colorInfo: colors.statusColor.info.text, colorInfoText: colors.statusColor.info.text,
+      colorInfoBg: colors.statusColor.info.bg, colorInfoBorder: colors.statusColor.info.border,
+      colorError: colors.statusColor.danger.text, colorErrorText: colors.statusColor.danger.text,
+      colorWarning: colors.statusColor.warning.text, colorWarningText: colors.statusColor.warning.text,
+      colorSuccess: colors.statusColor.success.text, colorSuccessText: colors.statusColor.success.text,
+    });
+    expect(painted.colorInfo).not.toBe(painted.colorPrimary);
     expect(contrastRatio(painted.colorTextLightSolid, painted.colorPrimary)).toBeGreaterThanOrEqual(4.5);
-    expect(lower(painted.colorInfo)).toBe(lower(statusColor.info.text));
-    expect(lower(painted.colorInfoBg)).toBe(lower(statusColor.info.bg));
-    expect(lower(painted.colorInfoBorder)).toBe(lower(statusColor.info.border));
-    expect(lower(painted.colorInfoText)).toBe(lower(statusColor.info.text));
-    expect(lower(painted.colorInfo)).not.toBe(lower(painted.colorPrimary));
-    expect(lower(painted.colorErrorText)).toBe(lower(statusColor.danger.text));
-    expect(lower(painted.colorWarningText)).toBe(lower(statusColor.warning.text));
-    expect(lower(painted.colorSuccessText)).toBe(lower(statusColor.success.text));
-    expect(lower(painted.colorError)).toBe(lower(statusColor.danger.text));
-    expect(lower(painted.colorWarning)).toBe(lower(statusColor.warning.text));
-    expect(lower(painted.colorSuccess)).toBe(lower(statusColor.success.text));
-    expect(lower(painted.colorPrimaryHover)).toBe(lower(primaryHover));
-    expect(lower(painted.colorLink)).toBe(lower(brand[600]));
-    expect(lower(painted.colorLinkHover)).toBe(lower(primaryHover));
-    expect(lower(painted.colorTextTertiary)).toBe(lower(text.tertiary));
-    expect(lower(painted.colorTextPlaceholder)).toBe(lower(text.tertiary));
-    expect(lower(painted.colorBorder)).toBe(lower(controlBorder));
-    expect(painted.fontFamily).toBe(fontFamily);
     expect(fontFamily.startsWith('-apple-system')).toBe(true);
-    expect(themePatchCss.includes(brand[800])).toBe(true);
-    expect(themePatchCss.includes(controlBorder)).toBe(true);
-    expect(themePatchCss.includes('.ant-table-row-selected>:is(td,th) :is(a,.ant-btn-variant-link')).toBe(true);
-    expect(themePatchCss.includes('.missing-value')).toBe(true);
     const table = antdTheme.components?.Table;
     if (!isTableToken(table)) throw new Error('表格 token 缺失');
-    expect(table.rowSelectedBg).toBe(brand[200]);
-    expect(table.rowSelectedHoverBg).toBe(brand[300]);
-    expect(contrastRatio(painted.colorLink, table.rowHoverBg)).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it('保留 Amethyst Haze 的品牌图形色和侧栏原色', () => {
-    expect(lower(brand[400])).toBe('#8a79ab');
-    expect(contrastRatio(brand[400], bg.surface)).toBeGreaterThanOrEqual(3);
-    expect(navigationColor).toMatchObject({
-      background: '#F1EFF5', selectedBg: '#E6A5B8', selectedText: '#4B2E36',
+    expect(table).toMatchObject({
+      rowSelectedBg: colors.brand[200], rowSelectedHoverBg: colors.brand[300], cellFontSize: fontSize.table,
     });
-    expect(antdTheme.components?.Layout?.siderBg).toBe(navigationColor.background);
+    expect(contrastRatio(painted.colorLink, table.rowHoverBg)).toBeGreaterThanOrEqual(4.5);
+    expect(antdTheme.components?.Layout?.siderBg).toBe(colors.navigationColor.background);
   });
 });
 
-function kindOf(name: string): ContrastKind {
-  const pair = contrastPairs.find((item) => item.name === name);
+it('采用 Amethyst Haze 的页面、主次文字、品牌符号和侧栏色', () => {
+  const { light, dark } = resolvedPalette;
+  expect(light.bg.page).toBe('#F8F7FA');
+  expect(light.text).toMatchObject({ primary: '#3D3C4F', tertiary: '#6B6880' });
+  expect(light.brand[400]).toBe('#8A79AB');
+  expect(contrastRatio(light.brand[400], light.bg.surface)).toBeGreaterThanOrEqual(3);
+  expect(light.navigationColor).toMatchObject({
+    background: '#F1EFF5', selectedBg: '#E6A5B8', selectedText: '#4B2E36',
+  });
+  expect(dark.bg).toMatchObject({ page: '#1A1823', surface: '#232030' });
+  expect(dark.text).toMatchObject({ primary: '#E0DDEF', tertiary: '#A09AAD' });
+  expect(dark.navigationColor).toMatchObject({
+    background: '#16141E', selectedBg: '#372E3F', selectedText: '#F2B8C6',
+  });
+});
+
+it('原生控件和表格补充样式使用随外观切换的变量', () => {
+  expect(themePatchCss).toContain('--sw-color-control-border:#797287;');
+  expect(themePatchCss).toContain('--sw-color-control-border:#9189A6;');
+  expect(themePatchCss).toContain('border-color:var(--sw-color-control-border');
+  expect(themePatchCss).toContain('.ant-table-row-selected>:is(td,th) :is(a,.ant-btn-variant-link');
+  expect(themePatchCss).toContain('color:var(--sw-color-brand-800');
+  expect(themePatchCss).toContain('.missing-value');
+});
+
+function kindOf({ pairs, name }: { readonly pairs: readonly ContrastPair[]; readonly name: string }): ContrastKind {
+  const pair = pairs.find((item) => item.name === name);
   if (pair === undefined) throw new Error(name);
   return pair.kind;
-}
-
-function lower(color: string): string {
-  return color.toLowerCase();
 }
 
 function isTableToken(value: unknown): value is { readonly rowSelectedBg: string; readonly rowSelectedHoverBg: string; readonly rowHoverBg: string } {

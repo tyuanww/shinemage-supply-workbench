@@ -7,7 +7,7 @@ import { BottleneckSummarySchema, type BottleneckSummary, type StuckCauseCounts,
 import { BOTTLENECK_CAUSES, type BottleneckCause, type DashboardPatch } from '../../features/performance/index.js';
 import { useCan } from '../../shared/actor.js';
 import { formatQuantity } from '../../shared/ui/format.js';
-import { space } from '../../theme/tokens.js';
+import { fontSize, space, text } from '../../theme/tokens.js';
 
 const groupStyle: CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: space[1] };
 const BOTTLENECK_SUMMARY_PATH = '/api/v1/dashboard/bottlenecks';
@@ -41,7 +41,7 @@ export function CauseFilter(props: {
     <Flex vertical align="start" gap={space[1]} role="group" aria-label="当前卡点清单">
       <Select<BottleneckCause | ''> aria-label="卡点原因" value={props.cause ?? ''} virtual={false}
         options={options} style={{ minWidth: 168 }} onChange={(cause) => props.onSearch({ cause: cause === '' ? null : cause })} />
-      <Typography.Text type="secondary">按当前阶段、停留天数和逾期筛选的全部批次统计</Typography.Text>
+      <Typography.Text style={{ color: text.tertiary, fontSize: fontSize.meta }}>按当前阶段、停留天数和逾期筛选的全部批次统计</Typography.Text>
     </Flex>
   );
 }

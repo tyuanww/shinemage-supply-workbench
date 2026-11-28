@@ -56,7 +56,8 @@ export function ShellNavigation({ navigation, isCollapsed, onExpand, onNavigate 
   }
 
   return (
-    <nav ref={focus.region} className="shell-nav" aria-label="主导航" data-level={group === undefined ? 'root' : 'group'}>
+    <nav ref={focus.region} className="shell-nav" aria-label="主导航" data-level={group === undefined ? 'root' : 'group'}
+      onPointerDownCapture={(event) => { event.currentTarget.dataset.pointer = ''; }}>
       {group === undefined ? (
         <RootNavigation rows={rows} activeRow={activeRow} selected={selected} isCollapsed={isCollapsed}
           onNavigate={onNavigate} onGroup={(to) => {
@@ -76,6 +77,12 @@ function useNavigationFocus({ groupPath, entry }: { readonly groupPath: NavPath 
   const backButton = useRef<HTMLButtonElement>(null);
   const parents = useRef(new Map<NavPath, HTMLButtonElement>());
   const pending = useRef<{ readonly entry: string; readonly target: FocusTarget } | null>(null);
+
+  useEffect(() => {
+    const resumeFocusRing = () => { region.current?.removeAttribute('data-pointer'); };
+    document.addEventListener('keydown', resumeFocusRing, true);
+    return () => document.removeEventListener('keydown', resumeFocusRing, true);
+  }, []);
 
   useLayoutEffect(() => {
     if (region.current !== null) region.current.scrollTop = 0;
@@ -234,7 +241,7 @@ function NavItem({ label, icon, row, isCollapsed, action }: {
         <Button {...properties} type="text" htmlType="button" ref={action.parentRef} aria-current={action.current || undefined}
           onClick={action.select}>{content}</Button>
       ) : (
-        <Link {...properties} to={action.to} aria-current={action.current ? 'page' : undefined}
+        <Link {...properties} to={action.to} draggable={false} aria-current={action.current ? 'page' : undefined}
           onClick={(event) => closeOnNavigate(event, action.onNavigate)}>{content}</Link>
       )}
     </NavItemHint>

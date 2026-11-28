@@ -1,23 +1,69 @@
 .shell-account {
+  position: relative;
   display: flex;
   align-items: center;
   min-inline-size: 0;
 }
 
-.shell-account .shell-account-trigger {
-  max-inline-size: min(12rem, 42vw);
-  min-inline-size: 44px;
-  font-weight: 600;
+.shell-account .shell-account-trigger.ant-btn {
+  justify-content: flex-start;
+  gap: 8px;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 48px;
+  padding-inline: 8px;
+  color: var(--shell-nav-foreground);
+  font-size: var(--ant-font-size);
+  line-height: 1.25;
+  text-align: start;
+}
+
+.shell-account .shell-account-trigger.ant-btn:not(:disabled):is(:hover, :active, [aria-expanded='true']) {
+  background: var(--shell-nav-selected-bg);
+  color: var(--shell-nav-selected-text);
+}
+
+.shell-account[data-variant='rail'] .shell-account-trigger.ant-btn {
+  justify-content: center;
+  min-block-size: 40px;
+  padding: 0;
+}
+
+.shell-account-copy {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.shell-account-label,
+.shell-account-role-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .shell-account-label {
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.shell-account-role-summary {
+  color: var(--shell-nav-muted);
+  font-size: var(--ant-font-size-sm);
+}
+
+.shell-account-trigger:is(:hover, :active, [aria-expanded='true']) .shell-account-role-summary {
+  color: inherit;
 }
 
 .shell-account-user-icon {
-  font-size: var(--ant-font-size-lg);
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: var(--ant-border-radius-lg);
+  background: var(--ant-color-bg-container);
+  font-size: 16px;
 }
 
 .shell-account-indicator {
@@ -32,6 +78,10 @@
   border: 1px solid var(--ant-color-border-secondary);
   border-radius: var(--ant-border-radius-lg);
   background: var(--ant-color-bg-elevated);
+}
+
+.shell-account[data-variant='drawer'] .shell-account-panel {
+  inline-size: min(192px, calc(100vw - 2rem));
 }
 
 .shell-account-identity {

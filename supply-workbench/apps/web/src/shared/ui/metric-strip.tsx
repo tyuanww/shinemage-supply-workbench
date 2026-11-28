@@ -1,7 +1,7 @@
 import { CheckOutlined } from '@ant-design/icons';
 import { Button, Card, Col, Row, Statistic, Typography } from 'antd';
 import type { AriaAttributes, CSSProperties, ReactNode, Ref } from 'react';
-import { bg, border, brand, fontSize, space, statusColor, text } from '../../theme/tokens.js';
+import { bg, border, brand, fontSize, radiusCard, space, statusColor, text } from '../../theme/tokens.js';
 import { formatQuantity } from './format.js';
 
 export type MetricTone = 'neutral' | 'danger' | 'warning' | 'attention' | 'info' | 'success';
@@ -37,7 +37,7 @@ export function MetricStrip(input: { readonly items: readonly MetricItem[]; read
 function MetricCard(input: { readonly item: MetricItem; readonly isCompact: boolean }): ReactNode {
   if (input.item.action !== undefined) return <MetricButton item={input.item} action={input.item.action} isCompact={input.isCompact} />;
   return (
-    <Card size="small" styles={{ body: { padding: `var(--metric-padding, ${space[2]}px)` } }} style={{ width: '100%', borderTop: metricBorder(input.item) }}>
+    <Card size="small" styles={{ body: { padding: `var(--metric-padding, ${space[2]}px)` } }} style={{ width: '100%', borderRadius: radiusCard, borderTop: metricBorder(input.item) }}>
       <Typography.Text type="secondary" style={{ fontSize: fontSize.meta }}>{input.item.label}</Typography.Text>
       <Statistic value={input.item.value} suffix={input.item.unit} styles={{ content: metricValueStyle() }} />
       {input.item.hint === undefined ? null : <Typography.Text type="secondary" style={{ fontSize: fontSize.meta }}>{input.item.hint}</Typography.Text>}
@@ -50,7 +50,7 @@ function MetricButton({ item, action, isCompact }: { readonly item: MetricItem; 
   const isActive = dialog?.isOpen ?? action.isActive;
   return (
     <Button block ref={dialog?.trigger} {...metricButtonSemantics(action)} onClick={action.select} style={{
-      display: 'block', height: 'auto', whiteSpace: 'normal', textAlign: 'start', padding: `var(--metric-padding, ${isCompact ? space[1] : space[2]}px)`,
+      display: 'block', height: 'auto', borderRadius: radiusCard, whiteSpace: 'normal', textAlign: 'start', padding: `var(--metric-padding, ${isCompact ? space[1] : space[2]}px)`,
       borderTop: metricBorder(item),
       ...metricSelectionStyle(isActive === true),
     }}>

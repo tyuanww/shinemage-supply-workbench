@@ -133,7 +133,6 @@ describe('壳标记', () => {
     vi.stubGlobal('navigator', { platform });
     onTestFinished(() => { vi.unstubAllGlobals(); });
     const html = inRouter(h(ShellTop, {
-      account: { entries: [] },
       onSearch: () => undefined,
       contentInset: 24,
       menuButton: null,
@@ -194,13 +193,13 @@ describe('页标题', () => {
 
   it('手机顶栏保留菜单，品牌只显示图形', () => {
     const html = inRouter(h(ShellTop, {
-      account: { entries: [] },
       onSearch: () => undefined,
       contentInset: 16,
       startContent: null,
       menuButton: { toggleName: '打开菜单', hitPx: 44, isOpen: false, onToggle: () => undefined },
     }));
     expect(html).toContain('aria-label="打开菜单"');
+    expect(html).toContain('aria-label="颜色模式"');
     expect(html).toContain('aria-label="SHINE MAGE Supply"');
     expect(html).toContain('src="/brand-symbol.png"');
     expect(html).not.toContain('src="/brand-wordmark.png"');
@@ -242,7 +241,8 @@ function buyerView(): ShellView {
 }
 
 function sidebar(isCollapsed: boolean, nav: readonly NavRow[]): unknown {
-  return h(ShellSidebar, { chrome: sider(isCollapsed), nav, onToggle: () => undefined, onClose: () => undefined });
+  return h(ShellSidebar, { chrome: sider(isCollapsed), nav, account: buyerView().account,
+    onToggle: () => undefined, onClose: () => undefined });
 }
 
 function sider(isCollapsed: boolean): Extract<ShellChrome, { readonly kind: 'sider' }> {

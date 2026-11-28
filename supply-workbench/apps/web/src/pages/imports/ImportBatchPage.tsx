@@ -28,14 +28,10 @@ export function ImportBatchPage() {
 }
 
 function ImportBatchContent({ id }: { readonly id: string }) {
-  const { pathname, state } = useLocation();
+  const location = useLocation();
+  const { state } = location;
   const [search, setParams] = useSearchParams();
-  const backSearch = writeUrlState(search.toString(), importPreviewKeys);
-  const origin = importBatchOrigin(state);
-  const returnFocus = detailReturnState(origin, pathname);
-  const productOrigin = typeof origin === 'object' && origin !== null && 'productOrigin' in origin ? origin.productOrigin : undefined;
-  const returnState = productOrigin === undefined ? returnFocus : { ...returnFocus, productOrigin };
-  const back = <Link to={{ pathname: '/imports', search: backSearch }} state={returnState}>返回导入中心</Link>;
+  const back = <Link {...importCenterReturn(location)}>返回导入中心</Link>;
   const { load, retry, setSummary } = useImportBatch(id);
   const [request, setRequest] = useState<CommitRequest>({ kind: 'idle' });
   const [reasons, setReasons] = useState<readonly string[]>([]);
@@ -60,6 +56,16 @@ function ImportBatchContent({ id }: { readonly id: string }) {
       )}
     </WorkbenchPage>
   );
+}
+
+export function importCenterReturn({ pathname, search, state }: { readonly pathname: string; readonly search: string; readonly state: unknown }) {
+  const origin = importBatchOrigin(state);
+  const returnFocus = detailReturnState(origin, pathname);
+  const productOrigin = typeof origin === 'object' && origin !== null && 'productOrigin' in origin ? origin.productOrigin : undefined;
+  return {
+    to: { pathname: '/imports', search: writeUrlState(search, importPreviewKeys) },
+    state: productOrigin === undefined ? returnFocus : { ...returnFocus, productOrigin },
+  };
 }
 
 type ImportBatchReadyProps = {

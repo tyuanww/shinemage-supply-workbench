@@ -1,6 +1,6 @@
 import { useEffect, type CSSProperties, type ReactNode } from 'react';
 import { Flex, Typography } from 'antd';
-import { bg, border, fontSize, radiusCard, space, text } from '../../theme/tokens.js';
+import { bg, border, radiusCard, space, text } from '../../theme/tokens.js';
 
 export function surfaceStyle(): {
   readonly background: string;
@@ -34,7 +34,7 @@ export function PageHeader(input: {
       {isIdentityVisible ? null : <Typography.Title level={1} style={accessibleTitleStyle}>{input.title}</Typography.Title>}
       {isIdentityVisible || secondary !== null || actions !== null ? (
         <Flex gap={space[2]} align="center" wrap style={{ marginBottom: space[2] }}>
-          {isIdentityVisible ? <Typography.Title level={1} style={{ margin: 0, color: text.primary, fontSize: fontSize.body }}>{input.title}</Typography.Title> : null}
+          {isIdentityVisible ? <Typography.Title level={1} style={{ margin: 0, color: text.primary, overflowWrap: 'anywhere' }}>{input.title}</Typography.Title> : null}
           {secondary}
           {actions === null ? null : <div style={{ marginInlineStart: 'auto' }}>{actions}</div>}
         </Flex>

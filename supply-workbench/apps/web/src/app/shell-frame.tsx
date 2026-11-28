@@ -6,7 +6,7 @@ import { shellLayer, type NavRow, type ShellChrome, type ShellView } from '../fe
 import { searchShortcutHint } from '../shared/hooks/shortcuts.js';
 import { bg, border, navCollapsed, navWidth, navigationColor, space, topBar } from '../theme/tokens.js';
 import { closeOnNavigate, ShellNavigation, useSidebarNavigation } from './shell-nav.js';
-import { AccountMenu } from './shell-session.js';
+import { AccountMenu, ColorModeMenu } from './shell-session.js';
 import './shell-nav.css';
 
 export const searchTrackPx = 280;
@@ -86,16 +86,19 @@ export type MenuButton = {
   readonly onToggle: () => void;
 };
 
-export function ShellSidebar({ chrome, nav, onToggle, onClose }: {
+export function ShellSidebar({ chrome, nav, account, onToggle, onClose }: {
   readonly chrome: ShellChrome;
   readonly nav: readonly NavRow[];
+  readonly account: ShellView['account'];
   readonly onToggle: () => void;
   readonly onClose: () => void;
 }): ReactNode {
   const navigation = useSidebarNavigation(nav);
   if (chrome.kind === 'drawer') {
     return (
-      <NavigationDrawer isOpen={chrome.isOpen} onClose={onClose}>
+      <NavigationDrawer isOpen={chrome.isOpen} onClose={onClose} footer={
+        <AccountMenu account={account} variant="drawer" onNavigate={onClose} />
+      }>
         <ShellNavigation navigation={navigation} isCollapsed={false} onNavigate={onClose} />
       </NavigationDrawer>
     );
@@ -112,19 +115,23 @@ export function ShellSidebar({ chrome, nav, onToggle, onClose }: {
       style={siderBarStyle()}
       classNames={{ body: 'shell-sider-body' }}
     >
-      <BrandLink variant={chrome.isCollapsed ? 'rail' : 'full'} />
+      <div className="shell-sider-header">
+        <BrandLink variant={chrome.isCollapsed ? 'rail' : 'full'} />
+        <CollapseButton name={chrome.toggleName} hitPx={chrome.hitPx} isCollapsed={chrome.isCollapsed} onToggle={onToggle} />
+      </div>
       <ShellNavigation navigation={navigation} isCollapsed={chrome.isCollapsed} onExpand={onToggle} />
       <div className="shell-sider-footer">
-        <CollapseButton name={chrome.toggleName} hitPx={chrome.hitPx} isCollapsed={chrome.isCollapsed} onToggle={onToggle} />
+        <AccountMenu account={account} variant={chrome.isCollapsed ? 'rail' : 'sider'} />
       </div>
     </Layout.Sider>
   );
 }
 
-function NavigationDrawer({ isOpen, onClose, children }: {
+function NavigationDrawer({ isOpen, onClose, children, footer }: {
   readonly isOpen: boolean;
   readonly onClose: () => void;
   readonly children: ReactNode;
+  readonly footer: ReactNode;
 }) {
   return (
     <Drawer
@@ -132,8 +139,10 @@ function NavigationDrawer({ isOpen, onClose, children }: {
       open={isOpen}
       onClose={onClose}
       closable={false}
+      forceRender
       title="导航"
       extra={<DrawerCloseButton onClose={onClose} />}
+      footer={<div className="shell-sider-footer">{footer}</div>}
       styles={drawerChromeStyles()}
     >
       <BrandLink variant="full" onNavigate={onClose} />
@@ -143,7 +152,6 @@ function NavigationDrawer({ isOpen, onClose, children }: {
 }
 
 export function ShellTop(input: {
-  readonly account: ShellView['account'];
   readonly onSearch: () => void;
   readonly contentInset: 16 | 24;
   readonly menuButton: MenuButton | null;
@@ -154,7 +162,7 @@ export function ShellTop(input: {
     <Layout.Header className="shell-header" style={headerBarStyle({ contentInset: input.contentInset, isPhone })}>
       <HeaderStart menuButton={input.menuButton} startContent={input.startContent} />
       <SearchButton onSearch={input.onSearch} hitPx={input.menuButton?.hitPx} />
-      <AccountMenu account={input.account} hitPx={input.menuButton?.hitPx} />
+      <ColorModeMenu hitPx={input.menuButton?.hitPx} />
     </Layout.Header>
   );
 }
@@ -169,10 +177,18 @@ function CollapseButton({ name, hitPx, isCollapsed, onToggle }: {
 }) {
   return (
     <Button type="text" htmlType="button" className="shell-sider-collapse" aria-label={name} title={isCollapsed ? name : undefined}
-      style={{ minBlockSize: hitPx }} onClick={onToggle}>
-      {isCollapsed ? <MenuUnfoldOutlined aria-hidden="true" /> : <MenuFoldOutlined aria-hidden="true" />}
-      <span className="shell-nav-copy">{name}</span>
-    </Button>
+      aria-expanded={!isCollapsed} style={{ width: hitPx, height: hitPx }} onClick={onToggle}
+      icon={<SidebarPanelIcon />} />
+  );
+}
+
+function SidebarPanelIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M9 3v18" />
+    </svg>
   );
 }
 
@@ -250,12 +266,12 @@ function BrandLink({ variant, onNavigate }: {
   readonly onNavigate?: () => void;
 }) {
   return (
-    <Link className="shell-brand" data-variant={variant} to="/" aria-label="SHINE MAGE Supply"
+    <Link className="shell-brand" data-variant={variant} to="/" aria-label="SHINE MAGE Supply" draggable={false}
       onClick={(event) => closeOnNavigate(event, onNavigate)}>
-      <img className="shell-brand-symbol" src="/brand-symbol.png" alt="" />
+      <img className="shell-brand-symbol" src="/brand-symbol.png" alt="" draggable={false} />
       {variant === 'full' ? (
         <span className="shell-brand-copy" aria-hidden="true">
-          <img className="shell-brand-wordmark" src="/brand-wordmark.png" alt="" />
+          <img className="shell-brand-wordmark" src="/brand-wordmark.png" alt="" draggable={false} />
           <span className="shell-brand-descriptor">Supply</span>
         </span>
       ) : null}
@@ -263,7 +279,7 @@ function BrandLink({ variant, onNavigate }: {
   );
 }
 
-function drawerChromeStyles(): { readonly header: CSSProperties; readonly body: CSSProperties } {
+function drawerChromeStyles(): { readonly header: CSSProperties; readonly body: CSSProperties; readonly footer: CSSProperties } {
   return {
     header: {
       ...sidebarPalette, background: navigationColor.background, padding: '0 4px 0 16px', minHeight: topBar,
@@ -272,5 +288,6 @@ function drawerChromeStyles(): { readonly header: CSSProperties; readonly body: 
     body: {
       ...sidebarPalette, display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: 0, background: navigationColor.background,
     },
+    footer: { ...sidebarPalette, padding: 0, border: 0, background: navigationColor.background },
   };
 }

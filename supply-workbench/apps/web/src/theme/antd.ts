@@ -1,21 +1,10 @@
 import { theme, type ThemeConfig } from 'antd';
-import {
-  bg,
-  border,
-  brand,
-  controlBorder,
-  focusRing,
-  fontFamily,
-  navigationColor,
-  onBrand,
-  primaryHover,
-  statusColor,
-  text,
-} from './tokens.js';
+import { paletteCss, resolvedPalette, type ColorMode, type ColorPalette } from './palette.js';
+import { brand, controlBorder, focusRing, fontFamily, fontSize, radius, radiusCard, text } from './tokens.js';
 
-export const antdTheme: ThemeConfig = {
-  algorithm: theme.defaultAlgorithm,
-  token: {
+function actionTokens(palette: ColorPalette) {
+  const { brand, focusRing, primaryHover, statusColor } = palette;
+  return {
     colorPrimary: brand[600],
     colorPrimaryHover: primaryHover,
     colorPrimaryActive: brand[800],
@@ -44,6 +33,12 @@ export const antdTheme: ThemeConfig = {
     colorErrorText: statusColor.danger.text,
     colorErrorBg: statusColor.danger.bg,
     colorErrorBorder: statusColor.danger.border,
+  };
+}
+
+function surfaceTokens(palette: ColorPalette) {
+  const { bg, border, controlBorder, onBrand, text } = palette;
+  return {
     colorText: text.primary,
     colorTextHeading: text.primary,
     colorTextSecondary: text.secondary,
@@ -58,25 +53,33 @@ export const antdTheme: ThemeConfig = {
     colorBgLayout: bg.page,
     colorBgContainer: bg.surface,
     colorBgElevated: bg.surface,
-    fontFamily,
-    fontSize: 14,
-    fontSizeSM: 12,
-    fontSizeLG: 16,
-    fontSizeHeading1: 20,
-    fontSizeHeading2: 16,
-    fontSizeHeading3: 14,
-    fontSizeHeading4: 14,
-    fontSizeHeading5: 14,
-    lineHeightHeading1: 1.4,
-    lineHeightHeading2: 1.5,
-    borderRadius: 6,
-    borderRadiusSM: 4,
-    borderRadiusLG: 8,
-    controlHeight: 32,
-    controlHeightSM: 24,
-    controlHeightLG: 40,
-  },
-  components: {
+    colorBgSpotlight: text.primary,
+  };
+}
+
+const layoutTokens = {
+  fontFamily,
+  fontSize: fontSize.body,
+  fontSizeSM: fontSize.meta,
+  fontSizeLG: fontSize.section,
+  fontSizeHeading1: fontSize.page,
+  fontSizeHeading2: fontSize.section,
+  fontSizeHeading3: fontSize.body,
+  fontSizeHeading4: fontSize.body,
+  fontSizeHeading5: fontSize.body,
+  lineHeightHeading1: 1.4,
+  lineHeightHeading2: 1.5,
+  borderRadius: radius,
+  borderRadiusSM: 4,
+  borderRadiusLG: radiusCard,
+  controlHeight: 32,
+  controlHeightSM: 24,
+  controlHeightLG: 40,
+};
+
+function themeComponents(palette: ColorPalette): NonNullable<ThemeConfig['components']> {
+  const { bg, border, brand, navigationColor, onBrand, statusColor, text } = palette;
+  return {
     Layout: {
       siderBg: navigationColor.background,
       lightSiderBg: navigationColor.background,
@@ -93,22 +96,38 @@ export const antdTheme: ThemeConfig = {
       rowSelectedBg: brand[200],
       rowSelectedHoverBg: brand[300],
       borderColor: border,
-      cellFontSize: 13,
-      cellFontSizeMD: 13,
-      cellFontSizeSM: 13,
+      cellFontSize: fontSize.table,
+      cellFontSizeMD: fontSize.table,
+      cellFontSizeSM: fontSize.table,
       cellPaddingBlockSM: 8,
       cellPaddingInlineSM: 8,
       cellPaddingBlockMD: 12,
       cellPaddingInlineMD: 12,
     },
-    Statistic: { contentFontSize: 28, titleFontSize: 12 },
+    Statistic: { contentFontSize: fontSize.metric, titleFontSize: fontSize.meta },
     Button: { primaryShadow: 'none', defaultShadow: 'none', dangerShadow: 'none' },
+    Checkbox: { colorWhite: onBrand.solid },
+    Radio: { colorWhite: onBrand.solid },
     Segmented: { trackBg: bg.muted, itemHoverBg: brand[100], itemSelectedBg: brand[200], itemSelectedColor: brand[800] },
     Tabs: { itemSelectedColor: brand[800], inkBarColor: brand[600] },
     Tag: { defaultBg: statusColor.neutral.bg, defaultColor: statusColor.neutral.text },
     Drawer: { footerPaddingBlock: 12, footerPaddingInline: 24 },
-  },
-};
+  };
+}
+
+function createAntdTheme(mode: ColorMode): ThemeConfig {
+  const palette = resolvedPalette[mode];
+  const actions = actionTokens(palette);
+  const derive = mode === 'light' ? theme.defaultAlgorithm : theme.darkAlgorithm;
+  return {
+    algorithm: (seed) => ({ ...derive(seed), ...actions }),
+    token: { ...actions, ...surfaceTokens(palette), ...layoutTokens },
+    components: themeComponents(palette),
+  };
+}
+
+export const antdThemes = { light: createAntdTheme('light'), dark: createAntdTheme('dark') };
+export const antdTheme = antdThemes.light;
 
 const nativeControlBorder =
   `input:not([class^="ant-"]):not([class*=" ant-"]),select:not([class^="ant-"]):not([class*=" ant-"]),textarea:not([class^="ant-"]):not([class*=" ant-"]),button:not([class^="ant-"]):not([class*=" ant-"]){border-color:${controlBorder}}input:not([class^="ant-"])::placeholder,textarea:not([class^="ant-"])::placeholder{color:${text.tertiary};opacity:1}`;
@@ -130,12 +149,12 @@ const mobileSegmented =
 
 const selectedCell = '.ant-table-tbody>tr.ant-table-row-selected>:is(td,th)';
 const selectedRowLink =
-  `.missing-value{color:${text.tertiary}}${selectedCell} :is(a,.ant-btn-variant-link:not(:disabled,.ant-btn-dangerous)){color:${brand[800]}}${selectedCell} .missing-value{color:${text.primary}}`;
+  `.missing-value{color:${text.tertiary}}${selectedCell} :is(a,.ant-btn-variant-link:not(:disabled,.ant-btn-dangerous)){color:${brand[800]}}${selectedCell} :is(.missing-value,.ant-typography-secondary){color:${text.primary}}`;
 
 const hiddenMeasurementRows = '.ant-table-measure-row[aria-hidden="true"]{visibility:hidden}';
 
-export const themePatchCss = `${nativeControlBorder}${focusStyles}${selectedRowLink}${mobileSegmented}${hiddenMeasurementRows}`;
+export const themePatchCss = `${paletteCss}${nativeControlBorder}${focusStyles}${selectedRowLink}${mobileSegmented}${hiddenMeasurementRows}`;
 
-export function paintedTheme() {
-  return theme.getDesignToken(antdTheme);
+export function paintedTheme(mode: ColorMode = 'light') {
+  return theme.getDesignToken(antdThemes[mode]);
 }

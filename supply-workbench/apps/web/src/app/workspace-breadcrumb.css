@@ -1,0 +1,13 @@
+.workspace-breadcrumb a:hover,
+.workspace-breadcrumb a:focus-visible {
+  text-decoration: underline;
+}
+
+.workspace-breadcrumb [aria-current="page"] {
+  font-weight: 500;
+}
+
+.workspace-breadcrumb [aria-current="page"]:focus-visible {
+  outline: 2px solid var(--sw-color-primary-hover);
+  outline-offset: 2px;
+}

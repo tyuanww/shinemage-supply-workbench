@@ -83,6 +83,34 @@ it.each(['/master?tab=owner-map', '/settings', '/reports/id', '/lines/id/unknown
   expect(render(path, ['buyer'])).not.toContain('aria-label="当前位置"');
 });
 
+it.each<{ path: string; role: Role; state?: unknown; links: readonly (readonly [string, string])[] }>([
+  { path: '/dashboard?preset=custom&from=2026-11-16&to=2026-11-22', role: 'lead', links: [] },
+  { path: '/dashboard?view=stuck&preset=custom&from=2026-11-16&to=2026-11-22', role: 'lead', links: [] },
+  { path: '/dashboard?view=suppliers&preset=custom&from=2026-11-16&to=2026-11-22', role: 'lead', links: [
+    ['管理看板', '/dashboard?preset=custom&from=2026-11-16&to=2026-11-22'],
+  ] },
+  { path: '/progress/schedule?lens=risk&lane=purchase&preset=custom&from=2026-11-16&to=2026-11-22', role: 'lead', links: [
+    ['管理看板', '/dashboard?preset=custom&from=2026-11-16&to=2026-11-22&lane=purchase'],
+  ] },
+  { path: '/today?view=arrivals&actionReturn=group%3Dwaiting', role: 'buyer', links: [['今日事项', '/today?group=waiting']] },
+  { path: '/progress/current?store=dafuyan', role: 'buyer', links: [['计划与新品', '/progress/schedule?store=dafuyan']] },
+  { path: '/progress?view=schedule&store=dafuyan', role: 'buyer', links: [] },
+  { path: '/lines/id', state: { lineDeskSearch: 'q=abc&store=dafuyan' }, role: 'buyer', links: [['跟进中心', '/lines?q=abc&store=dafuyan']] },
+  { path: '/products/id?card=stock', state: { catalogSearch: '?q=abc&view=table' }, role: 'buyer', links: [
+    ['产品档案', '/products?q=abc&view=table'], ['产品详情', '/products/id'],
+  ] },
+  { path: '/imports/id?historyStatus=committed&finishedPage=3', role: 'buyer', links: [['导入中心', '/imports?historyStatus=committed']] },
+  { path: '/reports/id', role: 'lead', links: [['管理看板', '/dashboard'], ['周报（待开发）', '/reports']] },
+  { path: '/settings?entity=orders', role: 'admin', links: [['系统设置', '/settings']] },
+  { path: '/parties/id', role: 'buyer', links: [] },
+])('%s 的面包屑链接可到达有权访问的上级页面并保留适用筛选', ({ path, role, state, links }) => {
+  const html = render({ path, state }, [role]);
+  const nav = html.match(/<nav[^>]*aria-label="当前位置"[^>]*>(.*?)<\/nav>/s)?.[1] ?? '';
+  const anchors = [...nav.matchAll(/<a[^>]+href="([^"]+)"[^>]*>([^<]+)<\/a>/gs)];
+  expect(anchors.map(([, href, label]) => [label, href?.replaceAll('&amp;', '&')])).toEqual(links);
+  expect(nav.match(/aria-current="page"/g)).toHaveLength(1);
+});
+
 it('负责人可查看和打印周报，管理层可生成周报但无设置权限', () => {
   expect(render('/settings', ['manager'])).toContain('这个角色看不到这页。');
   const leadList = render('/reports', ['lead']);
@@ -95,7 +123,7 @@ it('负责人可查看和打印周报，管理层可生成周报但无设置权�
   expect(printed).not.toContain('aria-label="管理看板"');
 });
 
-function render(pathname: string, roles: readonly Role[]): string {
+function render(input: string | { readonly path: string; readonly state: unknown }, roles: readonly Role[]): string {
   const react = requireWeb('react');
   const server = requireWeb('react-dom/server');
   const router = requireWeb('react-router');
@@ -103,7 +131,9 @@ function render(pathname: string, roles: readonly Role[]): string {
   const page = react.createElement(AppRoutes, {
     user: { id: entityId('user-1'), name: '用户', roles },
   });
-  const html = server.renderToStaticMarkup(react.createElement(router.MemoryRouter, { initialEntries: [pathname], children: page }));
+  const address = typeof input === 'string' ? undefined : new URL(input.path, 'https://workbench.invalid');
+  const entry = typeof input === 'string' || address === undefined ? input : { pathname: address.pathname, search: address.search, hash: address.hash, state: input.state };
+  const html = server.renderToStaticMarkup(react.createElement(router.MemoryRouter, { initialEntries: [entry], children: page }));
   if (typeof html !== 'string') throw new Error('没有渲染成字符串');
   return html;
 }

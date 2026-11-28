@@ -71,10 +71,10 @@ function ShellColumns(input: {
   const isBreadcrumbInHeader = input.chrome.kind === 'sider';
   return (
     <>
-      <ShellSidebar chrome={input.chrome} nav={input.view.nav} onToggle={input.onToggle} onClose={input.onClose} />
+      <ShellSidebar chrome={input.chrome} nav={input.view.nav} account={input.view.account}
+        onToggle={input.onToggle} onClose={input.onClose} />
       <Layout style={{ background: bg.page }}>
         <ShellTop
-          account={input.view.account}
           onSearch={input.onSearch}
           contentInset={input.viewport.contentInset}
           menuButton={menuButtonOf(input)}

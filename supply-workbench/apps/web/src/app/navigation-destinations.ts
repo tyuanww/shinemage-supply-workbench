@@ -113,6 +113,16 @@ export function destinationHref({ row, destination, location }: { readonly row: 
   return row.to === '/dashboard' ? dashboardDestinationHref(destination.to, location) : destination.to;
 }
 
+export function parentDestinationHref({ active, location }: { readonly active: NavSelection; readonly location: NavLocation }): string | undefined {
+  const { row } = active;
+  const base = row.to === '/progress' ? tabDestination('/progress', { pathname: row.to, search: '' }) : row.to;
+  const destination = row.destinations?.find(({ to }) => to === base);
+  if (destination === undefined) return row.to;
+  if (selectedDestination(active, location) === destination.to
+    && (matchPath(row.to, location.pathname) !== null || matchPath(destination.to, location.pathname) !== null)) return undefined;
+  return destinationHref({ row, destination, location });
+}
+
 function dashboardDestinationHref(to: string, location: NavLocation): string {
   const [path = '', search = ''] = to.split('?');
   if (!isDashboardView({ pathname: path, search }) || !isDashboardView(location)) return to;

@@ -48,14 +48,15 @@ export async function checkImportReviewNavigation({ admin, buyer, lead, manager,
     buyerEntries: 5, adminEntries: ADMIN_NAV_ENTRIES, legacyBatch, historyFocus: true, keyboardFilePicker: true,
     reviewPhoneWidth: 320, reviewPhoneGroupFocusRestored: true, deniedRoles: ['manager', 'lead'],
     settings: { soleAdminLanding: '/settings', keyboardLink: true, phoneWidth: 320, deniedRoles: settingsDeniedRoles },
-    header: { alignmentWidths: [1440, 320], phoneTargetPx: 44, phoneSearchLabel: '搜索', roleTag: true, keyboardLogout: true },
+    account: { sidebarFooterWidths: [1440, 320], phoneTargetPx: 44, phoneSearchLabel: '搜索', roleTag: true, keyboardLogout: true },
   };
 }
 
 async function checkAdminSettings(page: Page, origin: URL): Promise<void> {
   const settingsUrl = new URL('/settings', origin).href;
-  const trigger = page.getByRole('banner').getByRole('button', { name: '管理员', exact: true });
-  const settings = page.getByRole('link', { name: SETTINGS_LABEL, exact: true });
+  const desktop = page.locator('aside[data-collapsed]');
+  const trigger = desktop.getByRole('button', { name: '管理员', exact: true });
+  const settings = desktop.getByRole('link', { name: SETTINGS_LABEL, exact: true });
   const heading = page.getByRole('heading', { name: '设置', exact: true });
   assert.equal(page.url(), settingsUrl);
   await heading.waitFor();
@@ -85,40 +86,41 @@ async function checkAdminSettings(page: Page, origin: URL): Promise<void> {
   const entries = sidebarEntries(mobileSidebar);
   assert.equal(await entries.count(), ADMIN_NAV_ENTRIES);
   await entries.first().getByRole('link', { name: '首页', exact: true }).waitFor();
-  assert.equal(await drawer.locator('a[href="/settings"]').count(), 0);
+  assert.equal(await mobileSidebar.locator('a[href="/settings"]').count(), 0);
   await (await sidebarLink(mobileSidebar, '今日事项', '行动板')).click();
   await drawer.waitFor({ state: 'hidden' });
-  await trigger.click();
-  await settings.click();
+  await page.getByRole('button', { name: '打开菜单', exact: true }).click();
+  await drawer.getByRole('button', { name: '管理员', exact: true }).click();
+  const mobileSettings = drawer.getByRole('link', { name: SETTINGS_LABEL, exact: true });
+  await mobileSettings.click();
   await page.waitForURL(settingsUrl);
   await heading.waitFor();
-  await settings.waitFor({ state: 'hidden' });
+  await drawer.waitFor({ state: 'hidden' });
   await page.setViewportSize({ width: 1440, height: 900 });
   await checkAccountFocusExit(page, origin);
 }
 
 async function checkAccountFocusExit(page: Page, origin: URL) {
   const header = page.getByRole('banner');
-  const trigger = header.getByRole('button', { name: '管理员', exact: true });
   const search = header.getByRole('button', { name: SEARCH_LABEL, exact: true });
   const navigation = header.getByRole('button', { name: '打开菜单', exact: true });
-  const settings = header.getByRole('link', { name: SETTINGS_LABEL, exact: true });
-  const logout = header.getByRole('button', { name: '退出', exact: true });
-  const reportDate = page.getByLabel('周一', { exact: true });
+  const drawer = page.getByRole('dialog', { name: '导航', exact: true });
+  const focused = page.locator(':focus');
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(new URL('/reports', origin).href);
-    await reportDate.waitFor();
-    const [searchBox, accountBox] = await Promise.all([search.boundingBox(), trigger.boundingBox()]);
-    assert.ok(searchBox && accountBox, '顶栏应显示搜索和账户入口');
-    assert.ok(Math.abs((searchBox.y + searchBox.height / 2) - (accountBox.y + accountBox.height / 2)) <= 1, '搜索和账户入口应沿垂直中心对齐');
-    assert.equal(searchBox.height, accountBox.height, '搜索和账户入口应等高');
-    if (width === 320) {
+    await page.getByLabel('周一', { exact: true }).waitFor();
+    assert.equal(await header.getByRole('button', { name: '管理员', exact: true }).count(), 0);
+    const searchBox = await search.boundingBox();
+    assert.ok(searchBox, '顶栏应显示搜索');
+    const isPhone = width === 320;
+    if (isPhone) {
       const navBox = await navigation.boundingBox();
       assert.ok(navBox, '手机顶栏应显示菜单入口');
-      for (const box of [navBox, searchBox, accountBox]) {
+      for (const box of [navBox, searchBox]) {
         assert.ok(box.width >= 44 && box.height >= 44, '手机顶栏的点击区应至少为 44 × 44');
       }
+      await navigation.click();
     } else {
       const hint = search.getByText(/^(Ctrl\+K|⌘K)$/u);
       const hintBox = await hint.boundingBox();
@@ -126,22 +128,36 @@ async function checkAccountFocusExit(page: Page, origin: URL) {
       const hintInset = searchBox.x + searchBox.width - hintBox.x - hintBox.width;
       assert.ok(hintInset >= 0 && hintInset <= 24, '桌面快捷键提示应贴近搜索按钮右侧');
     }
+    const sidebar = isPhone ? drawer : page.locator('aside[data-collapsed]');
+    const trigger = sidebar.getByRole('button', { name: '管理员', exact: true });
+    const settings = sidebar.getByRole('link', { name: SETTINGS_LABEL, exact: true });
+    const logout = sidebar.getByRole('button', { name: '退出', exact: true });
+    const accountBox = await trigger.boundingBox();
+    const sidebarBox = await sidebar.boundingBox();
+    assert.ok(accountBox && sidebarBox, '侧栏应显示账户入口');
+    assert.ok(sidebarBox.y + sidebarBox.height - accountBox.y - accountBox.height <= 20, '账户入口应位于侧栏底部');
+    if (isPhone) assert.ok(accountBox.width >= 44 && accountBox.height >= 44);
     await trigger.press('Enter');
     await settings.waitFor();
     await logout.waitFor();
-    await header.locator('.ant-tag').filter({ hasText: /^管理员$/u }).waitFor();
-    const [settingsHeight, logoutHeight] = await Promise.all([
-      settings.evaluate((link) => 'offsetHeight' in link && link.offsetHeight),
-      logout.evaluate((button) => 'offsetHeight' in button && button.offsetHeight),
-    ]);
-    assert.ok(settingsHeight && logoutHeight, '账户菜单应显示系统设置和退出');
-    assert.equal(settingsHeight, logoutHeight, '系统设置和退出应等高');
-    if (width === 320) assert.ok(logoutHeight >= 44, '手机账户菜单操作应至少 44 高');
-    for (const _step of [1, 2, 3]) await page.keyboard.press('Tab');
-    assert.equal(await reportDate.evaluate((input) => input === document.activeElement), true);
-    assert.equal(await trigger.getAttribute('aria-expanded'), 'false', '焦点移到页面时账户菜单应关闭');
+    await sidebar.locator('.ant-tag').filter({ hasText: /^管理员$/u }).waitFor();
+    const [settingsBox, logoutBox] = await Promise.all([settings.boundingBox(), logout.boundingBox()]);
+    assert.ok(settingsBox && logoutBox, '账户菜单应显示系统设置和退出');
+    assert.equal(settingsBox.height, logoutBox.height, '系统设置和退出应等高');
+    if (isPhone) assert.ok(logoutBox.height >= 44, '手机账户菜单操作应至少 44 高');
     await page.keyboard.press('Tab');
-    assert.ok(await page.evaluate(() => document.activeElement?.closest('main')), '继续 Tab 应留在页面内容');
+    await settings.and(focused).waitFor();
+    await page.keyboard.press('Tab');
+    await logout.and(focused).waitFor();
+    await page.keyboard.press('Escape');
+    await trigger.and(focused).waitFor();
+    await logout.waitFor({ state: 'hidden' });
+    assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+    if (isPhone) {
+      await page.keyboard.press('Escape');
+      await drawer.waitFor({ state: 'hidden' });
+      await navigation.and(focused).waitFor();
+    }
   }
   await page.setViewportSize({ width: 1440, height: 900 });
 }
@@ -149,7 +165,7 @@ async function checkAccountFocusExit(page: Page, origin: URL) {
 async function checkWithoutSettingsAccess(page: Page, origin: URL, name: string): Promise<void> {
   await page.goto(new URL('/settings', origin).href);
   await page.getByRole('heading', { name: '这个角色看不到这页。', exact: true }).waitFor();
-  const trigger = page.getByRole('banner').getByRole('button', { name, exact: true });
+  const trigger = page.locator('aside[data-collapsed]').getByRole('button', { name, exact: true });
   const logout = page.getByRole('button', { name: '退出', exact: true });
   const focused = page.locator(':focus');
   await trigger.press('Enter');
@@ -172,9 +188,10 @@ export async function checkAccountLogout(page: Page, origin: URL, expectFailure:
   const logoutUrl = new URL('/api/v1/auth/logout', origin);
   await page.setViewportSize({ width: 320, height: 780 });
   await page.goto(today.href);
-  const header = page.getByRole('banner');
-  const trigger = header.getByRole('button', { name: '采购甲', exact: true });
-  const logout = header.getByRole('button', { name: '退出', exact: true });
+  await page.getByRole('button', { name: '打开菜单', exact: true }).click();
+  const account = page.getByRole('dialog', { name: '导航', exact: true });
+  const trigger = account.getByRole('button', { name: '采购甲', exact: true });
+  const logout = account.getByRole('button', { name: '退出', exact: true });
   const focused = page.locator(':focus');
   await trigger.press('Enter');
   await logout.waitFor();

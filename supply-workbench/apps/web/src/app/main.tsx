@@ -5,7 +5,8 @@ import { App as AntApp, Button, ConfigProvider, Result, Skeleton } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import 'antd/dist/reset.css';
 import '../pages/products/dossier-review.css';
-import { antdTheme, themePatchCss } from '../theme/antd.js';
+import { antdThemes, themePatchCss } from '../theme/antd.js';
+import { ColorModeProvider, useColorMode } from '../theme/color-mode.js';
 import { SessionMetaSchema, type MeResponse } from '@sw/contracts';
 import { ApiError, apiGet } from '../shared/api/client.js';
 import { failureText, read, readFailureOf, ReadError } from '../shared/api/reads.js';
@@ -22,7 +23,11 @@ async function boot(mount: Element): Promise<void> {
     const mocks = await import('../mocks/browser.js');
     await mocks.startMocks();
   }
-  createRoot(mount).render(<AppRoot />);
+  createRoot(mount).render(
+    <StrictMode>
+      <ColorModeProvider><AppRoot /></ColorModeProvider>
+    </StrictMode>,
+  );
 }
 
 type BootState =
@@ -31,25 +36,24 @@ type BootState =
   | { readonly kind: 'failed'; readonly message: string };
 
 function AppRoot() {
+  const { mode } = useColorMode();
   const [state, setState] = useState<BootState>({ kind: 'loading' });
   useEffect(() => {
     void loadSession().then((next) => setState(next));
   }, []);
   return (
-    <StrictMode>
-      <ConfigProvider theme={antdTheme} locale={zhCN} button={{ autoInsertSpace: false }}>
-        <AntApp>
-          <style>{themePatchCss}</style>
-          <BrowserRouter>
-            <BrowserEntryHistory>
-              <div style={{ fontFamily }}>
-                <BootScreen state={state} />
-              </div>
-            </BrowserEntryHistory>
-          </BrowserRouter>
-        </AntApp>
-      </ConfigProvider>
-    </StrictMode>
+    <ConfigProvider theme={antdThemes[mode]} locale={zhCN} button={{ autoInsertSpace: false }}>
+      <AntApp>
+        <style>{themePatchCss}</style>
+        <BrowserRouter>
+          <BrowserEntryHistory>
+            <div style={{ fontFamily }}>
+              <BootScreen state={state} />
+            </div>
+          </BrowserEntryHistory>
+        </BrowserRouter>
+      </AntApp>
+    </ConfigProvider>
   );
 }
 

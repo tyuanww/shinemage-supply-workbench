@@ -14,6 +14,7 @@ import {
 import { readViewport, shellQuery, subscribeViewport, unknownViewport } from '../../apps/web/src/features/shell/use-viewport.js';
 import { matchesShortcut, searchShortcutHint, type Shortcut } from '../../apps/web/src/shared/hooks/shortcuts.js';
 import { antdTheme, paintedTheme } from '../../apps/web/src/theme/antd.js';
+import { resolvedPalette } from '../../apps/web/src/theme/palette.js';
 import { drawerFrame, headerBarStyle, headerGridColumns, searchButtonStyle, searchTextStyle, siderBarStyle } from '../../apps/web/src/app/shell-frame.js';
 import { surfaceStyle } from '../../apps/web/src/shared/ui/page.js';
 import { bg, border, navigationColor, navWidth, radius, radiusCard, space } from '../../apps/web/src/theme/tokens.js';
@@ -130,8 +131,8 @@ describe('层、圆角和菜单对比', () => {
     const layout = antdTheme.components?.Layout;
     expect(token.borderRadius).toBe(6);
     expect(token.borderRadiusLG).toBe(8);
-    expect(layout?.siderBg).toBe(navigationColor.background);
-    expect(layout?.lightSiderBg).toBe(navigationColor.background);
+    expect(layout?.siderBg).toBe(resolvedPalette.light.navigationColor.background);
+    expect(layout?.lightSiderBg).toBe(resolvedPalette.light.navigationColor.background);
   });
 
   it('Ctrl 或 Meta 加 k 打开搜索，别的键不行', () => {

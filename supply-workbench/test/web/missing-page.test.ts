@@ -56,6 +56,22 @@ it('从今日同文档走到未知地址，再返回今日事项，地址栏不�
   expect(assigned.count).toBe(0);
 });
 
+it('激活已聚焦的面包屑链接后，把焦点交给目标页面的当前位置', async () => {
+  stubFetch();
+  mount('/reports', ['lead']);
+  await textHas('周报（待开发）');
+  const nav = document.querySelector('nav[aria-label="当前位置"]');
+  const link = nav?.querySelector('a');
+  if (link === null || link === undefined) throw new Error('没有管理看板面包屑链接');
+  expect(link.textContent).toBe('管理看板');
+  link.focus();
+  await act(() => { link.click(); });
+  const active = document.querySelector('nav[aria-label="当前位置"] [aria-current="page"]');
+  expect(pathName()).toBe('/dashboard');
+  expect(active?.textContent).toBe('卡点');
+  expect(document.activeElement).toBe(active);
+});
+
 it('未登录未知地址仍进入登录，不显示页面不存在', async () => {
   stubFetch();
   mount('/aaa', undefined);

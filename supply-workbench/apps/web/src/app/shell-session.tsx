@@ -1,6 +1,6 @@
 import { App, Button, Dropdown, Tag, Typography, theme } from 'antd';
-import { DownOutlined, LogoutOutlined, SettingOutlined, UserOutlined } from '@ant-design/icons';
-import { Fragment, useId, useRef, useState, type FocusEvent, type KeyboardEvent, type Ref } from 'react';
+import { CheckOutlined, DesktopOutlined, DownOutlined, LogoutOutlined, MoonOutlined, SettingOutlined, SunOutlined, UpOutlined, UserOutlined } from '@ant-design/icons';
+import { Fragment, useCallback, useId, useRef, useState, type FocusEvent, type KeyboardEvent, type Ref } from 'react';
 import { Link } from 'react-router';
 import { SETTINGS_PATH } from '../shared/page-manifest.js';
 import {
@@ -9,34 +9,59 @@ import {
   type ShellView,
 } from '../features/shell/index.js';
 import { rowCompact } from '../theme/tokens.js';
+import { useColorMode, type ColorModePreference } from '../theme/color-mode.js';
+import { closeOnNavigate } from './shell-nav.js';
 import './shell-account.css';
 
-export function AccountMenu({ account, hitPx }: { readonly account: ShellView['account']; readonly hitPx: number | undefined }) {
+export function AccountMenu({ account, variant, onNavigate }: {
+  readonly account: ShellView['account'];
+  readonly variant: 'sider' | 'rail' | 'drawer';
+  readonly onNavigate?: () => void;
+}) {
   const { isOpen, setOpen, trigger, panel, close, handleBlur, handleKeyDown } = useAccountDisclosure();
   const { message } = App.useApp();
   const panelId = useId();
   const label = account.entries.find((entry) => entry.kind === 'name')?.label ?? '';
+  const isDrawer = variant === 'drawer';
+  const isRail = variant === 'rail';
   return (
-    <div className="shell-account" onBlur={handleBlur} onKeyDown={handleKeyDown}>
+    <div className="shell-account" data-variant={variant} onBlur={handleBlur} onKeyDown={handleKeyDown}>
       <Dropdown
         trigger={['click']}
         open={isOpen}
         onOpenChange={setOpen}
-        placement="bottomRight"
-        getPopupContainer={(node) => node.closest('header') ?? node.ownerDocument.body}
+        placement={isDrawer ? 'topLeft' : 'rightBottom'}
+        getPopupContainer={(node) => node.parentElement ?? node.ownerDocument.body}
         popupRender={() => (
-          <AccountPanel id={panelId} panelRef={panel} label={label} entries={account.entries} hitPx={hitPx ?? rowCompact}
-            onClose={close} onFail={() => { void message.error('退出没有完成'); }} />
+          <AccountPanel id={panelId} panelRef={panel} label={label} entries={account.entries} hitPx={isDrawer ? 44 : rowCompact}
+            onClose={close} onNavigate={onNavigate} onFail={() => { void message.error('退出没有完成'); }} />
         )}
       >
-        <Button ref={trigger} type="text" className="shell-account-trigger" style={{ minHeight: hitPx }}
-          icon={<UserOutlined aria-hidden="true" className="shell-account-user-icon" />}
-          aria-expanded={isOpen} aria-controls={isOpen ? panelId : undefined}>
-          <span className="shell-account-label">{label}</span>
-          <DownOutlined aria-hidden="true" className="shell-account-indicator" />
+        <Button ref={trigger} type="text" className="shell-account-trigger" title={isRail ? label : undefined}
+          aria-label={label} aria-expanded={isOpen} aria-controls={isOpen ? panelId : undefined}>
+          <span className="shell-account-user-icon" aria-hidden="true"><UserOutlined /></span>
+          {isRail ? null : <AccountSummary label={label} entries={account.entries} isDrawer={isDrawer} />}
         </Button>
       </Dropdown>
     </div>
+  );
+}
+
+function AccountSummary({ label, entries, isDrawer }: {
+  readonly label: string;
+  readonly entries: readonly AccountEntry[];
+  readonly isDrawer: boolean;
+}) {
+  const roles = entries.filter((entry) => entry.kind === 'role').map((entry) => entry.label);
+  const Indicator = isDrawer ? UpOutlined : DownOutlined;
+  return (
+    <>
+      <span className="shell-account-copy">
+        <span className="shell-account-label">{label}</span>
+        {roles.length === 0 ? null : <span className="shell-account-role-summary">{roles.join(' · ')}</span>}
+      </span>
+      <Indicator aria-hidden="true" className="shell-account-indicator" />
+    </>
   );
 }
 
@@ -71,6 +96,7 @@ function AccountPanel(input: {
   readonly entries: readonly AccountEntry[];
   readonly hitPx: number;
   readonly onClose: () => void;
+  readonly onNavigate: (() => void) | undefined;
   readonly onFail: () => void;
 }) {
   const { token } = theme.useToken();
@@ -88,7 +114,7 @@ function AccountPanel(input: {
         {actions.map((entry, index) => (
           <Fragment key={entry.key}>
             {entry.kind === 'logout' && index > 0 ? <hr className="shell-account-divider" /> : null}
-            <AccountAction entry={entry} hitPx={input.hitPx} onClose={input.onClose} onFail={input.onFail} />
+            <AccountAction entry={entry} hitPx={input.hitPx} onClose={input.onClose} onNavigate={input.onNavigate} onFail={input.onFail} />
           </Fragment>
         ))}
       </div>
@@ -96,14 +122,18 @@ function AccountPanel(input: {
   );
 }
 
-function AccountAction({ entry, hitPx, onClose, onFail }: {
+function AccountAction({ entry, hitPx, onClose, onNavigate, onFail }: {
   readonly entry: AccountEntry;
   readonly hitPx: number;
   readonly onClose: () => void;
+  readonly onNavigate: (() => void) | undefined;
   readonly onFail: () => void;
 }) {
   if (entry.kind === 'settings') return (
-    <Link to={SETTINGS_PATH} onClick={onClose} className="shell-account-action" style={{ minHeight: hitPx }}>
+    <Link to={SETTINGS_PATH} onClick={(event) => {
+      onClose();
+      closeOnNavigate(event, onNavigate);
+    }} className="shell-account-action" style={{ minHeight: hitPx }}>
       <SettingOutlined aria-hidden="true" />
       {entry.label}
     </Link>
@@ -119,4 +149,72 @@ function AccountAction({ entry, hitPx, onClose, onFail }: {
     </Button>
   );
   return null;
+}
+
+const colorModes = {
+  light: { label: '浅色', icon: SunOutlined },
+  dark: { label: '深色', icon: MoonOutlined },
+  system: { label: '跟随系统', icon: DesktopOutlined },
+};
+
+export function ColorModeMenu({ hitPx }: { readonly hitPx: 44 | undefined }) {
+  const { preference, setPreference } = useColorMode();
+  const { isOpen, trigger, focusMountedMenu, changeOpen, closeAndFocus, leaveMenu } = useColorModeDisclosure();
+  const menuId = useId();
+  const Icon = colorModes[preference].icon;
+  const choices: readonly ColorModePreference[] = ['light', 'dark', 'system'];
+  const items = choices.map((choice) => {
+    const { icon: ChoiceIcon, label } = colorModes[choice];
+    const isSelected = preference === choice;
+    return {
+      key: choice,
+      label,
+      icon: <ChoiceIcon aria-hidden="true" />,
+      extra: isSelected ? <CheckOutlined aria-hidden="true" /> : undefined,
+      role: 'menuitemradio',
+      'aria-checked': isSelected,
+      onClick: () => {
+        setPreference(choice);
+        closeAndFocus();
+      },
+    };
+  });
+  return (
+    <Dropdown trigger={['click']} placement="bottomRight" open={isOpen} onOpenChange={changeOpen} destroyOnHidden
+      popupRender={(content) => <div ref={focusMountedMenu} inert={!isOpen} onKeyDownCapture={leaveMenu}>{content}</div>}
+      menu={{ id: menuId, items, onKeyDown: (event) => { if (event.key === 'Enter') event.preventDefault(); } }}>
+      <Button ref={trigger} type="text" aria-label="颜色模式" aria-haspopup="menu" aria-expanded={isOpen}
+        aria-controls={isOpen ? menuId : undefined} onKeyDown={leaveMenu}
+        icon={<Icon aria-hidden="true" />} style={{ width: hitPx ?? 36, height: hitPx ?? 36 }} />
+    </Dropdown>
+  );
+}
+
+function useColorModeDisclosure() {
+  const [isOpen, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const popup = useRef<HTMLDivElement | null>(null);
+  const focusMountedMenu = useCallback((node: HTMLDivElement | null) => {
+    popup.current = node;
+    if (isOpen) node?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]')?.focus({ preventScroll: true });
+  }, [isOpen]);
+
+  function changeOpen(next: boolean): void {
+    if (popup.current !== null) popup.current.inert = !next;
+    setOpen(next);
+  }
+
+  function closeAndFocus(): void {
+    changeOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
+
+  function leaveMenu(event: KeyboardEvent<HTMLElement>): void {
+    if (!isOpen || (event.key !== 'Escape' && event.key !== 'Tab')) return;
+    event.stopPropagation();
+    if (event.key === 'Escape') event.preventDefault();
+    closeAndFocus();
+  }
+
+  return { isOpen, trigger, focusMountedMenu, changeOpen, closeAndFocus, leaveMenu };
 }

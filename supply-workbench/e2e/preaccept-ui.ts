@@ -146,6 +146,7 @@ async function procurementAcceptance(): Promise<void> {
   await checkMobileOrders(buyer);
   await checkLineColumns(buyer);
   await checkNavigation(buyer);
+  result.checks.colorModes = await checkColorModes(buyer);
   result.checks.partyOrderNavigation = await checkPartyOrderNavigation(buyer);
   result.checks.firstBatch = await checkFirstBatch({ page: buyer, origin, buyer: users.buyer, warehouse });
 
@@ -629,7 +630,22 @@ async function checkNavigation(page: Page) {
     height: '32px', radius: '12px', background: 'rgb(230, 165, 184)',
     selectionBorder: '1px', focusStyle: 'solid', focusRing: '3px', focusColor: 'rgb(105, 89, 133)',
   });
-  await desktopSidebar.getByRole('link', { name: '跟进中心', exact: true }).waitFor();
+  const followUp = desktopSidebar.getByRole('link', { name: '跟进中心', exact: true });
+  const location = page.url();
+  const navItem = await followUp.boundingBox();
+  assert.ok(navItem);
+  await followUp.focus();
+  assert.equal((await sidebarItemPaint(followUp)).focusStyle, 'solid');
+  await page.mouse.move(navItem.x + navItem.width / 2, navItem.y + navItem.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(navItem.x + navItem.width + 28, navItem.y + navItem.height + 16, { steps: 8 });
+  await page.mouse.up();
+  assert.equal(page.url(), location);
+  assert.equal((await sidebarItemPaint(followUp)).focusStyle, 'none');
+  assert.equal(await followUp.getAttribute('draggable'), 'false');
+  await planning.press('Enter');
+  await sidebarBack(desktopSidebar).and(focused).waitFor();
+  assert.equal((await sidebarItemPaint(sidebarBack(desktopSidebar))).focusStyle, 'solid');
   await page.setViewportSize({ width: 320, height: 780 });
   const toggle = page.getByRole('button', { name: '打开菜单', exact: true });
   await toggle.waitFor();
@@ -660,7 +676,7 @@ async function checkNavigation(page: Page) {
   const brand = page.getByRole('banner').getByRole('link', { name: 'SHINE MAGE Supply', exact: true });
   await brand.click();
   await page.waitForURL(new URL('/today', origin).href);
-  result.checks.navigation = { accessibleName: '跟进中心', touch: [target.width, target.height], itemTouch: [item.width, item.height], desktopPaint, mobilePaint, keyboardNavigated: true, desktopGroupFocusRestored: true, mobileBrandHome: '/today' };
+  result.checks.navigation = { accessibleName: '跟进中心', touch: [target.width, target.height], itemTouch: [item.width, item.height], desktopPaint, mobilePaint, keyboardNavigated: true, desktopGroupFocusRestored: true, pointerDragRingSuppressed: true, mobileBrandHome: '/today' };
 }
 
 function sidebarItemPaint(item: Locator) {
@@ -671,6 +687,30 @@ function sidebarItemPaint(item: Locator) {
       selectionBorder: style.borderTopWidth, focusStyle: style.outlineStyle, focusRing: style.outlineWidth, focusColor: style.outlineColor,
     };
   });
+}
+
+async function checkColorModes(page: Page) {
+  const themeMenu = page.getByRole('button', { name: '颜色模式', exact: true });
+  const choose = async (label: '浅色' | '深色' | '跟随系统') => {
+    await themeMenu.click();
+    await page.getByRole('menuitemradio', { name: label, exact: true }).click();
+  };
+  const expectMode = async (mode: 'light' | 'dark') => {
+    await page.locator(`html[data-color-mode="${mode}"]`).waitFor();
+    assert.equal(await page.locator('html').evaluate((element) => getComputedStyle(element).colorScheme), mode);
+  };
+  await choose('深色');
+  await expectMode('dark');
+  await page.reload();
+  await expectMode('dark');
+  await choose('浅色');
+  await expectMode('light');
+  await choose('跟随系统');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectMode('dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expectMode('light');
+  return { explicitThemeSurvivesReload: true, systemChangesWithoutReload: true };
 }
 
 async function checkPartyOrderNavigation(page: Page) {
