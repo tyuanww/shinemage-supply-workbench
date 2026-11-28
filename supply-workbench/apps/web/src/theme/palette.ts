@@ -102,8 +102,9 @@ function colorDeclarations(mode: ColorMode): string {
 }
 
 export const paletteCss = `
-  :root { color-scheme: light dark; ${colorDeclarations('light')} }
-  :root[data-color-mode="light"] { color-scheme: light; }
-  :root[data-color-mode="dark"] { color-scheme: dark; ${colorDeclarations('dark')} }
+  :root { color-scheme: light dark; }
+  :root, [data-color-mode="light"] { ${colorDeclarations('light')} }
+  [data-color-mode="light"] { color-scheme: light; }
+  [data-color-mode="dark"] { color-scheme: dark; ${colorDeclarations('dark')} }
   :root, body { background: ${cssPalette.bg.page}; color: ${cssPalette.text.primary}; }
 `;

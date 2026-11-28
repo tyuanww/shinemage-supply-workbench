@@ -439,10 +439,11 @@ async function checkReportPaper(page: Page) {
     const paper = await page.locator('main.report-print').evaluate((main) => ({
       background: getComputedStyle(main).backgroundColor,
       scheme: getComputedStyle(main).colorScheme,
+      title: getComputedStyle(main.querySelector('h1') ?? main).color,
       header: getComputedStyle(main.querySelector('thead') ?? main).display,
       row: getComputedStyle(main.querySelector('tbody tr') ?? main).breakInside,
     }));
-    assert.deepEqual(paper, { background: 'rgb(255, 255, 255)', scheme: 'light', header: 'table-header-group', row: 'avoid' });
+    assert.deepEqual(paper, { background: 'rgb(255, 255, 255)', scheme: 'light', title: 'rgb(61, 60, 79)', header: 'table-header-group', row: 'avoid' });
     await page.screenshot({ path: join(out, 'weekly-print-320.png'), animations: 'disabled' });
     if (headless) {
       const pdf = await page.pdf({ path: join(out, 'weekly-print-a4.pdf'), preferCSSPageSize: true });

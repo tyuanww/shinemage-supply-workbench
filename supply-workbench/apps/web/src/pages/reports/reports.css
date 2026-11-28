@@ -18,5 +18,4 @@
   min-block-size: 100vh;
   margin-inline: auto;
   padding: clamp(16px, 4vw, 32px);
-  color-scheme: light;
 }

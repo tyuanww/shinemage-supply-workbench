@@ -6,7 +6,7 @@ import { apiErrorMessage, apiGet } from '../../shared/api/client.js';
 import { printStyle } from '../../features/reporting/index.js';
 import { PageHeader } from '../../shared/ui/page.js';
 import { antdThemes } from '../../theme/antd.js';
-import { resolvedPalette } from '../../theme/tokens.js';
+import { bg, text } from '../../theme/tokens.js';
 import { ReportSections } from './report-sections.js';
 import './reports.css';
 
@@ -31,7 +31,7 @@ export function ReportPrintPage() {
   useEffect(() => { load(); }, [id]);
   return (
     <ConfigProvider theme={antdThemes.light}>
-      <main className="report-print" style={{ background: resolvedPalette.light.bg.surface, color: resolvedPalette.light.text.primary }}>
+      <main className="report-print" data-color-mode="light" style={{ background: bg.surface, color: text.primary }}>
         <style>{printStyle()}</style>
         <PageHeader title="周报" showIdentity
           {...(report === null ? {} : { secondary: `全店 · ${report.weekStart} 到 ${report.weekEnd}` })}
