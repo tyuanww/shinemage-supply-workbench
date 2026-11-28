@@ -3,8 +3,9 @@ import { useId, useState } from 'react';
 import { FactoryReportRowViewSchema, OrderLineDetailSchema, type FactoryReportRowView } from '@sw/contracts';
 import { useCanWrite } from '../../shared/actor.js';
 import { apiSend } from '../../shared/api/client.js';
+import { surfaceStyle } from '../../shared/ui/page.js';
 import { SectionRow } from '../../shared/ui/section.js';
-import { space } from '../../theme/tokens.js';
+import { fontSize, space } from '../../theme/tokens.js';
 import { FactoryRowsPage, factoryRowsReader } from './FactoryRowsPage.js';
 import { unlinkedRowText } from './unlinked-row-text.js';
 
@@ -26,7 +27,7 @@ export function UnlinkedRows({ revision, ...actions }: RowActionState & { readon
   const canLink = useCanWrite('master.review');
   const canCreate = useCanWrite('records.write');
   const controls = (
-    <Space wrap align="start" style={{ marginBottom: space[3] }}>
+    <Space wrap align="start" size={space[1]} style={{ ...surfaceStyle(), display: 'flex', padding: space[2], marginBottom: space[3] }}>
       <Form.Item label="筛选本页表名或行号" htmlFor={`${id}-filter`} colon={false} style={{ margin: 0 }}>
         <Input id={`${id}-filter`} value={query} onChange={(event) => setQuery(event.target.value)} allowClear />
       </Form.Item>
@@ -41,6 +42,7 @@ export function UnlinkedRows({ revision, ...actions }: RowActionState & { readon
       {(rows) => {
         const visible = rows.filter((row) => row.sheetName.includes(term) || String(row.rowNo).includes(term));
         return <>
+          {term === '' ? null : <Typography.Text role="status" type="secondary" style={{ fontSize: fontSize.meta }}>本页 {visible.length} 条匹配</Typography.Text>}
           {rows.length === 0 ? <Empty description="没有待处理上报。"><Button href="/imports">去导入</Button></Empty> : null}
           {rows.length > 0 && visible.length === 0 ? <Empty description="本页没有符合筛选条件的上报。" /> : null}
           {visible.map((row) => <UnlinkedRow key={`${row.kind}:${row.id}`} row={row} orderLineId={lineId.trim()}

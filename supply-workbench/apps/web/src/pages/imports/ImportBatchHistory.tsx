@@ -8,8 +8,9 @@ import { apiGetWithSignal } from '../../shared/api/client.js';
 import { useDetailFocusLink, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
 import { writeUrlState } from '../../shared/hooks/url-state.js';
 import { formatDateTime } from '../../shared/ui/format.js';
+import { surfaceStyle } from '../../shared/ui/page.js';
 import { SectionGroup, SectionRow } from '../../shared/ui/section.js';
-import { space, topBar } from '../../theme/tokens.js';
+import { fontSize, space, topBar } from '../../theme/tokens.js';
 import { ImportPagination } from './ImportPagination.js';
 import { ImportStatusTag } from './import-batch-banner.js';
 
@@ -35,8 +36,8 @@ export function ImportBatchHistory() {
   const historySearch = search.toString();
   return (
     <SectionGroup title="导入批次历史" meta="按导入时间从新到旧">
-      <search aria-label="导入批次历史筛选">
-        <Flex wrap align="end" gap={space[2]} style={{ marginBottom: space[2] }}>
+      <search aria-label="导入批次历史筛选" style={{ ...surfaceStyle(), display: 'block', padding: space[2], marginBlockEnd: space[3] }}>
+        <Flex wrap align="end" gap={space[1]}>
           <Form.Item label="筛选导入模板" htmlFor="history-template" colon={false} style={{ margin: 0 }}>
             <Select id="history-template" virtual={false} value={template} options={templateOptions} style={{ minWidth: 144 }}
               onChange={(value) => update({ template: value, page: null })}
@@ -79,7 +80,7 @@ function HistoryResults(props: {
   const isLoading = load.kind === 'loading' || load.query !== props.query;
   return (
     <>
-      <div aria-busy={isLoading}>
+      <div aria-busy={isLoading} style={{ ...surfaceStyle(), padding: space[2] }}>
         {isLoading ? <Skeleton active paragraph={{ rows: 2 }} /> : <HistoryRows load={load} historySearch={props.historySearch} onRetry={() => {
           setLoad({ kind: 'loading' });
           setAttempt((current) => current + 1);
@@ -98,11 +99,11 @@ function HistoryRows({ load, historySearch, onRetry }: {
   if (load.kind === 'failed') return (
     <Alert type="error" title="导入批次历史没有读出来。" action={<Button onClick={onRetry}>重试</Button>} />
   );
-  if (load.items.length === 0) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有符合条件的导入批次。" />;
   return (
     <>
-      <Typography.Text type="secondary">共 {load.total} 个批次</Typography.Text>
-      {load.items.map((item) => <HistoryRow key={item.id} item={item} historySearch={historySearch} />)}
+      <Typography.Text role="status" type="secondary" style={{ fontSize: fontSize.meta }}>共 {load.total} 个批次</Typography.Text>
+      {load.items.length === 0 ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有符合条件的导入批次。" />
+        : load.items.map((item) => <HistoryRow key={item.id} item={item} historySearch={historySearch} />)}
     </>
   );
 }
@@ -118,11 +119,11 @@ function HistoryRow({ item, historySearch }: { readonly item: ImportBatchListIte
       <Flex vertical gap={space[1]}>
         <Link {...focus} style={{ overflowWrap: 'anywhere', scrollMarginBlockStart: topBar + space[2] }}
           to={{ pathname: detailPath, search: historySearch }} state={{ ...state, ...focus.state }}>{item.originalName}</Link>
-        <Typography.Text type="secondary">
+        <Typography.Text type="secondary" style={{ fontSize: fontSize.meta }}>
           {templateIdLabel(item.template)}
           {item.factoryParty === null ? '' : ` · ${item.factoryParty.displayName}`}
         </Typography.Text>
-        <Typography.Text type="secondary">
+        <Typography.Text type="secondary" style={{ fontSize: fontSize.meta }}>
           导入于 {created}{committed === null ? '' : ` · 提交于 ${committed}`}
         </Typography.Text>
       </Flex>

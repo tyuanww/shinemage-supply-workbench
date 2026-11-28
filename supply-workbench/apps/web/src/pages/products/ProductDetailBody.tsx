@@ -12,7 +12,6 @@ import {
   type ProductStock,
 } from '@sw/contracts';
 import { channelMatchLabel, imageSlotLabel, lineStageText } from '@sw/domain';
-import { isChannelVariant } from '../../features/product-archive/index.js';
 import { useCan } from '../../shared/actor.js';
 import { apiGetWithSignal } from '../../shared/api/client.js';
 import { failureText, readFailureOf } from '../../shared/api/reads.js';
@@ -20,7 +19,6 @@ import { formatQuantity } from '../../shared/ui/format.js';
 import { ContentTabs, ViewSwitch } from '../../shared/ui/view-switch.js';
 import { StatusTag } from '../../shared/ui/widgets.js';
 import { space } from '../../theme/tokens.js';
-import { ProductVariantTag } from './product-cards.js';
 import { ProductPurchaseDrawer, ProductPurchaseTrigger, useProductPurchaseSelection } from './ProductPurchaseDrawer.js';
 import { purchaseRecordParam } from './product-edit-url.js';
 import { OwnerNameForm } from './product-owner-editor.js';
@@ -55,22 +53,8 @@ export function ProductDetailBody({ id, overview, search, archiveRevision, patch
     </ProductPanel> },
   ];
   const activeKey = productSection(search);
-  return <Flex vertical gap={space[2]}>
-    <ProductPackaging overview={overview} />
-    <ContentTabs tabBarGutter={16} aria-label="产品详情内容" destroyOnHidden items={items} activeKey={activeKey}
-      onChange={(key) => patch({ card: key === 'archive' ? null : key })} />
-  </Flex>;
-}
-
-function ProductPackaging({ overview }: Pick<ProductDetailInput, 'overview'>) {
-  const { product, ownerName } = overview;
-  return <dl className="dossier-identity">
-    <div><dt>规格</dt><dd><ProductVariantTag isChannelVariant={isChannelVariant(product.barcodeRaw)} /></dd></div>
-    <div><dt>条码</dt><dd>{product.barcodeRaw}</dd></div>
-    <div><dt>净含量</dt><dd>{product.netContent.value ?? '—'}</dd></div>
-    <div><dt>箱规</dt><dd>{product.casePack.value ?? '—'}</dd></div>
-    <div><dt>项目推荐人</dt><dd>{ownerName ?? '未指定'}</dd></div>
-  </dl>;
+  return <ContentTabs tabBarGutter={space[3]} aria-label="产品详情内容" destroyOnHidden items={items} activeKey={activeKey}
+    onChange={(key) => patch({ card: key === 'archive' ? null : key })} />;
 }
 
 function ArchivePanel({ overview, patch }: Pick<ProductDetailInput, 'overview' | 'patch'>) {

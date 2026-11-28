@@ -16,8 +16,8 @@ export function LineFilters(props: { readonly search: string; readonly desk: Des
   const activeFilterCount = Number(props.desk.stage.kind !== 'all') + Number(props.desk.isOverdue);
   return (
     <search aria-label="跟进中心筛选">
-      <Card size="small" style={{ marginBottom: 8 }} styles={{ body: { padding: 12 } }}>
-        <Flex align="center" wrap gap={space[2]}>
+      <Card size="small" style={{ marginBottom: space[1] }} styles={{ body: { padding: space[2] } }}>
+        <Flex align="center" wrap gap={space[1]}>
           <Flex align="center" gap={space[1]} style={{ flex: props.isPhone ? '1 0 100%' : '1 1 320px', minWidth: 0, maxWidth: 420 }}>
             <SearchTerm applied={props.desk.q} onSearch={(value) => props.setParams(writeDesk({ search: props.search, change: { kind: 'text', value } }))} />
             {props.desk.q === '' ? null : <Button type="link" aria-controls="line-search-results" onClick={props.onResults} style={{ paddingInline: space[1] }}>查看结果</Button>}
@@ -34,7 +34,7 @@ export function LineFilters(props: { readonly search: string; readonly desk: Des
             </Button> : null}
           </Flex>
           <div id={filterId} hidden={props.isPhone && !isFilterOpen}>
-            <Flex align="center" wrap gap={space[2]}>
+            <Flex align="center" wrap gap={space[1]}>
               <div style={{ width: 152, maxWidth: '100%' }}><StageFilter search={props.search} desk={props.desk} setParams={props.setParams} /></div>
               <OverdueFilter search={props.search} isOverdue={props.desk.isOverdue} setParams={props.setParams} />
             </Flex>

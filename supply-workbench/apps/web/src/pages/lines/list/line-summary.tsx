@@ -4,7 +4,7 @@ import { lineStageText, type LineStage } from '@sw/domain';
 import type { LineSummary } from '@sw/contracts';
 import { useId, useState } from 'react';
 import { MetricStrip, StackedBarChart, type MetricTone } from '../../../shared/ui/analytics.js';
-import { space } from '../../../theme/tokens.js';
+import { fontSize, space } from '../../../theme/tokens.js';
 import { useLineSummary } from './use-line-summary.js';
 
 const STAGE_TONE: Record<LineStage, MetricTone> = {
@@ -28,8 +28,8 @@ export function LineResultSummary({ query, reload, total }: {
   const summaryId = useId();
   return (
     <>
-      <Flex align="center" gap={space[2]} style={{ minHeight: 32, marginBlock: space[1] }}>
-        <Typography.Text type="secondary" role="status">{total === null ? '' : `共 ${total} 行`}</Typography.Text>
+      <Flex align="center" justify="space-between" wrap gap={space[1]} style={{ minHeight: 32, paddingInline: space[1] }}>
+        <Typography.Text type="secondary" role="status" style={{ fontSize: fontSize.meta }}>{total === null ? '' : `共 ${total} 行`}</Typography.Text>
         <Button
           type="text"
           size="small"

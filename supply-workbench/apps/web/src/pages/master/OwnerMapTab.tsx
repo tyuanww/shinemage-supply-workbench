@@ -14,8 +14,9 @@ import {
 import { can } from '@sw/domain';
 import { apiErrorMessage, apiGet, apiSend, asArray } from '../../shared/api/client.js';
 import { formatDateTime } from '../../shared/ui/format.js';
+import { surfaceStyle } from '../../shared/ui/page.js';
 import { SectionGroup, SectionRow } from '../../shared/ui/section.js';
-import { space, statusColor } from '../../theme/tokens.js';
+import { fontSize, space, statusColor } from '../../theme/tokens.js';
 import { isForbidden, type TabNotice } from './notice.js';
 
 export type LoadState<T> =
@@ -100,7 +101,7 @@ export function PendingOwnerList(input: PendingOwnerListProps): ReactNode {
       <ResolverHint state={input.resolvers} onRetry={input.onRetry} />
       {input.state.value.length === 0
         ? <Empty description="没有待审核的负责人。下一步：导入带采购负责人列的 PO 总表，或由管理员手工指派。" />
-        : <div>{input.state.value.map((row) => (
+        : <div style={{ ...surfaceStyle(), paddingInline: space[3] }}>{input.state.value.map((row) => (
             <PendingOwnerRow key={row.id} row={row} users={canResolve ? input.resolvers.users : []} mode={resolverMode(input.resolvers)} isBusy={input.busyName === row.nameRaw} onResolve={input.onResolve} />
           ))}</div>}
     </SectionGroup>
@@ -123,7 +124,7 @@ function PendingOwnerRow(input: {
           <Typography.Text strong>{input.row.nameRaw}</Typography.Text>
           <Tag style={sourceTagStyle(input.row.source)}>{ownerSourceLabel(input.row.source)}</Tag>
         </Space>
-        <Typography.Text type="secondary">订单行 {input.row.lineId} · 登记于 {formatDateTime(input.row.effectiveAt) ?? input.row.effectiveAt}</Typography.Text>
+        <Typography.Text type="secondary" style={{ fontSize: fontSize.meta }}>订单行 {input.row.lineId} · 登记于 {formatDateTime(input.row.effectiveAt) ?? input.row.effectiveAt}</Typography.Text>
       </Space>
     </SectionRow>
   );

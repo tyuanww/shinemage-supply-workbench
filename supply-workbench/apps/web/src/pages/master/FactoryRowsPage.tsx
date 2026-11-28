@@ -3,6 +3,7 @@ import { Alert, Button, Pagination, Skeleton, Space } from 'antd';
 import { useEffect, useState, type ReactNode } from 'react';
 import { listResponseSchema, type ListResponse } from '@sw/contracts';
 import { apiGetWithSignal } from '../../shared/api/client.js';
+import { surfaceStyle } from '../../shared/ui/page.js';
 import { SectionGroup } from '../../shared/ui/section.js';
 import { space } from '../../theme/tokens.js';
 
@@ -35,7 +36,7 @@ export function FactoryRowsPage<T>({ title, read, disabled = false, controls, ch
   return (
     <SectionGroup title={title} {...meta} action={<ProcurementCutoff />}>
       {controls}
-      <div aria-busy={current === null}>
+      <div aria-busy={current === null} style={{ ...surfaceStyle(), padding: space[2] }}>
         {renderRows({ current, title, children, retry: () => changePage(page) })}
       </div>
       {paging === null || paging.total <= paging.pageSize ? null : (

@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { Alert, Button, Collapse, Flex, Form, Select, Typography, Upload } from 'antd';
+import { Alert, Button, Collapse, Flex, Form, Select, Typography } from 'antd';
 import { DetectResponseSchema, ImportBatchSummarySchema, type DetectResponse } from '@sw/contracts';
 import type { TemplateId } from '@sw/domain';
 import { ApiError, apiErrorMessage, apiSend, apiUpload } from '../../shared/api/client.js';
@@ -8,11 +8,15 @@ import { canSubmitImport, recommendedTemplate, selectedTemplate, templateNeedsFa
 import { ImportDetectionDetails, ImportTypeChoices } from './import-type-choice.js';
 import { useCanWrite } from '../../shared/actor.js';
 import { loadPartyOptions } from '../../features/master-data/index.js';
-import { WorkbenchPage } from '../../shared/ui/page.js';
+import { surfaceStyle, WorkbenchPage } from '../../shared/ui/page.js';
 import { SectionGroup } from '../../shared/ui/section.js';
 import { space } from '../../theme/tokens.js';
 import { ImportBatchHistory } from './ImportBatchHistory.js';
+import { ImportFileSection } from './import-file-section.js';
 import { ImportWorkflow } from './import-workflow.js';
+import './import-center.css';
+
+const uploadPanel = { ...surfaceStyle(), padding: space[3] };
 
 type FactoryLoad =
   | { readonly kind: 'idle' }
@@ -92,38 +96,34 @@ function ImportUploadForm() {
   return (
     <>
       <ImportWorkflow stage={detectLoad.kind === 'idle' ? 'choose' : detectLoad.kind === 'failed' || error !== '' ? 'failed' : 'parse'} />
-      <div id="import-file" tabIndex={-1}>
-        <SectionGroup title="选择文件" meta="支持 CSV 和 XLSX">
-          <Flex vertical gap={space[2]}>
-            <FilePick fileName={detectLoad.kind === 'idle' ? null : detectLoad.fileName} isStarting={isStarting} onFile={selectFile} />
-            <Flex gap={space[2]} wrap>
-              <Button href="/api/v1/templates/po-master-v1.xlsx">下载采购订单总表模板</Button>
-              <Button href="/api/v1/templates/factory-progress-v1.xlsx">下载代工厂空白模板 v1</Button>
+      <div className="import-upload-grid">
+        <div id="import-file" tabIndex={-1} style={uploadPanel}>
+          <ImportFileSection fileName={detectLoad.kind === 'idle' ? null : detectLoad.fileName} isStarting={isStarting} onFile={selectFile} />
+        </div>
+        <div style={uploadPanel}>
+          <SectionGroup title="解析设置">
+            <Flex vertical align="start" gap={space[1]}>
+              <DetectStatus load={detectLoad} />
+              {detected === null ? null : (
+                <DetectResult detected={detected} choice={choice} disabled={isStarting} onChoose={(template) => {
+                  setManualChoice(template);
+                  setFactoryPartyId('');
+                }} factoryPartyId={factoryPartyId} factories={factories} onFactory={setFactoryPartyId} />
+              )}
+              {isArrivalBlocked ? <Alert type="info" title="请由采购或管理员导入采购确认到货日。" /> : null}
+              <Button type="primary" loading={isStarting} disabled={!canStart || isStarting} onClick={() => {
+                if (detectLoad.kind !== 'ready' || detectLoad.generation !== generation.current || chosen === null || !canStart || isStarting) return;
+                setStarting(true);
+                setError('');
+                void start({ detected: detectLoad.value, template: chosen, factoryPartyId, navigate: (pathname) => { void navigate({ pathname, search }); }, setError })
+                  .finally(() => setStarting(false));
+              }}>开始解析</Button>
+              {error === '' ? null : <Alert type="error" showIcon title={error} />}
+              {detected === null ? null : <ImportDetectionDetails candidates={detected.candidates} />}
             </Flex>
-          </Flex>
-        </SectionGroup>
+          </SectionGroup>
+        </div>
       </div>
-      <SectionGroup title="解析设置">
-        <DetectStatus load={detectLoad} />
-        {detected === null ? null : (
-          <DetectResult detected={detected} choice={choice} disabled={isStarting} onChoose={(template) => {
-            setManualChoice(template);
-            setFactoryPartyId('');
-          }} factoryPartyId={factoryPartyId} factories={factories} onFactory={setFactoryPartyId} />
-        )}
-        {isArrivalBlocked ? <Alert type="info" title="请由采购或管理员导入采购确认到货日。" /> : null}
-        <Flex gap={space[2]} wrap style={{ marginTop: space[2] }}>
-          <Button type="primary" loading={isStarting} disabled={!canStart || isStarting} onClick={() => {
-            if (detectLoad.kind !== 'ready' || detectLoad.generation !== generation.current || chosen === null || !canStart || isStarting) return;
-            setStarting(true);
-            setError('');
-            void start({ detected: detectLoad.value, template: chosen, factoryPartyId, navigate: (pathname) => { void navigate({ pathname, search }); }, setError })
-              .finally(() => setStarting(false));
-          }}>开始解析</Button>
-        </Flex>
-        {error === '' ? null : <Alert type="error" showIcon title={error} />}
-        {detected === null ? null : <ImportDetectionDetails candidates={detected.candidates} />}
-      </SectionGroup>
     </>
   );
 }
@@ -133,29 +133,6 @@ function DetectStatus({ load }: { readonly load: DetectLoad }) {
   if (load.kind === 'loading') return <Typography.Text type="secondary" role="status">正在识别文件…</Typography.Text>;
   if (load.kind === 'failed') return <Alert type="error" showIcon title={load.message} />;
   return null;
-}
-
-function FilePick(props: { readonly fileName: string | null; readonly isStarting: boolean; readonly onFile: (file: File) => void }) {
-  const id = useId();
-  return (
-    <Upload.Dragger
-      id={id}
-      accept=".csv,.xlsx"
-      maxCount={1}
-      disabled={props.isStarting}
-      hasControlInside openFileDialogOnClick={false}
-      showUploadList={false}
-      beforeUpload={(file) => { props.onFile(file); return Upload.LIST_IGNORE; }}
-    >
-      <Flex vertical align="center" gap={space[1]}>
-        <Button disabled={props.isStarting} onClick={() => { document.getElementById(id)?.click(); }}>
-          {props.fileName === null ? '选择文件' : '更换文件'}
-        </Button>
-        {props.fileName === null ? <Typography.Text type="secondary">也可以把文件拖到这里</Typography.Text>
-          : <Typography.Text role="status" style={{ overflowWrap: 'anywhere' }}>已选文件 {props.fileName}</Typography.Text>}
-      </Flex>
-    </Upload.Dragger>
-  );
 }
 
 function DetectResult(props: {
@@ -170,7 +147,7 @@ function DetectResult(props: {
   const chosen = selectedTemplate(props.choice);
   const shouldAskFactory = chosen !== null && templateNeedsFactory(chosen);
   return (
-    <Form disabled={props.disabled} layout="vertical" style={{ maxWidth: 420 }}>
+    <Form disabled={props.disabled} layout="vertical" style={{ width: '100%', maxWidth: 420 }}>
       <Form.Item label="导入类型" htmlFor="import-template" style={{ marginBottom: space[2] }}>
         <ImportTypeChoices candidates={props.detected.candidates} choice={props.choice} onChoose={props.onChoose} />
       </Form.Item>

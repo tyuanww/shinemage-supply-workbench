@@ -1,0 +1,26 @@
+.line-desk-mobile .ant-table-content > table {
+  border-collapse: separate;
+  border-spacing: 0 8px;
+}
+
+.line-desk-mobile .ant-table-tbody > tr[data-row-key] > :is(th, td) {
+  border-block: 1px solid var(--sw-color-border);
+  vertical-align: top;
+}
+
+.line-desk-mobile .ant-table-tbody > tr[data-row-key] > :first-child {
+  border-inline-start: 1px solid var(--sw-color-border);
+  border-start-start-radius: 8px;
+  border-end-start-radius: 8px;
+}
+
+.line-desk-mobile .ant-table-tbody > tr[data-row-key] > :last-child {
+  border-inline-end: 1px solid var(--sw-color-border);
+  border-start-end-radius: 8px;
+  border-end-end-radius: 8px;
+}
+
+.line-mobile-name {
+  margin-block: 4px;
+  font-weight: 600;
+}
