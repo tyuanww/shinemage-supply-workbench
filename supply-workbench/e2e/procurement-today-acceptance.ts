@@ -477,12 +477,12 @@ async function checkBatchProgressChart(page: Page, row: Locator, out: string): P
   await quantities.getByText('25,000 件', { exact: true }).waitFor();
   const canvas = drawer.locator('canvas');
   await canvas.waitFor();
-  await page.waitForFunction((node) => {
-    if (!(node instanceof HTMLCanvasElement)) return false;
-    const context = node.getContext('2d');
-    return context !== null && context.getImageData(0, 0, node.width, node.height).data
+  await page.waitForFunction((dialog) => {
+    const chart = dialog.querySelector('canvas');
+    const context = chart?.getContext('2d');
+    return chart != null && context != null && context.getImageData(0, 0, chart.width, chart.height).data
       .some((value, index) => index % 4 === 3 && value > 0);
-  }, await canvas.elementHandle());
+  }, await drawer.elementHandle());
   await page.screenshot({ path: join(out, 'procurement-today-batch-chart.png'), animations: 'disabled' });
   await page.keyboard.press('Escape');
   await drawer.waitFor({ state: 'hidden' });
