@@ -169,11 +169,11 @@ function CollapseButton({ name, hitPx, isCollapsed, onToggle }: {
   readonly onToggle: () => void;
 }) {
   return (
-    <button type="button" className="shell-sider-collapse" aria-label={name} title={isCollapsed ? name : undefined}
+    <Button type="text" htmlType="button" className="shell-sider-collapse" aria-label={name} title={isCollapsed ? name : undefined}
       style={{ minBlockSize: hitPx }} onClick={onToggle}>
       {isCollapsed ? <MenuUnfoldOutlined aria-hidden="true" /> : <MenuFoldOutlined aria-hidden="true" />}
       <span className="shell-nav-copy">{name}</span>
-    </button>
+    </Button>
   );
 }
 
@@ -194,9 +194,9 @@ function HeaderStart(input: {
 
 function DrawerCloseButton({ onClose }: { readonly onClose: () => void }) {
   return (
-    <button type="button" className="shell-nav-close" aria-label="关闭导航" onClick={onClose}>
+    <Button type="text" htmlType="button" className="shell-nav-close" aria-label="关闭导航" onClick={onClose}>
       <CloseOutlined aria-hidden="true" />
-    </button>
+    </Button>
   );
 }
 

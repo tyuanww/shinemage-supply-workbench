@@ -103,7 +103,7 @@
   border-block-end: 1px solid var(--shell-nav-border);
 }
 
-.shell-nav-group-name {
+.shell-nav-group-name.ant-typography {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -123,16 +123,18 @@
   list-style: none;
 }
 
-.shell-nav-item,
-.shell-nav-back,
-.shell-nav-close,
-.shell-sider-collapse {
+.shell-nav-item:is(a, .ant-btn),
+.shell-nav-back.ant-btn,
+.shell-nav-close.ant-btn,
+.shell-sider-collapse.ant-btn {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
   min-inline-size: 0;
   min-block-size: 40px;
   inline-size: 100%;
+  block-size: auto;
   padding: 0 8px;
   border: 0;
   border-radius: var(--ant-border-radius-lg);
@@ -150,14 +152,14 @@
 }
 
 .shell-nav-item:hover,
-.shell-nav-back:hover,
-.shell-nav-close:hover,
-.shell-sider-collapse:hover {
+button.ant-btn:not(:disabled):is(.shell-nav-item, .shell-nav-back, .shell-nav-close, .shell-sider-collapse):is(:hover, :active) {
+  border: 0;
   background: var(--shell-nav-hover);
   color: var(--shell-nav-foreground);
 }
 
-.shell-nav-item[aria-current] {
+.shell-nav-item[aria-current]:is(a, .ant-btn),
+button.ant-btn:not(:disabled).shell-nav-item[aria-current]:is(:hover, :active) {
   background: var(--shell-nav-selected-bg);
   color: var(--shell-nav-selected-text);
   font-weight: 600;
@@ -174,9 +176,7 @@
 }
 
 .shell-nav-item:focus-visible,
-.shell-nav-back:focus-visible,
-.shell-nav-close:focus-visible,
-.shell-sider-collapse:focus-visible,
+button.ant-btn:not(:disabled):is(.shell-nav-item, .shell-nav-back, .shell-nav-close, .shell-sider-collapse):focus-visible,
 .shell-brand:focus-visible {
   outline: 2px solid var(--shell-nav-focus, var(--ant-color-primary));
   outline-offset: -2px;
@@ -234,18 +234,18 @@
 }
 
 .shell-nav-missing,
-.shell-nav-back,
-.shell-nav-close,
-.shell-sider-collapse {
+.shell-nav-back.ant-btn,
+.shell-nav-close.ant-btn,
+.shell-sider-collapse.ant-btn {
   color: var(--shell-nav-muted);
 }
 
-.shell-nav-back,
-.shell-sider-collapse {
+.shell-nav-back.ant-btn,
+.shell-sider-collapse.ant-btn {
   font-size: var(--ant-font-size-sm);
 }
 
-.shell-nav-close {
+.shell-nav-close.ant-btn {
   justify-content: center;
   inline-size: 44px;
   min-block-size: 44px;
@@ -294,8 +294,8 @@
 }
 
 @media (max-width: 767px) {
-  .shell-nav-item,
-  .shell-nav-back {
+  .shell-nav-item:is(a, .ant-btn),
+  .shell-nav-back.ant-btn {
     min-block-size: 44px;
   }
 }

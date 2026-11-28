@@ -3,7 +3,7 @@ import {
   FileTextOutlined, HistoryOutlined, IdcardOutlined, ImportOutlined, LeftOutlined, LinkOutlined, ProfileOutlined,
   RightOutlined, ShopOutlined, TagsOutlined, TeamOutlined, UnorderedListOutlined, UserSwitchOutlined,
 } from '@ant-design/icons';
-import { Tooltip } from 'antd';
+import { Button, Tooltip, Typography } from 'antd';
 import {
   useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactElement, type ReactNode,
   type Ref,
@@ -164,18 +164,18 @@ function GroupHeading({ group, isCollapsed, onBack, backRef }: {
 
   return (
     <div className="shell-nav-group-heading">
-      <button ref={backRef} type="button" className="shell-nav-back" aria-label="返回主导航"
+      <Button ref={backRef} type="text" htmlType="button" className="shell-nav-back" aria-label="返回主导航"
         aria-describedby={collapsedDescription === undefined ? undefined : id}
         title={isCollapsed ? '返回主导航' : undefined} onClick={onBack}>
         <LeftOutlined aria-hidden="true" />
         <span className="shell-nav-copy">返回主导航</span>
-      </button>
+      </Button>
       {isCollapsed ? null : (
-        <h2 className="shell-nav-group-name" title={description}
-          aria-label={description === undefined ? undefined : `${group.label}，${description}`}>
+        <Typography.Title level={2} className="shell-nav-group-name"
+          {...(description === undefined ? {} : { title: description, 'aria-label': `${group.label}，${description}` })}>
           <span className="shell-nav-icon" aria-hidden="true">{navGlyph(group.to)}</span>
           <NavItemText label={group.label} row={group} isGroup={false} />
-        </h2>
+        </Typography.Title>
       )}
       {collapsedDescription === undefined ? null : <span id={id} hidden>{collapsedDescription}</span>}
     </div>
@@ -222,19 +222,17 @@ function NavItem({ label, icon, row, isCollapsed, action }: {
   const id = useId();
   const description = badgeDescription(row);
   const properties = { className: 'shell-nav-item', 'aria-label': label, 'aria-describedby': description === undefined ? undefined : id };
-  const content = (
-    <>
-      <span className="shell-nav-icon" aria-hidden="true">{icon}</span>
-      {!isCollapsed && <NavItemText label={label} row={row} isGroup={action.kind === 'group'} />}
-      {description === undefined ? null : <span id={id} hidden>{description}</span>}
-    </>
-  );
+  const content = [
+    <span key="icon" className="shell-nav-icon" aria-hidden="true">{icon}</span>,
+    isCollapsed ? null : <NavItemText key="copy" label={label} row={row} isGroup={action.kind === 'group'} />,
+    description === undefined ? null : <span key="description" id={id} hidden>{description}</span>,
+  ];
   const hint = isCollapsed ? [label, description].filter(Boolean).join(' · ') : row?.todayBadge?.description;
   return (
     <NavItemHint hint={hint}>
       {action.kind === 'group' ? (
-        <button {...properties} type="button" ref={action.parentRef} aria-current={action.current || undefined}
-          onClick={action.select}>{content}</button>
+        <Button {...properties} type="text" htmlType="button" ref={action.parentRef} aria-current={action.current || undefined}
+          onClick={action.select}>{content}</Button>
       ) : (
         <Link {...properties} to={action.to} aria-current={action.current ? 'page' : undefined}
           onClick={(event) => closeOnNavigate(event, action.onNavigate)}>{content}</Link>
