@@ -188,6 +188,7 @@ async function checkWithoutSettingsAccess(page: Page, origin: URL, name: string)
   await page.keyboard.press('Escape');
   assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
   await trigger.and(focused).waitFor();
+  await logout.waitFor({ state: 'hidden' });
   if (isPhone) {
     await page.keyboard.press('Escape');
     await drawer.waitFor({ state: 'hidden' });
