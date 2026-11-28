@@ -107,6 +107,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  margin: 0;
   padding: 4px 8px 2px;
   color: var(--shell-nav-muted);
   font-size: var(--ant-font-size-sm);
@@ -255,7 +256,7 @@
   border-block-start: 1px solid var(--shell-nav-border);
 }
 
-.shell-sider[data-collapsed='true'] :is(.shell-nav-root-label, .shell-nav-group-name, .shell-nav-copy) {
+.shell-sider[data-collapsed='true'] :is(.shell-nav-root-label, .shell-nav-copy) {
   display: none;
 }
 

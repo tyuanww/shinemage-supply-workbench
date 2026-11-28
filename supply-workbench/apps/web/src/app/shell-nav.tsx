@@ -136,17 +136,7 @@ function GroupNavigation({ group, selected, location, isCollapsed, onNavigate, o
 }) {
   return (
     <>
-      <div className="shell-nav-group-heading">
-        <button ref={backRef} type="button" className="shell-nav-back" aria-label="返回主导航"
-          title={isCollapsed ? '返回主导航' : undefined} onClick={onBack}>
-          <LeftOutlined aria-hidden="true" />
-          <span className="shell-nav-copy">返回主导航</span>
-        </button>
-        <div className="shell-nav-group-name">
-          <span className="shell-nav-icon" aria-hidden="true">{navGlyph(group.to)}</span>
-          <span>{group.label}</span>
-        </div>
-      </div>
+      <GroupHeading group={group} isCollapsed={isCollapsed} onBack={onBack} backRef={backRef} />
       <ul className="shell-nav-list">
         {group.destinations.map((destination) => (
           <li key={destination.to}>
@@ -159,6 +149,36 @@ function GroupNavigation({ group, selected, location, isCollapsed, onNavigate, o
         ))}
       </ul>
     </>
+  );
+}
+
+function GroupHeading({ group, isCollapsed, onBack, backRef }: {
+  readonly group: NavGroup;
+  readonly isCollapsed: boolean;
+  readonly onBack: () => void;
+  readonly backRef: Ref<HTMLButtonElement>;
+}) {
+  const id = useId();
+  const description = badgeDescription(group);
+  const collapsedDescription = isCollapsed ? description : undefined;
+
+  return (
+    <div className="shell-nav-group-heading">
+      <button ref={backRef} type="button" className="shell-nav-back" aria-label="返回主导航"
+        aria-describedby={collapsedDescription === undefined ? undefined : id}
+        title={isCollapsed ? '返回主导航' : undefined} onClick={onBack}>
+        <LeftOutlined aria-hidden="true" />
+        <span className="shell-nav-copy">返回主导航</span>
+      </button>
+      {isCollapsed ? null : (
+        <h2 className="shell-nav-group-name" title={description}
+          aria-label={description === undefined ? undefined : `${group.label}，${description}`}>
+          <span className="shell-nav-icon" aria-hidden="true">{navGlyph(group.to)}</span>
+          <NavItemText label={group.label} row={group} isGroup={false} />
+        </h2>
+      )}
+      {collapsedDescription === undefined ? null : <span id={id} hidden>{collapsedDescription}</span>}
+    </div>
   );
 }
 
