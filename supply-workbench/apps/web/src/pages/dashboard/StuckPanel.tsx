@@ -28,13 +28,14 @@ type StuckScope = StuckFilters & { readonly supplierPartyId?: string | null };
 type SearchHandler = (patch: DashboardPatch) => void;
 type TextKey = 'stageLabel' | 'name' | 'waiting' | 'owner';
 
-const CLEAR_FILTERS: StuckScope = { stage: null, bucket: null, cause: null, card: null, supplierPartyId: null };
+const CLEAR_BATCH_FILTERS: StuckFilters = { stage: null, bucket: null, cause: null, card: null };
+const CLEAR_FILTERS: StuckScope = { ...CLEAR_BATCH_FILTERS, supplierPartyId: null };
 
 const CARDS = [
-  { key: 'overdue', label: '逾期', tone: 'danger', icon: CircleAlert, filters: { ...CLEAR_FILTERS, card: 'overdue' } },
-  { key: 'awaitingDate', label: '待确认日期', tone: 'warning', icon: CalendarClock, filters: { ...CLEAR_FILTERS, stage: 'awaiting_date' } },
-  { key: 'openBatches', label: '开放批次', tone: 'neutral', icon: Layers, filters: CLEAR_FILTERS },
-  { key: 'shippedNotReceived', label: '已发待收', tone: 'info', icon: Truck, filters: { ...CLEAR_FILTERS, stage: 'shipped' } },
+  { key: 'overdue', label: '逾期', tone: 'danger', icon: CircleAlert, filters: { ...CLEAR_BATCH_FILTERS, card: 'overdue' } },
+  { key: 'awaitingDate', label: '待确认日期', tone: 'warning', icon: CalendarClock, filters: { ...CLEAR_BATCH_FILTERS, stage: 'awaiting_date' } },
+  { key: 'openBatches', label: '开放批次', tone: 'neutral', icon: Layers, filters: CLEAR_BATCH_FILTERS },
+  { key: 'shippedNotReceived', label: '已发待收', tone: 'info', icon: Truck, filters: { ...CLEAR_BATCH_FILTERS, stage: 'shipped' } },
 ] as const;
 
 export function StuckPanel(props: {
@@ -136,16 +137,15 @@ function CardRow(props: {
 }) {
   return <div role="group" aria-label="卡点批次指标" className="stuck-metrics">
     {CARDS.map(({ key, label, tone, icon: Icon, filters }) => <button key={key} type="button" className="stuck-metric"
-      data-tone={tone} aria-pressed={sameFilters(filters, props.filters)} onClick={() => props.onSearch({ ...filters, page: 1 })}>
+      data-tone={tone} aria-pressed={sameBatchFilters(filters, props.filters)} onClick={() => props.onSearch({ ...filters, page: 1 })}>
       <span className="stuck-metric__label">{label}<Icon aria-hidden="true" size={16} /></span>
       <span className="stuck-metric__value">{formatQuantity(props.kpis[key])} <small>批</small></span>
     </button>)}
   </div>;
 }
 
-function sameFilters(left: StuckScope, right: StuckScope): boolean {
-  return left.stage === right.stage && left.bucket === right.bucket && left.cause === right.cause &&
-    left.card === right.card && (left.supplierPartyId ?? null) === (right.supplierPartyId ?? null);
+function sameBatchFilters(left: StuckFilters, right: StuckFilters): boolean {
+  return left.stage === right.stage && left.bucket === right.bucket && left.cause === right.cause && left.card === right.card;
 }
 
 function DwellTable(props: {
@@ -163,7 +163,7 @@ function DwellTable(props: {
           {row.blocks.map(({ bucket, count, isActive }) => <td key={bucket}>
             {count === 0 ? <span className="stuck-dwell__zero">0</span> : <button type="button" aria-pressed={isActive}
               aria-label={`${row.label} ${bucket} 天 ${formatQuantity(count)} 批`}
-              onClick={() => props.onSearch({ ...CLEAR_FILTERS, stage: row.stage, bucket, page: 1 })}>{formatQuantity(count)}</button>}
+              onClick={() => props.onSearch({ ...CLEAR_BATCH_FILTERS, stage: row.stage, bucket, page: 1 })}>{formatQuantity(count)}</button>}
           </td>)}
         </tr>)}</tbody>
       </table>
@@ -172,7 +172,7 @@ function DwellTable(props: {
 }
 
 function StuckFilter(props: { readonly filters: StuckScope; readonly supplierName: string | null; readonly onClear: () => void }) {
-  if (sameFilters(props.filters, CLEAR_FILTERS)) return null;
+  if (props.filters.supplierPartyId == null && sameBatchFilters(props.filters, CLEAR_BATCH_FILTERS)) return null;
   return (
     <div className="stuck-list__filter">
       <span className="stuck-badge">当前筛选 {filterText(props.filters, props.supplierName)}</span>

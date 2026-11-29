@@ -121,7 +121,7 @@ function MemberDetail({ row, params, period }: {
   readonly period: DashboardQuery;
 }) {
   const heading = useFocusHeading(row.id);
-  const tasks = new URLSearchParams({ lens: 'risk', preset: 'custom', from: period.from, to: period.to, dimension: 'owner', risk: 'group', riskGroup: `owner:${row.id}` });
+  const tasks = new URLSearchParams({ lens: 'risk', preset: 'custom', from: period.from, to: period.to, dimension: 'owner', riskGroup: `owner:${row.id}` });
   const orders = new URLSearchParams({ buyer: row.id });
   return <section className="workbench-surface member-demo-detail" aria-labelledby="member-demo-detail">
     <header>
@@ -164,7 +164,7 @@ function useMemberLoad({ from, to }: DashboardQuery) {
   useEffect(() => {
     const controller = new AbortController();
     void Promise.allSettled([
-      loadDashboard({ view: 'buyers', lane: 'all', from, to }),
+      loadDashboard({ view: 'buyers', lane: 'all', from, to }, controller.signal),
       read({ name: 'planProgress', from, to, signal: controller.signal }),
     ]).then(([procurement, plan]) => {
       if (controller.signal.aborted) return;
