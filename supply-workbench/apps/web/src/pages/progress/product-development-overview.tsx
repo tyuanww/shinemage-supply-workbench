@@ -10,6 +10,7 @@ import { DevelopmentGantt, isDevelopmentPlanInPeriod } from './product-developme
 import { DevelopmentPeriodControls, DevelopmentSearch } from './product-development-controls.js';
 import { needsDevelopmentReply } from './product-development-forecast.js';
 import { DevelopmentProjectFollowUps } from './product-development-project-links.js';
+import { developmentOverviewViews, ProjectSortPicker, readProjectSort, sortedProjects, type OverviewView } from './product-development-list-controls.js';
 import { DevelopmentProjectList } from './product-development-project-list.js';
 import { PlanningMetric } from './weekly-delivery-summary.js';
 import {
@@ -19,13 +20,6 @@ import {
 import type { OpenDevelopmentNode } from './product-development-nodes.js';
 import { coordinationItems, coordinationParty, coordinationStatus, displayedProjectStages, projectStageFilter, type ProjectStageFilter } from './product-development-workflow.js';
 
-type OverviewView = 'list' | 'gantt';
-const projectViews = [
-  { label: '明细', value: 'list' }, { label: '甘特图', value: 'gantt' },
-] satisfies { readonly label: string; readonly value: OverviewView }[];
-const managementProjectViews = [
-  { label: '项目清单', value: 'list' }, { label: '甘特图', value: 'gantt' },
-] satisfies typeof projectViews;
 const managementModes = [{ label: '项目进度', value: 'progress' }, { label: '需要协调', value: 'coordination' }];
 const stageKeys: readonly ProjectStageFilter[] = ['development', 'ordered', 'received', 'review'];
 const stages = stageKeys.map((value) => ({ value, label: displayedProjectStages[value] }));
@@ -79,14 +73,12 @@ export function DevelopmentOverview(props: Overview): ReactNode {
   const { write, params } = props;
   const { band } = useShellViewport();
   const isPhone = band === 'phone';
-  const requestedView = params.get('developmentOverview');
   const { isCoordinating, stage, waiting, scoped, queue, results } = selectProjects(props);
-  const view = requestedView === 'cards' ? 'list' : projectViews.find(({ value }) => value === requestedView)?.value
-    ?? (props.isManagement || isPhone ? 'list' : 'gantt');
+  const { view, options } = developmentOverviewViews({ ...props, requested: params.get('developmentOverview'), isPhone, isCoordinating });
   const hasSecondaryFilters = filtersInUse({ ...props, stage, waiting });
   const hasFilters = hasSecondaryFilters || hasDevelopmentFilters(props.filters);
   return <>
-    <OverviewToolbar {...props} {...{ isCoordinating, isPhone, stage, waiting, queue, hasSecondaryFilters, view }} count={results.length} />
+    <OverviewToolbar {...props} {...{ isCoordinating, isPhone, stage, waiting, queue, hasSecondaryFilters, view, options }} count={results.length} />
     {isPhone || isCoordinating ? null : <StageSummary projects={scoped} {...{ stage, write }} />}
     <section className="development-result-surface" aria-label="新品项目结果">
       <OverviewResults {...props} projects={results} {...{ isCoordinating, view, hasFilters }} waitingParty={waiting} />
@@ -94,10 +86,12 @@ export function DevelopmentOverview(props: Overview): ReactNode {
   </>;
 }
 
-function OverviewToolbar({ count, view, ...props }: OverviewFilterProps & { readonly count: number; readonly view: OverviewView }) {
+function OverviewToolbar({ count, view, options, ...props }: OverviewFilterProps & ReturnType<typeof developmentOverviewViews> & { readonly count: number }) {
   const { write, isCoordinating } = props;
-  const presentation = <ViewSwitch aria-label="新品项目视图" options={props.isManagement && !isCoordinating ? managementProjectViews : projectViews} value={view}
-    onChange={(value) => write('developmentOverview', value)} />;
+  const presentation = <>
+    <ViewSwitch<OverviewView> aria-label="新品项目视图" options={options} value={view} onChange={(value) => write('developmentOverview', value)} />
+    {view === 'projects' ? <ProjectSortPicker value={readProjectSort(props.params.get('developmentSort'))} write={write} /> : null}
+  </>;
   const heading = <>
     <span className="planning-heading-icon" aria-hidden="true"><AppstoreOutlined /></span>
     <Flex align="baseline" wrap gap={8}>
@@ -192,7 +186,7 @@ function StageSummary({ projects, stage, write }: Pick<Overview, 'projects' | 'w
   </div>;
 }
 
-function OverviewResults({ projects, period, projectPath, open, today, clear, params, isManagement, isCoordinating, view, hasFilters, waitingParty }: Overview & {
+function OverviewResults({ projects, period, projectPath, open, today, clear, params, isCoordinating, view, hasFilters, waitingParty }: Overview & {
   readonly isCoordinating: boolean;
   readonly view: OverviewView;
   readonly hasFilters: boolean;
@@ -203,8 +197,8 @@ function OverviewResults({ projects, period, projectPath, open, today, clear, pa
       {hasFilters ? <Button onClick={clear}>清除筛选</Button> : null}
     </Empty>
   </Card>;
-  if (isManagement && !isCoordinating && view === 'list') {
-    return <DevelopmentProjectList {...{ projects, projectPath, open, today }} />;
+  if (view === 'projects') {
+    return <DevelopmentProjectList projects={sortedProjects(projects, readProjectSort(params.get('developmentSort')))} {...{ projectPath, open, today }} />;
   }
   return <OverviewTimeline {...{ projects, period, today, open, projectPath, isCoordinating, waitingParty }}
     selectedRow={params.get('planSelected')} presentation={view} />;
@@ -215,7 +209,7 @@ function OverviewTimeline({ projects, period, today, open, projectPath, isCoordi
     readonly isCoordinating: boolean;
     readonly waitingParty: string | null;
     readonly selectedRow: string | null;
-    readonly presentation: OverviewView;
+    readonly presentation: Exclude<OverviewView, 'projects'>;
   }) {
   const { scheduled, projectIssues } = ganttProjects({ projects, today, waitingParty, isCoordinating });
   return <>

@@ -12,6 +12,8 @@ import { space } from '../../theme/tokens.js';
 import type { PlanningToolbarSlots } from './planning-filters.js';
 import { hasUnambiguousWeeklyBatch, PlanningOrderMatches, type OpenPlanningOrder } from './planning-order-results.js';
 import type { PlanningDisplay, PlanningGroup, PlanningSource } from './planning-rows.js';
+import { PlanningKindFilter, planningKindResults, type PlanningKind } from './planning-kind-filter.js';
+import { PlanningTaskSummary } from './planning-task-summary.js';
 import { PlanningTimeline } from './progress-timeline.js';
 import type { WeeklyDeliveryBucket } from './weekly-delivery.js';
 
@@ -19,6 +21,8 @@ export type PlanningResultState = 'loading' | 'failed' | 'ready';
 
 type Results = {
   readonly display: PlanningDisplay;
+  readonly kind: PlanningKind;
+  readonly onKind: (kind: PlanningKind) => void;
   readonly isWeekly: boolean;
   readonly groups: readonly PlanningGroup[];
   readonly window: ScheduleWindow;
@@ -45,27 +49,28 @@ type Results = {
 
 export function PlanningResults(props: Results) {
   const { groups, keyword, lookup, orderDetail, resultState, onOpenOrder, selectedRow, toolbar, errors, managementLink } = props;
-  const total = groups.reduce((sum, group) => sum + group.rows.length, 0);
-  const shouldShowBatchFirst = hasUnambiguousWeeklyBatch({ groups, rows: lookup, keyword });
+  const { visible, counts } = planningKindResults(groups, props.kind);
+  const total = counts[props.kind];
+  const shouldShowBatchFirst = hasUnambiguousWeeklyBatch({ groups: visible, rows: lookup, keyword });
   const orderMatches = <PlanningOrderMatches rows={lookup} onOpen={onOpenOrder} selectedRow={selectedRow} detail={orderDetail} page={props.orderPage} onPage={props.onOrderPage} />;
   const resultCount = resultState === 'loading' ? '正在读取'
     : resultState === 'failed' && total === 0 ? '读取失败' : `${total} 条排期`;
   return <section className="planning-results" aria-label="排期结果" aria-busy={resultState === 'loading'}>
-    {props.weeklySummary}
     {toolbar({ resultCount, managementLink })}
+    {props.weeklySummary}
     {errors}
     {shouldShowBatchFirst ? null : orderMatches}
-    <PlanningRecordCard {...props} hasRows={total > 0} />
+    <PlanningRecordCard {...props} groups={visible} counts={counts} />
     {shouldShowBatchFirst ? orderMatches : null}
   </section>;
 }
 
 function PlanningRecordCard(props: Pick<Results, 'display' | 'groups' | 'window' | 'today' | 'query' | 'keyword' | 'lookup' | 'clear' |
-  'resultState' | 'onDisplay' | 'onOpen' | 'selectedRow' | 'weeklyBucket' | 'onClearStatus' | 'isWeekly'> & { readonly hasRows: boolean }) {
+  'resultState' | 'kind' | 'onKind' | 'onDisplay' | 'onOpen' | 'selectedRow' | 'weeklyBucket' | 'onClearStatus' | 'isWeekly'> & { readonly counts: Record<PlanningKind, number> }) {
   const { display, groups, window, today, query, keyword, lookup, clear, resultState, onDisplay, onOpen, selectedRow, weeklyBucket } = props;
   const isPhone = useShellViewport().band === 'phone';
   const titleId = useId();
-  if (resultState === 'failed' && !props.hasRows) return null;
+  if (resultState === 'failed' && props.counts.all === 0) return null;
   const view = isPhone ? null : <ViewSwitch<PlanningDisplay> aria-label="结果视图" value={display}
     options={[
       { value: 'gantt', label: '甘特图', icon: <CalendarOutlined aria-hidden /> },
@@ -74,11 +79,15 @@ function PlanningRecordCard(props: Pick<Results, 'display' | 'groups' | 'window'
   return <article aria-labelledby={titleId}>
     <Card className="planning-record-card" extra={view} classNames={{ header: 'planning-record-header', body: 'planning-record-body' }}
       title={<Typography.Title id={titleId} level={2}>任务、里程碑及批次</Typography.Title>}>
-      {props.hasRows
+      <PlanningKindFilter counts={props.counts} selected={props.kind} onChange={props.onKind} />
+      {groups.length > 0
         ? <PlanningTimeline key={weeklyBucket ?? 'all'} groups={groups} window={window} today={today} scale={query.scale}
+          renderListContent={(row) => row.source.kind === 'task' ? <PlanningTaskSummary row={row} item={row.source.item} /> : null}
           onOpen={onOpen} selectedRow={selectedRow} isList={isPhone || display === 'list'} compactWeek={props.isWeekly} recordLabel="任务 / 批次" />
         : resultState === 'loading' ? <Skeleton active paragraph={{ rows: 4 }} style={{ padding: space[2] }} />
-          : <PlanningEmpty {...{ keyword, lookup, clear, query, weeklyBucket }} onClearStatus={props.onClearStatus} />}
+          : props.kind !== 'all' ? <Empty className="planning-empty" image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前范围内没有这类排期事项。">
+            <Button onClick={() => props.onKind('all')}>查看全部类型</Button>
+          </Empty> : <PlanningEmpty {...{ keyword, lookup, clear, query, weeklyBucket }} onClearStatus={props.onClearStatus} />}
     </Card>
   </article>;
 }

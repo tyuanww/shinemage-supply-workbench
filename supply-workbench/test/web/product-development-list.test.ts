@@ -52,6 +52,23 @@ it.each(['desktop', 'phone'] as const)('管理项目清单按正式 ID 打开同
   expect(document.activeElement?.id).toBe(chosen.id);
 });
 
+it('桌面我的项目按项目要求日排列，原表日期待核对的项目保留在末尾', () => {
+  installMatchMedia();
+  const base = project([]);
+  const projects = ['2026-12-10', undefined, '2026-12-01'].map((date, index) => ({
+    ...base, id: entityId(`project-${index}`), title: `新品 ${index}`,
+    progress: { confirmedStage: null, requirement: date === undefined ? { raw: '月底' } : { raw: date, date: localDate(date) } },
+  }));
+  function Workspace() {
+    const [params, update] = useHostSearch();
+    return element(DevelopmentWorkspace, { data: { projects, businessDate: today, canCreateProject: false, users: [] },
+      availableProjects: projects, store: 'all', params, update, open: vi.fn(), closeDevelopment: vi.fn(), reload: vi.fn(), isManagement: false, isMine: true });
+  }
+  mounted = mount(memoryRouter(element(Workspace), '/progress/development?developmentSort=requirement'));
+  expect([...document.querySelectorAll('table a')].map((link) => link.textContent)).toEqual(['新品 2', '新品 0', '新品 1']);
+  expect(document.querySelector('table tbody tr:last-child')?.textContent).toContain('待核对原表');
+});
+
 function installPhoneMatchMedia() {
   installMatchMedia();
   const original = window.matchMedia;

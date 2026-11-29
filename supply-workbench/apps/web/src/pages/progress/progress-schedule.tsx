@@ -12,6 +12,7 @@ import { SectionTabs } from '../../shared/ui/view-switch.js';
 import { space } from '../../theme/tokens.js';
 import { selectedPlanningBatches, type WeeklyOrderDelivery } from './planning-batches.js';
 import { ManagementLink, SchedulePredecessorLink, ScheduleTaskReturnLink, useScheduleDrill } from './planning-drill.js';
+import { readPlanningKind } from './planning-kind-filter.js';
 import { PlanningFilters, type PlanningToolbarSlots } from './planning-filters.js';
 import { useDevelopment, usePlanningOrders, useScheduleLoad, useSelectedPlanningOrder, type PlanningLoad } from './planning-load.js';
 import { planningDisplay, planningScope, planningSectionOf, planningSectionPath, planningSections, type PlanningEntry, usePlanningNavigation } from './planning-navigation.js';
@@ -74,7 +75,7 @@ function usePlanningWorkspace({ store: requestedStore, entry }: RouteInput) {
   const write = (next: ScheduleQuery) => nav.update(scheduleSearch(nav.params, next));
   const clear = () => {
     const next = scheduleSearch(nav.params, { ...query, filters: emptyScheduleFilters() });
-    for (const key of ['planSearch', 'planOrderPage', 'weeklyBucket', 'store', 'planRiskOnly', 'scheduleLine', 'scheduleBatch', 'scheduleBatchEntry', 'procurementTask', 'planSelected']) next.delete(key);
+    for (const key of ['planSearch', 'planOrderPage', 'planKind', 'weeklyBucket', 'store', 'planRiskOnly', 'scheduleLine', 'scheduleBatch', 'scheduleBatchEntry', 'procurementTask', 'planSelected']) next.delete(key);
     nav.update(next);
   };
   return { nav, scope, store, today, keyword, query, window, resources, audience, development, write, clear, isWeekly };
@@ -180,9 +181,16 @@ function PlanningWorkspaceBody(props: WorkspaceBody): ReactNode {
   const errors = <PlanningNotices {...{ scope, schedule, developmentLoad, developmentStore, ordersLoad, keyword }} />;
   return <>
     <PlanningResults {...{ groups, window, today, clear, keyword, query, lookup, toolbar, errors, managementLink, orderDetail }}
+      kind={readPlanningKind(nav.params.get('planKind'))} onKind={(kind) => nav.write('planKind', kind === 'all' ? null : kind)}
       display={planningDisplay(nav.params)} isWeekly={props.isWeekly} weeklyBucket={bucket}
       weeklySummary={weekly === null ? null : <WeeklyDeliverySummary delivery={weekly} bucket={bucket}
-        onBucket={(next) => nav.write('weeklyBucket', next)} />}
+        onBucket={(bucket) => {
+          const next = new URLSearchParams(nav.params);
+          next.delete('planKind');
+          if (bucket === null) next.delete('weeklyBucket');
+          else next.set('weeklyBucket', bucket);
+          nav.update(next);
+        }} />}
       resultState={planningResultState(props)} onClearStatus={() => write({ ...query, filters: { ...query.filters, status: null } })}
       onDisplay={(value) => nav.write('planDisplay', value === 'gantt' ? null : value)}
       onOpen={nav.open} onOpenOrder={nav.openOrder} selectedRow={nav.params.get('planSelected')}

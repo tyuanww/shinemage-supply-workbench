@@ -1,3 +1,4 @@
+import { FolderKanban } from 'lucide-react';
 import * as Avatar from '@radix-ui/react-avatar';
 import { Button, Card, Table, type TableColumnsType } from 'antd';
 import type { ProductDevelopmentProject } from '@sw/contracts';
@@ -62,10 +63,13 @@ function ProjectIdentity({ project, to, showReference }: {
   const storeId = `development-project-store:${id}`;
   const referenceId = `development-project-reference:${id}`;
   const describedBy = `${storeId} development-project-lead:${id}${showReference ? ` ${referenceId}` : ''}`;
-  return <div className="development-project-list-stack">
-    <DevelopmentProjectLink id={id} title={title} to={to} describedBy={describedBy}>{title}</DevelopmentProjectLink>
-    <span id={storeId} className="development-project-list-secondary">{storeLabels[store]}</span>
-    {showReference ? <span id={referenceId} className="development-project-list-secondary">项目编号 {id}</span> : null}
+  return <div className="development-project-identity">
+    <span className="development-project-symbol" aria-hidden="true"><FolderKanban size={17} /></span>
+    <div className="development-project-list-stack">
+      <DevelopmentProjectLink id={id} title={title} to={to} describedBy={describedBy}>{title}</DevelopmentProjectLink>
+      <span id={storeId} className="development-project-list-secondary">{storeLabels[store]}</span>
+      {showReference ? <span id={referenceId} className="development-project-list-secondary">项目编号 {id}</span> : null}
+    </div>
   </div>;
 }
 
