@@ -47,8 +47,7 @@
   outline-offset: 2px;
 }
 
-.stuck-surface,
-.stuck-metric {
+.stuck-surface {
   min-inline-size: 0;
   border: 1px solid var(--sw-color-border);
   border-radius: .5rem;
@@ -57,84 +56,8 @@
   color: var(--sw-color-text-primary);
 }
 
-.stuck-metric {
-  display: grid;
-  border-color: var(--sw-color-control-border);
-  gap: .375rem;
-  padding: .75rem;
-  font: inherit;
-  text-align: start;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.stuck-metric:hover,
-.stuck-metric[aria-pressed="true"] {
-  border-color: var(--sw-color-brand-600);
-  background: var(--sw-color-brand-100);
-  color: var(--sw-color-text-primary);
-}
-
-.stuck-metric[aria-pressed="true"] {
-  box-shadow: inset 0 0 0 1px var(--sw-color-brand-600);
-}
-
-.stuck-metric__label {
-  display: flex;
-  justify-content: space-between;
-  gap: .5rem;
-  font-weight: 600;
-}
-
-.stuck-metric__label svg {
-  flex: none;
-  box-sizing: content-box;
-  padding: .25rem;
-  border-radius: .375rem;
-  background: var(--sw-color-brand-100);
-  color: var(--sw-color-brand-800);
-}
-
-.stuck-metric[data-tone="danger"] .stuck-metric__label svg {
-  background: var(--sw-color-danger-bg);
-  color: var(--sw-color-danger-text);
-}
-
-.stuck-metric[data-tone="warning"] .stuck-metric__label svg {
-  background: var(--sw-color-warning-bg);
-  color: var(--sw-color-warning-text);
-}
-
-.stuck-metric[data-tone="info"] .stuck-metric__label svg {
-  background: var(--sw-color-info-bg);
-  color: var(--sw-color-info-text);
-}
-
-
-.stuck-metric__value {
-  font-size: 1.5rem;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-}
-
-.stuck-metric__value small {
-  color: var(--sw-color-text-secondary);
-  font-size: .75rem;
-  font-weight: 400;
-}
-
-.stuck-metric[data-tone="danger"] .stuck-metric__value,
 .stuck-overdue {
   color: var(--sw-color-danger-text);
-}
-
-.stuck-metric[data-tone="warning"] .stuck-metric__value {
-  color: var(--sw-color-warning-text);
-}
-
-.stuck-metric[data-tone="info"] .stuck-metric__value {
-  color: var(--sw-color-info-text);
 }
 
 .stuck-list__header {
@@ -375,8 +298,8 @@
 }
 
 @container stuck-board (min-width: 58rem) {
-  .stuck-board__results {
-    grid-template-columns: minmax(0, 1fr) minmax(17rem, .38fr);
+  .stuck-board__results[data-has-overview="true"] {
+    grid-template-columns: minmax(0, 1fr) clamp(17rem, 30%, 24rem);
   }
 }
 

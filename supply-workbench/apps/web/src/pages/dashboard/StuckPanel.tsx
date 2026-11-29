@@ -61,7 +61,7 @@ export function StuckPanel(props: {
   return (
     <div className="stuck-board">
       {overview === undefined ? null : <PriorityMetrics data={data} schedule={overview.schedule} query={query} onSearch={filterList} />}
-      <div className="stuck-board__results">
+      <div className="stuck-board__results" data-has-overview={overview !== undefined}>
         <StuckList ref={listRef} data={data} query={query} rows={stuck.rows} isUpdating={isUpdating} now={props.now} isPhone={isPhone}
           supplierName={supplierName} selection={selection} onSearch={onSearch} onClear={() => filterList(CLEAR_FILTERS)}
           showOverdueFilter={overview === undefined}

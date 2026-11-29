@@ -1,4 +1,4 @@
-import { CalendarX2, CircleAlert, UserRoundPlus } from 'lucide-react';
+import { CalendarX2, ChevronRight, CircleAlert, UserRoundPlus, type LucideIcon } from 'lucide-react';
 import type { StuckDashboard } from '@sw/contracts';
 import { createPath, Link, useLocation } from 'react-router';
 import type { DashboardPatch, DashboardQuery } from '../../features/performance/index.js';
@@ -17,25 +17,35 @@ export function PriorityMetrics({ data, schedule, query, onSearch }: {
   const scheduleLink = useDetailFocusLink(sourcePath, 'coordination-schedule-metric');
   const blocked = schedule.state.isUpdating || schedule.state.error !== undefined ? null : schedule.state.loaded?.blocked ?? null;
   return <section className="stuck-surface coordination-focus" aria-labelledby="coordination-focus-title">
-    <header>
-      <h2 id="coordination-focus-title">今天先协调什么</h2>
-      <p>打开具体批次查交付，或查看有哪些排期卡住。</p>
-    </header>
+    <h2 id="coordination-focus-title">今天先协调什么</h2>
     <div className="coordination-priority">
-      <button type="button" className="stuck-metric" data-tone="danger" aria-pressed={query.card === 'overdue'}
+      <button type="button" className="coordination-action" data-tone="danger" aria-pressed={query.card === 'overdue'}
         onClick={() => onSearch({ card: 'overdue', stage: null, bucket: null, cause: null, page: 1 })}>
-        <span className="stuck-metric__label">追逾期批次<CircleAlert aria-hidden="true" size={16} /></span>
-        <span className="stuck-metric__value">{formatQuantity(data.kpis.overdue)} <small>批</small></span>
+        <ActionContents icon={CircleAlert} label="逾期批次" count={data.kpis.overdue} unit="批" />
       </button>
-      <button type="button" className="stuck-metric" data-tone="warning" aria-pressed={query.cause === 'missing_owner'}
+      <button type="button" className="coordination-action" data-tone="warning" aria-pressed={query.cause === 'missing_owner'}
         aria-description="按当前清单条件统计" onClick={() => onSearch({ cause: 'missing_owner', page: 1 })}>
-        <span className="stuck-metric__label">找待分派批次<UserRoundPlus aria-hidden="true" size={16} /></span>
-        <span className="stuck-metric__value">{formatQuantity(data.causeCounts.missing_owner)} <small>批</small></span>
+        <ActionContents icon={UserRoundPlus} label="待分派批次" count={data.causeCounts.missing_owner} unit="批" />
       </button>
-      <Link to={coordinationSchedulePath(query, 'blocked')} className="stuck-metric" data-tone="warning" {...scheduleLink}>
-        <span className="stuck-metric__label">查受阻排期<CalendarX2 aria-hidden="true" size={16} /></span>
-        <span className="stuck-metric__value">{formatQuantity(blocked)} <small>项</small></span>
+      <Link to={coordinationSchedulePath(query, 'blocked')} className="coordination-action" data-tone="warning" {...scheduleLink}>
+        <ActionContents icon={CalendarX2} label="受阻排期" count={blocked} unit="项" />
       </Link>
     </div>
   </section>;
+}
+
+function ActionContents({ icon: Icon, label, count, unit }: {
+  readonly icon: LucideIcon;
+  readonly label: string;
+  readonly count: number | null;
+  readonly unit: '批' | '项';
+}) {
+  return <>
+    <span className="coordination-action__icon"><Icon aria-hidden="true" size={18} /></span>
+    <span className="coordination-action__body">
+      <span>{label}</span>
+      <span className="coordination-action__count">{formatQuantity(count)} <small>{unit}</small></span>
+    </span>
+    <ChevronRight className="coordination-action__arrow" aria-hidden="true" size={16} />
+  </>;
 }

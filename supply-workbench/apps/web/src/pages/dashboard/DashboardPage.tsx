@@ -1,7 +1,7 @@
 import { Button, Flex, Result, Skeleton, Typography } from 'antd';
 import { businessDay } from '@sw/domain';
 import { useCallback, useState, type ReactNode } from 'react';
-import { Navigate, useSearchParams } from 'react-router';
+import { createPath, Link, Navigate, useLocation, useSearchParams } from 'react-router';
 import { useCan } from '../../shared/actor.js';
 import { read } from '../../shared/api/reads.js';
 import { businessTimeZone } from '../../shared/business-time-zone.js';
@@ -13,7 +13,6 @@ import {
   loadStuck,
   type DashboardPatch,
   type DashboardQuery,
-  type DashboardView,
 } from '../../features/performance/index.js';
 import { scheduleRiskPath } from '../../features/progress/index.js';
 import { WorkbenchPage } from '../../shared/ui/page.js';
@@ -22,36 +21,46 @@ import { BuyerPanel } from './BuyerPanel.js';
 import { StuckPanel } from './StuckPanel.js';
 import { SupplierPanel } from './SupplierPanel.js';
 import { useBoardLoad, type BoardLoad } from './board-load.js';
+import { COORDINATION_VIEW_LABELS, coordinationViewPath, type CoordinationView } from './coordination-links.js';
+import './coordination.css';
 
-const VIEW_LABEL: Record<DashboardView, string> = {
-  stuck: '卡点',
-  suppliers: '供应商表现',
-  buyers: '采购负荷',
-  project: '项目进度',
-};
+const COORDINATION_VIEWS: readonly CoordinationView[] = ['stuck', 'suppliers', 'buyers'];
 
 export function DashboardPage() {
   const [params, setParams] = useSearchParams();
   const [now] = useState(() => new Date());
+  const canReadOverview = useCan('dashboard.read');
   const query = dashboardQuery(params.toString(), now);
   function onSearch(patch: DashboardPatch): void {
     setParams(dashboardSearch({ current: params.toString(), now, patch }));
   }
   if (query.view === 'project') return <Navigate to={scheduleRiskPath(params)} replace />;
-  return <WorkbenchPage title={VIEW_LABEL[query.view]}>
+  return <WorkbenchPage title={COORDINATION_VIEW_LABELS[query.view]}>
     <Flex vertical gap={space[3]}>
+      {canReadOverview ? <DashboardViewNav query={query} /> : null}
       <DashboardChrome query={query} onSearch={onSearch} />
-      <DashboardContent query={query} now={now} onSearch={onSearch} />
+      <DashboardContent query={query} now={now} onSearch={onSearch} canReadOverview={canReadOverview} />
     </Flex>
   </WorkbenchPage>;
 }
 
-function DashboardContent({ query, now, onSearch }: {
+function DashboardViewNav({ query }: { readonly query: DashboardQuery }) {
+  const address = createPath(useLocation());
+  return <nav className="coordination-nav" aria-label="管理看板视图">
+    <ul>{COORDINATION_VIEWS.map((view) => {
+      const isCurrent = view === query.view;
+      return <li key={view}><Link to={isCurrent ? address : coordinationViewPath(query, view)}
+        aria-current={isCurrent ? 'page' : undefined}>{COORDINATION_VIEW_LABELS[view]}</Link></li>;
+    })}</ul>
+  </nav>;
+}
+
+function DashboardContent({ query, now, onSearch, canReadOverview }: {
   readonly query: DashboardQuery;
   readonly now: Date;
   readonly onSearch: (patch: DashboardPatch) => void;
+  readonly canReadOverview: boolean;
 }) {
-  const canReadOverview = useCan('dashboard.read');
   const today = businessDay(now.toISOString(), businessTimeZone());
   const boards = useDashboardBoards(query, { today, canReadOverview });
   if (query.view === 'suppliers') return <BoardBody board={boards.suppliers}>

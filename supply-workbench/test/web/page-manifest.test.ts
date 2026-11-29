@@ -10,12 +10,7 @@ it('页面清单和导航从同一份清单派生', () => {
   expect(planning?.destinations?.map(({ label }) => label)).toEqual(['订单与任务排期', '新品开发']);
   const dashboard = NAV_ROUTES.find((route) => route.to === '/dashboard');
   expect(dashboard?.matchPaths).toEqual(['/dashboard']);
-  expect(dashboard?.destinations?.map(({ label, to }) => [label, to])).toEqual([
-    ['卡点', '/dashboard'],
-    ['供应商表现', '/dashboard?view=suppliers'],
-    ['采购负荷', '/dashboard?view=buyers'],
-    ['排期任务进度', '/progress/schedule?lens=risk'],
-  ]);
+  expect(dashboard?.destinations).toBeUndefined();
   expect(NAV_ROUTES.find((route) => route.to === '/imports')?.matchPaths).toEqual(['/imports', '/imports/:id', '/master']);
   expect(PAGE_MANIFEST.find((entry) => entry.path === '/settings')).toMatchObject({ nav: null, gate: 'admin' });
 });

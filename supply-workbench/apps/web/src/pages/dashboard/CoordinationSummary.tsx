@@ -7,10 +7,7 @@ import type { BuyerInput, DashboardLoad, DashboardQuery, SupplierInput } from '.
 import { useDetailFocusLink, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
 import { formatQuantity } from '../../shared/ui/format.js';
 import type { BoardLoad } from './board-load.js';
-import {
-  buyerOverduePath, coordinationAnalysisPath, coordinationSchedulePath, supplierOrdersPath, supplierOverduePath,
-} from './coordination-links.js';
-import './coordination.css';
+import { buyerOverduePath, coordinationSchedulePath, supplierOrdersPath, supplierOverduePath } from './coordination-links.js';
 
 type SupplierLoad = Extract<DashboardLoad, { view: 'suppliers' }>;
 type BuyerLoad = Extract<DashboardLoad, { view: 'buyers' }>;
@@ -30,21 +27,24 @@ export function CoordinationSummary({ overview, query, asOf }: {
 }) {
   const { schedule, suppliers, buyers } = overview;
   const sourcePath = createPath(useLocation());
+  const heading = useId();
   useDetailReturnFocus(!suppliers.state.isUpdating && !buyers.state.isUpdating && !schedule.state.isUpdating, { sourcePath });
-  return <aside className="coordination-summary" aria-label="协调概览">
-    <ScheduleSummary board={schedule} query={query} />
-    <SummaryCard title="供应商风险" icon={Building2} href={coordinationAnalysisPath(query, 'suppliers')} linkLabel="供应商表现"
-      caption={<>快照 <time dateTime={asOf}>{asOf}</time></>}>
+  return <aside className="workbench-surface coordination-summary" aria-labelledby={heading}>
+    <header className="coordination-summary__header">
+      <h2 id={heading}>协同摘要</h2>
+      <p>批次快照 <time dateTime={asOf}>{asOf}</time></p>
+    </header>
+    <SummaryGroup title="供应商风险" icon={Building2}>
       <SummaryRead board={suppliers} title="供应商风险">
         {(data) => <SupplierRisks rows={data.suppliers} query={query} />}
       </SummaryRead>
-    </SummaryCard>
-    <SummaryCard title="成员负荷" icon={UsersRound} href={coordinationAnalysisPath(query, 'buyers')} linkLabel="采购负荷"
-      caption={<>快照 <time dateTime={asOf}>{asOf}</time></>}>
-      <SummaryRead board={buyers} title="成员负荷">
+    </SummaryGroup>
+    <SummaryGroup title="采购负荷" icon={UsersRound}>
+      <SummaryRead board={buyers} title="采购负荷">
         {(data) => <BuyerWorkload rows={data.buyers} query={query} />}
       </SummaryRead>
-    </SummaryCard>
+    </SummaryGroup>
+    <ScheduleSummary board={schedule} query={query} />
   </aside>;
 }
 
@@ -52,13 +52,19 @@ function ScheduleSummary({ board, query }: { readonly board: CoordinationOvervie
   const project = board.state.isUpdating || board.state.error !== undefined ? null : board.state.loaded;
   const { from, to } = project ?? query;
   const asOf = project?.details?.asOf;
-  return <SummaryCard title="排期任务" icon={CalendarRange} href={coordinationSchedulePath(query)} linkLabel="查看排期"
-    caption={<><time dateTime={from}>{from}</time> 至 <time dateTime={to}>{to}</time><br />
-      全部线别{asOf === undefined ? null : <> · 快照 <time dateTime={asOf}>{asOf}</time></>}</>}>
+  return <SummaryGroup title="排期任务" icon={CalendarRange} action={
+    <SummaryLink to={coordinationSchedulePath(query)} sourceLink="coordination-card:排期任务" className="coordination-group__more">
+      查看排期<ArrowUpRight size={13} aria-hidden="true" />
+    </SummaryLink>
+  }>
+    <p className="coordination-group__caption">
+      <time dateTime={from}>{from}</time> 至 <time dateTime={to}>{to}</time> · 全部线别
+      {asOf === undefined ? null : <> · 快照 <time dateTime={asOf}>{asOf}</time></>}
+    </p>
     <SummaryRead board={board} title="排期任务">
       {(loaded) => <ScheduleCounts project={loaded} query={query} />}
     </SummaryRead>
-  </SummaryCard>;
+  </SummaryGroup>;
 }
 
 function ScheduleCounts({ project, query }: { readonly project: ProjectProgress; readonly query: DashboardQuery }) {
@@ -151,26 +157,18 @@ function SummaryRead<T>({ board, title, children }: {
     : children(loaded);
 }
 
-function SummaryCard({ title, icon: Icon, href, linkLabel, caption, children }: {
+function SummaryGroup({ title, icon: Icon, action, children }: {
   readonly title: string;
   readonly icon: LucideIcon;
-  readonly href: string;
-  readonly linkLabel: string;
-  readonly caption: ReactNode;
+  readonly action?: ReactNode;
   readonly children: ReactNode;
 }) {
   const heading = useId();
-  return <section className="workbench-surface coordination-card" aria-labelledby={heading}>
+  return <section className="coordination-group" aria-labelledby={heading}>
     <header>
-      <div className="coordination-card__title">
-        <Icon size={17} aria-hidden="true" />
-        <h2 id={heading}>{title}</h2>
-      </div>
-      <SummaryLink to={href} sourceLink={`coordination-card:${title}`} className="coordination-card__more">
-        {linkLabel}<ArrowUpRight size={13} aria-hidden="true" />
-      </SummaryLink>
+      <h3 id={heading}><Icon size={16} aria-hidden="true" />{title}</h3>
+      {action}
     </header>
-    <p className="coordination-card__caption">{caption}</p>
     {children}
   </section>;
 }

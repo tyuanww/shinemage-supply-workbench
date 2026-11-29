@@ -1,9 +1,21 @@
-import type { DashboardQuery } from '../../features/performance/index.js';
+import type { DashboardQuery, DashboardView } from '../../features/performance/index.js';
 import { scheduleRiskPath } from '../../features/progress/index.js';
 
-export function coordinationAnalysisPath(query: DashboardQuery, view: 'suppliers' | 'buyers'): string {
+export type CoordinationView = Exclude<DashboardView, 'project'>;
+
+export const COORDINATION_VIEW_LABELS: Readonly<Record<CoordinationView, string>> = {
+  stuck: '协调总览',
+  suppliers: '供应商表现',
+  buyers: '采购负荷',
+};
+
+export function coordinationViewOf(raw: string | null): CoordinationView {
+  return raw === 'suppliers' || raw === 'buyers' ? raw : 'stuck';
+}
+
+export function coordinationViewPath(query: DashboardQuery, view: CoordinationView): string {
   const params = analysisParams(query);
-  params.set('view', view);
+  if (view !== 'stuck') params.set('view', view);
   return `/dashboard?${params}`;
 }
 

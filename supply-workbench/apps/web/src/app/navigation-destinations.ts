@@ -1,6 +1,7 @@
 import { matchPath } from 'react-router';
-import { isScheduleRiskAddress, progressViewOf, schedulePath, scheduleRiskLabel, type PlanningEntry } from '../features/progress/index.js';
+import { isScheduleRiskAddress, progressViewOf, type PlanningEntry } from '../features/progress/index.js';
 import type { NavRow } from '../features/shell/index.js';
+import { coordinationViewOf } from '../pages/dashboard/coordination-links.js';
 import { catalogViewOf, catalogViews, catalogViewSearch, productCatalogReturn } from '../pages/products/product-catalog-url.js';
 import { planningScope, planningSectionOf, planningSectionPath, planningSections } from '../pages/progress/planning-navigation.js';
 import { todaySectionOf, todaySectionPath, todaySections } from '../pages/today/today-section-navigation.js';
@@ -13,12 +14,6 @@ export const destinations: Partial<Record<NavPath, readonly NavDestination[]>> =
   '/progress': planningSections.map(({ key, to, label }) => ({
     to, label, aliases: [key === 'development' ? '/progress?view=development' : '/progress?view=schedule'],
   })),
-  '/dashboard': [
-    { to: '/dashboard', label: '卡点' },
-    { to: '/dashboard?view=suppliers', label: '供应商表现' },
-    { to: '/dashboard?view=buyers', label: '采购负荷' },
-    { to: `${schedulePath}?lens=risk`, label: scheduleRiskLabel, aliases: ['/dashboard?view=project'] },
-  ],
   '/products': catalogDestinations,
   '/imports': [
     { to: '/imports', label: '导入中心' },
@@ -69,11 +64,7 @@ export function tabDestinationHref(input: { readonly group: NavPath; readonly to
 export function navigationSelection(rows: readonly NavRow[], location: NavLocation): NavSelection | undefined {
   if (isScheduleRiskAddress(location.pathname, location.search)) {
     const row = rows.find(({ to }) => to === '/dashboard');
-    const destination = row?.destinations?.find(({ to }) => {
-      const [path = '', search = ''] = to.split('?');
-      return isScheduleRiskAddress(path, search);
-    });
-    return row === undefined || destination === undefined ? undefined : { row, destination };
+    return row === undefined ? undefined : { row };
   }
   const query = new URLSearchParams(location.search);
   const [match] = rows.flatMap((row) => (row.destinations ?? []).flatMap((destination) => [destination.to, ...(destination.aliases ?? [])]
@@ -111,7 +102,7 @@ export function destinationHref({ row, destination, location }: { readonly row: 
   const tabHref = tabDestinationHref({ group: row.to, to: destination.to, location });
   if (tabHref !== undefined) return tabHref;
   if (row.to === '/products') return catalogDestinationHref(destination, location);
-  return row.to === '/dashboard' ? dashboardDestinationHref(destination.to, location) : destination.to;
+  return destination.to;
 }
 
 function catalogNavigationParams({ pathname, search, state }: NavLocation): URLSearchParams {
@@ -129,6 +120,11 @@ function catalogDestinationHref(destination: NavDestination, location: NavLocati
 
 export function parentDestinationHref({ active, location }: { readonly active: NavSelection; readonly location: NavLocation }): string | undefined {
   const { row } = active;
+  if (row.to === '/dashboard') {
+    const params = new URLSearchParams(location.search);
+    if (matchPath('/dashboard', location.pathname) !== null && coordinationViewOf(params.get('view')) === 'stuck') return undefined;
+    return dashboardOverviewHref(params);
+  }
   const base = row.to === '/progress' ? tabDestination('/progress', { pathname: row.to, search: '' }) : row.to;
   const destination = row.destinations?.find(({ to }) => to === base);
   if (destination === undefined) return row.to;
@@ -137,18 +133,11 @@ export function parentDestinationHref({ active, location }: { readonly active: N
   return destinationHref({ row, destination, location });
 }
 
-function dashboardDestinationHref(to: string, location: NavLocation): string {
-  const [path = '', search = ''] = to.split('?');
-  if (!isDashboardView({ pathname: path, search }) || !isDashboardView(location)) return to;
-  const previous = new URLSearchParams(location.search);
-  const next = new URLSearchParams(search);
+function dashboardOverviewHref(previous: URLSearchParams): string {
+  const next = new URLSearchParams();
   for (const key of ['preset', 'from', 'to', 'lane']) {
     const value = previous.get(key);
     if (value !== null) next.set(key, value);
   }
-  return next.size === 0 ? to : `${path}?${next}`;
-}
-
-function isDashboardView({ pathname, search }: NavLocation): boolean {
-  return matchPath('/dashboard', pathname) !== null || isScheduleRiskAddress(pathname, search);
+  return next.size === 0 ? '/dashboard' : `/dashboard?${next}`;
 }

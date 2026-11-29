@@ -32,8 +32,8 @@ it.each(['/dashboard?view=meeting', '/members?view=cards', '/reports', '/reports
 });
 
 it.each([
-  { path: '/dashboard', title: '卡点', label: '卡点' },
-  { path: '/dashboard/', title: '卡点', label: '卡点' },
+  { path: '/dashboard', title: '协调总览', label: '协调总览' },
+  { path: '/dashboard/', title: '协调总览', label: '协调总览' },
   { path: '/dashboard?view=suppliers', title: '供应商表现', label: '供应商表现' },
   { path: '/dashboard?view=buyers', title: '采购负荷', label: '采购负荷' },
 ])('$path 用面包屑标出当前管理视图', ({ path, title, label }) => {
@@ -44,6 +44,12 @@ it.each([
   expect(breadcrumb).toContain('管理看板');
   expect(breadcrumb).toContain(`>${label}<`);
   expect(html).not.toContain('aria-label="管理视图"');
+});
+
+it.each(['/dashboard', '/dashboard?view=suppliers', '/dashboard?view=buyers', '/progress/schedule?lens=risk'])('%s 从同一个管理看板导航入口定位', (path) => {
+  const nav = mainNavigation(render(path, ['manager']));
+  expect(nav).toMatch(/<a[^>]*aria-label="管理看板"[^>]*aria-current="page"/);
+  expect(nav).not.toMatch(/aria-label="(?:供应商表现|采购负荷|排期任务进度)"/);
 });
 
 it.each(['buyer', 'admin'] satisfies Role[])('%s 的产品档案为下钻按钮，只列出两个浏览入口', (role) => {
@@ -108,10 +114,10 @@ it.each(['/master?tab=owner-map', '/settings', '/reports/id', '/lines/id/unknown
 
 it.each<{ path: string; role: Role; state?: unknown; current: string; links: readonly (readonly [string, string])[] }>([
   { path: '/home', role: 'manager', current: '首页', links: [] },
-  { path: '/dashboard?preset=custom&from=2026-11-16&to=2026-11-22', role: 'lead', current: '卡点', links: [
+  { path: '/dashboard?preset=custom&from=2026-11-16&to=2026-11-22', role: 'lead', current: '协调总览', links: [
     ['管理看板', '/dashboard?preset=custom&from=2026-11-16&to=2026-11-22'],
   ] },
-  { path: '/dashboard?view=stuck&preset=custom&from=2026-11-16&to=2026-11-22', role: 'lead', current: '卡点', links: [
+  { path: '/dashboard?view=stuck&preset=custom&from=2026-11-16&to=2026-11-22', role: 'lead', current: '协调总览', links: [
     ['管理看板', '/dashboard?view=stuck&preset=custom&from=2026-11-16&to=2026-11-22'],
   ] },
   { path: '/dashboard?view=suppliers&preset=custom&from=2026-11-16&to=2026-11-22', role: 'lead', current: '供应商表现', links: [
@@ -120,6 +126,10 @@ it.each<{ path: string; role: Role; state?: unknown; current: string; links: rea
   { path: '/progress/schedule?lens=risk&lane=purchase&preset=custom&from=2026-11-16&to=2026-11-22', role: 'lead', current: '排期任务进度', links: [
     ['管理看板', '/dashboard?preset=custom&from=2026-11-16&to=2026-11-22&lane=purchase'],
   ] },
+  { path: '/progress/schedule?lens=risk&risk=blocked', role: 'lead', current: '排期任务进度',
+    state: { detailOrigin: { sourceKey: 'coordination', detailPath: '/dashboard?lane=finished&card=overdue&page=2', sourceLink: 'coordination-schedule-metric' } },
+    links: [['管理看板', '/dashboard?lane=finished&card=overdue&page=2']],
+  },
   { path: '/today?view=arrivals&actionReturn=group%3Dwaiting', role: 'buyer', current: '在途待收', links: [['今日事项', '/today?group=waiting']] },
   { path: '/lines?lens=delivery&store=dafuyan', role: 'buyer', current: '按店铺交付', links: [['跟进中心', '/lines']] },
   { path: '/progress?view=schedule&store=dafuyan', role: 'buyer', current: '订单与任务排期', links: [['计划与新品', '/progress?view=schedule&store=dafuyan']] },
