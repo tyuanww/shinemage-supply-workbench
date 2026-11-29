@@ -43,7 +43,7 @@ acceptance_compose up -d --wait db
 acceptance_compose run --rm --no-deps -T --entrypoint node app --experimental-strip-types scripts/db-lifecycle.ts migrate
 acceptance_compose run --rm --no-deps -T --entrypoint node app --experimental-strip-types scripts/db-lifecycle.ts seed
 acceptance_compose up -d app
-curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:18080/api/v1/health
+curl --retry 10 --retry-delay 1 --retry-all-errors -fsS --max-time 5 http://127.0.0.1:18080/api/v1/health
 acceptance_compose up -d backup
 ```
 
