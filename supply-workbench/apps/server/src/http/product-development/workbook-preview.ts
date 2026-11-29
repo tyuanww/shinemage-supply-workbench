@@ -1,10 +1,9 @@
 import multipart from '@fastify/multipart';
 import { can } from '@sw/application';
 import { ConfirmDevelopmentWorkbookSchema, DevelopmentResultSchema, DevelopmentWorkbookPreviewSchema, DevelopmentWorkbookScopeSchema, EntityIdSchema } from '@sw/contracts';
-import { DEVELOPMENT_WORKBOOK_MAX_BYTES } from '@sw/importers';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { developmentWorkbookMime } from '../../composition/development-workbooks.js';
+import { developmentWorkbookMaxBytes, developmentWorkbookMime } from '../../composition/development-workbooks.js';
 import type { ProductDevelopmentApi } from '../../composition/product-development.js';
 import { requireActor } from '../app.js';
 import { parse } from '../parse.js';
@@ -19,7 +18,7 @@ const projectKey = z.strictObject({ id: EntityIdSchema });
 export function registerDevelopmentWorkbooks(app: FastifyInstance, { root, workbooks }: {
   readonly root: string; readonly workbooks: ProductDevelopmentApi['workbooks'];
 }): void {
-  const maxBytes = DEVELOPMENT_WORKBOOK_MAX_BYTES;
+  const maxBytes = developmentWorkbookMaxBytes;
   app.register(async (scope) => {
     if (!scope.hasContentTypeParser('multipart/form-data')) await scope.register(multipart);
     scope.post(`${root}/workbook/preview`, { bodyLimit: maxBytes + OVERHEAD }, async (req, reply) => {

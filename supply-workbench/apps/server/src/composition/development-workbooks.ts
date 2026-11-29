@@ -2,7 +2,7 @@ import { createHmac, hash, timingSafeEqual } from 'node:crypto';
 import { can, type makeProductDevelopment } from '@sw/application';
 import { ForbiddenError, NotFoundError, StateConflictError, ValidationFailedError } from '@sw/application/errors';
 import { CreateDevelopmentProjectSchema, type ConfirmDevelopmentWorkbookSchema, type DevelopmentWorkbookCandidate, type DevelopmentWorkbookEvidence, type DevelopmentWorkbookPreview } from '@sw/contracts';
-import { previewDevelopmentWorkbook } from '@sw/importers';
+import { DEVELOPMENT_WORKBOOK_MAX_BYTES, previewDevelopmentWorkbook } from '@sw/importers';
 import { developmentWorkbookSource, fileStore, type AppDatabase } from '@sw/persistence';
 import type { output } from 'zod';
 
@@ -18,6 +18,7 @@ type DevelopmentWorkbooks = {
 };
 
 export const developmentWorkbookMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+export const developmentWorkbookMaxBytes = DEVELOPMENT_WORKBOOK_MAX_BYTES;
 
 export function composeDevelopmentWorkbooks({ db, uploadDir, workbookSecret, createProject }: {
   readonly db: AppDatabase;
