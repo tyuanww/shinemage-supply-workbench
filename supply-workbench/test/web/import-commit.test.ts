@@ -32,6 +32,28 @@ it('成品预览过期时提示重新上传并核对', () => {
     .toBe('成品来源已被另一批更新。请重新上传文件并核对后再提交。');
 });
 
+it('待提交的部分范围工厂周报显示原因并禁用确认，采购与已提交历史沿用原路径', () => {
+  const props = { request: idle(), onCommit: () => undefined };
+  const partialFactory = { ...parsed, template: 'factory-progress-v1', coverage: 'partial' } as const;
+  const html = markup(ImportCommitPanel, { ...props, summary: partialFactory });
+  const explanation = '这份工厂周报只涵盖部分范围，无法提交。请上传完整周报。';
+  expect(html).toContain(explanation);
+  expect(html).toContain('确认导入');
+  expect(html).toContain('disabled=""');
+  expect(html).not.toContain('可以确认导入');
+  expect(commitFailureText(new ApiError('STATE_CONFLICT', { state: 'factory_partial_publication_unsupported' })))
+    .toBe(explanation);
+
+  const purchase = markup(ImportCommitPanel, { ...props, summary: { ...parsed, coverage: 'partial' } });
+  expect(purchase).toContain('可以确认导入');
+  expect(purchase).not.toContain('disabled=""');
+  const committed = markup(ImportCommitPanel, {
+    ...props, summary: { ...partialFactory, status: 'committed', canReviewAliases: true },
+  });
+  expect(committed).toContain('查看本批工厂待处理');
+  expect(committed).not.toContain(explanation);
+});
+
 it('已提交的汇总直接画出下一步，请求仍是空闲', () => {
   const html = markup(ImportCommitPanel, {
     summary: { ...parsed, status: 'committed' },

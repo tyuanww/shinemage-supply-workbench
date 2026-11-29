@@ -13,7 +13,7 @@ import { SectionGroup } from '../../shared/ui/section.js';
 import { space } from '../../theme/tokens.js';
 import { BatchResult, ImportBatchBanner } from './import-batch-banner.js';
 import { ImportConflictPortal } from './ImportConflictPortal.js';
-import { commitSummary, ImportCommitPanel, type CommitRequest } from './import-commit-panel.js';
+import { commitSummary, factoryPartialPublicationText, ImportCommitPanel, type CommitRequest } from './import-commit-panel.js';
 import { readImportConflictDrawer, writeImportConflictDrawer } from './import-conflict-drawer-url.js';
 import { ProcurementPreview } from './ProcurementPreview.js';
 import { StandaloneProcurementPreview } from './StandaloneProcurementPreview.js';
@@ -276,6 +276,7 @@ export function commitFailureText(error: unknown): string | undefined {
   if (state === 'candidate_key') {
     return '候选键已被另一批提交占用。请重新比对后再提交。';
   }
+  if (state === 'factory_partial_publication_unsupported') return factoryPartialPublicationText;
   return bomCommitFailureText(state) ?? apiErrorMessage(error);
 }
 

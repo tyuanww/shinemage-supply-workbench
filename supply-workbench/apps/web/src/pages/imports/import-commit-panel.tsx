@@ -1,4 +1,5 @@
 import { Alert, Button, Flex, Typography } from 'antd';
+import { useId } from 'react';
 import { Link, useLocation } from 'react-router';
 import type { ImportBatchSummary } from '@sw/contracts';
 import { continuationOf, type ImportContinuation, type ImportContinuationInput, type NextStep } from '../../features/imports/index.js';
@@ -9,19 +10,25 @@ export type CommitRequest =
   | { readonly kind: 'pending' }
   | { readonly kind: 'failed'; readonly message: string };
 
+type CommitSummary = ImportContinuationInput & Pick<ImportBatchSummary, 'coverage'>;
+export const factoryPartialPublicationText = '这份工厂周报只涵盖部分范围，无法提交。请上传完整周报。';
+
 export function ImportCommitPanel(props: {
-  readonly summary: ImportContinuationInput;
+  readonly summary: CommitSummary;
   readonly request: CommitRequest;
   readonly disabled?: boolean;
   readonly onCommit?: () => void;
 }) {
   const continuation = continuationOf(props.summary);
   const { canReviewAliases, pendingAliases } = props.summary;
+  const blockedReason = props.summary.template === 'factory-progress-v1' && props.summary.coverage === 'partial'
+    ? factoryPartialPublicationText : undefined;
   return (
     <>
       <CommitAlert continuation={continuation} request={props.request} />
       {continuation.kind === 'confirm' && props.onCommit !== undefined ? (
         <ConfirmGate continuation={continuation} request={props.request} disabled={props.disabled === true}
+          blockedReason={blockedReason}
           label={props.summary.hasBomRemovals === true ? '确认替换完整 BOM' : '确认导入'} onCommit={props.onCommit} />
       ) : null}
       {continuation.kind === 'committed' && !canReviewAliases && pendingAliases > 0 ? <p>{pendingAliases} 个新主体待审核</p> : null}
@@ -46,17 +53,21 @@ function ConfirmGate(props: {
   readonly continuation: Extract<ImportContinuation, { readonly kind: 'confirm' }>;
   readonly request: CommitRequest;
   readonly disabled: boolean;
+  readonly blockedReason: string | undefined;
   readonly label: string;
   readonly onCommit: () => void;
 }) {
   const isPending = props.request.kind === 'pending';
+  const reasonId = useId();
+  const reason = props.blockedReason ?? (props.continuation.enabled ? '可以确认导入' : `还剩 ${props.continuation.remaining} 个冲突`);
   return (
     <Flex justify="space-between" align="center" wrap gap={space[2]}>
-      <Typography.Text aria-live="polite">{props.continuation.enabled ? '可以确认导入' : `还剩 ${props.continuation.remaining} 个冲突`}</Typography.Text>
+      <Typography.Text id={reasonId} aria-live="polite">{reason}</Typography.Text>
       <Button
         type="primary"
         loading={isPending}
-        disabled={isPending || props.disabled || !props.continuation.enabled}
+        disabled={isPending || props.disabled || !props.continuation.enabled || props.blockedReason !== undefined}
+        aria-describedby={props.blockedReason === undefined ? undefined : reasonId}
         onClick={props.onCommit}
       >
         {props.label}
@@ -77,12 +88,13 @@ function StepList({ steps }: { readonly steps: readonly NextStep[] }) {
   );
 }
 
-export function commitSummary(summary: ImportBatchSummary, canReviewAliases: boolean): ImportContinuationInput {
+export function commitSummary(summary: ImportBatchSummary, canReviewAliases: boolean): CommitSummary {
   return {
     importBatchId: summary.id,
     hasBomRemovals: summary.bomPreview?.groups.some(({ parts }) => parts.some(({ kind }) => kind === 'removed')) === true,
     template: summary.template,
     status: summary.status,
+    ...(summary.coverage === undefined ? {} : { coverage: summary.coverage }),
     pendingAliases: summary.stats.pendingAliases,
     canReviewAliases,
     unresolvedConflicts: summary.unresolvedConflicts,
