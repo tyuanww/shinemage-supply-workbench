@@ -61,7 +61,7 @@ export function ProductDetailBody({ id, overview, search, archiveRevision, onVer
     { key: 'materials', label: productSectionLabels.materials, children: <ProductPanel key={archiveRevision} path={`${path}/materials?owners=1`} schema={ProductMaterialsSchema}>
       {(materials) => <MaterialsPanel productId={id} materials={materials} />}
     </ProductPanel> },
-    { key: 'history', label: productSectionLabels.history, children: <ProductVersionHistory path={`${path}/versions`}
+    { key: 'history', label: productSectionLabels.history, children: <ProductVersionHistory path={`${path}/versions`} archiveRevision={archiveRevision ?? 0}
       stock={overview.cards.stock} onShowStock={() => openSection({ card: 'stock' })} onRestored={onVersionRestored} /> },
   ];
   return <div ref={tabs} className="dossier-detail-tabs">
