@@ -20,9 +20,10 @@ export function registerProductVersionRoutes(app: FastifyInstance, api: ProductA
     const { before } = parse(listQuery, req.query);
     return wire(ProductVersionListSchema, await api.list({ productId, before }, actor));
   });
-  app.get(`${base}/:version`, async (req) => {
+  app.get(`${base}/:version`, async (req, reply) => {
     const actor = requireActor(req);
     const { id: productId, version } = parse(versionParams, req.params);
+    reply.header('Cache-Control', 'private, no-store');
     return wire(ProductVersionDetailSchema, await api.get({ productId, version }, actor));
   });
   // 图片 ID 包含 SHA-256 和产品 ID，可能超过 Fastify 的常规参数长度。

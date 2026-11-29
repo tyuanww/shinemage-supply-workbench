@@ -26,6 +26,13 @@ it('only the uploader can download the exact original from a committed workbook 
     const committed = await opened.commit(draft.id);
     expect(committed).toMatchObject({ id: draft.id, status: 'committed', originalAvailable: true });
     expect(await opened.get(draft.id)).toEqual(committed);
+    const version = '/api/v1/products/workbook-channel/versions/2';
+    expect((await read(version, opened.buyer)).json()).toMatchObject({
+      source: 'excel', workbookReceipt: { id: draft.id, anchorProductId: 'workbook-channel' },
+    });
+    expect((await read(version, opened.reviewer)).json()).not.toHaveProperty('workbookReceipt');
+    expect((await read(version, opened.manager)).json()).not.toHaveProperty('workbookReceipt');
+    expect((await read('/api/v1/products/workbook-channel/versions/1', opened.buyer)).json()).not.toHaveProperty('workbookReceipt');
     const downloaded = await read(path, opened.buyer);
     expect(downloaded.statusCode, downloaded.body).toBe(200);
     expect(downloaded.rawPayload).toEqual(bytes);
@@ -53,11 +60,16 @@ it('keeps legacy receipts readable and attaches original bytes on an exact catal
     expect(uploaded.statusCode).toBe(200);
     const { id } = uploaded.json();
     const commit = () => opened.app.inject({ method: 'POST', url: `${url}/${id}/commit`, headers: { cookie: opened.buyer } });
-    expect((await commit()).json()).toMatchObject({ id, status: 'committed' });
+    const receipt = (await commit()).json();
+    expect(receipt).toMatchObject({ id, status: 'committed' });
+    const version = `/api/v1/products/${encodeURIComponent(receipt.products[0].id)}/versions/1`;
+    const lookupVersion = () => opened.app.inject({ url: version, headers: { cookie: opened.buyer } });
+    expect((await lookupVersion()).json()).toMatchObject({ source: 'excel', workbookReceipt: { id, anchorProductId: null } });
     await opened.handle.exec(`UPDATE product_workbook_imports
       SET session = session #- '{preview,originalAvailable}' WHERE id = '${id}'`);
     const sha256 = createHash('sha256').update(sameBytes).digest('hex');
     await unlink(join(opened.uploadDir, sha256.slice(0, 2), sha256));
+    expect((await lookupVersion()).json()).toMatchObject({ workbookReceipt: { id, anchorProductId: null } });
     const legacy = await opened.app.inject({ url: `${url}/${id}`, headers: { cookie: opened.buyer } });
     expect(legacy.statusCode).toBe(200);
     expect(legacy.json()).not.toHaveProperty('originalAvailable');

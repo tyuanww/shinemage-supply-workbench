@@ -22,5 +22,8 @@ export type ProductVersionSummary = {
   readonly restoredFrom: number | null;
 };
 
-export type ProductVersionDetail = ProductVersionSummary & { readonly snapshot: ProductVersionSnapshot };
+export type ProductVersionDetail = ProductVersionSummary & {
+  readonly snapshot: ProductVersionSnapshot;
+  readonly workbookReceipt?: { readonly id: string; readonly anchorProductId: string | null };
+};
 export type ProductVersionList = { readonly items: readonly ProductVersionSummary[]; readonly nextBefore: number | null };

@@ -133,7 +133,7 @@ async function inspect(deps: Deps, { input, actor, commit }: ActorInput<Location
     }
     if (!commit || view.status === 'unchanged') return view;
     await requireRetainedOriginal(deps, session);
-    await tx.products.stampVersionChange?.({ source: 'excel', actor, at: stamp.at });
+    await tx.products.stampVersionChange?.({ source: 'excel', actor, at: stamp.at, workbookReceiptId: stamp.id });
     await applyPlan(deps, { tx, plan });
     const products = plan.plans.map((item) => ({ ...item.view, id: item.id }));
     const affected = products.filter((product) => product.changes.length > 0).map(({ id }) => id);
