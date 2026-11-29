@@ -1,4 +1,4 @@
-import { Alert, Button, Descriptions, Drawer, Flex, Tag, Typography } from 'antd';
+import { Alert, Drawer } from 'antd';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import type { StuckDashboard, StuckItem } from '@sw/contracts';
@@ -6,7 +6,7 @@ import { EM_DASH, STUCK_BATCH_PARAM, STUCK_RETURN_PARAM, stuckOrderFocus, stuckR
 import { useCan } from '../../shared/actor.js';
 import { useDetailFocusLink, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
 import { formatQuantity, formatTableDate } from '../../shared/ui/format.js';
-import { drawerWidth, space } from '../../theme/tokens.js';
+import { drawerWidth } from '../../theme/tokens.js';
 import { CAUSE_LABEL } from './cause-filter.js';
 
 const WAITING_REASON = {
@@ -69,7 +69,7 @@ export function StuckSelection({ batchId, data, rows, now, isUpdating, listRef, 
   useEffect(() => { if (isMissing) listRef.current?.focus(); }, [isMissing, listRef]);
   if (isUpdating || batchId === null) return null;
   if (item === undefined || row === undefined) return <Alert type="info" title="原批次已不在当前卡点清单，原筛选已保留。"
-    action={<Button onClick={onClose}>关闭提示</Button>} />;
+    action={<button type="button" className="stuck-link" onClick={onClose}>关闭提示</button>} />;
   return <StuckDetails key={batchId} item={item} row={row} now={now} onClose={onClose} />;
 }
 
@@ -80,21 +80,37 @@ function StuckDetails({ item, row, now, onClose }: {
   const [isShown, setShown] = useState(false);
   useDetailReturnFocus(isShown, { allowContainerFocus: true });
   const signals = stuckSignals(item);
+  const date = row.confirmed === EM_DASH ? EM_DASH : formatTableDate({ iso: row.confirmed, now });
+  const waiting = item.waitingOn.reason === undefined ? row.waiting : `${row.waiting}（${WAITING_REASON[item.waitingOn.reason]}）`;
   return <Drawer open title="卡点批次明细" size={`min(${drawerWidth}px, 100vw)`} onClose={onClose}
     afterOpenChange={setShown} focusable={{ trap: true, focusTriggerAfterClose: false }}>
-    <Descriptions size="small" column={1} items={[
-      { key: 'po', label: '采购单', children: row.po },
-      { key: 'batch', label: '要货批次', children: row.batchSeq === undefined ? row.batchId : `第 ${row.batchSeq} 批` },
-      ...(canReadLine && item.orderLineId !== undefined
-        ? [{ key: 'line', label: '订单行', children: <StuckOrderLink lineId={item.orderLineId} batchId={item.batchId} /> }] : []),
-      { key: 'name', label: '品名', children: row.name },
-      { key: 'stage', label: '阶段', children: `${row.stageLabel} · 停留 ${row.daysInStage} 天` },
-      { key: 'waiting', label: '交付等待方', children: item.waitingOn.reason === undefined ? row.waiting : `${row.waiting}（${WAITING_REASON[item.waitingOn.reason]}）` },
-      { key: 'owner', label: '内部负责人', children: row.owner },
-      { key: 'confirmed', label: '确认到货', children: row.confirmed === EM_DASH ? EM_DASH : formatTableDate({ iso: row.confirmed, now }) },
-      { key: 'quantities', label: '批次实物数量', children: <BatchQuantities fulfillment={item.fulfillment} /> },
-      { key: 'signals', label: '关联与异常', children: signals.length === 0 ? EM_DASH : signals.map((label) => <Tag key={label}>{label}</Tag>) },
-    ]} />
+    <div className="stuck-detail">
+      <section className="stuck-surface">
+        <h2>{row.name}</h2>
+        <dl>
+          <div><dt>采购单</dt><dd>{row.po}</dd></div>
+          <div><dt>要货批次</dt><dd>{row.batchSeq === undefined ? row.batchId : `第 ${row.batchSeq} 批`}</dd></div>
+        </dl>
+        {canReadLine && item.orderLineId !== undefined ? <StuckOrderLink lineId={item.orderLineId} batchId={item.batchId} /> : null}
+      </section>
+      <section className="stuck-surface">
+        <h2>当前卡点</h2>
+        <dl>
+          <div><dt>阶段</dt><dd>{row.stageLabel} · 停留 {row.daysInStage} 天</dd></div>
+          <div><dt>交付等待方</dt><dd>{waiting}</dd></div>
+          <div><dt>内部负责人</dt><dd>{row.owner}</dd></div>
+          <div><dt>确认到货</dt><dd>{date}</dd></div>
+        </dl>
+      </section>
+      <section className="stuck-surface">
+        <h2>批次实物数量</h2>
+        <BatchQuantities fulfillment={item.fulfillment} />
+      </section>
+      {signals.length === 0 ? null : <section className="stuck-surface">
+        <h2>关联与异常</h2>
+        <ul className="stuck-detail__chips">{signals.map((label) => <li className="stuck-badge" key={label}>{label}</li>)}</ul>
+      </section>}
+    </div>
   </Drawer>;
 }
 
@@ -104,7 +120,7 @@ function StuckOrderLink({ lineId, batchId }: { readonly lineId: string; readonly
   const link = useDetailFocusLink(from ?? '/dashboard', stuckOrderFocus(batchId));
   const params = new URLSearchParams({ focusBatch: batchId });
   if (from !== null) params.set(STUCK_RETURN_PARAM, search.slice(1));
-  return <Link to={`/lines/${encodeURIComponent(lineId)}?${params}`} {...link}>核对本批记录</Link>;
+  return <Link className="stuck-link" to={`/lines/${encodeURIComponent(lineId)}?${params}`} {...link}>核对本批记录</Link>;
 }
 
 function BatchQuantities({ fulfillment }: { readonly fulfillment: StuckItem['fulfillment'] }) {
@@ -114,12 +130,14 @@ function BatchQuantities({ fulfillment }: { readonly fulfillment: StuckItem['ful
     { label: '在途', value: fulfillment?.inTransitQty },
     { label: '实收', value: fulfillment?.receivedQty },
   ];
-  return <Flex gap={space[2]} wrap>
-    {quantities.map(({ label, value }) => <span key={label} style={{ fontVariantNumeric: 'tabular-nums' }}>
-      {label} {value == null || unit == null ? EM_DASH : `${formatQuantity(value)} ${unit}`}
-    </span>)}
-    {quantities.some(({ value }) => value == null) ? <Typography.Text type="secondary">数量待核</Typography.Text> : null}
-  </Flex>;
+  return <>
+    <dl className="stuck-detail__quantities">
+      {quantities.map(({ label, value }) => <div key={label}><dt>{label}</dt>{' '}
+        <dd>{value == null || unit == null ? EM_DASH : `${formatQuantity(value)} ${unit}`}</dd>
+      </div>)}
+    </dl>
+    {unit == null || quantities.some(({ value }) => value == null) ? <p className="stuck-muted">数量待核</p> : null}
+  </>;
 }
 
 function stuckSignals(item: StuckItem): string[] {

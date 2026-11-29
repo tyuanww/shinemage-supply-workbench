@@ -1,38 +1,30 @@
-import { Alert, Button, Empty, Flex, Result, Skeleton, Typography } from 'antd';
+import { Button, Flex, Result, Skeleton, Typography } from 'antd';
 import { businessDay } from '@sw/domain';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 import { failureText, readFailureOf } from '../../shared/api/reads.js';
 import { businessTimeZone } from '../../shared/business-time-zone.js';
 import {
-  buyerView,
   DashboardChrome,
   dashboardQuery,
   dashboardSearch,
   loadDashboard,
   loadStuck,
-  supplierView,
-  type DashboardLoad,
   type DashboardPatch,
-  type DashboardQuery,
   type DashboardView,
 } from '../../features/performance/index.js';
 import { scheduleRiskPath } from '../../features/progress/index.js';
 import { WorkbenchPage } from '../../shared/ui/page.js';
 import { space } from '../../theme/tokens.js';
 import { BuyerPanel } from './BuyerPanel.js';
-import { BuyerLoadSummary, SupplierRateChart } from './dashboard-charts.js';
-import { ManagementMeetingPanel } from './ManagementMeetingPanel.js';
 import { StuckPanel } from './StuckPanel.js';
 import { SupplierPanel } from './SupplierPanel.js';
-import { SupplierTrend } from './SupplierTrend.js';
 
 const VIEW_LABEL: Record<DashboardView, string> = {
   stuck: '卡点',
   suppliers: '供应商表现',
   buyers: '采购负荷',
   project: '项目进度',
-  meeting: '管理周会',
 };
 
 type BoardState<T> = {
@@ -52,7 +44,8 @@ export function DashboardPage() {
   const query = dashboardQuery(params.toString(), now);
   const { from, to, lane, stage, bucket, cause, card, page, view } = query;
   const today = businessDay(now.toISOString(), businessTimeZone());
-  const performance = useCallback(() => loadDashboard({ from, to, lane }), [from, to, lane]);
+  const performanceView = view === 'buyers' ? 'buyers' : 'suppliers';
+  const performance = useCallback(() => loadDashboard({ view: performanceView, from, to, lane }), [performanceView, from, to, lane]);
   const stuck = useCallback(
     () => loadStuck({ from: today, to: today, lane, stage, bucket, cause, card, page }),
     [today, lane, stage, bucket, cause, card, page],
@@ -66,14 +59,14 @@ export function DashboardPage() {
   return (
     <WorkbenchPage title={VIEW_LABEL[view]}>
       <Flex vertical gap={space[3]}>
-        {view === 'meeting' ? null : <DashboardChrome query={query} onSearch={onSearch} />}
-        {view === 'meeting' ? <ManagementMeetingPanel now={now} /> : view === 'stuck' ? (
+        <DashboardChrome query={query} onSearch={onSearch} />
+        {view === 'stuck' ? (
           <BoardBody board={stuckBoard.state} onRetry={stuckBoard.reload} keepWhileUpdating>
             {(data, isUpdating) => <StuckPanel data={data} query={query} now={now} onSearch={onSearch} isUpdating={isUpdating} />}
           </BoardBody>
         ) : (
           <BoardBody board={performanceBoard.state} onRetry={performanceBoard.reload}>
-            {(loaded) => <ActiveView view={view} loaded={loaded} query={query} />}
+            {(data) => data.view === 'suppliers' ? <SupplierPanel data={data} query={query} today={today} /> : <BuyerPanel data={data} today={today} />}
           </BoardBody>
         )}
       </Flex>
@@ -141,39 +134,4 @@ function BoardBody<T>(props: {
     {isUpdating ? <Typography.Text type="secondary" role="status">数据在更新</Typography.Text> : null}
     {props.children(loaded, isUpdating)}
   </>;
-}
-
-function ActiveView(props: {
-  readonly view: 'suppliers' | 'buyers';
-  readonly query: DashboardQuery;
-  readonly loaded: DashboardLoad;
-}) {
-  if (props.view === 'suppliers') return <SupplierBoard loaded={props.loaded} query={props.query} />;
-  return <BuyerBoard loaded={props.loaded} />;
-}
-
-function SupplierBoard(props: { readonly loaded: DashboardLoad; readonly query: DashboardQuery }) {
-  const rows = supplierView({ rows: props.loaded.suppliers });
-  const unassigned = props.loaded.supplierUnassigned;
-  const hasUnassigned = unassigned !== undefined && unassigned.dateChanges + unassigned.openExceptions > 0;
-  if (rows.length === 0 && !hasUnassigned) return <Empty description="这段时间没有供应商数据，可调整周期或线别。" />;
-  return (
-    <Flex vertical gap={space[3]}>
-      {hasUnassigned ? <Alert type="info" showIcon title={`未归属改期 ${unassigned.dateChanges} 条 · 未归属开放异常 ${unassigned.openExceptions} 条`} /> : null}
-      <SupplierPanel rows={rows} from={props.query.from} to={props.query.to} lane={props.query.lane} />
-      <SupplierRateChart inputs={props.loaded.suppliers} />
-      <SupplierTrend key={JSON.stringify([props.query.from, props.query.to, props.query.lane])} suppliers={props.loaded.suppliers} lane={props.query.lane} />
-    </Flex>
-  );
-}
-
-function BuyerBoard(props: { readonly loaded: DashboardLoad }) {
-  const rows = buyerView({ rows: props.loaded.buyers, lane: props.loaded.buyerLane });
-  if (rows.length === 0 && (props.loaded.unassignedExceptions ?? 0) === 0) return <Empty description="这段时间没有采购负荷数据，可调整周期或线别。" />;
-  return (
-    <Flex vertical gap={space[3]}>
-      <BuyerLoadSummary inputs={props.loaded.buyers} />
-      <BuyerPanel rows={rows} unassignedExceptions={props.loaded.unassignedExceptions} lane={props.loaded.buyerLane} />
-    </Flex>
-  );
 }

@@ -43,12 +43,13 @@ it('卡点翻页和卡片下钻沿用所选线别并显示服务端匹配清单'
   await respond('lane=finished&page=5', { ...base, page: 5, items: [pending] });
   expect(textOf('tbody')).toContain('待确认的最新批次');
 
-  click(button('逾期1'));
+  click(button('逾期1批'));
   await respond('lane=finished&card=overdue', { ...base, total: 1, items: [late] });
-  expect(button('逾期1').getAttribute('aria-pressed')).toBe('true');
+  expect(button('逾期1批').getAttribute('aria-pressed')).toBe('true');
   expect(textOf('tbody')).toContain('逾期批次');
+  expect(textOf('tbody')).toContain(' · 逾期');
 
-  click(button('待确认日期1'));
+  click(button('待确认日期1批'));
   await respond('lane=finished&stage=awaiting_date', { ...base, total: 1, items: [pending] });
   expect(textOf('tbody')).toContain('待确认的最新批次');
   expect(calls.every((call) => call.url.startsWith('/api/v1/dashboard/bottlenecks?'))).toBe(true);
@@ -152,9 +153,29 @@ it('手机卡点先显示具体批次，旧链接的报表期间不参与当日�
 
   expect(textOf('thead')).toContain('采购单 / 批次');
   expect(button('查看卡点明细 PO-01 第 3 批').textContent).toContain('第 3 批');
-  expect(document.querySelector('.ant-collapse [aria-expanded="false"]')?.textContent).toContain('卡点指标与原因筛选');
+  expect(textOf('[aria-label="卡点批次指标"]')).toContain('开放批次');
+  const cause = document.querySelector<HTMLSelectElement>('[aria-label="卡点明细"] select');
+  expect(cause?.labels?.[0]?.textContent).toBe('卡点原因');
+  expect(textOf('[aria-label="卡点明细"] h2')).toBe('卡点清单（1 批）');
   expect(document.querySelector('[aria-label="期间"]')).toBeNull();
   expect(calls.some(({ url }) => url === '/api/v1/dashboard/bottlenecks?from=2026-10-12&to=2026-10-12')).toBe(true);
+});
+
+it('阶段停留可筛选当前线别清单，零批次数不生成操作', async () => {
+  installMatchMedia();
+  installFetch();
+  page = mount(memoryRouter(element(DashboardPage), '/dashboard?lane=finished'));
+  const distribution = [{ stage: 'confirmed', buckets: { '0-3': 0, '4-7': 0, '8-14': 0, '15+': 1 } }] as const;
+  await respond('lane=finished', { ...base, distribution: [...distribution] });
+  const table = document.querySelector('[aria-label="各批次阶段停留天数分布"]');
+  const cell = table?.querySelector('button');
+  if (cell === undefined || cell === null) throw new Error('没有阶段停留筛选按钮');
+  expect(table?.querySelectorAll('button')).toHaveLength(1);
+  expect(cell.getAttribute('aria-label')).toContain('15+ 天 1 批');
+  click(cell);
+  await respond('lane=finished&stage=confirmed&bucket=15%2B', { ...base, total: 1, distribution: [...distribution] });
+  expect(cell.getAttribute('aria-pressed')).toBe('true');
+  expect(textOf('[aria-label="卡点明细"] h2')).toBe('卡点清单（1 批）');
 });
 
 async function respond(filter: string, body: StuckDashboard): Promise<void> {

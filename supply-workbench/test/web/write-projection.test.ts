@@ -10,7 +10,7 @@ import type { ImportRowView } from '../../packages/contracts/src/index.js';
 import { ImportCenter } from '../../apps/web/src/pages/imports/ImportCenter.js';
 import { LineBulkBar } from '../../apps/web/src/pages/lines/list/actions.js';
 import { ProgressNote } from '../../apps/web/src/pages/progress/progress-note.js';
-import { FeishuPublish, ReportListPage } from '../../apps/web/src/pages/reports/ReportPages.js';
+import { FeishuPublish } from '../../apps/web/src/pages/reports/ReportPages.js';
 import type { TodayBoard } from '../../apps/web/src/features/today/index.js';
 
 const requireWeb = createRequire(new URL('../../apps/web/package.json', import.meta.url));
@@ -26,7 +26,6 @@ const CASES: readonly { readonly marker: string; readonly action: PermissionActi
   { marker: '开始解析', action: 'imports.write', show: showImport },
   { marker: '保存当前页', action: 'imports.write', show: showConflict },
   { marker: '选择现有订单行或新建', action: 'imports.write', show: showConflictForm },
-  { marker: '生成全店周报', action: 'reports.generate', show: showGenerate },
   { marker: '写入飞书文档', action: 'reports.generate', show: showFeishu },
 ];
 
@@ -126,13 +125,6 @@ function conflictRow(): ImportRowView {
     targetId: null,
     skipReason: null,
   };
-}
-
-function showGenerate(role: Role): string {
-  const react = reactOf();
-  const router = routerOf();
-  const page = react.createElement(router.MemoryRouter, { children: react.createElement(ReportListPage, null) });
-  return markup(ActorRoles, { roles: [role], children: page });
 }
 
 function showFeishu(role: Role): string {

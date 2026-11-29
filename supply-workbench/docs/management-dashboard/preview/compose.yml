@@ -1,0 +1,9 @@
+services:
+  app:
+    image: localhost/shinemage-management-kit-app:preview
+    environment:
+      SESSION_SECRET: ${MANAGEMENT_PREVIEW_SECRET:?Set the management preview session secret}
+      DEVELOPMENT_SCHEDULE_DIR: /data/synthetic-schedule
+    volumes:
+      - ../../local-data/management-preview/web:/app/apps/web/dist/app:ro
+      - ../fixtures/synthetic/director-schedule:/data/synthetic-schedule:ro

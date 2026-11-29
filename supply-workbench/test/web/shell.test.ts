@@ -132,9 +132,9 @@ describe('首页和主数据角标', () => {
     expect(home(['buyer', 'manager'], counts([0, 0, 0, 0])).home).toBe('/home');
   });
 
-  it('负责人进周报，侧栏共用管理看板入口', () => {
+  it('负责人默认进管理看板卡点', () => {
     const view = home(['lead'], { kind: 'unknown' });
-    expect(view.home).toBe('/reports');
+    expect(view.home).toBe('/dashboard');
     expect(view.nav.map((item) => item.label)).toContain('管理看板');
     expect(view.nav.map((item) => item.label)).not.toContain('周报');
     expect(view.nav.map((item) => item.to)).not.toContain('/imports');

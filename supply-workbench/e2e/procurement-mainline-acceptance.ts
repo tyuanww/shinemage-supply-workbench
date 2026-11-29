@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { URLSearchParams } from 'node:url';
+import type { ManagementDecision, ManagementMeeting, WeeklyReport } from '../packages/contracts/src/index.ts';
 import type { Locator, Page, Request } from '../node_modules/.pnpm/node_modules/playwright/index.js';
 import { sidebarLink, sidebarNavigation } from './sidebar.ts';
 
@@ -539,84 +540,82 @@ export async function checkManagementMeeting({ page, origin, out, materialPo }: 
   readonly page: Page;
   readonly materialPo: string;
 }) {
-  await page.goto(new URL('/dashboard', origin).href);
-  await (await sidebarLink(sidebarNavigation(page), '管理看板', '管理周会')).click();
-  await select(page.getByRole('combobox', { name: '店铺', exact: true }), page, otherStoreName);
-  await page.getByText('这个店铺没有采购事项。', { exact: true }).waitFor();
-  await select(page.getByRole('combobox', { name: '店铺', exact: true }), page, storeName);
-  await page.waitForURL((url) => url.searchParams.get('store') === store);
-  const liveMeeting = page.url();
-  const weekStart = new URL(liveMeeting).searchParams.get('weekStart');
-  assert.ok(weekStart, '周会 URL 应记录当前周期');
-  const reports = page.getByRole('link', { name: '查看周报', exact: true });
-  const weekInput = page.getByLabel('周一', { exact: true });
-  await page.getByRole('button', { name: /^上\s*周$/ }).click();
-  const previousWeek = new URL(page.url()).searchParams.get('weekStart');
-  assert.ok(previousWeek && previousWeek < weekStart);
-  await reports.click();
-  await page.waitForURL((url) => url.pathname === '/reports' && url.searchParams.get('weekStart') === previousWeek);
-  assert.equal(await weekInput.inputValue(), previousWeek);
-  await page.goto(liveMeeting);
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format();
+  const monday = new Date(today + 'T00:00:00.000Z');
+  monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+  const weekStart = monday.toISOString().slice(0, 10);
+  const meetingUrl = new URL('/api/v1/dashboard/management-meeting', origin);
+  meetingUrl.search = new URLSearchParams({ store, weekStart }).toString();
+  const emptyUrl = new URL(meetingUrl);
+  emptyUrl.searchParams.set('store', 'yiling');
+  assert.deepEqual((await readManagementMeeting(page, emptyUrl)).materials, []);
+  const meeting = await readManagementMeeting(page, meetingUrl);
+  const material = meeting.materials.find(({ poRef }) => poRef === materialPo);
+  assert.ok(material, `周会读不到采购事项 ${materialPo}`);
+  assert.equal(material.orderedQty, 200_000);
+  assert.equal(material.sourceReportedQty, 158_000);
+  assert.equal(material.sourceReportedGap, 42_000);
+  assert.equal(material.unit, null);
+  for (const name of ['测试成品水', '测试成品乳']) {
+    assert.ok(material.affectedFinished.some((item) => item.name === name && item.oaRef === 'XPKA(CN)9901'));
+  }
 
-  const search = page.getByRole('textbox', { name: '搜索采购事项' });
-  const material = page.getByRole('row').filter({ hasText: materialPo });
-  await material.getByText(/订购 200,000/).waitFor();
-  assert.equal(await page.getByText(/起一周的最后承诺/u).count(), 0);
-  await search.fill(materialPo);
-  await page.getByRole('status').filter({ hasText: '找到 1 条采购事项' }).waitFor();
-  await material.getByText(/报告已送 158,000/).waitFor();
-  await material.getByText('报告差额 42,000 （单位待核）', { exact: true }).waitFor();
-  await material.getByText('测试成品水 · XPKA(CN)9901', { exact: true }).waitFor();
-  await material.getByText('测试成品乳 · XPKA(CN)9901', { exact: true }).waitFor();
+  const owner = meeting.owners.find(({ name }) => name === '采购甲');
+  assert.ok(owner);
   const decision = '合成周会决定，先核实盖子到厂单';
   const criteria = '回查合成运输单与到厂签收';
   const evidence = '合成签收单已核对';
-  await material.getByRole('button', { name: '记录决定', exact: true }).click();
-  const form = page.getByRole('dialog', { name: '记录周会决定', exact: true });
-  await form.getByLabel('决定', { exact: true }).fill(decision);
-  await select(form.getByRole('combobox', { name: '负责人', exact: true }), page, '采购甲');
-  await fillDate(form.getByLabel('截止日', { exact: true }), weekStart);
-  await form.getByLabel('完成标准或要核对的依据', { exact: true }).fill(criteria);
-  await form.getByRole('button', { name: /^保\s*存$/ }).click();
+  const decisionUrl = new URL(meetingUrl.pathname + '/decisions', origin);
+  const recorded = await page.request.post(decisionUrl.href, {
+    data: { store, weekStart, materialLineId: material.materialLineId, ownerId: owner.id, decision, completionCriteria: criteria, dueDate: weekStart },
+  });
+  assert.ok(recorded.ok(), `记录周会决定 HTTP ${recorded.status()}: ${await recorded.text()}`);
+  const saved: ManagementDecision = await recorded.json();
+  await assertMeetingDecision({ page, url: meetingUrl, id: saved.id, criteria, evidence: null });
+
+  const generated = await page.request.post(new URL('/api/v1/reports/weekly', origin).href, { data: { weekStart } });
+  assert.ok(generated.ok(), `生成全店周报 HTTP ${generated.status()}: ${await generated.text()}`);
+  const report: WeeklyReport = await generated.json();
+  assert.equal(report.weekStart, weekStart);
+  const reportPath = '/reports/' + encodeURIComponent(report.id);
+  const completeUrl = new URL(decisionUrl.pathname + '/' + encodeURIComponent(saved.id) + '/complete', origin);
+  const completed = await page.request.post(completeUrl.href, { data: { evidence } });
+  assert.ok(completed.ok(), `登记周会决定完成 HTTP ${completed.status()}: ${await completed.text()}`);
+  await assertMeetingDecision({ page, url: meetingUrl, id: saved.id, criteria, evidence });
+
+  await page.goto(new URL(reportPath, origin).href);
+  await page.getByRole('heading', { name: '管理周会 · 达肤妍', exact: true }).waitFor();
   const record = page.getByRole('row').filter({ hasText: decision });
   await record.getByText('待完成', { exact: true }).waitFor();
   await record.getByText(criteria, { exact: true }).waitFor();
-  const generate = page.getByRole('button', { name: '生成全店周报', exact: true });
-  assert.equal(await generate.count(), 0, '管理周会只保存决定，生成入口归周报');
-  await reports.click();
-  await page.waitForURL((url) => url.pathname === '/reports' && url.searchParams.get('weekStart') === weekStart);
-  await generate.waitFor();
-  assert.equal(await weekInput.inputValue(), weekStart);
-  const generated = page.waitForResponse((response) =>
-    new URL(response.url()).pathname === '/api/v1/reports/weekly' && response.request().method() === 'POST');
-  await generate.click();
-  const response = await generated;
-  assert.ok(response.ok(), '所选周的全店周报应成功生成');
-  assert.deepEqual(response.request().postDataJSON(), { weekStart });
-  const report: unknown = await response.json();
-  assert.ok(typeof report === 'object' && report !== null && 'id' in report && typeof report.id === 'string');
-  const reportPath = '/reports/' + encodeURIComponent(report.id);
-  await page.getByRole('link', { name: /^打\s*开$/ }).and(page.locator(`a[href="${reportPath}"]`)).click();
-  await page.waitForURL((url) => url.pathname === reportPath);
-  const frozenReport = page.url();
-  await record.getByText('待完成', { exact: true }).waitFor();
-
-  await page.goto(liveMeeting);
-  await record.getByRole('button', { name: '登记完成', exact: true }).click();
-  const completion = page.getByRole('dialog', { name: '登记决定完成', exact: true });
-  await completion.getByLabel('实际完成依据', { exact: true }).fill(evidence);
-  await completion.getByRole('button', { name: /^保\s*存$/ }).click();
-  const completed = record.getByText('已完成 · ' + evidence + ' · 管理层甲', { exact: true });
-  await completed.waitFor();
-  await page.reload();
-  await completed.waitFor();
-  await page.screenshot({ path: join(out, 'procurement-meeting.png'), animations: 'disabled' });
-  await page.goto(frozenReport);
-  await page.getByRole('heading', { name: '管理周会 · 达肤妍', exact: true }).waitFor();
-  await record.getByText('待完成', { exact: true }).waitFor();
   assert.equal(await record.getByText(evidence, { exact: false }).count(), 0);
   await page.screenshot({ path: join(out, 'procurement-frozen-weekly.png'), animations: 'disabled' });
-  return { store, weekStart, previousWeek, materialPo, ordered: 200_000, sourceReported: 158_000, sourceReportedGap: 42_000, decision, currentCompletion: evidence, frozenReport: new URL(frozenReport).pathname };
+  return { store, weekStart, materialPo, ordered: material.orderedQty, sourceReported: material.sourceReportedQty,
+    sourceReportedGap: material.sourceReportedGap, decision, currentCompletion: evidence, frozenReport: reportPath };
+}
+
+async function readManagementMeeting(page: Page, url: URL): Promise<ManagementMeeting> {
+  const response = await page.request.get(url.href);
+  assert.ok(response.ok(), `读取周会 HTTP ${response.status()}: ${await response.text()}`);
+  return response.json();
+}
+
+async function assertMeetingDecision({ page, url, id, criteria, evidence }: {
+  readonly page: Page;
+  readonly url: URL;
+  readonly id: string;
+  readonly criteria: string;
+  readonly evidence: string | null;
+}) {
+  const meeting = await readManagementMeeting(page, url);
+  const record = meeting.decisions.find((item) => item.id === id);
+  assert.ok(record, `读不到已保存的周会决定 ${id}`);
+  assert.equal(record.completionCriteria, criteria);
+  if (evidence === null) assert.equal(record.completion, null);
+  else {
+    assert.equal(record.completion?.evidence, evidence);
+    assert.equal(record.completion?.by.name, '管理层甲');
+  }
 }
 
 export async function checkDirectorHome({ page, buyer, lead, origin, out, materialPo, weekStart, warehouse }: Scenario & {

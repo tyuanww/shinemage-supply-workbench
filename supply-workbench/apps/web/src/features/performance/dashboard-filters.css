@@ -1,0 +1,100 @@
+.dashboard-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .625rem 1rem;
+  min-inline-size: 0;
+  padding: .625rem .875rem;
+  border: 1px solid var(--sw-color-border);
+  border-radius: .625rem;
+  background: var(--sw-color-background-surface);
+}
+
+.dashboard-filters__field,
+.dashboard-filters__choices {
+  display: grid;
+  gap: .25rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.dashboard-filters__field > :is(label, span),
+.dashboard-filters__choices legend {
+  padding: 0;
+  font-size: .8125rem;
+  font-weight: 600;
+}
+
+.dashboard-filters__choices legend {
+  margin-block-end: .25rem;
+}
+
+.dashboard-filters__segments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .125rem;
+  padding: .125rem;
+  border: 1px solid var(--sw-color-border);
+  border-radius: .5rem;
+  background: var(--sw-color-background-muted);
+}
+
+.dashboard-filters__segments label {
+  position: relative;
+  cursor: pointer;
+}
+
+.dashboard-filters__segments input,
+.dashboard-filters__visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.dashboard-filters__segments span {
+  display: flex;
+  align-items: center;
+  min-block-size: 1.875rem;
+  padding-inline: .625rem;
+  border: 1px solid transparent;
+  border-radius: .375rem;
+}
+
+.dashboard-filters__segments input:checked + span {
+  border-color: var(--sw-color-border);
+  background: var(--sw-color-background-surface);
+  color: var(--sw-color-brand-800);
+  font-weight: 600;
+}
+
+.dashboard-filters select {
+  min-block-size: 2.25rem;
+  padding-inline: .5rem;
+  border: 1px solid var(--sw-color-control-border);
+  border-radius: .375rem;
+  background: var(--sw-color-background-surface);
+  color: inherit;
+  font: inherit;
+}
+
+.dashboard-filters__segments input:focus-visible + span,
+.dashboard-filters select:focus-visible {
+  outline: 2px solid var(--sw-color-primary-hover);
+  outline-offset: 1px;
+}
+
+.dashboard-filters > .procurement-cutoff {
+  align-self: center;
+}
+
+@media (max-width: 767px) {
+  .dashboard-filters select,
+  .dashboard-filters__segments span {
+    min-block-size: 2.75rem;
+  }
+}

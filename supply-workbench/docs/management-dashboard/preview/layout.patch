@@ -1,0 +1,103 @@
+--- a/apps/web/src/pages/dashboard/StuckPanel.tsx
++++ b/apps/web/src/pages/dashboard/StuckPanel.tsx
+@@ -1,3 +1,3 @@
+-import { Button, Collapse, Empty, Flex, Table, Tag, Typography, type TableColumnType } from 'antd';
+-import { useRef, type ReactNode, type Ref } from 'react';
++import { Button, Empty, Flex, Table, Tag, Typography, type TableColumnType } from 'antd';
++import { useRef, useState, type ReactNode, type Ref } from 'react';
+ import type { StuckDashboard } from '@sw/contracts';
+@@ -19,3 +19,2 @@
+   fontSize,
+-  rowComfort,
+   space,
+@@ -59,19 +58,65 @@
+   };
+-  const filters = <Flex vertical gap={space[3]}>
+-    <CauseFilter counts={data.causeCounts} cause={query.cause} onSearch={filterList} />
+-    <CardRow kpis={data.kpis} filters={query} onSearch={filterList} />
+-  </Flex>;
++  const [layout, setLayout] = useState(() => sessionStorage.getItem('management-preview-layout') === 'distribution' ? 'distribution' : 'list');
++  function changeLayout(next: string) {
++    sessionStorage.setItem('management-preview-layout', next);
++    setLayout(next);
++  }
+   const selection = <StuckSelection batchId={batchId} data={data} rows={stuck.rows} now={props.now}
+     isUpdating={isUpdating || (batchId !== null && data.page !== query.page)} listRef={listRef} onClose={() => select(null)} />;
+-  return (
+-    <Flex vertical gap={space[3]}>
+-      {isPhone ? <Collapse size="small" styles={{ header: { minBlockSize: rowComfort } }}
+-        items={[{ key: 'filters', label: '卡点指标与原因筛选', children: filters }]} /> : filters}
+-      <StuckList ref={listRef} data={data} query={query} rows={stuck.rows} isUpdating={isUpdating} now={props.now} isPhone={isPhone}
+-        selection={selection} onSearch={onSearch} onClear={() => filterList(CLEAR_FILTERS)}
+-        onOpen={(batch) => select(batch.batchId, data.page === query.page ? undefined : data.page)} />
+-      <DwellChart dwell={stuck.dwell} onSearch={filterList} />
+-      <SourceLinks key={data.asOf} asOf={data.asOf} />
+-    </Flex>
+-  );
++  const list = <div className="review-list">
++    <CauseFilter counts={data.causeCounts} cause={query.cause} onSearch={filterList} />
++    <StuckList ref={listRef} data={data} query={query} rows={stuck.rows} isUpdating={isUpdating} now={props.now} isPhone={isPhone}
++      selection={selection} onSearch={onSearch} onClear={() => filterList(CLEAR_FILTERS)}
++      onOpen={(batch) => select(batch.batchId, data.page === query.page ? undefined : data.page)} />
++  </div>;
++  const distribution = <section className="review-distribution" aria-label="阶段分布">
++    {layout === 'distribution' ? <DwellChart dwell={stuck.dwell} onSearch={filterList} /> :
++      <Flex vertical gap={space[2]}>
++        <h2 style={{ margin: 0 }}>阶段停留批数</h2>
++        <table className="dwell-counts" aria-label="各阶段停留批数">
++          <thead><tr><th scope="col">阶段</th>{STUCK_BUCKETS.map((bucket) => <th scope="col" key={bucket}>{bucket} 天</th>)}</tr></thead>
++          <tbody>{stuck.dwell.map((row) => <tr key={row.stage}>
++            <th scope="row">{row.label}</th>
++            {row.blocks.map((block) => <td key={block.bucket}>{block.count === 0 ? '0' :
++              <Button type="link" aria-label={`${row.label}，${block.bucket} 天 ${block.count} 批`} aria-pressed={block.isActive}
++                onClick={() => filterList({ ...CLEAR_FILTERS, stage: row.stage, bucket: block.bucket, page: 1 })}>
++                {block.count}
++              </Button>}</td>)}
++          </tr>)}</tbody>
++        </table>
++      </Flex>}
++  </section>;
++  return <div className="management-review">
++    <style>{`
++      .management-review{display:grid;gap:16px;color:var(--sw-color-text-primary);min-width:0}
++      .review-head,.review-scope,.review-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
++      .review-head{justify-content:space-between}
++      .review-scope h2{font-size:20px;font-weight:650;margin:0}
++      .review-scope time,.review-tools > span{font-size:13px;color:var(--sw-color-text-secondary)}
++      .review-tools{gap:4px}
++      .review-list{display:grid;min-width:0;align-content:start;gap:8px}
++      .review-body{display:grid;align-items:start;gap:16px;min-width:0}
++      .review-distribution{background:var(--sw-color-background-surface);border:1px solid var(--sw-color-border);border-radius:8px;padding:16px;min-width:0}
++      .review-distribution h2{font-size:16px}
++      .dwell-counts{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.dwell-counts th,.dwell-counts td{padding:2px;text-align:center;border-bottom:1px solid var(--sw-color-border)}
++      .dwell-counts thead th{font-size:12px;font-weight:500;color:var(--sw-color-text-secondary)}.dwell-counts tbody th{text-align:start;font-size:13px;font-weight:500}.dwell-counts td{color:var(--sw-color-text-secondary)}.dwell-counts button{min-width:40px;min-height:40px}
++      .management-review details{padding:12px 16px;background:var(--sw-color-background-surface);border:1px solid var(--sw-color-border);border-radius:8px}
++      .management-review summary{cursor:pointer;font-weight:600}
++      .management-review details[open] summary{margin-bottom:12px}
++      @media(min-width:1440px){.review-body.list{grid-template-columns:minmax(0,2.5fr) minmax(240px,1fr)}}
++      @media(max-width:600px){.management-review{gap:12px}.management-review .metric-strip{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.review-head{align-items:flex-start;gap:6px}.review-scope h2{font-size:18px}}
++    `}</style>
++    <div className="review-head">
++      <div className="review-scope"><h2>交付卡点</h2><time dateTime={data.asOf}>截至 {data.asOf} 业务日</time></div>
++      <div className="review-tools" role="group" aria-label="原型布局"><span>原型对照</span>
++        <Button size="small" aria-pressed={layout === 'list'} type={layout === 'list' ? 'primary' : 'default'} onClick={() => changeLayout('list')}>清单优先</Button>
++        <Button size="small" aria-pressed={layout === 'distribution'} type={layout === 'distribution' ? 'primary' : 'default'} onClick={() => changeLayout('distribution')}>分布优先</Button>
++      </div>
++    </div>
++    <CardRow kpis={data.kpis} filters={query} onSearch={filterList} />
++    <div className={`review-body ${layout}`}>
++      {layout === 'list' ? <>{list}{distribution}</> : <>{distribution}{list}</>}
++    </div>
++    <details><summary>跨线别来源汇总</summary><SourceLinks key={data.asOf} asOf={data.asOf} /></details>
++  </div>;
+ }
+@@ -114,3 +159,3 @@
+   return <MetricStrip ariaLabel="卡点批次指标" items={CARDS.map(({ key, label, tone, filters }) => ({
+-    key, label, tone, value: props.kpis[key],
++    key, label, tone, unit: '批', value: props.kpis[key],
+     action: { isActive: sameFilters(filters, props.filters), select: () => props.onSearch({ ...filters, page: 1 }) },
+@@ -228,3 +273,3 @@
+     {
+-      title: '卡了',
++      title: '停留天数',
+       dataIndex: 'daysInStage',

@@ -1,12 +1,13 @@
-import { Button, Card, Drawer, Empty, Flex, Select, Table, Typography, type TableColumnsType } from 'antd';
+import { Button, Card, Drawer, Empty, Flex, Pagination, Table, Typography, type TableColumnsType } from 'antd';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import type { ProjectProgress, ProjectProgressGroupView } from '@sw/contracts';
 import { useShellViewport } from '../../features/shell/index.js';
-import { WorkItemStatusTag } from '../../features/plan/index.js';
+import { workItemStatusLabel } from '../../features/today/index.js';
 import { useDetailFocusLink, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
 import { MetricStrip, type MetricItem } from '../../shared/ui/analytics.js';
 import { StatusTag } from '../../shared/ui/widgets.js';
+import { ViewSwitch } from '../../shared/ui/view-switch.js';
 import { drawerWide, space, statusColor, text } from '../../theme/tokens.js';
 import { scheduleRiskTaskPath } from '../../features/progress/index.js';
 import { riskHistoryIndex } from './schedule-risk-history.js';
@@ -18,7 +19,7 @@ type ProgressRow = ProjectProgressGroupView & { readonly dimension: Exclude<Dime
 const dimensionOptions = (['all', 'owner', 'supplier', 'factory'] as const).map((value) => ({ value, label: DIMENSIONS[value] }));
 type ProgressTask = NonNullable<ProjectProgress['details']>['tasks'][number];
 type Risk = 'overdue' | 'blocked';
-type Selection = { readonly kind: Risk } | { readonly kind: 'group'; readonly key: string };
+type Selection = { readonly kind: Risk } | { readonly kind: 'group'; readonly key: string; readonly risk: Risk | null };
 type Tasks = { readonly title: string; readonly rows: readonly ProgressTask[] };
 
 const GROUPS_PER_PAGE = 20;
@@ -44,16 +45,16 @@ export function ScheduleRiskPanel({ project, scopeLabels, isFiltered }: {
           <Typography.Title level={2}>任务分布</Typography.Title>
           <Typography.Text type="secondary">{project.details === undefined ? `${project.total} 条任务` : `状态截至 ${project.details.asOf}`}</Typography.Text>
         </Flex>}
-        extra={<Select<Dimension> aria-label="分组维度" value={filters.dimension} options={dimensionOptions}
-          onChange={filters.selectDimension} style={{ width: 160 }} />}>
+        extra={<ViewSwitch<Dimension> aria-label="分组维度" value={filters.dimension} options={dimensionOptions}
+          onChange={filters.selectDimension} />}>
           <Table<ProgressRow> className="progress-list-table" rowKey="key" size="small" {...tableScroll(isPhone)}
             pagination={{ pageSize: GROUPS_PER_PAGE, current: filters.groupPage,
               hideOnSinglePage: true, showSizeChanger: false, onChange: (page) => filters.selectPage({ key: 'groupPage', page }) }}
-            dataSource={filters.groups} columns={groupColumns({ isPhone, onSelect: (key) => filters.select({ kind: 'group', key }) })}
+            dataSource={filters.groups} columns={groupColumns({ isPhone, dimension: filters.dimension, onSelect: filters.select })}
             locale={{ emptyText: '所选维度没有任务' }} />
         </Card>
       </>}
-      <TaskList filters={filters} project={project} scopeLabels={scopeLabels} isPhone={isPhone} />
+      <TaskList filters={filters} project={project} scopeLabels={scopeLabels} />
     </Flex>
   );
 }
@@ -77,13 +78,8 @@ function useRiskSelection(project: ProjectProgress) {
   useEffect(() => {
     if (canonical !== current) setParams(canonical, { replace: true, preventScrollReset: true, state });
   }, [canonical, current, setParams, state]);
-  const select = (next: Selection | null): void => {
-    const search = new URLSearchParams(canonical);
-    clearSelection(search);
-    if (next?.kind === 'group') search.set('riskGroup', next.key);
-    else if (next !== null) search.set('risk', next.kind);
-    setParams(search, { replace: true, preventScrollReset: true });
-  };
+  const select = (next: Selection | null): void =>
+    setParams(withRiskSelection(canonical, next), { replace: true, preventScrollReset: true });
   const selectDimension = (value: Dimension): void => {
     const search = new URLSearchParams(canonical);
     if (value === 'all') search.delete('dimension');
@@ -103,9 +99,20 @@ function clearSelection(params: URLSearchParams): void {
   for (const key of ['risk', 'riskGroup', 'riskPage']) params.delete(key);
 }
 
-function riskSelection(risk: string | null, group: string | null): Selection | null {
-  if (risk === 'overdue' || risk === 'blocked') return { kind: risk };
-  return group === null ? null : { kind: 'group', key: group };
+function withRiskSelection(search: string, selection: Selection | null) {
+  const params = new URLSearchParams(search);
+  clearSelection(params);
+  if (selection === null) return params;
+  if (selection.kind === 'group') params.set('riskGroup', selection.key);
+  const risk = selection.kind === 'group' ? selection.risk : selection.kind;
+  if (risk !== null) params.set('risk', risk);
+  return params;
+}
+
+function riskSelection(rawRisk: string | null, group: string | null): Selection | null {
+  const risk = rawRisk === 'overdue' || rawRisk === 'blocked' ? rawRisk : null;
+  if (group !== null) return { kind: 'group', key: group, risk };
+  return risk === null ? null : { kind: risk };
 }
 
 function pageOf(raw: string | null, { count, pageSize }: { readonly count: number; readonly pageSize: number }): number {
@@ -145,30 +152,52 @@ function rowsOf(project: ProjectProgress): ProgressRow[] {
   ];
 }
 
-function groupColumns({ isPhone, onSelect }: { readonly isPhone: boolean; readonly onSelect: (key: string) => void }): TableColumnsType<ProgressRow> {
+type SelectGroup = (selection: Selection) => void;
+
+function groupColumns({ isPhone, dimension, onSelect }: {
+  readonly isPhone: boolean; readonly dimension: Dimension; readonly onSelect: SelectGroup;
+}): TableColumnsType<ProgressRow> {
   if (isPhone) return [{ title: '分组及任务数', key: 'summary', rowScope: 'row', render: (_, row) => <Flex vertical>
-    <Typography.Text type="secondary">{DIMENSIONS[row.dimension]}</Typography.Text>
+    {dimension === 'all' ? <Typography.Text type="secondary">{DIMENSIONS[row.dimension]}</Typography.Text> : null}
     <GroupAction row={row} onSelect={onSelect} />
     <span>任务 {row.total} · 完成 {row.done} · 完成率 {rateText(row.completionRate)}</span>
-    <span>逾期 {row.overdue} · 阻塞 {row.blocked}</span>
+    <Flex wrap align="center" gap={space[1]}>
+      <GroupRisk row={row} risk="blocked" onSelect={onSelect} withLabel />
+      <GroupRisk row={row} risk="overdue" onSelect={onSelect} withLabel />
+    </Flex>
   </Flex> }];
+  const dimensionColumn: TableColumnsType<ProgressRow> = dimension === 'all'
+    ? [{ title: '维度', dataIndex: 'dimension', width: 88, render: (_, row) => DIMENSIONS[row.dimension] }] : [];
   return [
-    { title: '维度', dataIndex: 'dimension', width: 88, render: (_, row) => DIMENSIONS[row.dimension] },
-    { title: '对象', dataIndex: 'label', rowScope: 'row', render: (_, row) => <GroupAction row={row} onSelect={onSelect} /> },
-    { title: '任务', dataIndex: 'total', align: 'right' },
+    ...dimensionColumn,
+    { title: dimension === 'all' ? '对象' : DIMENSIONS[dimension], dataIndex: 'label', rowScope: 'row',
+      render: (_, row) => <GroupAction row={row} onSelect={onSelect} /> },
+    { title: '阻塞', dataIndex: 'blocked', align: 'right', render: (_, row) => <GroupRisk row={row} risk="blocked" onSelect={onSelect} /> },
+    { title: '逾期', dataIndex: 'overdue', align: 'right', render: (_, row) => <GroupRisk row={row} risk="overdue" onSelect={onSelect} /> },
+    { title: '任务总数', dataIndex: 'total', align: 'right' },
     { title: '完成', dataIndex: 'done', align: 'right' },
-    { title: '逾期', dataIndex: 'overdue', align: 'right', render: (value: number) => <span style={{ color: value === 0 ? text.secondary : statusColor.danger.text }}>{value}</span> },
-    { title: '阻塞', dataIndex: 'blocked', align: 'right' },
     { title: '完成率', dataIndex: 'completionRate', align: 'right', render: (value: number | null) => rateText(value) },
   ];
 }
 
-function GroupAction({ row, onSelect }: { readonly row: ProgressRow; readonly onSelect: (key: string) => void }): ReactNode {
+function GroupAction({ row, onSelect }: { readonly row: ProgressRow; readonly onSelect: SelectGroup }): ReactNode {
   return row.itemIds === undefined ? <Typography.Text strong>{row.label}</Typography.Text> : (
-    <Button type="link" aria-label={`查看${DIMENSIONS[row.dimension]} ${row.label}的任务`}
-      style={{ paddingInline: 0, alignSelf: 'start', textAlign: 'start', whiteSpace: 'normal', overflowWrap: 'anywhere', height: 'auto' }}
-      onClick={() => onSelect(row.key)}>{row.label}</Button>
+    <Button type="link" className="risk-group-name" aria-haspopup="dialog" aria-label={`查看${DIMENSIONS[row.dimension]} ${row.label}的任务`}
+      onClick={() => onSelect({ kind: 'group', key: row.key, risk: null })}>{row.label}</Button>
   );
+}
+
+function GroupRisk({ row, risk, onSelect, withLabel = false }: {
+  readonly row: ProgressRow; readonly risk: Risk; readonly onSelect: SelectGroup; readonly withLabel?: boolean;
+}) {
+  const value = row[risk];
+  const label = RISK_LABEL[risk];
+  const display = withLabel ? `${label} ${value}` : value;
+  if (value === 0 || row.itemIds === undefined) return <span style={{ color: text.secondary }}>{display}</span>;
+  return <Button type="link" className="risk-group-count" aria-haspopup="dialog"
+    aria-label={`查看${DIMENSIONS[row.dimension]} ${row.label}的 ${value} 项${label}任务`}
+    style={{ color: statusColor[risk === 'blocked' ? 'warning' : 'danger'].text }}
+    onClick={() => onSelect({ kind: 'group', key: row.key, risk })}>{display}</Button>;
 }
 
 function tasksOf({ project, selection, groups }: {
@@ -178,40 +207,57 @@ function tasksOf({ project, selection, groups }: {
   const { tasks } = project.details;
   if (selection.kind !== 'group') {
     const kind = selection.kind;
-    return { title: `${RISK_LABEL[kind]}任务`, rows: tasks.filter((task) => kind === 'overdue' ? task.overdue : task.item.status === 'blocked') };
+    return { title: `${RISK_LABEL[kind]}任务`, rows: tasks.filter((task) => matchesRisk(task, kind)) };
   }
   const group = groups.find((row) => row.key === selection.key);
   if (group?.itemIds === undefined) return null;
   const ids = new Set(group.itemIds);
-  return { title: `${DIMENSIONS[group.dimension]} · ${group.label}`, rows: tasks.filter(({ item }) => ids.has(item.id)) };
+  const { risk } = selection;
+  const label = `${DIMENSIONS[group.dimension]} · ${group.label}`;
+  return { title: risk === null ? label : `${label} · ${RISK_LABEL[risk]}任务`,
+    rows: tasks.filter((task) => ids.has(task.item.id) && (risk === null || matchesRisk(task, risk))) };
 }
 
-function TaskList({ filters, project, scopeLabels, isPhone }: {
+function matchesRisk(task: ProgressTask, risk: Risk): boolean {
+  return risk === 'overdue' ? task.overdue : task.item.status === 'blocked';
+}
+
+function TaskList({ filters, project, scopeLabels }: {
   readonly filters: ReturnType<typeof useRiskSelection>; readonly project: ProjectProgress;
-  readonly scopeLabels: readonly string[]; readonly isPhone: boolean;
+  readonly scopeLabels: readonly string[];
 }) {
   const [isOpened, setOpened] = useState(false);
   const { tasks } = filters;
   return <Drawer title={tasks?.title ?? '排期任务'} size={`min(${drawerWide}px, 100vw)`} open={tasks !== null}
-    focusable={{ trap: true, focusTriggerAfterClose: true }} onClose={() => filters.select(null)} afterOpenChange={setOpened}>
-    {tasks === null ? null : <TaskRows tasks={tasks} from={project.from} to={project.to} isPhone={isPhone} isOpened={isOpened}
+    closable={{ 'aria-label': '关闭排期任务清单' }} focusable={{ trap: true, focusTriggerAfterClose: true }}
+    onClose={() => filters.select(null)} afterOpenChange={setOpened}>
+    {tasks === null ? null : <TaskRows tasks={tasks} from={project.from} to={project.to} isOpened={isOpened}
       scopeLabels={scopeLabels} params={filters.params} page={filters.taskPage} onPage={(page) => filters.selectPage({ key: 'riskPage', page })} />}
   </Drawer>;
 }
 
-function TaskRows({ tasks, from, to, scopeLabels, isPhone, isOpened, params, page, onPage }: {
-  readonly tasks: Tasks; readonly from: string; readonly to: string; readonly isPhone: boolean; readonly isOpened: boolean;
+function TaskRows({ tasks, from, to, scopeLabels, isOpened, params, page, onPage }: {
+  readonly tasks: Tasks; readonly from: string; readonly to: string; readonly isOpened: boolean;
   readonly scopeLabels: readonly string[]; readonly params: URLSearchParams; readonly page: number; readonly onPage: (page: number) => void;
 }): ReactNode {
   useDetailReturnFocus(isOpened && tasks.rows.length > 0, { allowContainerFocus: true });
+  const groups = taskStatusGroups(tasks.rows, page);
   return <Flex vertical gap="middle">
     <Typography.Text type="secondary" style={{ overflowWrap: 'anywhere' }}>
       {from} 至 {to} · {scopeLabels.join(' · ')} · {tasks.rows.length} 条任务
     </Typography.Text>
-    <Table<ProgressTask> rowKey={({ item }) => item.id} size="small" dataSource={tasks.rows}
-      columns={taskColumns({ isPhone, to, params })} {...tableScroll(isPhone)}
-      locale={{ emptyText: '所选期间没有符合条件的任务' }}
-      pagination={{ pageSize: TASKS_PER_PAGE, current: page, hideOnSinglePage: true, showSizeChanger: false, onChange: onPage }} />
+    {groups.length === 0 ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="所选期间没有符合条件的任务" /> : null}
+    {groups.map(({ status, rows, total }) => <section key={status} className="risk-task-group">
+      <h3>{workItemStatusLabel(status)} <span>{total}</span></h3>
+      <ul>{rows.map((task) => <li key={task.item.id}>
+        <RiskTaskLink task={task} to={scheduleRiskTaskPath({ id: task.item.id,
+          anchor: task.item.plannedEnd < to ? task.item.plannedEnd : to, search: params })} />
+        <TaskDates item={task.item} />
+        <TaskScope item={task.item} />
+      </li>)}</ul>
+    </section>)}
+    {tasks.rows.length > TASKS_PER_PAGE ? <Pagination className="risk-task-pages" size="small" current={page}
+      pageSize={TASKS_PER_PAGE} total={tasks.rows.length} showSizeChanger={false} onChange={onPage} /> : null}
   </Flex>;
 }
 
@@ -219,17 +265,26 @@ function tableScroll(isPhone: boolean) {
   return isPhone ? {} : { scroll: { x: 'max-content' } };
 }
 
-function taskColumns({ isPhone, to, params }: { readonly isPhone: boolean; readonly to: string; readonly params: URLSearchParams }): TableColumnsType<ProgressTask> {
-  const identity = (task: ProgressTask) => <RiskTaskLink task={task}
-    to={scheduleRiskTaskPath({ id: task.item.id, anchor: task.item.plannedEnd < to ? task.item.plannedEnd : to, search: params })} />;
-  if (isPhone) return [{ title: '任务、计划起止及关联范围', key: 'summary', rowScope: 'row', render: (_, task) => <Flex vertical gap={space[1]}>
-    {identity(task)}<TaskDates item={task.item} /><TaskScope item={task.item} />
-  </Flex> }];
-  return [
-    { title: '任务', key: 'title', rowScope: 'row', render: (_, task) => identity(task) },
-    { title: '计划起止', key: 'dates', render: (_, { item }) => <TaskDates item={item} /> },
-    { title: '关联范围', key: 'scope', render: (_, { item }) => <TaskScope item={item} /> },
-  ];
+const TASK_STATUS_PRIORITY = {
+  blocked: 0, in_progress: 1, planned: 2, done: 3, cancelled: 4,
+} satisfies Record<ProgressTask['item']['status'], number>;
+
+function taskStatusGroups(rows: readonly ProgressTask[], page: number) {
+  const groups = new Map<ProgressTask['item']['status'], ProgressTask[]>();
+  for (const task of rows) {
+    const group = groups.get(task.item.status);
+    if (group === undefined) groups.set(task.item.status, [task]);
+    else group.push(task);
+  }
+  let offset = (page - 1) * TASKS_PER_PAGE;
+  let slots = TASKS_PER_PAGE;
+  const ordered = [...groups].sort(([left], [right]) => TASK_STATUS_PRIORITY[left] - TASK_STATUS_PRIORITY[right]);
+  return ordered.flatMap(([status, group]) => {
+    const visible = group.slice(offset, offset + slots);
+    offset = Math.max(0, offset - group.length);
+    slots -= visible.length;
+    return visible.length === 0 ? [] : [{ status, rows: visible, total: group.length }];
+  });
 }
 
 function RiskTaskLink({ task: { item, overdue }, to }: { readonly task: ProgressTask; readonly to: string }): ReactNode {
@@ -238,16 +293,16 @@ function RiskTaskLink({ task: { item, overdue }, to }: { readonly task: Progress
   const sourceIndex = riskHistoryIndex(key);
   const state = sourceIndex === null ? focus.state : { ...focus.state, riskSourceIndex: sourceIndex };
   return <Flex vertical gap={space[0]}>
-    <Link to={to} {...focus} state={state} style={{ alignSelf: 'start', overflowWrap: 'anywhere' }}>{item.title}</Link>
-    <Flex gap={space[0]} wrap>
-      <WorkItemStatusTag status={item.status} />
-      {overdue ? <StatusTag status="overdue" label="逾期" /> : null}
-    </Flex>
+    <Link to={to} {...focus} state={state} className="risk-task-link">{item.title}</Link>
+    {overdue ? <span><StatusTag status="overdue" label="逾期" /></span> : null}
   </Flex>;
 }
 
 function TaskDates({ item }: { readonly item: ProgressTask['item'] }): ReactNode {
-  return <Flex vertical><span>开始 {item.plannedStart}</span><span>到期 {item.plannedEnd}</span></Flex>;
+  return <Flex vertical>
+    <span>开始 <time dateTime={item.plannedStart}>{item.plannedStart}</time></span>
+    <span>到期 <time dateTime={item.plannedEnd}>{item.plannedEnd}</time></span>
+  </Flex>;
 }
 
 function TaskScope({ item }: { readonly item: ProgressTask['item'] }): ReactNode {

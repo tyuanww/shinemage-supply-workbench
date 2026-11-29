@@ -1,7 +1,7 @@
 import {
   AlertOutlined, ApartmentOutlined, BarsOutlined, CalendarOutlined, CarryOutOutlined, ClockCircleOutlined,
-  FileTextOutlined, HistoryOutlined, IdcardOutlined, ImportOutlined, LeftOutlined, LinkOutlined, ProfileOutlined,
-  RightOutlined, ShopOutlined, TagsOutlined, TeamOutlined, UnorderedListOutlined, UserSwitchOutlined,
+  HistoryOutlined, IdcardOutlined, ImportOutlined, LeftOutlined, LinkOutlined, ProfileOutlined,
+  RightOutlined, ShopOutlined, TagsOutlined, UnorderedListOutlined, UserSwitchOutlined,
 } from '@ant-design/icons';
 import { Button, Tooltip, Typography } from 'antd';
 import {
@@ -204,8 +204,6 @@ const destinationGlyphs = new Map<string, ReactNode>([
   ['/dashboard?view=suppliers', <ShopOutlined />],
   ['/dashboard?view=buyers', <IdcardOutlined />],
   [`${schedulePath}?lens=risk`, <ClockCircleOutlined />],
-  ['/dashboard?view=meeting', <TeamOutlined />],
-  ['/reports', <FileTextOutlined />],
   ['/products?view=showcase', <ShopOutlined />],
   ['/products?view=table', <UnorderedListOutlined />],
   ['/imports', <ImportOutlined />],

@@ -26,9 +26,65 @@
 .progress-list-table .ant-table-tbody > tr > th[scope=row] a {
   font-weight: 600;
 }
+.risk-group-name.ant-btn,
+.risk-group-count.ant-btn {
+  block-size: auto;
+  min-block-size: 28px;
+  padding-block: 2px;
+  padding-inline: 8px;
+  white-space: normal;
+}
+.risk-group-name.ant-btn {
+  align-self: start;
+  padding-inline: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.risk-group-count.ant-btn { min-inline-size: 28px; font-variant-numeric: tabular-nums; }
+.risk-task-group {
+  container-type: inline-size;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--ant-border-radius);
+}
+.risk-task-group h3 {
+  margin: 0;
+  padding: 8px 12px;
+  border-block-end: 1px solid var(--ant-color-border-secondary);
+  background: var(--ant-color-fill-alter);
+  font-size: inherit;
+}
+.risk-task-group h3 span { color: var(--ant-color-text-secondary); font-weight: 400; }
+.risk-task-group ul { margin: 0; padding: 0; list-style: none; }
+.risk-task-group li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: start;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+  color: var(--ant-color-text-secondary);
+}
+.risk-task-group li + li { border-block-start: 1px solid var(--ant-color-border-secondary); }
+.risk-task-group li > :first-child { grid-column: 1 / -1; }
+.risk-task-link { align-self: start; min-block-size: 28px; font-weight: 600; }
+.risk-task-link:focus-visible { outline: 2px solid var(--ant-color-primary); outline-offset: 2px; }
+.risk-task-group time { font-variant-numeric: tabular-nums; }
+.risk-task-pages { align-self: end; }
+
+@container (width >= 36rem) {
+  .risk-task-group li { grid-template-columns: minmax(0, 1.5fr) max-content minmax(0, 1fr); }
+  .risk-task-group li > :first-child { grid-column: auto; }
+}
+@container (width < 19rem) {
+  .risk-task-group li { grid-template-columns: minmax(0, 1fr); }
+}
 
 @media (pointer: coarse), (max-width: 767px) {
-  .progress-risk-results .ant-select {
-    min-block-size: 44px;
-  }
+  .progress-risk-results .ant-segmented-item-label,
+  .risk-group-name.ant-btn,
+  .risk-group-count.ant-btn,
+  .risk-task-link { min-block-size: 44px; }
+  .progress-risk-results .ant-segmented-item-label { display: grid; place-items: center; padding-inline: 6px; }
+  .risk-task-link { display: inline-flex; align-items: center; }
 }
