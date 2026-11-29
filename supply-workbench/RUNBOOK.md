@@ -51,6 +51,20 @@ acceptance_compose up -d backup
 
 合成 Compose 根据 `SUPPLY_ACCEPTANCE_PORT` 为本站分配独立的 Cookie 和会话签名范围。独立启动的测试站可设置 `WORKBENCH_ACCEPTANCE_SESSION_SCOPE`，默认采用应用监听端口。恢复站与测试站使用不同范围及各自的 `SESSION_SECRET`。启用分离后，升级前的测试会话要重新登录。
 
+### 验证周报只读账号
+
+在独立的合成 PostgreSQL 16 实例中，先运行应用迁移并生成一份周报。用数据库管理员连接目标库，在该实例首次安装周报视图时运行 `psql -X -f docker/install-reporting-reader.sql`。安装脚本同时创建 `supply_report_reader` 权限组和 `supply_reporting.weekly_report_summary` 视图。现有同名对象会使安装回滚。
+
+在同一实例单独创建一个报表登录账号。用 `psql` 的 `\password` 交互命令设置密码，或通过受控密钥流程设置。授予 `supply_report_reader` 组成员资格：
+
+```sql
+GRANT supply_report_reader TO my_report_login WITH INHERIT TRUE, SET FALSE;
+```
+
+用报表账号检查视图。每周返回当前已生成版本的周起始日、生成时间、应到批次数和逾期批次数。缺少的历史指标显示为空值。用报表账号读取 `public.weekly_reports.data`、读取 `public.stored_files.stored_path` 或在读写事务里修改视图均应返回 PostgreSQL `42501`。
+
+此安装独立于应用启动和迁移。正式启用前由业务负责人确认可见字段、消费方和范围，运维以实际身份复验基础表和附件权限。恢复到新实例时通过受控流程重建报表账号与授权。应用数据库备份不保存集群角色及其密码。
+
 ### 核对恢复后的上传文件
 
 数据库与上传目录恢复到隔离环境后，检查已登记文件、导入原件、采购来源、送货单、产品及版本图片、产品和新品工作簿原件、产品工作簿图片、周报导出。数据库连接沿用 `psql` 的环境变量，上传目录应指向已解包的恢复副本。
