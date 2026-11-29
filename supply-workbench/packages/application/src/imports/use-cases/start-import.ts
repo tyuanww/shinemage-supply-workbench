@@ -103,7 +103,7 @@ async function saveStarted(input: { readonly tx: StartImportStores; readonly dep
   const factoryValidation = 'requiredSheetIssues' in parsed && started.failure === null ? { factoryRequiredSheetsValidated: true } : {};
   await input.tx.imports.save({ ...batch, fileMeta: { ...batch.fileMeta, ...started.procurement, ...factoryValidation, ...bomReviewOf(parsed, started.failure) } });
   const rows = importRowsOf({ batchId: input.batchId, parsed, ids: input.deps.ids });
-  const staged = parsed.template === 'owner-map-v1' && started.failure === null ? await prepareOwnerMapRows({ tx: input.tx, actor: input.actor, rows }) : rows;
+  const staged = parsed.template === 'owner-map-v1' ? await prepareOwnerMapRows({ tx: input.tx, actor: input.actor, rows }) : rows;
   for (const row of staged) await input.tx.imports.saveRow(row);
   await input.tx.audit.record(auditOf({ action: 'import.start', subject: { id: input.batchId }, ctx: { actor: input.actor, at: started.at, entity: '导入批次' } }));
 }

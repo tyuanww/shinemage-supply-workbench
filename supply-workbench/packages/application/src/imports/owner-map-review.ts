@@ -1,7 +1,8 @@
-import { cellIssue, parsePoCell, type EntityId, type ImportRow, type OrderLine } from '@sw/domain';
+import { cellIssue, parsePoCell, type EntityId, type ImportRow, type OrderLine, type OwnerAssignment } from '@sw/domain';
 import type { Actor } from '../shared/actor.js';
 import { StateConflictError } from '../shared/errors.js';
 import { canAssignOwner, keepsOwnerAssignment, ownerAssignmentsOf, type DesiredOwner } from '../shared/owner-assignment.js';
+import type { OwnerMappingLine } from '../ports/owner-assignment-repository.js';
 import type { StartImportStores } from './stores.js';
 
 type Stores = Pick<StartImportStores, 'ownerAssignments' | 'purchaseOrders' | 'orderLines'>;
@@ -48,37 +49,53 @@ export async function ownerMapOwner({ tx, name, batchId }: {
 export async function prepareOwnerMapRows({ tx, actor, rows }: {
   readonly tx: Stores; readonly actor: Actor; readonly rows: readonly ImportRow[];
 }): Promise<readonly ImportRow[]> {
-  const conflicts = conflictingOwnerMapPos(rows.map(ownerMapInput));
+  const sources = rows.map((row) => ({ row, input: ownerMapInput(row) }));
+  const inputs = sources.map(({ input }) => input);
+  const conflicts = conflictingOwnerMapPos(inputs);
+  const targets = await mappingTargets(tx, inputs);
+  const owners = new Map<string, DesiredOwner>();
   const prepared: ImportRow[] = [];
   const seen = new Set<string>();
-  for (const row of rows) {
-    const input = ownerMapInput(row);
+  for (const { row, input } of sources) {
     if (input === null) prepared.push(row);
     else if (conflicts.has(input.po)) prepared.push(withIssue(row, { action: 'conflict', code: 'OWNER_MAP_CONFLICTING_NAMES' }));
     else if (seen.has(input.po)) prepared.push(withIssue(row, { action: 'skip', code: 'KEY_DUPLICATE_IN_FILE' }));
     else {
       seen.add(input.po);
-      prepared.push(await previewOf({ tx, actor, row, input }));
+      const matching = targets.get(input.po) ?? [];
+      prepared.push(await preparedMapping({ tx, actor, row, input, matching, owners }));
     }
   }
   return prepared;
 }
 
-async function previewOf({ tx, actor, row, input }: {
-  readonly tx: Stores; readonly actor: Actor; readonly row: ImportRow; readonly input: OwnerMapInput;
-}): Promise<ImportRow> {
-  const targets = await ownerMapLines(tx, input.po);
-  if (targets.length === 0) return withIssue(row, { action: 'skip', code: 'OWNER_MAP_ORDER_NOT_FOUND' });
-  const target = await ownerMapOwner({ tx, name: input.name, batchId: row.importBatchId });
-  const visible = [];
-  let outsideScope = 0;
-  for (const line of targets) {
-    if (!canAssignOwner(actor, line)) {
-      outsideScope += 1;
-      continue;
-    }
-    visible.push(await linePreview({ tx, line, target }));
+async function mappingTargets(tx: Stores, inputs: readonly (OwnerMapInput | null)[]) {
+  const numbers = new Set(inputs.flatMap((input) => input === null ? [] : [input.po]));
+  const byPo = new Map<string, OwnerMappingLine[]>();
+  for (const target of await ownerAssignmentsOf(tx).listMappingLines([...numbers])) {
+    const samePo = byPo.get(target.po) ?? [];
+    samePo.push(target);
+    byPo.set(target.po, samePo);
   }
+  for (const samePo of byPo.values()) samePo.sort((left, right) => left.line.id.localeCompare(right.line.id));
+  return byPo;
+}
+
+async function preparedMapping({ tx, actor, row, input, matching, owners }: {
+  readonly tx: Stores; readonly actor: Actor; readonly row: ImportRow; readonly input: OwnerMapInput;
+  readonly matching: readonly OwnerMappingLine[]; readonly owners: Map<string, DesiredOwner>;
+}): Promise<ImportRow> {
+  if (matching.length === 0) return withIssue(row, { action: 'skip', code: 'OWNER_MAP_ORDER_NOT_FOUND' });
+  const target = owners.get(input.name) ?? await ownerMapOwner({ tx, name: input.name, batchId: row.importBatchId });
+  owners.set(input.name, target);
+  return previewOf({ actor, row, matching, target });
+}
+
+function previewOf({ actor, row, matching, target }: {
+  readonly actor: Actor; readonly row: ImportRow; readonly matching: readonly OwnerMappingLine[]; readonly target: DesiredOwner;
+}): ImportRow {
+  const visible = matching.flatMap(({ line, assignment }) => canAssignOwner(actor, line) ? [linePreview({ line, current: assignment, target })] : []);
+  const outsideScope = matching.length - visible.length;
   const withPreview = {
     ...row,
     parsed: { ...(isRecord(row.parsed) ? row.parsed : {}), mappingPreview: { ownerUserId: target.ownerUserId, lines: visible, outsideScope } },
@@ -87,8 +104,9 @@ async function previewOf({ tx, actor, row, input }: {
   return outsideScope > 0 ? withIssue(withPreview, { action: 'conflict', code: 'OWNER_MAP_OUTSIDE_SCOPE' }) : withPreview;
 }
 
-async function linePreview({ tx, line, target }: { readonly tx: Stores; readonly line: OrderLine; readonly target: DesiredOwner }) {
-  const current = await ownerAssignmentsOf(tx).findCurrent(line.id);
+function linePreview({ line, current, target }: {
+  readonly line: OrderLine; readonly current: OwnerAssignment | undefined; readonly target: DesiredOwner;
+}) {
   const isKept = keepsOwnerAssignment(current, target);
   return {
     id: line.id, itemName: line.nameRaw, buyerUserId: line.buyerUserId, beforeRef: current?.id ?? null,
