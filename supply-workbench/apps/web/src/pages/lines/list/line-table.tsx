@@ -4,7 +4,7 @@ import type { OrderLineRow } from '@sw/contracts';
 import { parseOrderLineId } from '@sw/domain';
 import { lineTableLayout, readDesk, renderedLineColumns, writeDesk, type LineColumnKey } from '../../../features/follow-up/index.js';
 import { useShellViewport } from '../../../features/shell/index.js';
-import { tablePagination } from '../../../shared/ui/pagination.js';
+import { tableLoading, tablePagination } from '../../../shared/ui/pagination.js';
 import { topBar } from '../../../theme/tokens.js';
 import { clearFiltersAddress, type Density } from './view-bar.js';
 import { previewButtonStyle, renderLineCell } from './line-cell.js';
@@ -25,6 +25,7 @@ export type LineTableProps = {
   readonly page: number;
   readonly pageSize: number;
   readonly total: number;
+  readonly isUpdating?: boolean;
   readonly search: string;
   readonly setParams: SearchSetter;
   readonly density: Density;
@@ -43,6 +44,7 @@ export function LineTable(props: LineTableProps) {
       ref={mobileInput === null ? nameScrollRegion : undefined}
       rowKey="id"
       size={props.density}
+      loading={tableLoading(props.isUpdating === true)}
       dataSource={[...props.rows]}
       rowSelection={lineSelection(props, mobileInput?.repeatedIdentityIds)}
       {...(mobileInput !== null ? {
@@ -133,6 +135,7 @@ function deskPagination(props: Pick<LineTableProps, 'page' | 'pageSize' | 'total
     page: props.page,
     pageSize: props.pageSize,
     total: props.total,
+    showTotal: false,
     onChange: (next) => props.setParams(writeDesk({ search: props.search, change: { kind: 'page', value: next } })),
     onSizeChange: (size) => props.setParams(writeDesk({ search: props.search, change: { kind: 'pageSize', value: size } })),
   });
@@ -164,7 +167,8 @@ function lineTableCell(input: {
   if (input.column !== 'po') return body;
   const parsed = parseOrderLineId(input.row.id);
   if (!parsed.ok) return body;
-  return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>{body}<Button type="link" size="small" style={previewButtonStyle} onClick={(event) => {
+  return <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>{body}<Button type="link" size="small" style={previewButtonStyle}
+    data-line-preview-trigger="" aria-haspopup="dialog" onClick={(event) => {
     input.onPreviewTrigger?.(event.currentTarget);
     input.setParams(openFollowUpPreview({ search: input.search, lineId: parsed.value }), { preventScrollReset: true });
   }}>预览</Button></span>;

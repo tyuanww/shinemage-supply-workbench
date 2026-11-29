@@ -608,26 +608,28 @@ async function checkLineColumns(page: Page) {
   }
 
   await page.setViewportSize({ width: 768, height: 720 });
-  await columns.click();
-  const menu = page.locator('.ant-popover:not(.ant-popover-hidden)');
-  const phase = menu.getByRole('checkbox', { name: '阶段', exact: true });
-  const phaseLabel = menu.getByText('阶段', { exact: true });
+  await columns.press('ArrowDown');
+  const menu = page.getByRole('menu', { name: '列', exact: true });
+  const phase = menu.getByRole('menuitemcheckbox', { name: '阶段', exact: true });
   await phase.waitFor();
   assert.equal(await display.isVisible(), false);
-  assert.equal(await phase.isChecked(), false);
+  assert.equal(await phase.getAttribute('aria-checked'), 'false');
   await phaseHeader.waitFor({ state: 'hidden' });
-  await phaseLabel.click();
+  await phase.press('Space');
   await page.waitForURL((url) => !url.searchParams.has('hide'));
   await phaseHeader.waitFor();
-  assert.equal(await phase.isChecked(), true);
+  assert.equal(await phase.getAttribute('aria-checked'), 'true');
+  await page.keyboard.press('Escape');
+  await phase.waitFor({ state: 'hidden' });
+  assert.equal(await columns.evaluate((trigger) => trigger === document.activeElement), true);
   const shown = await downloadLineHeaders(page, exportLink);
   assert.ok(shown.includes('阶段'));
-  await phase.waitFor({ state: 'hidden' });
   await columns.click();
-  await phaseLabel.click();
+  await phase.click();
   await page.waitForURL((url) => url.searchParams.get('hide') === 'stage');
   await phaseHeader.waitFor({ state: 'hidden' });
-  assert.equal(await phase.isChecked(), false);
+  assert.equal(await phase.getAttribute('aria-checked'), 'false');
+  await page.keyboard.press('Escape');
   const hidden = await downloadLineHeaders(page, exportLink);
   assert.deepEqual(hidden, shown.filter((header) => header !== '阶段'));
   assert.ok(hidden.includes('采购单号'));
