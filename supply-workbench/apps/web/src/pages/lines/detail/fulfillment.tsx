@@ -8,6 +8,7 @@ import { apiErrorMessage, apiSend } from '../../../shared/api/client.js';
 import { formatDateTime } from '../../../shared/ui/format.js';
 import { arrivalEvidenceLink } from './desk-navigation.js';
 import { LineImportMembership } from './import-detail-verification.js';
+import { recordTriggerProps } from './RecordSession.js';
 
 const quantity = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 4 });
 const reviewLabels = {
@@ -54,7 +55,9 @@ export function FulfillmentRecords({ batch, canEdit, canViewArrival, onVerify, o
     <ul>
       {batch.shipments.map((row) => <li key={row.id}>
         <RecordText row={row} title={shipmentLabel(row, linked)} date={row.shippedOn} />
-        {canEdit && row.voidedAt === null && row.fulfillment?.kind === 'reported' && !linked.has(row.id) ? <Button type="link" onClick={() => onVerify(row.id)}>核实报发</Button> : null}
+        {canEdit && row.voidedAt === null && row.fulfillment?.kind === 'reported' && !linked.has(row.id) ? <Button type="link"
+          {...recordTriggerProps({ drawer: 'ship', subjectId: batch.id, reportId: row.id })}
+          onClick={() => onVerify(row.id)}>核实报发</Button> : null}
         <VoidForm row={row} resource="shipments" canEdit={canEdit} onReload={onReload} />
       </li>)}
       {batch.receipts.map((row) => <li key={row.id}>
