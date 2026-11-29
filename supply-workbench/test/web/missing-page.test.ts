@@ -69,7 +69,7 @@ it('激活已聚焦的面包屑链接后，把焦点交给目标页面的当前�
   await act(() => { link.click(); });
   const active = document.querySelector('nav[aria-label="当前位置"] [aria-current="page"]');
   expect(pathName()).toBe('/dashboard');
-  expect(active?.textContent).toBe('卡点');
+  expect(active?.textContent).toBe('协调总览');
   expect(document.activeElement).toBe(active);
 });
 
@@ -77,14 +77,14 @@ it.each([
   '/dashboard?view=meeting&store=dafuyan&weekStart=2026-11-23#previous',
   '/reports?weekStart=2026-11-23#history',
   '/reports/',
-])('授权书签 %s 替换为卡点地址，不请求已退场数据', async (address) => {
+])('授权书签 %s 替换为协调总览地址，不请求已退场数据', async (address) => {
   const requests = stubFetch();
   await mount(address, ['lead']);
   await vi.waitFor(() => {
     const location = document.querySelector('#path');
     expect(location?.getAttribute('data-address')).toBe('/dashboard');
     expect(location?.getAttribute('data-navigation')).toBe('REPLACE');
-    expect(document.querySelector('h1')?.textContent).toBe('卡点');
+    expect(document.querySelector('h1')?.textContent).toBe('协调总览');
     expect(requests.some((url) => url.includes('/api/v1/dashboard/stuck?'))).toBe(true);
   });
   expect(requests.filter((url) => /\/api\/v1\/(?:dashboard\/management-meeting|reports)(?:[/?]|$)/u.test(url))).toEqual([]);
