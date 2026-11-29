@@ -202,7 +202,7 @@ async function procurementAcceptance(): Promise<void> {
   seedDemoFixture(new URL('../fixtures/demo/frontend-closeout.sql', import.meta.url));
   result.checks.importFactoryDetail = await checkImportFactoryDetail(admin, origin);
   result.checks.frontendCloseout = await checkFrontendCloseout({ page: admin, buyer, manager, origin, out });
-  result.checks.redReview = await checkRedReview({ page: admin, origin });
+  result.checks.redReview = await checkRedReview({ page: admin, origin, out });
   result.checks.crossPageFulfillment = await checkCrossPageFulfillment({ page: admin, origin, buyer: users.buyer, warehouse });
   result.checks.directorHome = await checkDirectorHome({ page: manager, buyer, lead, origin, out, materialPo: componentPo, weekStart: meeting.weekStart, warehouse });
   const { page: peer } = await open('buyerPeer', '/', '/today');

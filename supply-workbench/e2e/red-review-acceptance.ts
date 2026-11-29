@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import type { Page, Route, URLMatch } from '../node_modules/.pnpm/node_modules/playwright/index.js';
 
-export async function checkRedReview({ page, origin }: { readonly page: Page; readonly origin: URL }) {
+export async function checkRedReview({ page, origin, out }: { readonly page: Page; readonly origin: URL; readonly out: string }) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await checkLineQuery(page, origin);
   await checkProductDirectory(page, origin);
   await checkDashboardSourceRetry(page, origin);
   await page.setViewportSize({ width: 320, height: 640 });
   await checkLinePreviewFocus(page, origin);
-  await checkScheduleFilters(page, origin);
+  const firstScheduleBatch = await checkFirstScheduleBatch({ page, origin, out });
+  await checkScheduleFilters(page);
   await page.setViewportSize({ width: 1440, height: 900 });
-  return { selectionScope: true, searchRetry: true, listReturn: true, directoryFacts: true, sourceRetry: true, previewFocus: true, narrowSchedule: true };
+  return { selectionScope: true, searchRetry: true, listReturn: true, directoryFacts: true, sourceRetry: true, previewFocus: true,
+    narrowSchedule: true, firstScheduleBatch };
 }
 
 function order(page: Page, id: string) {
@@ -122,8 +125,30 @@ async function checkLinePreviewFocus(page: Page, origin: URL): Promise<void> {
   await page.waitForFunction(() => document.activeElement?.id === 'line-search-results');
 }
 
-async function checkScheduleFilters(page: Page, origin: URL): Promise<void> {
+async function checkFirstScheduleBatch({ page, origin, out }: { readonly page: Page; readonly origin: URL; readonly out: string }) {
   await page.goto(new URL('/progress/schedule', origin).href);
+  const results = page.getByRole('region', { name: '排期结果', exact: true }).and(page.locator('[aria-busy="false"]'));
+  const firstBatch = results.getByRole('button', { name: /查看批次/u }).first();
+  await firstBatch.waitFor();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise<void>((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve())));
+  });
+  const geometry = await firstBatch.evaluate((batch) => {
+    const { top, left, width, height } = batch.getBoundingClientRect();
+    const touch = 44;
+    const target = document.elementFromPoint(left + width / 2, top + touch / 2);
+    const { innerWidth, innerHeight, scrollY } = window;
+    return { top, left, width, height, innerWidth, innerHeight, scrollY, hasTarget: batch.contains(target),
+      covering: target?.getAttribute('class') ?? target?.tagName };
+  });
+  await page.screenshot({ path: join(out, 'schedule-first-screen-320.png'), animations: 'disabled' });
+  assert.ok(geometry.scrollY === 0 && geometry.top >= 0 && geometry.height >= 44
+    && geometry.top + 44 <= geometry.innerHeight && geometry.hasTarget, `320×640 首屏应直接看到并点到待交批次 ${JSON.stringify(geometry)}`);
+  return geometry;
+}
+
+async function checkScheduleFilters(page: Page): Promise<void> {
   const filters = page.getByRole('group', { name: '排期筛选', exact: true });
   await filters.getByRole('combobox', { name: '店铺', exact: true }).waitFor();
   assert.equal(await filters.getByRole('combobox').count(), 1);
@@ -144,15 +169,7 @@ async function checkScheduleFilters(page: Page, origin: URL): Promise<void> {
   await waitForScheduleUrl(page, { action: '清除状态筛选后应移除 status', matches: (url) => !url.searchParams.has('status') });
   assert.equal(await more.evaluate((button) => button === document.activeElement), true);
   const results = page.getByRole('region', { name: '排期结果', exact: true });
-  const firstBatch = results.getByRole('button', { name: /查看批次/u }).first();
-  await firstBatch.waitFor();
-  const isFirstBatchReachable = await firstBatch.evaluate((batch) => {
-    const { top, left, width, height } = batch.getBoundingClientRect();
-    const touchTarget = 44;
-    const target = document.elementFromPoint(left + width / 2, top + touchTarget / 2);
-    return window.scrollY === 0 && top >= 0 && height >= touchTarget && top + touchTarget <= window.innerHeight && batch.contains(target);
-  });
-  assert.equal(isFirstBatchReachable, true, '320×640 首屏应直接看到并点到待交批次');
+  await results.getByRole('button', { name: /查看批次/u }).first().waitFor();
   const searchTrigger = page.getByRole('button', { name: '搜索排期', exact: true });
   const searchInput = page.getByRole('textbox', { name: '搜索排期', exact: true });
   assert.equal(await searchInput.isVisible(), false);
