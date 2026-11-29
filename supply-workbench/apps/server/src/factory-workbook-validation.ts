@@ -1,28 +1,30 @@
 import { createHash } from 'node:crypto';
-import type { CommitImportDeps, StartImportDeps } from '@sw/application';
+import type { CommitImportDeps, StartImportDeps, WorkbookLike } from '@sw/application';
 import { ValidationFailedError } from '@sw/application/errors';
 import type { ImportBatch } from '@sw/domain';
-import { parseFactoryProgress } from '../../../../packages/importers/src/templates/factory-progress-v1/parse.js';
+import type { FactoryProgressParsed, ImportParseContext } from '../../../packages/application/src/ports/parsed-rows.js';
 
 type Executors = CommitImportDeps['executors'];
-type FileAccess = Pick<StartImportDeps, 'files' | 'workbooks'>;
+type WorkbookValidation = Pick<StartImportDeps, 'files' | 'workbooks'> & {
+  readonly parse: (book: WorkbookLike, context: ImportParseContext) => Pick<FactoryProgressParsed, 'requiredSheetIssues'>;
+};
 
-export function withFactoryWorkbookValidation(executors: Executors, fileAccess: FileAccess): Executors {
+export function withFactoryWorkbookValidation(executors: Executors, validation: WorkbookValidation): Executors {
   return executors.map((executor) => executor.template !== 'factory-progress-v1' ? executor : {
     ...executor,
     async run(ctx) {
-      await validateLegacyWorkbook({ batch: ctx.batch, ...fileAccess });
+      await validateLegacyWorkbook({ batch: ctx.batch, ...validation });
       return executor.run(ctx);
     },
   });
 }
 
-async function validateLegacyWorkbook({ batch, files, workbooks }: FileAccess & { readonly batch: ImportBatch }): Promise<void> {
+async function validateLegacyWorkbook({ batch, files, workbooks, parse }: WorkbookValidation & { readonly batch: ImportBatch }): Promise<void> {
   if (hasValidatedStructure(batch.fileMeta)) return;
   const bytes = await files.read(batch.fileId);
   if (bytes === undefined || createHash('sha256').update(bytes).digest('hex') !== batch.fileId) throw reuploadRequired();
   const book = await workbooks.read(bytes, 'factory-progress-v1.xlsx').catch(() => { throw reuploadRequired(); });
-  const parsed = parseFactoryProgress(book, { factoryPartyId: batch.factoryPartyId, uploadedAt: batch.createdAt });
+  const parsed = parse(book, { factoryPartyId: batch.factoryPartyId, uploadedAt: batch.createdAt });
   if (parsed.requiredSheetIssues.length > 0) throw reuploadRequired();
 }
 
