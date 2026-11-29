@@ -2,7 +2,9 @@
 
 建议采用 **A．全宽订单行清单，按需预览，进详情写跟进**。采购先按单号、品名或编码定位订单行，横向比对供应商、采购量和实收，再打开其中一行核对批次。预览显示订单行下一到货及对应批次，写入动作在详情里标明作用于订单行还是某一批。完成后回到原筛选、页码和订单行链接。
 
-工作树基于已抓取的 `origin/main`，提交 `16eb4d2`，分支 `codex/admin-kit-follow-up-center`。本轮交付包括现状盘点、同数据布局对照和可撤销原型。原型可以在 8081 打开，也可以直接打开本地文件。[正式页面](http://127.0.0.1:8081/lines?q=UI-DEMO-005&overdue=1) · [A/B 交互原型](http://127.0.0.1:8081/review/follow-up/index.html) · [离线原型](prototype/index.html)
+工作树基于已抓取的 `origin/main`，提交 `16eb4d2`，分支 `codex/admin-kit-follow-up-center`。现状盘点、同数据布局对照和可撤销原型见下文。方案 A 的批次办理模块已接入正式页面。[正式页面](http://127.0.0.1:8081/lines?q=UI-DEMO-005) · [A/B 交互原型](http://127.0.0.1:8081/review/follow-up/index.html) · [离线原型](prototype/index.html)
+
+方案 A 已选定。后续按模块设计和任务卡实施。[方案 A 模块设计与 Ant Design 减量](option-a-modules.md) · [业务表单评审与组件取舍](option-a-business-review.md) · [项目管理套版与采购协作](project-management-kit.md)
 
 ## 采购如何完成一笔跟进
 
@@ -58,6 +60,6 @@
 
 8081 使用 RUNBOOK 的 `docker/compose.yml` 和 `docker/compose.local.yml`，项目名 `shinemage-follow-up-kit`。应用只绑定 `127.0.0.1:8081`，库 `sw` 位于专属 PostgreSQL 16 容器；数据卷 `shinemage-follow-up-kit_pgdata`，上传卷 `shinemage-follow-up-kit_uploads`。只读挂载原型目录到 `/review/follow-up/`。8080 由原进程继续提供服务，两者分别回报迁移 0033、0034。[运行手册](../../RUNBOOK.md) · [8081 健康检查](http://127.0.0.1:8081/api/v1/health)
 
-正式页面使用 README 的合成采购甲账号及演示访问码。初始五条订单行取自仓库样本。准备双批数据时将目标合成订单行和第一批的 `updated_at` 对齐到毫秒，再通过业务接口登记两批收发，以匹配应用的乐观并发校验。实际业务代码和接口使用分支基线。[演示登录](../../../README.md#本地试用) · [合成订单行](../../fixtures/demo/frontend-closeout.sql)
+正式页面使用 README 的合成采购甲账号及演示访问码。初始五条订单行取自仓库样本。准备双批数据时将目标合成订单行和第一批的 `updated_at` 对齐到毫秒，再通过业务接口登记两批收发，以匹配应用的乐观并发校验。正式页面已载入本分支的批次办理改动。[演示登录](../../../README.md#本地试用) · [合成订单行](../../fixtures/demo/frontend-closeout.sql)
 
 本机预览由此工作树的 `local-data/follow-up-review/compose` 包装 RUNBOOK 配置。可在仓库根目录运行 `local-data/follow-up-review/compose ps` 查询状态，运行 `local-data/follow-up-review/compose up -d --no-build app` 复用已构建镜像和现有合成卷。Docker 引擎使用独立的 Colima profile `follow-up-kit`。停机后可先运行 `DOCKER_CONFIG="$PWD/local-data/follow-up-review/docker-config" colima start follow-up-kit --activate=false`。
