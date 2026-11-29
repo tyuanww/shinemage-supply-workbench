@@ -52,6 +52,9 @@ const COMMITTED_STEP: Partial<Record<TemplateId, NextStep>> = {
 };
 
 function templateSteps(input: ImportContinuationInput): readonly NextStep[] {
+  if (input.template === 'factory-progress-v1' && input.canReviewAliases) {
+    return [{ to: '/master?tab=factory-link', label: '查看工厂待处理队列' }];
+  }
   const step = COMMITTED_STEP[input.template];
   if (step === undefined) return [];
   return [step];

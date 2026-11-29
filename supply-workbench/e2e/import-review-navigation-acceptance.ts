@@ -327,6 +327,11 @@ export async function checkImportFactoryDetail(page: Page, origin: URL) {
   await page.getByText('演示包装工厂', { exact: true }).waitFor();
   const ready = page.getByRole('heading', { name: '提交结果', exact: true });
   await ready.waitFor();
+  await page.getByRole('link', { name: '查看工厂待处理队列', exact: true }).press('Enter');
+  await page.waitForURL((url) => url.pathname === '/master' && url.searchParams.get('tab') === 'factory-link');
+  await page.getByRole('heading', { name: '工厂待处理', exact: true }).waitFor();
+  await page.goBack();
+  await ready.waitFor();
 
   const detailApi = '/api/v1' + new URL(page.url()).pathname;
   const matchDetail = (url: URL) => url.pathname === detailApi;
@@ -351,7 +356,7 @@ export async function checkImportFactoryDetail(page: Page, origin: URL) {
     read.resolve();
     await page.unroute(matchDetail, holdRead);
   }
-  return { factory: '演示包装工厂', status: '已提交', historyFocus: true, backFocusAfterReload: true };
+  return { factory: '演示包装工厂', status: '已提交', reviewQueueReached: true, historyFocus: true, backFocusAfterReload: true };
 }
 
 async function checkReviewNavigation(page: Page, origin: URL, expectedEntries: number): Promise<void> {

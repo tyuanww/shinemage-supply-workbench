@@ -31,11 +31,14 @@ describe('导入按钮和问题分组', () => {
       kind: 'committed',
       steps: [
         { to: '/master', label: '去审核 4 个新主体' },
+        { to: '/master?tab=factory-link', label: '查看工厂待处理队列' },
       ],
     });
     expect(stepLabels(factory).join('')).not.toContain('行');
     expect(stepLabels(factory).join('')).not.toContain('按总表');
-    expect(stepLabels(continuationOf(summary({ template: 'factory-progress-v1', status: 'committed', pendingAliases: 0, unresolvedConflicts: 0, error: null })))).toEqual([]);
+    const factoryWithoutAliases = summary({ template: 'factory-progress-v1', status: 'committed', pendingAliases: 0, unresolvedConflicts: 0, error: null });
+    expect(stepLabels(continuationOf(factoryWithoutAliases))).toEqual(['查看工厂待处理队列']);
+    expect(stepLabels(continuationOf({ ...factoryWithoutAliases, canReviewAliases: false }))).toEqual([]);
     expect(stepLabels(continuationOf(summary({ template: 'product-archive-v1', status: 'committed', pendingAliases: 2, unresolvedConflicts: 0, error: null })))).toEqual(['去审核 2 个新主体', '去产品档案']);
     expect(stepLabels(continuationOf(summary({ template: 'product-archive-v1', status: 'committed', pendingAliases: 0, unresolvedConflicts: 0, error: null })))).toEqual(['去产品档案']);
     expect(stepLabels(continuationOf(summary({ template: 'bom-v1', status: 'committed', pendingAliases: 3, unresolvedConflicts: 0, error: null })))).toEqual(['去审核 3 个新主体']);
