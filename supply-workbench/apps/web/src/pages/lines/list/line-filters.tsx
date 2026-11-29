@@ -1,9 +1,9 @@
 import { CloseOutlined } from '@ant-design/icons';
+import { Search } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Button, Select } from 'antd';
 import type { useSearchParams } from 'react-router';
 import { importBatchOf, readDesk, writeDesk } from '../../../features/follow-up/index.js';
-import { surfaceStyle } from '../../../shared/ui/page.js';
 import { ProcurementCutoff } from '../../../shared/ui/procurement-cutoff.js';
 import { ViewSwitch } from '../../../shared/ui/view-switch.js';
 import { clearImportScope } from './import-scope-query.js';
@@ -16,7 +16,7 @@ export function LineFilters(props: { readonly search: string; readonly desk: Des
   const filterId = useId();
   const activeFilterCount = Number(props.desk.stage.kind !== 'all') + Number(props.desk.isOverdue);
   return (
-    <search className="line-desk-filters" aria-label="跟进中心筛选" style={surfaceStyle()}>
+    <search className="line-desk-surface line-desk-filters" aria-label="跟进中心筛选">
       <div className="line-desk-search-group">
         <SearchTerm applied={props.desk.q} onSearch={(value) => props.setParams(writeDesk({ search: props.search, change: { kind: 'text', value } }))} />
         {props.desk.q === '' ? null : <Button type="link" aria-controls="line-search-results" onClick={props.onResults}>查看结果</Button>}
@@ -51,6 +51,7 @@ function SearchTerm({ applied, onSearch }: { readonly applied: string; readonly 
     onSearch(value);
   }}>
     <div className="line-desk-search-field">
+      <Search className="line-desk-search-icon" aria-hidden="true" size={16} />
       <input ref={input} type="search" name="q" aria-label="搜索单号、品名或编码"
         placeholder="搜索单号 / 品名 / 编码" value={value}
         onChange={(event) => setDraft({ applied, value: event.target.value })} />
