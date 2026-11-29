@@ -66,8 +66,7 @@
   rotate: 180deg;
 }
 
-.delivery-field,
-.delivery-period {
+.delivery-field {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -89,18 +88,10 @@
   font-weight: 600;
 }
 
-.delivery-period {
-  flex-wrap: wrap;
-  color: var(--sw-color-text-secondary);
-  font-size: 0.8125rem;
-  font-variant-numeric: tabular-nums;
-}
-
 .delivery-controls .procurement-cutoff {
   font-size: 0.8125rem;
 }
 
-.delivery-field input,
 .delivery-oa-filter input,
 .delivery-pagination select,
 .delivery-outline-action,
@@ -114,7 +105,6 @@
   font: inherit;
 }
 
-.delivery-field input,
 .delivery-oa-filter input,
 .delivery-pagination select {
   max-inline-size: 100%;

@@ -153,7 +153,7 @@ it('手机卡点先显示具体批次，旧链接的报表期间不参与当日�
 
   expect(textOf('thead')).toContain('采购单 / 批次');
   expect(button('查看卡点明细 PO-01 第 3 批').textContent).toContain('第 3 批');
-  expect(textOf('[aria-label="卡点批次指标"]')).toContain('开放批次');
+  expect(textOf('[aria-label="卡点明细"] [aria-label="卡点批次筛选"]')).toContain('全部开放批次');
   const cause = document.querySelector<HTMLSelectElement>('[aria-label="卡点明细"] select');
   expect(cause?.labels?.[0]?.textContent).toBe('卡点原因');
   expect(textOf('[aria-label="卡点明细"] h2')).toBe('卡点清单（1 批）');

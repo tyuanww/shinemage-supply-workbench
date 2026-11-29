@@ -1,0 +1,75 @@
+.delivery-week-trigger {
+  max-inline-size: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.delivery-week-trigger svg { flex: none; color: var(--sw-color-text-secondary); }
+
+.delivery-week-popover {
+  z-index: 40;
+  max-inline-size: calc(100vw - 16px);
+  max-block-size: var(--radix-popover-content-available-height);
+  overflow: auto;
+  padding: .625rem;
+  border: 1px solid var(--sw-color-border);
+  border-radius: .625rem;
+  background: var(--sw-color-background-surface);
+  color: var(--sw-color-text-primary);
+  box-shadow: var(--sw-card-shadow);
+}
+
+.delivery-week-calendar {
+  --rdp-accent-color: var(--sw-color-brand-600);
+  --rdp-accent-background-color: var(--sw-color-brand-100);
+  --rdp-day-width: 2.5rem;
+  --rdp-day-height: 2.5rem;
+  --rdp-day_button-width: var(--rdp-day-width);
+  --rdp-day_button-height: var(--rdp-day-height);
+  --rdp-day_button-border-radius: .375rem;
+  --rdp-selected-border: 2px solid transparent;
+  --rdp-range_start-color: var(--sw-color-on-brand);
+  --rdp-range_end-color: var(--sw-color-on-brand);
+  --rdp-outside-opacity: .66;
+}
+
+.delivery-week-calendar .rdp-outside[aria-selected="true"] { opacity: 1; }
+
+.delivery-week-calendar :is(.rdp-day_button, .rdp-button_previous, .rdp-button_next):focus-visible,
+.delivery-week-footer button:focus-visible {
+  outline: 2px solid var(--sw-color-primary-hover);
+  outline-offset: -2px;
+}
+
+.delivery-week-calendar .rdp-day:not([aria-selected="true"]) .rdp-day_button:hover {
+  background: var(--sw-color-background-muted);
+}
+
+.delivery-week-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin-block-start: .5rem;
+  padding-block-start: .5rem;
+  border-block-start: 1px solid var(--sw-color-border);
+  color: var(--sw-color-text-secondary);
+  font-size: .75rem;
+}
+
+.delivery-week-footer button {
+  min-block-size: 2rem;
+  border: 0;
+  border-radius: .375rem;
+  background: transparent;
+  color: var(--sw-color-brand-800);
+  font: inherit;
+  cursor: pointer;
+}
+
+@media (width <= 340px) {
+  .delivery-week-calendar {
+    --rdp-day-width: 2.25rem;
+    --rdp-day-height: 2.25rem;
+  }
+}

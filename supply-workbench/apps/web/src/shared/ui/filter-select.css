@@ -41,16 +41,13 @@
     appearance: base-select;
   }
 
-  .workbench-filter-select > svg { display: none; }
-
   .workbench-filter-select > select {
     align-items: center;
     gap: .625rem;
-    padding-inline-end: .625rem;
   }
 
   .workbench-filter-select > select::picker-icon {
-    color: var(--sw-color-text-secondary);
+    display: none;
   }
 
   .workbench-filter-select > select::picker(select) {

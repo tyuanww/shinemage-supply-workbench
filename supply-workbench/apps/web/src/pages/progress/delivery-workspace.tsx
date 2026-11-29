@@ -1,7 +1,7 @@
 import { useState, type Key, type ReactNode, type RefObject } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { CalendarClock, CalendarDays, ChevronDown, ClipboardCheck, ClockArrowUp, RotateCcw, SlidersHorizontal } from 'lucide-react';
-import { localDate, weekStart, type LocalDate } from '@sw/domain';
+import { localDate, type LocalDate } from '@sw/domain';
 import { businessToday } from '../../features/follow-up/index.js';
 import { matchesProgressDrill, PROGRESS_STAYS, progressDrillKey, progressDrillLabel, readProgressDrill, type ProgressDrill, type ProgressInsight, type ProgressRow, type ProgressStay } from '../../features/progress/index.js';
 import { FilterSelect } from '../../shared/ui/filter-select.js';
@@ -10,8 +10,9 @@ import { ProcurementCutoff } from '../../shared/ui/procurement-cutoff.js';
 import { resetProgressPagination } from './store-query.js';
 import { progressOaOptions } from './store-order.js';
 import type { ProgressData } from './progress-load.js';
-import { DELIVERY_VIEWS, deliveryOrders, deliveryPeriod, readDeliveryWeek, type DeliveryOrder, type DeliveryPeriod, type DeliveryView } from './delivery-workspace-model.js';
+import { DELIVERY_VIEWS, deliveryOrders, deliveryPeriod, type DeliveryOrder, type DeliveryPeriod, type DeliveryView } from './delivery-workspace-model.js';
 import { DeliveryResults } from './delivery-workspace-results.js';
+import { DeliveryWeekPicker } from './delivery-week-picker.js';
 import './delivery-workspace.css';
 
 const viewInfo = {
@@ -84,7 +85,6 @@ function DeliveryControls(props: DeliveryOrderFilterProps & {
   readonly period: DeliveryPeriod;
   readonly onWeek: (value: LocalDate | null) => void;
 }) {
-  const { period } = props;
   return <section className="delivery-surface delivery-controls" aria-label="店铺交付筛选">
     <header className="delivery-controls-heading">
       <h2>店铺交付</h2>
@@ -92,17 +92,7 @@ function DeliveryControls(props: DeliveryOrderFilterProps & {
     </header>
     <div className="delivery-controls-main">
       {props.filters}
-      <label className="delivery-field">
-        <span>所在周</span>
-        <input type="date" aria-label="所在周" value={period.from} min="0002-01-01" max="9998-12-31" onChange={(event) => {
-          const selected = readDeliveryWeek(event.currentTarget.value);
-          if (selected !== null) props.onWeek(selected === weekStart(period.today) ? null : selected);
-        }} />
-      </label>
-      <div className="delivery-period">
-        <span><time dateTime={period.from}>{period.from}</time> 至 <time dateTime={period.to}>{period.to}</time></span>
-        {!period.isCurrent ? <button type="button" className="delivery-quiet-action" onClick={() => props.onWeek(null)}>回到本周</button> : null}
-      </div>
+      <DeliveryWeekPicker period={props.period} onWeek={props.onWeek} />
       <ProcurementCutoff />
     </div>
     <DeliveryMoreFilters {...props} />

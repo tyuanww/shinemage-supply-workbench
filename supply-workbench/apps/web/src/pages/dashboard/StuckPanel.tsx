@@ -1,5 +1,5 @@
 import { Table, type TableColumnType } from 'antd';
-import { ArrowUpRight, CalendarClock, CircleAlert, Layers, Truck } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { useLayoutEffect, useRef, type ReactNode, type Ref } from 'react';
 import { useNavigationType } from 'react-router';
 import type { StuckDashboard } from '@sw/contracts';
@@ -31,11 +31,11 @@ type TextKey = 'stageLabel' | 'name' | 'waiting' | 'owner';
 const CLEAR_BATCH_FILTERS: StuckFilters = { stage: null, bucket: null, cause: null, card: null };
 const CLEAR_FILTERS: StuckScope = { ...CLEAR_BATCH_FILTERS, supplierPartyId: null };
 
-const CARDS = [
-  { key: 'overdue', label: '逾期', tone: 'danger', icon: CircleAlert, filters: { ...CLEAR_BATCH_FILTERS, card: 'overdue' } },
-  { key: 'awaitingDate', label: '待确认日期', tone: 'warning', icon: CalendarClock, filters: { ...CLEAR_BATCH_FILTERS, stage: 'awaiting_date' } },
-  { key: 'openBatches', label: '开放批次', tone: 'neutral', icon: Layers, filters: CLEAR_BATCH_FILTERS },
-  { key: 'shippedNotReceived', label: '已发待收', tone: 'info', icon: Truck, filters: { ...CLEAR_BATCH_FILTERS, stage: 'shipped' } },
+const BATCH_FILTERS = [
+  { key: 'openBatches', label: '全部开放批次', filters: CLEAR_BATCH_FILTERS },
+  { key: 'awaitingDate', label: '待确认日期', filters: { ...CLEAR_BATCH_FILTERS, stage: 'awaiting_date' } },
+  { key: 'shippedNotReceived', label: '已发待收', filters: { ...CLEAR_BATCH_FILTERS, stage: 'shipped' } },
+  { key: 'overdue', label: '逾期', filters: { ...CLEAR_BATCH_FILTERS, card: 'overdue' } },
 ] as const;
 
 export function StuckPanel(props: {
@@ -61,10 +61,10 @@ export function StuckPanel(props: {
   return (
     <div className="stuck-board">
       {overview === undefined ? null : <PriorityMetrics data={data} schedule={overview.schedule} query={query} onSearch={filterList} />}
-      <CardRow kpis={data.kpis} filters={query} onSearch={filterList} showOverdue={overview === undefined} />
       <div className="stuck-board__results">
         <StuckList ref={listRef} data={data} query={query} rows={stuck.rows} isUpdating={isUpdating} now={props.now} isPhone={isPhone}
           supplierName={supplierName} selection={selection} onSearch={onSearch} onClear={() => filterList(CLEAR_FILTERS)}
+          showOverdueFilter={overview === undefined}
           onOpen={(batch) => select(batch.batchId, data.page === query.page ? undefined : data.page)} />
         <div className="stuck-board__rail">
           {overview === undefined ? null : <CoordinationSummary overview={overview} query={query} asOf={data.asOf} />}
@@ -95,7 +95,7 @@ function selectedSupplierName(id: DashboardQuery['supplierPartyId'], overview: C
   return overview?.suppliers.state.loaded?.suppliers.find(({ partyId }) => partyId === id)?.displayName ?? null;
 }
 
-function StuckList({ ref, data, query, rows, isUpdating, now, isPhone, supplierName, selection, onSearch, onClear, onOpen }: {
+function StuckList({ ref, data, query, rows, isUpdating, now, isPhone, supplierName, selection, onSearch, onClear, onOpen, showOverdueFilter }: {
   readonly ref: Ref<HTMLElement>;
   readonly data: StuckDashboard;
   readonly query: StuckScope;
@@ -105,6 +105,7 @@ function StuckList({ ref, data, query, rows, isUpdating, now, isPhone, supplierN
   readonly isPhone: boolean;
   readonly supplierName: string | null;
   readonly selection: ReactNode;
+  readonly showOverdueFilter: boolean;
   readonly onSearch: SearchHandler;
   readonly onClear: () => void;
   readonly onOpen: (row: StuckTableRow) => void;
@@ -118,6 +119,7 @@ function StuckList({ ref, data, query, rows, isUpdating, now, isPhone, supplierN
       <CauseFilter counts={data.causeCounts} cause={query.cause} onSearch={onSearch} isSupplierScoped={query.supplierPartyId != null} />
     </header>
     <div aria-busy={isUpdating}>
+      <BatchFilters kpis={data.kpis} filters={query} onSearch={onSearch} showOverdue={showOverdueFilter} />
       <StuckFilter filters={query} supplierName={supplierName} onClear={onClear} />
       {selection}
       {data.total === 0 && !isUpdating ? <p className="stuck-list__empty">当前筛选没有卡点</p> : (
@@ -128,18 +130,17 @@ function StuckList({ ref, data, query, rows, isUpdating, now, isPhone, supplierN
   </section>;
 }
 
-function CardRow(props: {
+function BatchFilters(props: {
   readonly kpis: StuckDashboard['kpis'];
   readonly filters: StuckScope;
   readonly onSearch: SearchHandler;
   readonly showOverdue: boolean;
 }) {
-  const cards = CARDS.filter(({ key }) => props.showOverdue || key !== 'overdue');
-  return <div role="group" aria-label="卡点批次指标" className="stuck-metrics">
-    {cards.map(({ key, label, tone, icon: Icon, filters }) => <button key={key} type="button" className="stuck-metric"
-      data-tone={tone} aria-pressed={sameBatchFilters(filters, props.filters)} onClick={() => props.onSearch({ ...filters, page: 1 })}>
-      <span className="stuck-metric__label">{label}<Icon aria-hidden="true" size={16} /></span>
-      <span className="stuck-metric__value">{formatQuantity(props.kpis[key])} <small>批</small></span>
+  const options = BATCH_FILTERS.filter(({ key }) => props.showOverdue || key !== 'overdue');
+  return <div role="group" aria-label="卡点批次筛选" className="stuck-batch-filters">
+    {options.map(({ key, label, filters }) => <button key={key} type="button"
+      aria-pressed={sameBatchFilters(filters, props.filters)} onClick={() => props.onSearch({ ...filters, page: 1 })}>
+      {label}{key === 'openBatches' ? null : <span>{formatQuantity(props.kpis[key])} 批</span>}
     </button>)}
   </div>;
 }
