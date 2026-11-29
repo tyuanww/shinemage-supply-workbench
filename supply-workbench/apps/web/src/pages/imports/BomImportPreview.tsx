@@ -62,19 +62,20 @@ function BomGroups({ preview, isParsed }: { readonly preview: NonNullable<Summar
 
 function ReplacementNotice({ removed }: { readonly removed: number }) {
   return <Typography.Text type={removed > 0 ? 'warning' : 'secondary'}>
-    确认导入会按成品替换完整清单。{removed > 0 ? `本批将移除 ${removed} 条下方列明的子件关联。` : ''}
+    确认导入会按成品替换完整清单。{removed > 0 ? `本批将移除 ${removed} 条子件关联，可在对应成品明细核对。` : ''}
   </Typography.Text>;
 }
 
 function GroupPreview({ group }: { readonly group: Group }) {
   const titleId = useId();
+  const incomingCodes = new Set(group.parts.filter(({ kind }) => kind !== 'removed').map(({ partCode }) => partCode));
   const columns: NonNullable<TableProps<PartRow>['columns']> = [
     { title: '子件', key: 'part', render: (_, part) => <>
-      <Typography.Text strong>{part.partCode}</Typography.Text>
+      <Typography.Text strong style={{ whiteSpace: 'nowrap' }}>{part.partCode}</Typography.Text>
       <div>{part.after?.partName || part.before?.partName || '—'}</div>
     </> },
-    { title: '处理', dataIndex: 'kind', key: 'kind', render: (_, part) => labels[part.kind] },
-    { title: '核对明细', key: 'diff', render: (_, part) => <PartDetail part={part} /> },
+    { title: '处理', dataIndex: 'kind', key: 'kind', className: 'bom-preview-action', render: (_, part) => labels[part.kind] },
+    { title: '核对明细', key: 'diff', render: (_, part) => <PartDetail part={part} hasIncomingCode={incomingCodes.has(part.partCode)} /> },
   ];
   return <div>
     <Typography.Title level={3} id={titleId} style={{ marginBlock: space[1], overflowWrap: 'anywhere' }}>
@@ -84,14 +85,17 @@ function GroupPreview({ group }: { readonly group: Group }) {
       <FieldDifferences values={quantityDifferences(group.quantities)} />
     </div>}
     <div role="region" aria-labelledby={titleId} tabIndex={0} style={{ overflowX: 'auto', overflowWrap: 'anywhere' }}>
+      <style>{'.bom-preview-action { white-space: nowrap; }'}</style>
       <Table<PartRow> columns={columns} dataSource={group.parts.map((part, key) => ({ ...part, key }))}
         size="small" rowKey="key" pagination={group.parts.length > 20 ? { pageSize: 20, showSizeChanger: false } : false} />
     </div>
   </div>;
 }
 
-function PartDetail({ part }: { readonly part: Part }) {
-  if (part.kind === 'removed') return <Typography.Text type="secondary">当前清单有此子件，本表未列</Typography.Text>;
+function PartDetail({ part, hasIncomingCode }: { readonly part: Part; readonly hasIncomingCode: boolean }) {
+  if (part.kind === 'removed') return <Typography.Text type="secondary">
+    {hasIncomingCode ? '本表仍列此条码，本次移除一条重复记录' : '原清单有此子件，本表未列'}
+  </Typography.Text>;
   return <>
     <Typography.Text type="secondary">本表第 {part.rowNo} 行</Typography.Text>
     {part.kind === 'changed' ? <FieldDifferences values={partDifferences({ before: part.before, after: part.after })} /> : null}
@@ -139,5 +143,5 @@ function countsOf(parts: readonly Part[]): Counts {
 }
 
 function countText({ added, retained, changed, removed }: Counts): string {
-  return `新增 ${added} · 保留 ${retained} · 变更 ${changed} · 移除 ${removed}`;
+  return `新增\u00a0${added} · 保留\u00a0${retained} · 变更\u00a0${changed} · 移除\u00a0${removed}`;
 }
