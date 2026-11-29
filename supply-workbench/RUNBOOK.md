@@ -166,6 +166,19 @@ PGDATABASE=restored_supply UPLOADS_DIR=/path/to/restored-uploads bash docker/ver
 
 业务页以最近一次生效的采购总表文件上传时间，按业务时区显示数据截止日。新品项目按「开发中产品」每个有产品名称的记录计数，按原表的项目对接人显示名汇总。同名人员需要在来源表使用可区分的显示名。未填对接人的项目单列为待分配，预计入仓的月份和文字约定保留原文。
 
+#### 对账首页新品与结构化项目
+
+用已签收的品牌、店铺、业务日及工作簿 SHA-256。固定本次采集时点，在受控位置保存该 Excel 原件和两个获准读取的 API 响应，分别是 `GET /api/v1/dashboard/director/schedule` 和 `GET /api/v1/product-development?store=<店铺>`。首页 API 响应没有业务日，采集人须同时记录两个响应的截止时间和环境。以下命令在应用目录运行。
+
+```sh
+pnpm build
+node --experimental-strip-types --import ./docker/register.mts \
+  scripts/reconcile-development-schedule.ts "$WORKBOOK" "$HOMEPAGE_JSON" "$PROJECTS_JSON" \
+  --brand "$BRAND" --store "$STORE" --business-date "$BUSINESS_DATE" --sha256 "$WORKBOOK_SHA256"
+```
+
+报告用原件摘要、页签和行号匹配，保留漏项、重复、未登记来源、字段变化和首页尚需映射的里程碑。完整日期按日核对，月份或文字交期保留原样。命令退出 0 表示本次字段和范围核对通过，退出 2 需处理差异，退出 1 需核对输入。报告供业务签收，项目键跨版本规则与首页来源切换按已批准的范围单独验收。
+
 ## 停止工作台
 
 ```sh
