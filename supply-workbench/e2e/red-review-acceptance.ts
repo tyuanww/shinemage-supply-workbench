@@ -146,8 +146,13 @@ async function checkScheduleFilters(page: Page, origin: URL): Promise<void> {
   const results = page.getByRole('region', { name: '排期结果', exact: true });
   const firstBatch = results.getByRole('button', { name: /查看批次/u }).first();
   await firstBatch.waitFor();
-  const position = await firstBatch.boundingBox();
-  assert.ok(position !== null && position.y >= 0 && position.y < 640, '320px 宽度的首屏应看到待交批次');
+  const isFirstBatchReachable = await firstBatch.evaluate((batch) => {
+    const { top, left, width, height } = batch.getBoundingClientRect();
+    const touchTarget = 44;
+    const target = document.elementFromPoint(left + width / 2, top + touchTarget / 2);
+    return window.scrollY === 0 && top >= 0 && height >= touchTarget && top + touchTarget <= window.innerHeight && batch.contains(target);
+  });
+  assert.equal(isFirstBatchReachable, true, '320×640 首屏应直接看到并点到待交批次');
   const searchTrigger = page.getByRole('button', { name: '搜索排期', exact: true });
   const searchInput = page.getByRole('textbox', { name: '搜索排期', exact: true });
   assert.equal(await searchInput.isVisible(), false);
