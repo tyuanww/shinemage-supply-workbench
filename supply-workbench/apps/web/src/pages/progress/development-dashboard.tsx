@@ -1,5 +1,6 @@
 import { Button } from 'antd';
 import { ChevronRight, FolderKanban } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { type ProductDevelopment } from '@sw/contracts';
 import { type IssuePerson } from './issue-map-record.js';
 import { PlanningDashboardRail, type DashboardEvent } from './planning-dashboard-rail.js';
@@ -19,8 +20,9 @@ function projectActivity(project: DevelopmentProjectView['project'], names: Read
   return events;
 }
 
-export function DevelopmentDashboardRail({ projects, users, period }: {
+export function DevelopmentDashboardRail({ projects, users, period, children }: {
   readonly projects: readonly DevelopmentProjectView[]; readonly users: ProductDevelopment['users']; readonly period: DevelopmentPeriod;
+  readonly children: ReactNode;
 }) {
   const visible = projects.map(({ project, nodes }) => ({ project, nodes: nodes.filter(({ node, placement }) =>
     isDevelopmentPlanInPeriod(node, period) || placement === 'carry' || needsDevelopmentReply(node)) }));
@@ -39,7 +41,9 @@ export function DevelopmentDashboardRail({ projects, users, period }: {
   }
   return <PlanningDashboardRail eventTitle="项目动态" statusTitle="开发节点状态" people={people}
     events={events.sort((a, b) => Date.parse(b.date) - Date.parse(a.date))}
-    statuses={visible.flatMap(({ nodes }) => nodes.map(({ node }) => node.status))} />;
+    statuses={visible.flatMap(({ nodes }) => nodes.map(({ node }) => node.status))}>
+    {children}
+  </PlanningDashboardRail>;
 }
 
 export function DashboardProjects({ projects, projectPath, showList }: {

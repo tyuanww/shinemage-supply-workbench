@@ -1,4 +1,5 @@
 import { Activity, Ban, ChartNoAxesColumn, CircleCheck, CircleDashed, CirclePause, Clock3, UsersRound } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { workItemStatusLabel, workItemStatusTone, type WorkItemStatus } from '../../features/today/index.js';
 import { formatTableDate } from '../../shared/ui/format.js';
 import { statusColor } from '../../theme/tokens.js';
@@ -15,9 +16,10 @@ type RailProps = {
   readonly people: readonly IssuePerson[];
   readonly statuses: readonly WorkItemStatus[];
   readonly statusTitle: string;
+  readonly children?: ReactNode;
 };
 
-export function PlanningDashboardRail({ eventTitle, events, people, statuses, statusTitle }: RailProps) {
+export function PlanningDashboardRail({ eventTitle, events, people, statuses, statusTitle, children }: RailProps) {
   const now = new Date();
   const members = [...new Map(people.map((item) => [item.id, item])).values()];
   return <aside className="planning-dashboard-rail" aria-label="排期摘要">
@@ -33,6 +35,7 @@ export function PlanningDashboardRail({ eventTitle, events, people, statuses, st
         <li key={id}><PersonInitial name={name ?? '？'} /><span>{name ?? '姓名待核对'}</span></li>)}</ul>}
     </section>
     <StatusPanel statuses={statuses} title={statusTitle} />
+    {children}
   </aside>;
 }
 

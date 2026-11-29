@@ -89,10 +89,13 @@ export function DevelopmentOverview(props: Overview): ReactNode {
     <section className="development-result-surface" aria-label="新品项目结果">
       <OverviewResults {...props} projects={results} {...{ isCoordinating, view, hasFilters }} waitingParty={waiting} />
     </section>
-    {isDashboard && <DashboardProjects projects={results} projectPath={props.projectPath} showList={() => write('developmentOverview', 'projects')} />}
   </>;
-  return isDashboard ? <div className="planning-dashboard-layout"><div className="planning-dashboard-main">{content}</div>
-    <DevelopmentDashboardRail projects={results} users={props.data.users} period={props.period} /></div> : content;
+  return isDashboard ? <div className="planning-dashboard-layout planning-dashboard-layout--development">
+    <div className="planning-dashboard-main">{content}</div>
+    <DevelopmentDashboardRail projects={results} users={props.data.users} period={props.period}>
+      <DashboardProjects projects={results} projectPath={props.projectPath} showList={() => write('developmentOverview', 'projects')} />
+    </DevelopmentDashboardRail>
+  </div> : content;
 }
 
 function OverviewToolbar({ count, view, options, isDashboard, ...props }: OverviewFilterProps & ReturnType<typeof developmentOverviewViews> & { readonly count: number; readonly isDashboard: boolean }) {
