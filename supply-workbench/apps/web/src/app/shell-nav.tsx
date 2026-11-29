@@ -206,6 +206,8 @@ const destinationGlyphs = new Map<string, ReactNode>([
   [`${schedulePath}?lens=risk`, <ClockCircleOutlined />],
   ['/dashboard?view=meeting', <TeamOutlined />],
   ['/reports', <FileTextOutlined />],
+  ['/products?view=showcase', <ShopOutlined />],
+  ['/products?view=table', <UnorderedListOutlined />],
   ['/imports', <ImportOutlined />],
   ['/master', <TagsOutlined />],
   ['/master?tab=multi', <BarsOutlined />],

@@ -6,6 +6,7 @@ import type { CommitContext, CommitResult } from './context.js';
 import { findCommittedProduct, mergeExistingProduct } from './product-merge.js';
 
 export async function commitProductArchive(ctx: CommitContext): Promise<CommitResult> {
+  await ctx.tx.products.stampVersionChange?.({ source: 'import', actor: ctx.actor, at: ctx.at });
   if (ctx.tx.products.lockBarcodes !== undefined) {
     const barcodes = ctx.rows.flatMap((row) => {
       const barcode = row.action === 'skip' ? null : payloadOf(row.parsed)?.barcodeRaw.value;

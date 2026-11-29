@@ -168,10 +168,13 @@ export {
   ProductListSchema,
   ProductMaterialsSchema,
   ProductOverviewSchema,
+  CreateProductResponseSchema,
   ProductPurchasesSchema,
   ProductStockSchema,
   ProductWorkbookPreviewSchema,
 } from './product-views.js';
+export type { CreateProductResponse } from './product-views.js';
+export { ProductVersionDetailSchema, ProductVersionListSchema, ProductVersionNumberSchema, ProductVersionSnapshotSchema, ProductVersionSourceSchema, ProductVersionSummarySchema, RestoreProductVersionRequestSchema, RestoreProductVersionResponseSchema, type ProductVersionDetail, type ProductVersionImage, type ProductVersionList, type ProductVersionSnapshot, type ProductVersionSource, type ProductVersionSummary, type RestoreProductVersionRequest, type RestoreProductVersionResponse } from './product-versions.js';
 export type { ProductCard, ProductList, ProductMaterials, ProductOverview, ProductPurchases, ProductStock } from '@sw/application';
 
 export {
@@ -217,6 +220,7 @@ export {
   CreateFollowUpRequestSchema,
   CreateLineRequestSchema,
   CreatePartyRequestSchema,
+  CreateProductRequestSchema,
   CreateReceiptRequestSchema,
   CreateShipmentRequestSchema,
   CreateUserRequestSchema,
@@ -255,6 +259,7 @@ export type {
   CreateFollowUpRequest,
   CreateLineRequest,
   CreatePartyRequest,
+  CreateProductRequest,
   CreateReceiptRequest,
   CreateShipmentRequest,
   CreateUserRequest,

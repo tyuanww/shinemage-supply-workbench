@@ -4,8 +4,10 @@ import { z } from 'zod';
 import { requireActor } from '../app.js';
 import { parse } from '../parse.js';
 import type { ProductApi } from './api.js';
+import { registerProductCreate } from './create.js';
 import { registerProductImages } from './images.js';
 import { registerProductWorkbookRoutes } from './workbooks.js';
+import { registerProductVersionRoutes } from './versions.js';
 
 const IdParams = z.object({ id: ProductIdSchema }).strict();
 const ImageParams = z.object({ id: ProductIdSchema, imageId: EntityIdSchema }).strict();
@@ -34,7 +36,9 @@ export function registerProductRoutes({ app, api, attachmentMaxBytes }: { readon
     return api.setOwner({ productId: idOf(req), ...parse(SetProductOwnerRequestSchema, req.body) }, actor);
   });
   registerProductImages({ app, api, attachmentMaxBytes });
+  registerProductCreate({ app, api, attachmentMaxBytes });
   registerProductWorkbookRoutes(app, api);
+  registerProductVersionRoutes(app, api.versions);
 }
 
 async function update(api: ProductApi, req: FastifyRequest) {

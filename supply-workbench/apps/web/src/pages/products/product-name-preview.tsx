@@ -1,9 +1,10 @@
 import { Popover, Typography } from 'antd';
+import { ImageOff } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState, type Dispatch, type PointerEvent, type ReactNode, type SetStateAction } from 'react';
 import { Link } from 'react-router';
 import type { ProductCard } from '@sw/contracts';
 import { imageSlotLabel } from '@sw/domain';
-import { useCatalogProductLink } from './product-cards.js';
+import { thumbnailSrc, useCatalogProductLink } from './product-cards.js';
 
 const TablePreview = createContext<{ id: string | null; narrow: boolean; setId: Dispatch<SetStateAction<string | null>> } | null>(null);
 
@@ -38,8 +39,20 @@ export function ProductNamePreview({ item }: { readonly item: ProductCard }) {
       <Typography.Text type="secondary">{item.barcodeRaw}</Typography.Text>
       <PackagingPreview images={item.packagingImages ?? []} />
     </>}>
-    <Link {...link} ref={anchor} onPointerEnter={notePointer} onPointerDownCapture={notePointer}>{item.skuName}</Link>
+    <Link {...link} className="dossier-product-link" ref={anchor} onPointerEnter={notePointer} onPointerDownCapture={notePointer}>
+      <ProductThumbnail thumbnail={item.thumbnail} />
+      <span>{item.skuName}</span>
+    </Link>
   </Popover>;
+}
+
+function ProductThumbnail({ thumbnail }: { readonly thumbnail: ProductCard['thumbnail'] }) {
+  const src = thumbnailSrc(thumbnail);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  return <span className="dossier-product-thumb" aria-hidden="true">
+    {src === null || src === failedSrc ? <ImageOff size={16} /> :
+      <img src={src} alt="" width={40} height={40} loading="lazy" onError={() => setFailedSrc(src)} />}
+  </span>;
 }
 
 type PackagingImages = NonNullable<ProductCard['packagingImages']>;

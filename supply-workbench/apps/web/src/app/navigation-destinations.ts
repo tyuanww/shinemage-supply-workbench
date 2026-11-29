@@ -1,9 +1,12 @@
 import { matchPath } from 'react-router';
 import { currentProgressPath, isScheduleRiskAddress, progressViewOf, schedulePath, scheduleRiskLabel, type PlanningEntry } from '../features/progress/index.js';
 import type { NavRow } from '../features/shell/index.js';
+import { catalogViewOf, catalogViews, catalogViewSearch, productCatalogReturn } from '../pages/products/product-catalog-url.js';
 import { planningScope, planningSectionOf, planningSectionPath, planningSections } from '../pages/progress/planning-navigation.js';
 import { todaySectionOf, todaySectionPath, todaySections } from '../pages/today/today-section-navigation.js';
 import type { NavDestination, NavPath } from '../shared/page-manifest.js';
+
+const catalogDestinations = catalogViews.map(({ key, label }) => ({ key, label, to: `/products${catalogViewSearch('', key)}` }));
 
 export const destinations: Partial<Record<NavPath, readonly NavDestination[]>> = {
   '/today': todaySections.map(({ to, label }) => ({ to, label })),
@@ -21,6 +24,7 @@ export const destinations: Partial<Record<NavPath, readonly NavDestination[]>> =
     { to: '/dashboard?view=meeting', label: '管理周会' },
     { to: '/reports', label: '周报（待开发）' },
   ],
+  '/products': catalogDestinations,
   '/imports': [
     { to: '/imports', label: '导入中心' },
     { to: '/master', label: '别名审核', gate: 'review' },
@@ -33,7 +37,7 @@ export const destinations: Partial<Record<NavPath, readonly NavDestination[]>> =
 };
 
 type TabGroup = '/today' | '/progress';
-export type NavLocation = { readonly pathname: string; readonly search: string };
+export type NavLocation = { readonly pathname: string; readonly search: string; readonly state?: unknown };
 export type NavSelection = { readonly row: NavRow; readonly destination?: NavDestination };
 
 export function tabDestination(group: TabGroup, location: NavLocation): string | undefined {
@@ -83,7 +87,7 @@ export function navigationSelection(rows: readonly NavRow[], location: NavLocati
   }
   const query = new URLSearchParams(location.search);
   const [match] = rows.flatMap((row) => (row.destinations ?? []).flatMap((destination) => [destination.to, ...(destination.aliases ?? [])]
-    .map((target) => ({ row, destination, score: matchDestination({ target, pathname: location.pathname, query }) }))
+    .map((target) => ({ row, destination, score: matchDestination({ target, pathname: location.pathname, query, end: row.to === '/products' }) }))
     .filter(({ score }) => score >= 0))).sort((left, right) => right.score - left.score);
   if (match !== undefined) return { row: match.row, destination: match.destination };
   const row = rows.flatMap((candidate) => candidate.matchPaths
@@ -96,12 +100,18 @@ export function navigationSelection(rows: readonly NavRow[], location: NavLocati
 export function selectedDestination(active: NavSelection | undefined, location: NavLocation): string | undefined {
   if (active?.row.destinations === undefined) return active?.row.to;
   const { row } = active;
+  if (row.to === '/products') {
+    const view = catalogViewOf(catalogNavigationParams(location).get('view'));
+    return catalogDestinations.find(({ key }) => key === view.key)?.to;
+  }
   return row.to === '/today' || row.to === '/progress' ? tabDestination(row.to, location) : active.destination?.to ?? row.to;
 }
 
-function matchDestination({ target, pathname, query }: { readonly target: string; readonly pathname: string; readonly query: URLSearchParams }): number {
+function matchDestination({ target, pathname, query, end }: {
+  readonly target: string; readonly pathname: string; readonly query: URLSearchParams; readonly end: boolean;
+}): number {
   const [path = '', search] = target.split('?');
-  if (path === '' || matchPath({ path, end: false }, pathname) === null) return -1;
+  if (path === '' || matchPath({ path, end }, pathname) === null) return -1;
   const expected = new URLSearchParams(search);
   for (const [key, value] of expected) if (query.get(key) !== value) return -1;
   return path.length + expected.size;
@@ -110,7 +120,21 @@ function matchDestination({ target, pathname, query }: { readonly target: string
 export function destinationHref({ row, destination, location }: { readonly row: NavRow; readonly destination: NavDestination; readonly location: NavLocation }): string {
   const tabHref = tabDestinationHref({ group: row.to, to: destination.to, location });
   if (tabHref !== undefined) return tabHref;
+  if (row.to === '/products') return catalogDestinationHref(destination, location);
   return row.to === '/dashboard' ? dashboardDestinationHref(destination.to, location) : destination.to;
+}
+
+function catalogNavigationParams({ pathname, search, state }: NavLocation): URLSearchParams {
+  if (matchPath('/products', pathname) !== null) return new URLSearchParams(search);
+  if (matchPath('/products/:id', pathname) === null) return new URLSearchParams();
+  return new URLSearchParams(productCatalogReturn({ detailPath: pathname, locationState: state }).to.search);
+}
+
+function catalogDestinationHref(destination: NavDestination, location: NavLocation): string {
+  const view = catalogDestinations.find(({ to }) => to === destination.to);
+  if (view === undefined) return destination.to;
+  const filters = new URLSearchParams([...catalogNavigationParams(location)].filter(([key]) => key === 'q' || key === 'page'));
+  return `/products${catalogViewSearch(filters.toString(), view.key)}`;
 }
 
 export function parentDestinationHref({ active, location }: { readonly active: NavSelection; readonly location: NavLocation }): string | undefined {

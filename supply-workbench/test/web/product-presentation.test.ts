@@ -1,7 +1,9 @@
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import type { ProductCard } from '../../packages/contracts/src/index.js';
-import { ProductCards, productViewOf, thumbnailSrc } from '../../apps/web/src/pages/products/product-cards.js';
+import { catalogViewOf, catalogViewSearch } from '../../apps/web/src/pages/products/product-catalog-url.js';
+import { thumbnailSrc } from '../../apps/web/src/pages/products/product-cards.js';
+import { ProductShowcase } from '../../apps/web/src/pages/products/product-showcase.js';
 import {
   initialColumnWidths,
   MAX_COLUMN_WIDTH,
@@ -54,24 +56,21 @@ const FULL: ProductCard = {
 
 const detailLabels = ['采购中', '工厂库存', 'BOM', '物料关联', '联系人'];
 
-describe('产品列表默认视图', () => {
-  it('无 view 或 view=card 是卡片，只有 view=table 才表格', () => {
-    expect(productViewOf(new URLSearchParams(''))).toBe('card');
-    expect(productViewOf(new URLSearchParams('view=card'))).toBe('card');
-    expect(productViewOf(new URLSearchParams('view=table'))).toBe('table');
+it('旧卡片链接沿用橱窗且保留搜索和页码', () => {
+  const search = new URLSearchParams('view=card&q=6975002&page=2');
+  const view = catalogViewOf(search.get('view')).key;
+  expect(view).toBe('showcase');
+  expect(Object.fromEntries(new URLSearchParams(catalogViewSearch(search.toString(), view)))).toEqual({
+    view: 'showcase', q: '6975002', page: '2',
   });
-
-  it('未知或大小写不对的 view 回落到卡片', () => {
-    expect(productViewOf(new URLSearchParams('view=bogus'))).toBe('card');
-    expect(productViewOf(new URLSearchParams('view=TABLE'))).toBe('card');
-    expect(productViewOf(new URLSearchParams('view='))).toBe('card');
-  });
+  expect(catalogViewOf(null).key).toBe('table');
 });
 
-describe('产品卡片图片', () => {
+describe('产品列表图片', () => {
   it('有缩略图时拼 /files/<fileId>，没有缩略图返回 null 走占位', () => {
     expect(thumbnailSrc(null)).toBeNull();
     expect(thumbnailSrc({ fileId: 'abc-123' })).toBe('/files/abc-123');
+    expect(thumbnailSrc({ fileId: 'a/b?c' })).toBe('/files/a%2Fb%3Fc');
     expect(thumbnailSrc(FULL.thumbnail)).toBe('/files/file-9');
   });
 });
@@ -79,7 +78,7 @@ describe('产品卡片图片', () => {
 describe('产品表格列宽', () => {
   it('品名和条码保留足够宽度，所有列宽不小于各自最小值', () => {
     expect(PRODUCT_COLUMN_SPECS.map((spec) => spec.title)).toEqual([
-      '品名', '条码', '备案名', '备案编号', '净含量', '箱规', '负责人', '规格',
+      'SKU 名称', '条码', '备案名', '备案编号', '净含量', '箱规', '负责人', '规格',
     ]);
     const name = PRODUCT_COLUMN_SPECS.find((spec) => spec.key === 'skuName');
     const barcode = PRODUCT_COLUMN_SPECS.find((spec) => spec.key === 'barcodeRaw');
@@ -96,14 +95,17 @@ describe('产品表格列宽', () => {
   it('初始宽度等于设计宽度，表格最小宽度按可见列求和', () => {
     const widths = initialColumnWidths();
     expect(PRODUCT_COLUMN_SPECS.map((spec) => widthOf(widths, spec))).toEqual(PRODUCT_COLUMN_SPECS.map((spec) => spec.width));
-    expect(tableScrollWidth(widths)).toBe(1192);
+    expect(tableScrollWidth(widths)).toBeLessThanOrEqual(1040);
   });
 
   it('拖动后表格最小宽度跟随列宽变化，缺列回落到设计宽度', () => {
-    const widths = { ...initialColumnWidths(), skuName: 300 };
-    expect(widthOf(widths, specOf('skuName'))).toBe(300);
-    expect(tableScrollWidth(widths)).toBe(1252);
-    expect(widthOf({}, specOf('barcodeRaw'))).toBe(160);
+    const initial = initialColumnWidths();
+    const sku = specOf('skuName');
+    const widths = { ...initial, skuName: sku.width + 60 };
+    expect(widthOf(widths, sku)).toBe(sku.width + 60);
+    expect(tableScrollWidth(widths)).toBe(tableScrollWidth(initial) + 60);
+    const barcode = specOf('barcodeRaw');
+    expect(widthOf({}, barcode)).toBe(barcode.width);
   });
 
   it('拖动列宽夹在最小值和最大值之间，并取整', () => {
@@ -115,60 +117,56 @@ describe('产品表格列宽', () => {
   });
 });
 
-describe('产品卡片渲染', () => {
-  it('卡片标明备案名和渠道规格，链接使用当前条码对应的产品', () => {
-    const html = markup(h(ProductCards, { items: [FULL] }));
-    expect(html).toContain('href="/products/product-2"');
-    expect(html).toContain('src="/files/file-9"');
-    expect(html).toContain('渠道装');
-    expect(html).toContain('海葡萄面膜');
-    expect(html).toContain('6975002');
-    expect(html).toContain('备案名 海葡萄补水面膜</div><div>备案编号 合成备案编号A-002');
-    expect(html).toContain('<dt>净含量</dt><dd>25ml</dd>');
-    expect(html).toContain('<dt>箱规</dt><dd>10片/盒</dd>');
-    expect(html).toContain('<dt>负责人</dt><dd>合成负责人</dd>');
-    for (const label of detailLabels) expect(html).not.toContain(label);
-    expect(html).not.toContain('无图');
-  });
-
-  it('没有缩略图时是占位，不出现破图地址', () => {
-    const html = markup(h(ProductCards, { items: [BASE] }));
-    expect(html).toContain('aria-label="海葡萄面膜 无图"');
-    expect(html).toContain('普通装');
-    expect(html).toContain('备案名 待补充</div><div>备案编号 待补充');
-    expect(html).toContain('<dt>负责人</dt><dd>未指定</dd>');
-    expect(html).not.toContain('/files/');
-    expect(html).toContain('href="/products/product-1"');
-  });
-});
-
 describe('产品表格渲染', () => {
-  it('表格显示基础档案，品名链接按条码区分，桌面端可拖动列宽', () => {
+  it('表格显示基础档案和缩略图，SKU 通过唯一链接下钻，桌面端可拖动列宽', () => {
     const html = markup(h(ProductTable, { items: [BASE, FULL] }));
     expect(html).toContain('ant-table');
     expect(html).toContain('href="/products/product-1"');
-    expect(html).toContain('href="/products/product-2"');
+    expect(html.match(/href="\/products\/product-2"/g)).toHaveLength(1);
     expect(html).toContain('待补充');
     expect(html).toContain('合成负责人');
     expect(html).toContain('未指定');
     expect(html).toContain('合成备案编号A-002');
+    expect(html).toContain('渠道装');
     for (const spec of PRODUCT_COLUMN_SPECS) expect(html).toContain(spec.title);
     for (const label of detailLabels) expect(html).not.toContain(label);
     expect(html).toContain('role="separator"');
-    expect(html).toContain('aria-label="调整品名列宽"');
+    expect(html).toContain('aria-label="调整SKU 名称列宽"');
     expect(html).not.toContain('ant-table-row-expand-icon');
-    expect(html).not.toContain('/files/file-9');
+    expect(html).toMatch(/src="\/files\/file-9" alt="" width="40" height="40"/);
+    expect(html).toContain('aria-label="产品档案列表" tabindex="0"');
+  });
+
+  it('没有缩略图时显示占位，保留商品链接', () => {
+    const html = markup(h(ProductTable, { items: [BASE] }));
+    expect(html).toContain('lucide-image-off');
+    expect(html).toContain('href="/products/product-1"');
+    expect(html).not.toContain('/files/');
   });
 });
 
-it('图卡和表格都标出精确条码，保留同批相关结果', () => {
+it('列表标出精确条码并保留同批相关结果', () => {
   const props = { items: [BASE, FULL], exactBarcode: BASE.barcodeRaw };
-  for (const component of [ProductCards, ProductTable]) {
-    const html = markup(h(component, props));
-    expect(html.match(/条码精确匹配/g)).toHaveLength(1);
-    expect(html.indexOf('href="/products/product-1"')).toBeLessThan(html.indexOf('href="/products/product-2"'));
-    expect(html).toContain('href="/products/product-2"');
-  }
+  const html = markup(h(ProductTable, props));
+  expect(html.match(/条码精确匹配/g)).toHaveLength(1);
+  expect(html.indexOf('href="/products/product-1"')).toBeLessThan(html.indexOf('href="/products/product-2"'));
+  expect(html).toContain('href="/products/product-2"');
+});
+
+it('橱窗使用既有商品详情链接，外包装优先、其次内包装，无图时显示包装占位', () => {
+  const outer = { slot: 'outer' as const, fileId: 'outer-file' };
+  const inner = { slot: 'inner' as const, fileId: 'inner-file' };
+  const items = [
+    { ...BASE, packagingImages: [inner, outer], thumbnail: inner },
+    { ...FULL, packagingImages: [inner], thumbnail: inner },
+    { ...BASE, id: 'product-3' },
+  ];
+  const html = markup(h(ProductShowcase, { items, exactBarcode: BASE.barcodeRaw }));
+  expect(html).toContain('aria-label="产品橱窗"');
+  expect(html.match(/href="\/products\/product-[123]"/g)).toEqual(items.map(item => `href="/products/${item.id}"`));
+  expect([...html.matchAll(/<img[^>]+src="([^"]+)"/g)].map(([, src]) => src)).toEqual(['/files/outer-file', '/files/inner-file']);
+  expect(html).toContain('暂无包装图');
+  expect(html).toContain('合成负责人');
 });
 
 function markup(node: unknown): string {
