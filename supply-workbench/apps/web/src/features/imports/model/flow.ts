@@ -9,6 +9,7 @@ export type NextStep = { readonly to: string; readonly label: string };
 
 export type ImportContinuationInput = {
   readonly importBatchId: string;
+  readonly hasBomRemovals?: boolean;
   readonly template: TemplateId;
   readonly status: ImportStatus;
   readonly pendingAliases: number;

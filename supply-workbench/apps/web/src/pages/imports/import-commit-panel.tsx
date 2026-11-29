@@ -21,7 +21,8 @@ export function ImportCommitPanel(props: {
     <>
       <CommitAlert continuation={continuation} request={props.request} />
       {continuation.kind === 'confirm' && props.onCommit !== undefined ? (
-        <ConfirmGate continuation={continuation} request={props.request} disabled={props.disabled === true} onCommit={props.onCommit} />
+        <ConfirmGate continuation={continuation} request={props.request} disabled={props.disabled === true}
+          label={props.summary.hasBomRemovals === true ? '确认替换完整 BOM' : '确认导入'} onCommit={props.onCommit} />
       ) : null}
       {continuation.kind === 'committed' && !canReviewAliases && pendingAliases > 0 ? <p>{pendingAliases} 个新主体待审核</p> : null}
       {continuation.kind === 'committed' ? <StepList steps={continuation.steps} /> : null}
@@ -45,6 +46,7 @@ function ConfirmGate(props: {
   readonly continuation: Extract<ImportContinuation, { readonly kind: 'confirm' }>;
   readonly request: CommitRequest;
   readonly disabled: boolean;
+  readonly label: string;
   readonly onCommit: () => void;
 }) {
   const isPending = props.request.kind === 'pending';
@@ -57,7 +59,7 @@ function ConfirmGate(props: {
         disabled={isPending || props.disabled || !props.continuation.enabled}
         onClick={props.onCommit}
       >
-        确认导入
+        {props.label}
       </Button>
     </Flex>
   );
@@ -78,6 +80,7 @@ function StepList({ steps }: { readonly steps: readonly NextStep[] }) {
 export function commitSummary(summary: ImportBatchSummary, canReviewAliases: boolean): ImportContinuationInput {
   return {
     importBatchId: summary.id,
+    hasBomRemovals: summary.bomPreview?.groups.some(({ parts }) => parts.some(({ kind }) => kind === 'removed')) === true,
     template: summary.template,
     status: summary.status,
     pendingAliases: summary.stats.pendingAliases,
