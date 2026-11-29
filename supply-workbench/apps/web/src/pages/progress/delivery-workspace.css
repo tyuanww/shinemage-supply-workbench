@@ -284,20 +284,20 @@
   font-weight: 600;
 }
 
-.delivery-table th:first-child {
+.delivery-table thead th:first-child {
   inline-size: 24%;
   padding-inline-start: 1rem;
 }
 
-.delivery-table th:nth-child(2) {
+.delivery-table thead th:nth-child(2) {
   inline-size: 18%;
 }
 
-.delivery-table th:nth-child(3) {
+.delivery-table thead th:nth-child(3) {
   inline-size: 18%;
 }
 
-.delivery-table th:last-child {
+.delivery-table thead th:last-child {
   inline-size: 14%;
 }
 
