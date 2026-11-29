@@ -10,6 +10,13 @@ const WEB_ROOT = fileURLToPath(new URL('../../apps/web', import.meta.url));
 const requireWeb = createRequire(new URL('../../apps/web/package.json', import.meta.url));
 
 const adminKitNativeTags = new Map<string, readonly string[]>([
+  ['src/features/performance/DashboardChrome.tsx', ['input', 'select']],
+  ['src/pages/dashboard/BuyerPanel.tsx', ['button', 'h2']],
+  ['src/pages/dashboard/StuckPanel.tsx', ['button', 'h2', 'table']],
+  ['src/pages/dashboard/StuckSelection.tsx', ['button', 'h2']],
+  ['src/pages/dashboard/SupplierPanel.tsx', ['button', 'h2']],
+  ['src/pages/dashboard/SupplierTrend.tsx', ['button', 'h2']],
+  ['src/pages/dashboard/cause-filter.tsx', ['button', 'h2', 'select']],
   ['src/pages/products/ProductCreatePage.tsx', ['h1', 'h2', 'button', 'form', 'input']],
   ['src/pages/products/product-create-media.tsx', ['h2', 'button', 'input']],
   ['src/pages/products/product-packaging-gallery.tsx', ['button']],
