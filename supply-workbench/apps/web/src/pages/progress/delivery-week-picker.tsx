@@ -19,7 +19,7 @@ export function DeliveryWeekPicker({ period, onWeek }: {
     setOpen(false);
   };
   return <Popover.Root open={isOpen} onOpenChange={setOpen}>
-    <div className="delivery-field">
+    <div className="delivery-field delivery-week-field">
       <span>所在周</span>
       <Popover.Trigger asChild>
         <button type="button" className="delivery-outline-action delivery-week-trigger" aria-label={`所在周 ${range}`}>

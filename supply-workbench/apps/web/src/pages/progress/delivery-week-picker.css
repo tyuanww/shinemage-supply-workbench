@@ -5,6 +5,8 @@
 
 .delivery-week-trigger svg { flex: none; color: var(--sw-color-text-secondary); }
 
+.delivery-week-field > span { flex: none; white-space: nowrap; }
+
 .delivery-week-popover {
   z-index: 40;
   max-inline-size: calc(100vw - 16px);
@@ -33,6 +35,11 @@
 }
 
 .delivery-week-calendar .rdp-outside[aria-selected="true"] { opacity: 1; }
+
+.delivery-week-calendar .rdp-day:not([aria-selected="true"]) .rdp-day_button {
+  border-color: transparent;
+  background: transparent;
+}
 
 .delivery-week-calendar :is(.rdp-day_button, .rdp-button_previous, .rdp-button_next):focus-visible,
 .delivery-week-footer button:focus-visible {
@@ -68,6 +75,11 @@
 }
 
 @media (width <= 340px) {
+  .delivery-week-field {
+    display: grid;
+    justify-items: start;
+  }
+
   .delivery-week-calendar {
     --rdp-day-width: 2.25rem;
     --rdp-day-height: 2.25rem;
