@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import multipart from '@fastify/multipart';
-import type { GetImportTemplate } from '@sw/application';
+import { can, type GetImportTemplate } from '@sw/application';
 import { DetectResponseSchema, ImportActionSchema, ImportBatchSummarySchema, ImportDecisionsRequestSchema, ImportStatusSchema, IssueCodeSchema, ProcurementPreviewSelectionSchema, StartImportRequestSchema, TemplateIdSchema } from '@sw/contracts';
 import { z } from 'zod';
 import { HttpError } from '../plugins/errors.js';
@@ -67,9 +67,11 @@ export function registerImportRoutes(app: FastifyInstance, api: ImportApi): void
 }
 
 async function detect(api: ImportApi, req: FastifyRequest) {
+  const actor = requireActor(req);
+  if (!can(actor, 'imports.write')) throw new HttpError({ code: 'FORBIDDEN', message: '角色不允许', details: { action: 'imports.write' } });
   const file = await readFile(req);
   assertUpload({ fileName: file.filename, bytes: file.bytes });
-  return wire(DetectResponseSchema, await api.detect({ fileName: file.filename, mime: file.mimetype, bytes: file.bytes }, requireActor(req)));
+  return wire(DetectResponseSchema, await api.detect({ fileName: file.filename, mime: file.mimetype, bytes: file.bytes }, actor));
 }
 
 async function readFile(req: FastifyRequest): Promise<{ readonly filename: string; readonly mimetype: string; readonly bytes: Buffer }> {
