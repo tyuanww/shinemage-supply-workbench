@@ -40,17 +40,23 @@ export async function checkStoreSchedule({ page, manager, origin, out }: Scenari
   assert.ok(table.x + table.width <= viewport.width, '店铺交付表格应容纳在桌面可视范围');
   assert.ok(table.y < viewport.height, '桌面首屏应能看到订单清单');
 
-  const week = filters.getByLabel('所在周');
-  await week.fill('2000-01-05');
-  await manager.waitForURL((url) => url.searchParams.get('deliveryWeek') === '2000-01-03');
-  assert.equal(await week.inputValue(), '2000-01-03');
+  const dated = new URL(manager.url());
+  dated.searchParams.set('deliveryWeek', '2000-01-03');
+  await manager.goto(dated.href);
+  const week = filters.getByRole('button', { name: /^所在周/u });
+  await week.click();
+  const calendar = manager.getByRole('dialog', { name: '选择交付周' });
+  await calendar.locator('[data-day="2000-01-12"]').getByRole('button').click();
+  await manager.waitForURL((url) => url.searchParams.get('deliveryWeek') === '2000-01-10');
+  await filters.getByRole('button', { name: '所在周 2000-01-10 至 2000-01-16' }).waitFor();
   const expected = manager.getByRole('group', { name: '交付范围' }).getByRole('button', { name: /^当周应到/u });
   await expected.click();
   await manager.waitForURL((url) => url.searchParams.get('deliveryView') === 'expected');
   await current.getByRole('status').and(current.getByText('匹配 0 行', { exact: true })).waitFor();
   await current.getByRole('button', { name: '清空筛选' }).click();
-  await manager.waitForURL((url) => url.searchParams.get('deliveryWeek') === '2000-01-03' && !url.searchParams.has('deliveryView'));
-  await filters.getByRole('button', { name: '回到本周' }).click();
+  await manager.waitForURL((url) => url.searchParams.get('deliveryWeek') === '2000-01-10' && !url.searchParams.has('deliveryView'));
+  await week.click();
+  await calendar.getByRole('button', { name: '回到本周' }).click();
   await manager.waitForURL((url) => !url.searchParams.has('deliveryWeek'));
 
   await filters.getByText('更多筛选', { exact: true }).click();

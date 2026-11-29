@@ -84,7 +84,7 @@
 
 .coordination-schedule {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(5.75rem, 1.3fr);
+  grid-template-columns: minmax(0, 1fr) minmax(5.75rem, 1.3fr);
   margin: .75rem 0 0;
   border-block-start: 1px solid var(--sw-color-border);
   font-variant-numeric: tabular-nums;

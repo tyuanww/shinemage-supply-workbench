@@ -13,10 +13,38 @@
   align-items: start;
 }
 
-.stuck-metrics {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: .75rem;
+.stuck-batch-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .375rem;
+  padding: 0 1rem .75rem;
+}
+
+.stuck-batch-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  min-block-size: 2rem;
+  padding: .25rem .625rem;
+  border: 1px solid var(--sw-color-control-border);
+  border-radius: .375rem;
+  background: var(--sw-color-background-surface);
+  color: var(--sw-color-text-primary);
+  font: inherit;
+  font-size: .8125rem;
+  cursor: pointer;
+}
+
+.stuck-batch-filters button:is(:hover, [aria-pressed="true"]) {
+  background: var(--sw-color-brand-100);
+  color: var(--sw-color-brand-800);
+}
+
+.stuck-batch-filters button[aria-pressed="true"] { font-weight: 600; }
+
+.stuck-batch-filters button:focus-visible {
+  outline: 2px solid var(--sw-color-primary-hover);
+  outline-offset: 2px;
 }
 
 .stuck-surface,
@@ -346,12 +374,6 @@
   outline-offset: 2px;
 }
 
-@container stuck-board (min-width: 40rem) {
-  .stuck-metrics {
-    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-  }
-}
-
 @container stuck-board (min-width: 58rem) {
   .stuck-board__results {
     grid-template-columns: minmax(0, 1fr) minmax(17rem, .38fr);
@@ -360,6 +382,7 @@
 
 @container stuck-board (max-width: 39.99rem) {
   .stuck-list__batch,
+  .stuck-batch-filters button,
   .stuck-cause select,
   .stuck-dwell button {
     min-block-size: 2.75rem;

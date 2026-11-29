@@ -63,12 +63,6 @@ function ScheduleSummary({ board, query }: { readonly board: CoordinationOvervie
 
 function ScheduleCounts({ project, query }: { readonly project: ProjectProgress; readonly query: DashboardQuery }) {
   return <dl className="coordination-schedule">
-    <div><dt>受阻</dt><dd>
-      <SummaryLink to={coordinationSchedulePath(query, 'blocked')} label={`查看受阻排期 ${project.blocked} 项`}
-        className="coordination-number" sourceLink="coordination-schedule-blocked">
-        {formatQuantity(project.blocked)} <small>项</small>
-      </SummaryLink>
-    </dd></div>
     <div><dt>逾期</dt><dd>
       <SummaryLink to={coordinationSchedulePath(query, 'overdue')} label={`查看逾期排期 ${project.overdue} 项`}
         className="coordination-number" sourceLink="coordination-schedule-overdue">

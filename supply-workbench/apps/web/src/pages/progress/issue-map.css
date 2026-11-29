@@ -26,6 +26,9 @@
   position: absolute; content: ''; inset-block-end: 0; border: 4px solid transparent; border-block-start-color: currentColor;
 }
 @container (width < 52rem) {
+  .planning-gantt.issue-map[data-scale=month] .planning-axis-day {
+    flex-direction: row;
+  }
   .planning-gantt.issue-map[data-scale=month] .planning-axis-day[data-near-today=true] {
     min-block-size: 52px;
   }
