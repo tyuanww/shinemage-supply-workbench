@@ -204,7 +204,10 @@ async function procurementAcceptance(): Promise<void> {
   result.checks.confirmedArrivalDownload = await checkConfirmedArrivalDownload({ page: buyer, devtools: buyerDevtools, browser, headless, origin, out, warehouse,
     expectSourceFailure: (path, status) => { expectedFailures.push({ role: 'buyer', path, status }); },
   });
-  result.checks.factoryLinkBoard = await checkFactoryLinkBoard({ reviewer, openAdmin: async () => (await open('admin', '/master?tab=factory-link')).page, origin, out });
+  result.checks.factoryLinkBoard = await checkFactoryLinkBoard({
+    reviewer, openAdmin: async () => (await open('admin', '/master?tab=factory-link')).page, origin, out,
+    expectStaleLink: (path) => { expectedFailures.push({ role: 'admin', path, status: 409 }); },
+  });
   seedDemoFixture(new URL('../fixtures/demo/frontend-closeout.sql', import.meta.url));
   result.checks.importFactoryDetail = await checkImportFactoryDetail(admin, origin);
   result.checks.frontendCloseout = await checkFrontendCloseout({ page: admin, buyer, manager, origin, out });

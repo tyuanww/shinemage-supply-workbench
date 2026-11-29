@@ -131,7 +131,7 @@ function tableName(kind: FactoryReportRowView['kind']) {
 }
 
 async function linkReport({ table, rowId, ...body }: LinkTarget & { readonly reason: string }) {
-  await apiSend({ path: `${base}/${table}/${encodeURIComponent(rowId)}/link`, method: 'POST', body, schema: FactoryReportRowViewSchema });
+  await apiSend({ path: `${base}/${table}/${encodeURIComponent(rowId)}/link`, method: 'POST', body: { ...body, reviewScope: 'pending' }, schema: FactoryReportRowViewSchema });
   return '已挂接订单行。';
 }
 

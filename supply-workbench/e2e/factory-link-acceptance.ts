@@ -11,11 +11,12 @@ const historical = '历史关联诊断';
 const reportPath = '/api/v1/factory-reports';
 const factoryPath = '/api/v1/factory-links';
 
-export async function checkFactoryLinkBoard({ reviewer, openAdmin, origin, out }: {
+export async function checkFactoryLinkBoard({ reviewer, openAdmin, origin, out, expectStaleLink }: {
   readonly reviewer: Page;
   readonly openAdmin: () => Promise<Page>;
   readonly origin: URL;
   readonly out: string;
+  readonly expectStaleLink: (path: string) => void;
 }) {
   seedFactoryRows();
   const sidebar = sidebarNavigation(reviewer);
@@ -70,6 +71,8 @@ export async function checkFactoryLinkBoard({ reviewer, openAdmin, origin, out }
   assert.equal(linkWrites, 0);
   await reason.fill(decisionReason);
   await reviewer.screenshot({ path: join(out, 'factory-link-reason-mobile.png'), animations: 'disabled' });
+  const admin = await openAdmin();
+  const submitStaleLink = await prepareStaleLink(admin, linkRoute);
   const [linked] = await Promise.all([
     post(reviewer, linkRoute, () => link.click()),
     readPage(reviewer, current, 1),
@@ -84,10 +87,13 @@ export async function checkFactoryLinkBoard({ reviewer, openAdmin, origin, out }
   await currentPanel.getByText('SC06 在途 第 101 行', { exact: true }).waitFor();
   assert.equal(await currentPanel.getByText('SC06 在途 第 121 行', { exact: true }).count(), 0);
 
-  const admin = await openAdmin();
+  expectStaleLink(linkRoute);
+  const staleLinkStatus = await submitStaleLink();
   const auditResult = await admin.request.get(new URL('/api/v1/audit?entityId=sc06-active-121', origin).href);
   assert.equal(auditResult.status(), 200);
-  const [audit] = (await auditResult.json()).items;
+  const { items: audits } = await auditResult.json();
+  assert.equal(audits.length, 1);
+  const [audit] = audits;
   assert.equal(audit.action, 'factory-row.link');
   assert.equal(audit.after.reason, decisionReason);
   await admin.goto(new URL('/settings?section=audit&entity=' + encodeURIComponent('上报行'), origin).href);
@@ -122,7 +128,30 @@ export async function checkFactoryLinkBoard({ reviewer, openAdmin, origin, out }
   await adminPanel.getByText('共 20 条', { exact: true }).waitFor();
   await adminPanel.getByLabel('筛选本页表名或行号', { exact: true }).fill('');
   await admin.screenshot({ path: join(out, 'factory-link-board.png'), animations: 'disabled' });
-  return { legacyPath, scopeTotals: [22, 21, 21], uniqueRows: keys.length, linked: linked.linkedOrderLineId, created: created.line.id, remaining: 20, bulkActions: 3, backfillUpdated: 1 };
+  return { legacyPath, scopeTotals: [22, 21, 21], uniqueRows: keys.length, linked: linked.linkedOrderLineId, staleLinkStatus, created: created.line.id, remaining: 20, bulkActions: 3, backfillUpdated: 1 };
+}
+
+async function prepareStaleLink(page: Page, linkRoute: string) {
+  const panel = page.getByRole('main');
+  await panel.getByText('共 22 条', { exact: true }).waitFor();
+  await goToNextPage(page, current);
+  await panel.getByLabel('筛选本页表名或行号', { exact: true }).fill('121');
+  await panel.getByLabel('订单行编号', { exact: true }).fill('hz09-line-1');
+  const reason = panel.getByLabel('挂接原因', { exact: true });
+  const draft = '第二位审核员保留的复核草稿';
+  await reason.fill(draft);
+  const link = panel.getByRole('button', { name: /^挂\s*接$/ });
+  return async () => {
+    const [response] = await Promise.all([page.waitForResponse((candidate) =>
+      new URL(candidate.url()).pathname === linkRoute && candidate.request().method() === 'POST'), link.click()]);
+    assert.equal(response.status(), 409, await response.text());
+    assert.equal(response.request().postDataJSON().reviewScope, 'pending');
+    await panel.getByText('这条厂报的关联已变化，请重新核对待处理列表。', { exact: true }).waitFor();
+    await panel.getByText('共 21 条', { exact: true }).waitFor();
+    assert.equal(await panel.getByText('SC06 在途 第 121 行', { exact: true }).count(), 0);
+    assert.equal(await reason.inputValue(), draft);
+    return response.status();
+  };
 }
 
 async function goToNextPage(page: Page, scope: string): Promise<readonly string[]> {

@@ -15,7 +15,7 @@ import { entityId, orderLineIdOrNull } from '../mappers/id.js';
 import { comboColumns, demandColumns, scheduleColumns, shipmentColumns, stockColumns, suppliedColumns, transitColumns } from './factory-columns.js';
 import { lockReportsByCode, readReportsByCode } from './factory-relink.js';
 import { lockFactoryOwnershipChange, lockFactorySnapshotSource, lockReportSources, tryLockFactoryOwnershipForEvidence } from './factory-ownership-lock.js';
-import { effectiveReportOwners, lockReportOwnership, lockSnapshotOrders } from './factory-report-ownership.js';
+import { effectiveReportOwners, linkForReview, lockReportOwnership, lockSnapshotOrders } from './factory-report-ownership.js';
 
 const CHUNK = 500;
 const demandVersion = sql<string>`${factoryMaterialDemandRows}.xmin::text || ':' || ${factoryMaterialDemandRows}.ctid::text`;
@@ -32,6 +32,7 @@ export function factoryReportRepository(db: AppDatabase): FactoryReportRepositor
     effectiveReportOwners: (rows) => effectiveReportOwners(db, rows),
     lockSnapshotOrders: (input) => lockSnapshotOrders(db, input),
     save: (entity) => saveReport(db, entity),
+    linkForReview: (input) => linkForReview(db, input),
     async linkUnassignedTransit(rowId, lineId) {
       const [transit] = await db.select({
         factoryPartyId: factoryInTransitRows.factoryPartyId, importBatchId: factoryInTransitRows.importBatchId,

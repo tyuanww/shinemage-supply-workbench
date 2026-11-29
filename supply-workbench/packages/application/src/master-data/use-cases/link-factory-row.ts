@@ -5,7 +5,7 @@ import type { IdGenerator } from '../../ports/id-generator.js';
 import type { UnitOfWorkStores } from '../../ports/unit-of-work.js';
 import { auditOf } from '../../shared/audit.js';
 import { authorize } from '../../shared/authorize.js';
-import { NotFoundError, ValidationFailedError } from '../../shared/errors.js';
+import { NotFoundError, StateConflictError, ValidationFailedError } from '../../shared/errors.js';
 import { refreshLineProjection } from '../../shared/line-projection.js';
 import { requireText } from './require-text.js';
 
@@ -27,8 +27,12 @@ export const makeLinkFactoryRow =
     await deps.uow.run(async (tx) => {
       const row = await rowInTable(tx, input);
       const line = await tx.orderLines.get(input.orderLineId);
+      const { reviewScope } = input;
+      const result = await tx.factoryReports.linkForReview({
+        row, orderLineId: line.id, at, ...(reviewScope === undefined ? {} : { reviewScope }),
+      });
+      if (result !== 'linked') throw new StateConflictError(`factory_review_${result}`);
       const after = { ...row, linkedOrderLineId: line.id, linkStatus: 'manual' as const, linkReason: null };
-      await tx.factoryReports.save(after);
       if (input.approveCodeLink === true) await approvePair(tx, { ids: deps.ids, row, line, actorId: actor.id, at });
       await refreshLineProjection(tx, [line.id]);
       const reviewed = reason === undefined ? after : { ...after, reason };

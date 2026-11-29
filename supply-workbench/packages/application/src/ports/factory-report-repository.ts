@@ -35,6 +35,13 @@ export interface FactoryReportRepository {
   }): Promise<void>;
   /** 插入或按 id 覆盖。事务由 UnitOfWork.run 负责。 */
   save(entity: FactoryReportRow): Promise<void>;
+  /** 在来源和原行锁内校验读取时的关联，再写入人工决定。 */
+  linkForReview(input: {
+    readonly row: FactoryReportRow;
+    readonly orderLineId: OrderLineId;
+    readonly at: string;
+    readonly reviewScope?: 'pending';
+  }): Promise<'linked' | 'row_changed' | 'batch_replaced'>;
   /** 只关联仍未创建订单的在途行。并发认领失败时返回 false。 */
   linkUnassignedTransit(rowId: string, lineId: OrderLineId): Promise<boolean>;
   /**
