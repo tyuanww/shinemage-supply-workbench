@@ -73,7 +73,7 @@ it.each([
   ['/home', ['首页']],
   ['/today?view=arrivals', ['今日事项', '在途待收']],
   ['/today?group=owner', ['今日事项', '今日排期']],
-  ['/progress/current?store=dafuyan', ['计划与新品', '当前进度']],
+  ['/lines?lens=delivery&store=dafuyan', ['跟进中心', '按店铺交付']],
   ['/progress/schedule?lens=risk&preset=custom&from=2026-11-16&to=2026-11-22', ['管理看板', '排期任务进度']],
   ['/progress?view=schedule', ['计划与新品', '订单与任务排期']],
   ['/progress/development?planScope=unknown', ['计划与新品', '新品开发']],
@@ -121,11 +121,14 @@ it.each<{ path: string; role: Role; state?: unknown; current: string; links: rea
     ['管理看板', '/dashboard?preset=custom&from=2026-11-16&to=2026-11-22&lane=purchase'],
   ] },
   { path: '/today?view=arrivals&actionReturn=group%3Dwaiting', role: 'buyer', current: '在途待收', links: [['今日事项', '/today?group=waiting']] },
-  { path: '/progress/current?store=dafuyan', role: 'buyer', current: '当前进度', links: [['计划与新品', '/progress/schedule?store=dafuyan']] },
+  { path: '/lines?lens=delivery&store=dafuyan', role: 'buyer', current: '按店铺交付', links: [['跟进中心', '/lines']] },
   { path: '/progress?view=schedule&store=dafuyan', role: 'buyer', current: '订单与任务排期', links: [['计划与新品', '/progress?view=schedule&store=dafuyan']] },
   { path: '/lines/id#batch', state: { lineDeskSearch: 'q=abc&store=dafuyan' }, role: 'buyer', current: '订单行详情', links: [['跟进中心', '/lines?q=abc&store=dafuyan']] },
   { path: '/lines/id#follow-up?backToDelivery=store%3Ddafuyan%26page%3D2%26riskLine%3Did', role: 'buyer', current: '订单行详情', links: [
     ['跟进中心', '/lines?store=dafuyan&page=2&riskLine=id&lens=delivery'],
+  ] },
+  { path: '/lines/id?backToProgress=store%3Ddafuyan%26focusLine%3Did', role: 'buyer', current: '订单行详情', links: [
+    ['跟进中心', '/lines?store=dafuyan&focusLine=id&lens=delivery'],
   ] },
   { path: '/products?q=abc&page=2&view=table', role: 'buyer', current: '档案列表', links: [
     ['产品档案', '/products?q=abc&page=2&view=showcase'],

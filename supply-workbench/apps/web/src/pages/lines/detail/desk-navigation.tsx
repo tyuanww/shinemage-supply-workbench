@@ -2,10 +2,10 @@ import { EntityIdSchema, ProcurementStoreSchema } from '@sw/contracts';
 import { createContext, useContext, type ReactNode } from 'react';
 import { Link, matchPath, useInRouterContext, useLocation, useMatch } from 'react-router';
 import { STUCK_BATCH_PARAM, STUCK_RETURN_PARAM, stuckOrderFocus, stuckReturnAddress } from '../../../features/performance/index.js';
-import { currentProgressPath, planningLabels, planningScope, planningSectionOf, schedulePath, scheduleWorkspaceBack } from '../../../features/progress/index.js';
+import { planningLabels, planningScope, planningSectionOf, schedulePath, scheduleWorkspaceBack } from '../../../features/progress/index.js';
 import { useCan } from '../../../shared/actor.js';
 import { detailReturnState } from '../../../shared/hooks/detail-return-focus.js';
-import { businessToday, deliveryBackAddress, followUpAddress, useFollowUpSearch } from '../../../features/follow-up/index.js';
+import { businessToday, deliveryBackAddress, followUpAddress, legacyProgressDeliveryAddress, useFollowUpSearch } from '../../../features/follow-up/index.js';
 import { IMPORT_RETURN_PARAM, importFollowUpCandidate, importFollowUpScope, useImportReturnTemplateContext } from '../../../features/imports/index.js';
 import { legacyPersonalPath, TODAY_BATCH_RETURN_PARAM, todayArrivalsPath, todayBatchRecordFocus } from '../../../features/today/index.js';
 import { HOME_RISK_RETURN_PARAM, homeRiskBackAddress, homeRiskLineFocus } from '../../director-home/home-location.js';
@@ -171,7 +171,7 @@ function legacyProgressBack(search: string, state: unknown): DetailBack {
   const params = new URLSearchParams(search);
   const view = params.get('view');
   if (view === 'schedule' || (view !== 'current' && params.has('scheduleLine'))) return scheduleBack(params, state);
-  return { to: params.size === 0 ? currentProgressPath : `${currentProgressPath}?${params}`, label: '返回当前进度' };
+  return { to: legacyProgressDeliveryAddress(params), label: '返回按店铺交付' };
 }
 
 function scheduleBack(params: URLSearchParams, state: unknown): DetailBack {

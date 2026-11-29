@@ -1,7 +1,8 @@
 import { Alert, Button, Empty, Result, Skeleton, Table } from 'antd';
 import { useEffect, useRef, useState, type Key, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation } from 'react-router';
 import { type OrderLineRow, type ProcurementStore } from '@sw/contracts';
+import { useFollowUpSearch } from '../../features/follow-up/index.js';
 import { matchesProgressDrill, PROGRESS_STAYS, progressDrillKey, progressInsights, readProgressDrill, withProgressDrill, type ProgressDrill, type ProgressRow, type ProgressStay } from '../../features/progress/index.js';
 import { SectionGroup } from '../../shared/ui/section.js';
 import { useCan } from '../../shared/actor.js';
@@ -18,7 +19,7 @@ export { noteBatches, pagesFor } from './progress-load.js';
 import { ProgressBreakdown, ProgressFilters } from './progress-overview.js';
 export { ArrivalTag } from './progress-columns.js';
 import { progressColumns } from './progress-columns.js';
-import { matchingOa, scopedLineLink, StoreGapSummary, StoreOrderDetails, type ProgressOrderOrigin } from './store-order.js';
+import { matchingOa, StoreGapSummary, StoreOrderDetails } from './store-order.js';
 import { progressPagination, resetProgressPagination, withProgressPagination } from './store-query.js';
 import { useDeliveryDetailLinks, useDeliveryReturnFocus, type ProgressOrderLinkProps } from './delivery-detail-link.js';
 import './progress-presentation.css';
@@ -26,32 +27,30 @@ import './progress-presentation.css';
 type ProgressScope = { readonly store: ProcurementStore; readonly isMine: boolean };
 const emptyProgress: ProgressData = { rows: [], lines: new Map(), batchFacts: new Map(), arrivalMemos: [], actionNotice: '' };
 
-export function ProgressCurrent({ filters, origin = 'progress', ...scope }: ProgressScope & {
+export function ProgressCurrent({ filters, ...scope }: ProgressScope & {
   readonly filters: ReactNode;
-  readonly origin?: ProgressOrderOrigin;
 }) {
   const { data, error, isLoaded, hasLoadedResults, notes, now, retry } = useCurrentData(scope);
   const { oa, stay, drill, setOa, setStay, setDrill, clearFilters, tableRef, ...table } = useCurrentFilter();
-  const isDelivery = origin === 'delivery';
   const oaRows = data.rows.filter((row) => matchingOa(data.lines.get(row.lineId), oa));
   const scopedRows = stay === null ? oaRows : oaRows.filter((row) => row.stay === stay);
   const rows = scopedRows.filter((row) => matchesProgressDrill(row, drill));
   const insight = progressInsights(scopedRows);
   const emptyMessage = currentEmptyMessage({ drill, oa, stay });
-  const isSourceMissing = useDeliveryReturnFocus({ search: table.search, isReady: isDelivery && hasLoadedResults, region: tableRef });
-  useProgressRowFocus({ tableRef, search: table.search, isLoaded, isDelivery });
+  const isSourceMissing = useDeliveryReturnFocus({ search: table.search, isReady: hasLoadedResults, region: tableRef });
+  const isLegacySourceMissing = useLegacyProgressRowFocus({ tableRef, search: table.search, isReady: hasLoadedResults });
   return (
     <>
       <ProgressFilters filters={filters} lines={data.rows.map((row) => data.lines.get(row.lineId))}
         oa={oa} stay={stay} drill={drill} overdue={isLoaded ? insight.overdue : null}
-        onOa={setOa} onStay={setStay} onDrill={setDrill} isDelivery={isDelivery} />
+        onOa={setOa} onStay={setStay} onDrill={setDrill} />
       {insight.total === 0 ? null : <ProgressBreakdown insight={insight} drill={drill} onDrill={setDrill} />}
-      <div ref={tableRef} role="region" aria-label={isDelivery ? '按店铺交付结果' : '当前进度表'} tabIndex={-1} style={{ scrollMarginTop: topBar + space[2] }}>
+      <div ref={tableRef} role="region" aria-label="按店铺交付结果" tabIndex={-1} style={{ scrollMarginTop: topBar + space[2] }}>
         <SectionGroup title="订单清单" meta={<ProgressMatchCount count={rows.length} drill={drill} hasRows={data.rows.length > 0} error={error} isLoaded={isLoaded} />}>
-          {isSourceMissing ? <p role="status">当前页找不到原记录入口，已保留筛选。</p> : null}
+          {isSourceMissing || isLegacySourceMissing ? <p role="status">当前页找不到原记录入口，已保留筛选。</p> : null}
           <ProgressActionNotice message={data.actionNotice} hasRows={scopedRows.length > 0} isLoaded={isLoaded} onRetry={retry} />
           <ProgressBody rows={data.rows} error={error} isLoaded={isLoaded} onRetry={retry}>
-            <ProgressTable notes={notes} now={now} {...table} rows={rows} lines={data.lines} batchFacts={data.batchFacts} emptyMessage={emptyMessage} origin={origin} clearFilters={clearFilters} />
+            <ProgressTable notes={notes} now={now} {...table} rows={rows} lines={data.lines} batchFacts={data.batchFacts} emptyMessage={emptyMessage} clearFilters={clearFilters} />
           </ProgressBody>
         </SectionGroup>
       </div>
@@ -61,21 +60,22 @@ export function ProgressCurrent({ filters, origin = 'progress', ...scope }: Prog
   );
 }
 
-function useProgressRowFocus({ tableRef, search, isLoaded, isDelivery }: {
+function useLegacyProgressRowFocus({ tableRef, search, isReady }: {
   readonly tableRef: { readonly current: HTMLDivElement | null };
   readonly search: string;
-  readonly isLoaded: boolean;
-  readonly isDelivery: boolean;
+  readonly isReady: boolean;
 }) {
-  const last = useRef<string | null>(null);
+  const { key } = useLocation();
+  const [missingAt, setMissingAt] = useState<string | null>(null);
   useEffect(() => {
     const id = new URLSearchParams(search).get('focusLine');
-    if (!isLoaded || id === null || last.current === search) return;
-    if (isDelivery && document.activeElement !== document.body) return;
-    const row = tableRef.current?.querySelector(`tr[data-row-key="${CSS.escape(id)}"]`);
-    row?.querySelector('a')?.focus();
-    if (row != null) last.current = search;
-  }, [isLoaded, search, tableRef, isDelivery]);
+    if (!isReady || id === null) return;
+    const region = tableRef.current;
+    const target = region?.querySelector<HTMLAnchorElement>(`tr[data-row-key="${CSS.escape(id)}"] a`);
+    if (target == null) setMissingAt(key);
+    if (document.activeElement === document.body) (target ?? region)?.focus();
+  }, [isReady, key, search, tableRef]);
+  return missingAt === key;
 }
 
 function currentEmptyMessage({ drill, oa, stay }: { readonly drill: ProgressDrill; readonly oa: string | null; readonly stay: ProgressStay | null }) {
@@ -101,7 +101,7 @@ function ProgressActionNotice(props: { readonly message: string; readonly hasRow
 }
 
 function useCurrentFilter() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useFollowUpSearch();
   const oa = params.get('oa');
   const savedDrill = readProgressDrill(params.get('drill'));
   const savedStay = PROGRESS_STAYS.find(({ bucket }) => bucket === params.get('stay'));
@@ -220,7 +220,6 @@ type ProgressTableProps = {
   readonly batchFacts: ProgressData['batchFacts'];
   readonly search: string;
   readonly emptyMessage: string | null;
-  readonly origin: ProgressOrderOrigin;
   readonly expanded: readonly string[];
   readonly setExpanded: (keys: readonly Key[]) => void;
   readonly clearFilters: () => void;
@@ -241,27 +240,26 @@ function EmptyProgress({ message, clear }: { readonly message: string | null; re
 }
 
 function ProgressTable(props: ProgressTableProps) {
-  const { lines, notes, now, search, origin } = props;
+  const { lines, notes, now, search } = props;
   const isPhone = useShellViewport().band === 'phone';
   const isNarrowPhone = isPhone && window.innerWidth <= 340;
   const lineOf = (lineId: string) => lines.get(lineId);
-  const orderLink = useProgressOrderLink({ lines, search, origin });
+  const orderLink = useProgressOrderLink({ lines, search });
   const lineLink = (lineId: string) => orderLink(lineId, { action: 'order' });
   const overdueLink = (row: ProgressRow) => {
     const due = lineOf(row.lineId)?.nextDue;
     return row.arrival.kind === 'overdue' && due != null ? orderLink(row.lineId, { action: 'overdue', focusBatch: due.batchId }) : undefined;
   };
   const note = (lineId: string) => <ProgressNote link={orderLink(lineId, { action: 'note' })} saved={notes[lineId]} />;
-  const expand = (row: ProgressRow) => <ProgressExpandedRow row={row} line={lineOf(row.lineId)} facts={props.batchFacts.get(row.lineId)} search={search} origin={origin} note={isPhone ? note(row.lineId) : null} />;
+  const expand = (row: ProgressRow) => <ProgressExpandedRow row={row} line={lineOf(row.lineId)} facts={props.batchFacts.get(row.lineId)} search={search} note={isPhone ? note(row.lineId) : null} />;
   return (
     <Table
-      {...(origin === 'delivery' ? {} : { className: 'progress-list-table' })}
       rowKey="lineId"
       size="small"
       dataSource={[...props.rows]}
-      locale={{ emptyText: <EmptyProgress message={props.emptyMessage} {...(origin === 'delivery' ? { clear: props.clearFilters } : {})} /> }}
+      locale={{ emptyText: <EmptyProgress message={props.emptyMessage} clear={props.clearFilters} /> }}
       expandable={{ expandedRowRender: expand, ...(isPhone ? { columnWidth: 34 } : {}),
-        ...(origin === 'delivery' ? { expandedRowKeys: props.expanded, onExpandedRowsChange: props.setExpanded } : {}),
+        expandedRowKeys: props.expanded, onExpandedRowsChange: props.setExpanded,
       }}
       {...(isPhone ? {} : { sticky: { offsetHeader: topBar } })}
       tableLayout="fixed"
@@ -278,29 +276,25 @@ function ProgressTable(props: ProgressTableProps) {
   );
 }
 
-function useProgressOrderLink({ lines, search, origin }: Pick<ProgressTableProps, 'lines' | 'search' | 'origin'>) {
+function useProgressOrderLink({ lines, search }: Pick<ProgressTableProps, 'lines' | 'search'>) {
   const deliveryLink = useDeliveryDetailLinks();
   return (lineId: string, { action, focusBatch }: { readonly action: 'order' | 'overdue' | 'note'; readonly focusBatch?: string }): ProgressOrderLinkProps => {
     const store = lines.get(lineId)?.storeProgress?.store;
-    if (origin === 'delivery') {
-      const focusKey = JSON.stringify(['delivery', action, lineId, focusBatch ?? null]);
-      return deliveryLink({ id: lineId, search, store, focusKey, focusBatch });
-    }
-    return { to: scopedLineLink(lineId, { search, store, focusLine: lineId, ...(focusBatch === undefined ? {} : { focusBatch }) }) };
+    const focusKey = JSON.stringify(['delivery', action, lineId, focusBatch ?? null]);
+    return deliveryLink({ id: lineId, search, store, focusKey, focusBatch });
   };
 }
 
-function ProgressExpandedRow({ row, line, facts, search, origin, note }: {
+function ProgressExpandedRow({ row, line, facts, search, note }: {
   readonly row: ProgressRow;
   readonly line: OrderLineRow | undefined;
   readonly facts: StoreBatchFacts | undefined;
   readonly search: string;
-  readonly origin: ProgressOrderOrigin;
   readonly note: ReactNode;
 }) {
   return <>
     {note === null ? null : progressMobileDetails({ row, line, note })}
     <StoreBatchQuantities facts={facts} />
-    <StoreOrderDetails line={line} search={search} origin={origin} />
+    <StoreOrderDetails line={line} search={search} />
   </>;
 }

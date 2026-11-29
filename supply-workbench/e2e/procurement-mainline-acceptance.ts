@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { URLSearchParams } from 'node:url';
 import type { ManagementDecision, ManagementMeeting, WeeklyReport } from '../packages/contracts/src/index.ts';
 import type { Locator, Page, Request } from '../node_modules/.pnpm/node_modules/playwright/index.js';
-import { sidebarLink, sidebarNavigation } from './sidebar.ts';
+import { sidebarLink, sidebarNavigation, sidebarRoot } from './sidebar.ts';
 
 const finishedPo = 'PO20261117009001';
 const finishedName = '测试成品水';
@@ -18,18 +18,21 @@ type Scenario = { readonly origin: URL; readonly out: string };
 
 export async function checkStoreSchedule({ page, manager, origin, out }: Scenario & { readonly page: Page; readonly manager: Page }) {
   await manager.goto(new URL('/progress/schedule', origin).href);
-  const currentEntry = sidebarNavigation(manager).getByRole('link', { name: '当前进度', exact: true });
-  await currentEntry.click();
-  await manager.waitForURL(new URL('/progress/current', origin).href);
-  await currentEntry.and(manager.locator('[aria-current="page"]')).waitFor();
-  const current = manager.getByRole('region', { name: '当前进度表', exact: true });
+  const navigation = sidebarNavigation(manager);
+  await sidebarRoot(navigation);
+  const followUpEntry = navigation.getByRole('link', { name: '跟进中心', exact: true });
+  await followUpEntry.click();
+  await manager.getByRole('radio', { name: '按店铺交付', exact: true }).press('Space');
+  await manager.waitForURL(new URL('/lines?lens=delivery', origin).href);
+  await followUpEntry.and(manager.locator('[aria-current="page"]')).waitFor();
+  const current = manager.getByRole('region', { name: '按店铺交付结果', exact: true });
   const finished = current.getByRole('link', { name: finishedName, exact: true });
   await select(manager.getByRole('combobox', { name: '店铺', exact: true }), manager, storeName);
   await finished.waitFor();
   const breadcrumb = manager.locator('header').getByRole('navigation', { name: '当前位置' });
-  await breadcrumb.getByText('计划与新品', { exact: true }).waitFor();
-  await breadcrumb.getByText('当前进度', { exact: true }).waitFor();
-  const filters = manager.getByRole('group', { name: '当前进度筛选' });
+  await breadcrumb.getByText('跟进中心', { exact: true }).waitFor();
+  await breadcrumb.getByText('按店铺交付', { exact: true }).waitFor();
+  const filters = manager.getByRole('group', { name: '店铺交付筛选' });
   const oa = await filters.getByRole('combobox', { name: 'OA 需求' }).boundingBox();
   const stay = filters.getByRole('combobox', { name: '停留天数' });
   const days = await stay.boundingBox();
@@ -37,7 +40,7 @@ export async function checkStoreSchedule({ page, manager, origin, out }: Scenari
   const viewport = manager.viewportSize();
   assert.ok(oa && days && table && viewport);
   assert.ok(days.x > oa.x && table.y > days.y, 'OA、停留天数和表格的位置应从筛选条到结果');
-  assert.ok(table.x + table.width <= viewport.width, '当前进度表格应容纳在桌面可视范围');
+  assert.ok(table.x + table.width <= viewport.width, '店铺交付表格应容纳在桌面可视范围');
   assert.ok(table.y < viewport.height, '桌面首屏应能看到订单清单');
   const progressStages = manager.getByRole('group', { name: '按进度阶段筛选' });
   const denominator = manager.getByText(/^[\d,]+ 条订单行$/u);
@@ -802,17 +805,14 @@ async function fillDate(input: Locator, date: string) {
 }
 
 export async function checkOrderLineNote({ page, manager, origin, out }: Scenario & { readonly page: Page; readonly manager: Page }) {
-  const progress = new URL(`/progress/current?store=${store}&drill=stage%3Ano_batch`, origin);
+  const progress = new URL(`/lines?store=${store}&drill=stage%3Ano_batch&lens=delivery`, origin);
   await page.goto(progress.href);
-  const current = page.getByRole('region', { name: '当前进度表', exact: true });
+  const current = page.getByRole('region', { name: '按店铺交付结果', exact: true });
   const row = current.getByRole('row').filter({ has: page.getByRole('link', { name: finishedName, exact: true }) });
-  const product = row.getByRole('link', { name: finishedName, exact: true });
   const detail = row.getByRole('link', { name: '查看订单行详情', exact: true });
   await detail.waitFor();
   const order = new URL(await detail.getAttribute('href') ?? '', origin);
   const lineId = decodeURIComponent(order.pathname.split('/').at(-1) ?? '');
-  const returnToProgress = new URL(progress.href);
-  returnToProgress.searchParams.set('focusLine', lineId);
   assert.equal(order.searchParams.get('store'), store);
   const line = await page.request.get(new URL('/api/v1' + order.pathname, origin).href);
   assert.ok(line.ok());
@@ -836,21 +836,24 @@ export async function checkOrderLineNote({ page, manager, origin, out }: Scenari
     orderLineId: lineId, kind: 'note', text: newNote,
   });
   await note.getByText(newNote, { exact: true }).waitFor();
-  await page.getByRole('link', { name: '返回当前进度', exact: true }).click();
-  await page.waitForURL(returnToProgress.href);
+  await page.getByRole('link', { name: '返回按店铺交付', exact: true }).click();
+  await page.waitForURL(progress.href);
   await row.getByText(newNote, { exact: true }).waitFor();
-  await product.and(page.locator('a:focus')).waitFor();
+  await detail.and(page.locator('a:focus')).waitFor();
   assert.equal(await row.getByText(oldNote, { exact: true }).count(), 0);
 
   await page.setViewportSize({ width: 320, height: 800 });
   const mobileProduct = page.getByRole('link', { name: `${finishedPo} ${finishedName}`, exact: true });
   const mobileRow = current.getByRole('row').filter({ has: mobileProduct });
   await mobileRow.getByRole('button', { name: '展开行', exact: true }).click();
+  await page.waitForURL((url) => url.searchParams.getAll('openLine').includes(lineId));
+  const mobileProgress = page.url();
   await current.getByText(newNote, { exact: true }).scrollIntoViewIfNeeded();
   assert.equal(await current.getByRole('textbox').count(), 0);
   await page.screenshot({ path: join(out, 'order-line-note-mobile.png'), animations: 'disabled' });
+  const mobileOrder = new URL(await mobileProduct.getAttribute('href') ?? '', origin);
   await mobileProduct.click();
-  await page.waitForURL(order.href);
+  await page.waitForURL(mobileOrder.href);
   await note.getByText(newNote, { exact: true }).waitFor();
   await textbox.fill('这条草稿属于成品');
   const material = page.getByRole('region', { name: '关联采购事项', exact: true }).locator('a[href^="/lines/"]').first();
@@ -862,12 +865,28 @@ export async function checkOrderLineNote({ page, manager, origin, out }: Scenari
   await page.getByText('订单行 ' + materialId, { exact: false }).waitFor();
   await textbox.waitFor();
   assert.equal(await textbox.inputValue(), '', '切换到物料后不应带入成品订单行的草稿');
-  await page.getByRole('link', { name: '返回当前进度', exact: true }).click();
-  await page.waitForURL(returnToProgress.href);
+  await page.getByRole('link', { name: '返回原订单', exact: true }).click();
+  await page.waitForURL(mobileOrder.href);
+  await page.getByRole('link', { name: '返回按店铺交付', exact: true }).click();
+  await page.waitForURL(mobileProgress);
+  await mobileProduct.and(page.locator('a:focus')).waitFor();
   await page.setViewportSize({ width: 1440, height: 900 });
 
+  const legacyReturn = new URLSearchParams({ view: 'current', store, drill: 'stage:no_batch', openLine: lineId, focusLine: lineId });
+  const legacyOrder = new URL(order.pathname, origin);
+  legacyOrder.searchParams.set('backToProgress', legacyReturn.toString());
+  await page.goto(legacyOrder.href);
+  const legacyTarget = new URL('/lines', origin);
+  legacyReturn.delete('view');
+  legacyReturn.set('lens', 'delivery');
+  legacyTarget.search = legacyReturn.toString();
+  await page.getByRole('navigation', { name: '当前位置' }).getByRole('link', { name: '跟进中心', exact: true }).click();
+  await page.waitForURL(legacyTarget.href);
+  await row.getByRole('link', { name: finishedName, exact: true }).and(page.locator('a:focus')).waitFor();
+  await current.getByRole('region', { name: '成品与关联采购事项', exact: true }).waitFor();
+
   await manager.goto(progress.href);
-  const managerRow = manager.getByRole('region', { name: '当前进度表', exact: true }).getByRole('row').filter({ hasText: finishedName });
+  const managerRow = manager.getByRole('region', { name: '按店铺交付结果', exact: true }).getByRole('row').filter({ hasText: finishedName });
   await managerRow.getByRole('link', { name: finishedName, exact: true }).waitFor();
   assert.equal(await managerRow.getByText(newNote, { exact: true }).count(), 0);
   await managerRow.getByRole('link', { name: finishedName, exact: true }).click();

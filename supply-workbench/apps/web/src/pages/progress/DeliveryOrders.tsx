@@ -34,7 +34,7 @@ export function DeliveryOrders() {
       options={buyerOptions} style={progressFilterStyle} onChange={onBuyer} />
   </>;
   if (store !== null && buyer !== null) {
-    return <ProgressCurrent store={store} isMine={buyer === 'mine'} filters={filters} origin="delivery" />;
+    return <ProgressCurrent store={store} isMine={buyer === 'mine'} filters={filters} />;
   }
 
   return <>

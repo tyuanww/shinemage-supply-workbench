@@ -4,7 +4,8 @@ import { settingsSection, settingsSectionLabels } from '../pages/settings/settin
 import { productSection, productSectionLabels } from '../pages/products/product-section.js';
 import type { ReactNode } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
-import { currentProgressPath, isScheduleRiskAddress, planningLabels, planningScope, planningSectionOf, progressViewOf, type PlanningEntry } from '../features/progress/index.js';
+import { orderLensOf } from '../features/follow-up/index.js';
+import { isScheduleRiskAddress, legacyCurrentProgressPath, planningLabels, planningScope, planningSectionOf, progressViewOf, type PlanningEntry } from '../features/progress/index.js';
 import { SETTINGS_PATH, type NavPath, type NavRoute, type PageGate } from '../shared/page-manifest.js';
 import { DashboardPage } from '../pages/dashboard/DashboardPage.js';
 import { DirectorHomePage } from '../pages/director-home/DirectorHomePage.js';
@@ -51,10 +52,10 @@ export const PAGE_MANIFEST: readonly PageManifestEntry[] = [
   { path: '/today', nav: { label: '今日事项' }, gate: 'always', breadcrumb: todayBreadcrumb, element: <TodayPage /> },
   { path: '/today/personal', nav: null, gate: 'always', menuParent: '/today', element: <PersonalWorkspacePage /> },
   { path: '/progress', nav: { label: '计划与新品' }, gate: 'always', breadcrumb: progressBreadcrumb, element: <ProgressPage /> },
-  { path: currentProgressPath, nav: null, gate: 'always', menuParent: '/progress', breadcrumb: '当前进度', element: <ProgressPage view="current" /> },
+  { path: legacyCurrentProgressPath, nav: null, gate: 'always', element: <ProgressPage view="current" /> },
   { path: '/progress/schedule', nav: null, gate: 'always', menuParent: '/progress', breadcrumb: (params) => params.get('lens') === 'risk' ? [] : [planningBreadcrumb(params, 'orders')], element: <ProgressPage view="schedule" /> },
   { path: '/progress/development', nav: null, gate: 'always', menuParent: '/progress', breadcrumb: (params) => [planningBreadcrumb(params, 'development')], element: <ProgressPage view="development" /> },
-  { path: '/lines', nav: { label: '跟进中心' }, gate: 'always', element: <LineListPage /> },
+  { path: '/lines', nav: { label: '跟进中心' }, gate: 'always', breadcrumb: (params) => orderLensOf(params) === 'delivery' ? ['按店铺交付'] : [], element: <LineListPage /> },
   { path: '/lines/:id', nav: null, breadcrumb: '订单行详情', element: <ProductOriginReturn><LineDetailPage /></ProductOriginReturn> },
   { path: '/dashboard', nav: { label: '管理看板' }, gate: 'oversight', element: <DashboardEntry /> },
   { path: '/reports', nav: null, gate: 'oversight', element: <Navigate to="/dashboard" replace /> },
@@ -78,8 +79,7 @@ function DashboardEntry() {
 
 function progressBreadcrumb(params: URLSearchParams): readonly string[] {
   const view = progressViewOf(params.get('view'));
-  if (view === 'current') return ['当前进度'];
-  if (isScheduleRiskAddress('/progress', params.toString())) return [];
+  if (view === 'current' || isScheduleRiskAddress('/progress', params.toString())) return [];
   return [planningBreadcrumb(params, view === 'development' ? 'development' : 'orders')];
 }
 

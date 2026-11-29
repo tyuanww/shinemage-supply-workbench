@@ -24,17 +24,3 @@ export function ProgressStorePicker({ value, onChange, includeUnassigned = true,
     onChange={onChange}
   />;
 }
-
-export function ProgressOrderScopePicker({ value, onChange }: {
-  readonly value: 'all' | 'mine' | null;
-  readonly onChange: (value: 'all' | 'mine') => void;
-}) {
-  return <Select<'all' | 'mine'>
-    aria-label="事项范围"
-    value={value}
-    placeholder="请选择事项范围"
-    options={[{ value: 'all', label: '全部事项' }, { value: 'mine', label: '我的事项' }]}
-    style={progressFilterStyle}
-    onChange={onChange}
-  />;
-}

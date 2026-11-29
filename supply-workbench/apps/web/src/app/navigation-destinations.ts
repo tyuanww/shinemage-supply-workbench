@@ -1,5 +1,5 @@
 import { matchPath } from 'react-router';
-import { currentProgressPath, isScheduleRiskAddress, progressViewOf, schedulePath, scheduleRiskLabel, type PlanningEntry } from '../features/progress/index.js';
+import { isScheduleRiskAddress, progressViewOf, schedulePath, scheduleRiskLabel, type PlanningEntry } from '../features/progress/index.js';
 import type { NavRow } from '../features/shell/index.js';
 import { catalogViewOf, catalogViews, catalogViewSearch, productCatalogReturn } from '../pages/products/product-catalog-url.js';
 import { planningScope, planningSectionOf, planningSectionPath, planningSections } from '../pages/progress/planning-navigation.js';
@@ -10,12 +10,9 @@ const catalogDestinations = catalogViews.map(({ key, label }) => ({ key, label, 
 
 export const destinations: Partial<Record<NavPath, readonly NavDestination[]>> = {
   '/today': todaySections.map(({ to, label }) => ({ to, label })),
-  '/progress': [
-    ...planningSections.map(({ key, to, label }) => ({
-      to, label, aliases: [key === 'development' ? '/progress?view=development' : '/progress?view=schedule'],
-    })),
-    { to: currentProgressPath, label: '当前进度', aliases: ['/progress?view=current'] },
-  ],
+  '/progress': planningSections.map(({ key, to, label }) => ({
+    to, label, aliases: [key === 'development' ? '/progress?view=development' : '/progress?view=schedule'],
+  })),
   '/dashboard': [
     { to: '/dashboard', label: '卡点' },
     { to: '/dashboard?view=suppliers', label: '供应商表现' },
@@ -43,12 +40,11 @@ export function tabDestination(group: TabGroup, location: NavLocation): string |
   if (group === '/today') return todaySections.find(({ key }) => key === todaySectionOf(params))?.to;
 
   if (isScheduleRiskAddress(location.pathname, location.search)) return undefined;
-  if (matchPath(currentProgressPath, location.pathname) !== null) return currentProgressPath;
   const explicit = planningSections.find(({ to }) => matchPath(to, location.pathname) !== null);
   if (explicit !== undefined) return planningDestination(params, explicit.key);
   if (matchPath('/progress', location.pathname) === null) return undefined;
   const view = progressViewOf(params.get('view'));
-  return view === 'current' ? currentProgressPath : planningDestination(params, view === 'development' ? 'development' : 'orders');
+  return view === 'current' ? undefined : planningDestination(params, view === 'development' ? 'development' : 'orders');
 }
 
 function planningDestination(params: URLSearchParams, entry: PlanningEntry) {
@@ -64,10 +60,6 @@ export function tabDestinationHref(input: { readonly group: NavPath; readonly to
     if (section !== undefined) return todaySectionPath({ to: section.key, search });
   }
   if (group === '/progress') {
-    if (to === currentProgressPath) {
-      const current = new URLSearchParams([...new URLSearchParams(search)].filter(([key]) => key === 'store' || key === 'scope'));
-      return current.size === 0 ? to : `${to}?${current}`;
-    }
     const section = planningSections.find((item) => item.to === to);
     if (section !== undefined) return planningSectionPath({ to: section.key, search });
   }

@@ -223,14 +223,18 @@ async function checkPageStories({ buyer, manager }: { readonly buyer: Page; read
   const progress = sidebarNavigation(buyer);
   const development = await sidebarLink(progress, '计划与新品', '新品开发');
   await development.and(progress.locator('[aria-current="page"]')).waitFor();
-  await progress.getByRole('link', { name: '当前进度', exact: true }).press('Enter');
-  await buyer.waitForURL(new URL('/progress/current?store=dafuyan', origin).href);
-  const main = buyer.getByRole('main');
-  const heading = main.getByRole('heading', { name: '当前进度', level: 1, exact: true });
-  await heading.waitFor({ state: 'attached' });
-  assert.equal(await main.getByRole('tab').count(), 0, '当前进度加载完成后应使用独立页面');
-  assert.equal(await heading.evaluate((node) => getComputedStyle(node).clipPath), 'inset(50%)');
+  assert.equal(await progress.getByRole('link', { name: '当前进度', exact: true }).count(), 0);
   assert.equal(await (await sidebarLink(progress, '计划与新品', '订单与任务排期')).getAttribute('href'), '/progress/schedule?store=dafuyan');
+  const main = buyer.getByRole('main');
+  for (const legacy of ['/progress/current?', '/progress?view=current&']) {
+    const search = 'store=dafuyan&oa=OA%2B01&scope=mine&drill=overdue&stay=15%2B&page=2&pageSize=100&openLine=first&openLine=second&focusLine=second';
+    await buyer.goto(new URL(legacy + search, origin).href);
+    await buyer.waitForURL(new URL(`/lines?${search}&lens=delivery`, origin).href);
+    await main.getByRole('radio', { name: '按店铺交付', checked: true }).waitFor({ state: 'attached' });
+    await progress.getByRole('link', { name: '跟进中心', exact: true }).and(progress.locator('[aria-current="page"]')).waitFor();
+  }
+  const heading = main.getByRole('heading', { name: '跟进中心', level: 1, exact: true });
+  assert.equal(await heading.evaluate((node) => getComputedStyle(node).clipPath), 'inset(50%)');
 
   const batchId = await addStuckSecondBatch(buyer, origin, warehouse);
   const stuckUrl = new URL('/dashboard?view=legacy&preset=custom&from=2025-01-01&to=2025-02-28&lane=finished&card=overdue', origin);
@@ -709,7 +713,7 @@ async function checkNavigation(page: Page) {
   assert.equal((await sidebarItemPaint(back)).focusStyle, 'solid');
   await back.hover();
   assert.equal((await sidebarItemPaint(back)).focusStyle, 'solid');
-  await desktopSidebar.getByRole('link', { name: '当前进度', exact: true }).hover();
+  await desktopSidebar.getByRole('link', { name: '新品开发', exact: true }).hover();
   await back.and(focused).waitFor();
   assert.equal((await sidebarItemPaint(back)).focusStyle, 'solid');
   assert.equal((await sidebarItemPaint(back)).selectionBorder, '0px');
@@ -727,6 +731,8 @@ async function checkNavigation(page: Page) {
   await toggle.press('Enter');
   const navigation = page.getByRole('dialog', { name: '导航', exact: true });
   const mobileSidebar = sidebarNavigation(navigation);
+  await (await sidebarLink(mobileSidebar, '计划与新品', '新品开发')).waitFor();
+  assert.equal(await mobileSidebar.getByRole('link', { name: '当前进度', exact: true }).count(), 0);
   await sidebarRoot(mobileSidebar);
   const link = mobileSidebar.getByRole('link', { name: '跟进中心', exact: true });
   await link.waitFor();

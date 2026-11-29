@@ -96,7 +96,7 @@ it('从正式订单行恢复新品入口和排期查询', () => {
 
 it('订单详情区分旧排期和当前进度返回，并保留重新打开排期时的筛选', () => {
   const legacy = (progress: string) => lineDetailBack({ progress, state: null, lineId: 'line-1' });
-  expect(legacy('store=dafuyan&scope=mine')).toEqual({ to: '/progress/current?store=dafuyan&scope=mine', label: '返回当前进度' });
+  expect(legacy('store=dafuyan&scope=mine')).toEqual({ to: '/lines?store=dafuyan&scope=mine&lens=delivery', label: '返回按店铺交付' });
   expect(legacy('view=schedule&scheduleLine=line-1&from=2026-11-09')?.to).toBe('/progress/schedule?view=schedule&scheduleLine=line-1&from=2026-11-09');
   const params = new URLSearchParams({
     backToSchedule: 'planEntry=development&planScope=development&scale=month&from=2026-11-09&planSearch=原筛选&developmentNode=old-node',

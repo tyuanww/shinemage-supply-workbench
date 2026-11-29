@@ -9,7 +9,7 @@ import {
   type Ref,
 } from 'react';
 import { Link, useLocation } from 'react-router';
-import { currentProgressPath, schedulePath } from '../features/progress/index.js';
+import { schedulePath } from '../features/progress/index.js';
 import type { NavPath, NavRow } from '../features/shell/index.js';
 import { todayArrivalsPath } from '../features/today/index.js';
 import type { NavDestination } from '../shared/page-manifest.js';
@@ -199,7 +199,6 @@ const destinationGlyphs = new Map<string, ReactNode>([
   ['/today?group=schedule', <CalendarOutlined />],
   [schedulePath, <CalendarOutlined />],
   ['/progress/development', <ApartmentOutlined />],
-  [currentProgressPath, <BarsOutlined />],
   ['/dashboard', <AlertOutlined />],
   ['/dashboard?view=suppliers', <ShopOutlined />],
   ['/dashboard?view=buyers', <IdcardOutlined />],
