@@ -1,5 +1,5 @@
-import { Button, Empty, Form, Input, Space, Typography, type InputRef } from 'antd';
-import { useId, useMemo, useRef, useState } from 'react';
+import { Button, Empty, Form, Input, Space, Typography } from 'antd';
+import { useId, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { FactoryReportRowViewSchema, OrderLineDetailSchema, type FactoryReportRowView } from '@sw/contracts';
 import { useCanWrite } from '../../shared/actor.js';
 import { apiSend } from '../../shared/api/client.js';
@@ -77,11 +77,11 @@ function emptyQueue(batchId: string | null, hasRows: boolean) {
 function useLinkReason({ id, busy, onAction }: { readonly id: string; readonly busy: boolean; readonly onAction: RowActionState['onAction'] }) {
   const [value, setValue] = useState('');
   const [isInvalid, setInvalid] = useState(false);
-  const input = useRef<InputRef>(null);
+  const input = useRef<ComponentRef<typeof Input.TextArea>>(null);
   const error = `${id}-error`;
   const field = <Form.Item label="挂接原因" htmlFor={id} required colon={false} style={{ margin: 0 }}
     validateStatus={isInvalid ? 'error' : ''} help={isInvalid ? <span id={error} role="alert">请输入挂接原因。</span> : null}>
-    <Input ref={input} id={id} name="reason" value={value} required disabled={busy}
+    <Input.TextArea ref={input} id={id} name="reason" value={value} required disabled={busy} autoSize={{ minRows: 1, maxRows: 3 }}
       aria-invalid={isInvalid || undefined} aria-describedby={isInvalid ? error : undefined}
       onChange={(event) => { setValue(event.target.value); setInvalid(false); }} />
   </Form.Item>;

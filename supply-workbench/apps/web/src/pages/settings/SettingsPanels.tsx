@@ -1,4 +1,6 @@
 import { Button, Flex, Form, Input, Select, Slider, Tag, Typography } from 'antd';
+import { Link } from 'react-router';
+import { z } from 'zod';
 import {
   SettingsSchema,
   UserViewSchema,
@@ -160,16 +162,40 @@ export function AuditPanel(input: AuditPanelProps) {
                 {input.openId === entry.id ? '收起审计' : '展开审计'}
               </Button>
             </Flex>
-            {input.openId === entry.id && auditChanged(entry.before, entry.after) ? (
-              <Typography.Text type="secondary">
-                修改前 {textOf(entry.before)}，修改后 {textOf(entry.after)}
-              </Typography.Text>
-            ) : null}
+            {input.openId === entry.id && auditChanged(entry.before, entry.after) ? <AuditDetail entry={entry} /> : null}
           </Flex>
         ))}
       </Flex>
     </SettingsGroup>
   );
+}
+
+const FactoryLinkAudit = z.object({
+  reason: z.string().min(1),
+  importBatchId: z.string().min(1),
+  sheetName: z.string(),
+  rowNo: z.number(),
+  linkedOrderLineId: z.string().min(1),
+});
+
+function AuditDetail({ entry }: { readonly entry: AuditEntryView }) {
+  const raw = <Typography.Text type="secondary">修改前 {textOf(entry.before)}，修改后 {textOf(entry.after)}</Typography.Text>;
+  if (entry.action !== 'factory-row.link') return raw;
+  const result = FactoryLinkAudit.safeParse(entry.after);
+  if (!result.success) return raw;
+  const change = result.data;
+  return <>
+    <Typography.Text><strong>挂接原因</strong> <span>{change.reason}</span></Typography.Text>
+    <Typography.Text>
+      <Link to={`/imports/${encodeURIComponent(change.importBatchId)}`}>{change.sheetName} · 第 {change.rowNo} 行</Link>
+      {' · '}
+      <Link to={`/lines/${encodeURIComponent(change.linkedOrderLineId)}`}>查看目标订单行</Link>
+    </Typography.Text>
+    <details>
+      <summary>查看原始变更</summary>
+      {raw}
+    </details>
+  </>;
 }
 
 function UserForm(input: {
