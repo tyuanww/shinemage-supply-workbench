@@ -5,7 +5,7 @@ import {
   type SupplierKpiRow,
 } from '@sw/contracts';
 import type { LocalDate } from '@sw/domain';
-import { apiGet } from '../../shared/api/client.js';
+import { apiGetWithSignal } from '../../shared/api/client.js';
 import type { BuyerInput } from './model/buyers.js';
 import type { DashboardLane } from './model/query.js';
 import type { SupplierInput, WeekInput } from './model/suppliers.js';
@@ -28,13 +28,16 @@ export type DashboardLoad = {
   readonly unassignedExceptions: number | null;
 };
 
-export async function loadDashboard(input: LoadDashboardInput): Promise<DashboardLoad> {
+export function loadDashboard(input: LoadDashboardInput & { readonly view: 'suppliers' }, signal?: AbortSignal): Promise<Extract<DashboardLoad, { view: 'suppliers' }>>;
+export function loadDashboard(input: LoadDashboardInput & { readonly view: 'buyers' }, signal?: AbortSignal): Promise<Extract<DashboardLoad, { view: 'buyers' }>>;
+export function loadDashboard(input: LoadDashboardInput, signal?: AbortSignal): Promise<DashboardLoad>;
+export async function loadDashboard(input: LoadDashboardInput, signal?: AbortSignal): Promise<DashboardLoad> {
   const query = apiQuery(input);
   if (input.view === 'suppliers') {
-    const dashboard = await apiGet(`/api/v1/dashboard/suppliers?${query}`, SupplierDashboardSchema);
+    const dashboard = await apiGetWithSignal({ path: `/api/v1/dashboard/suppliers?${query}`, schema: SupplierDashboardSchema, ...(signal === undefined ? {} : { signal }) });
     return { view: 'suppliers', suppliers: dashboard.rows.map(supplierInput), supplierUnassigned: dashboard.unassigned };
   }
-  const dashboard = await apiGet(`/api/v1/dashboard/buyers?${query}`, BuyerLoadDashboardSchema);
+  const dashboard = await apiGetWithSignal({ path: `/api/v1/dashboard/buyers?${query}`, schema: BuyerLoadDashboardSchema, ...(signal === undefined ? {} : { signal }) });
   return { view: 'buyers', buyers: dashboard.rows.map(buyerInput), buyerLane: input.lane, unassignedExceptions: dashboard.unassignedExceptions };
 }
 
