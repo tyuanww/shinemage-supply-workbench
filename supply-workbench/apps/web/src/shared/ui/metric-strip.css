@@ -14,9 +14,7 @@
 
 .metric-card,
 .metric-card.workbench-surface.ant-btn {
-  display: grid;
-  align-content: start;
-  row-gap: 6px;
+  display: block;
   inline-size: 100%;
   block-size: auto;
   padding: var(--metric-padding, var(--sw-card-inset));
@@ -47,6 +45,8 @@
   outline: 2px solid var(--sw-color-primary-hover);
   outline-offset: 2px;
 }
+
+.metric-card-content { display: grid; gap: 6px; }
 
 .metric-card-main {
   display: flex;

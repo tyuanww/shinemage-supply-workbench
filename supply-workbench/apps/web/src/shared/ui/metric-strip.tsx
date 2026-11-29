@@ -46,7 +46,7 @@ function MetricCard({ item }: { readonly item: MetricItem }) {
 }
 
 function MetricContent({ item, isActive }: { readonly item: MetricItem; readonly isActive: boolean }) {
-  return <>
+  return <span className="metric-card-content">
     <span className="metric-card-main">
       {item.icon === undefined ? null : <span className="metric-card-icon" aria-hidden="true">{item.icon}</span>}
       <span className="metric-card-reading">
@@ -60,7 +60,7 @@ function MetricContent({ item, isActive }: { readonly item: MetricItem; readonly
       </span>
     </span>
     {item.hint === undefined ? null : <span className="metric-card-hint">{item.hint}</span>}
-  </>;
+  </span>;
 }
 
 function metricButtonSemantics({ dialog, isActive }: MetricAction): AriaAttributes {

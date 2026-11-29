@@ -16,7 +16,7 @@ export function TodayMetricStrip({ items, label }: { readonly items: readonly To
 function TodayMetricCard({ item }: { readonly item: TodayMetricItem }) {
   const { action, tone } = item;
   const accent = tone === undefined || tone === 'neutral' || item.value === 0 ? undefined : statusColor[tone];
-  const content = <>
+  const content = <span className="today-metric-layout">
     <span className="today-metric-icon" aria-hidden="true" style={accent === undefined ? undefined : { color: accent.text, background: accent.bg }}>
       {item.icon}
     </span>
@@ -25,7 +25,7 @@ function TodayMetricCard({ item }: { readonly item: TodayMetricItem }) {
       <strong className="today-metric-value">{typeof item.value === 'number' ? formatQuantity(item.value) : item.value}<span>{item.unit}</span></strong>
     </span>
     {action === undefined ? null : <span className="today-metric-affordance" aria-hidden="true">{action.isActive ? <CheckOutlined /> : <RightOutlined />}</span>}
-  </>;
+  </span>;
   const className = 'workbench-surface today-metric-card';
   return action === undefined ? <div className={className}>{content}</div>
     : <Button color="default" variant="text" className={className} data-current={action.isActive} aria-pressed={action.isActive} onClick={action.select}>{content}</Button>;

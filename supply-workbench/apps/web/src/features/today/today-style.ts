@@ -79,10 +79,11 @@ const todayWorkspaceCss = `
       display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: ${small}px;
     }
     .today-metric-grid .today-metric-card {
-      display: flex; align-items: center; justify-content: start; gap: ${small}px;
+      display: flex; align-items: center; justify-content: start;
       inline-size: 100%; min-inline-size: 0; min-block-size: var(--metric-height);
       block-size: auto; padding: var(--metric-padding); text-align: start; white-space: normal;
     }
+    .today-metric-layout { display: flex; align-items: center; gap: ${small}px; inline-size: 100%; min-inline-size: 0; }
     .today-metric-grid .today-metric-card.ant-btn:not(:disabled) {
       border-color: ${border}; background: ${bg.surface}; color: ${text.primary};
     }
@@ -200,7 +201,7 @@ const todayWorkspaceCss = `
 
     @container today-workspace (max-width: 22rem) {
       .today-procurement-summary { --metric-padding: ${tiny}px ${small}px; --metric-height: 46px; }
-      .today-procurement-summary .today-metric-card { gap: ${tiny}px; }
+      .today-procurement-summary .today-metric-layout { gap: ${tiny}px; }
       .today-procurement-summary .today-metric-content {
         grid-template-columns: minmax(0, 1fr) auto; align-items: center;
       }
