@@ -51,6 +51,32 @@ acceptance_compose up -d backup
 
 合成 Compose 根据 `SUPPLY_ACCEPTANCE_PORT` 为本站分配独立的 Cookie 和会话签名范围。独立启动的测试站可设置 `WORKBENCH_ACCEPTANCE_SESSION_SCOPE`，默认采用应用监听端口。恢复站与测试站使用不同范围及各自的 `SESSION_SECRET`。启用分离后，升级前的测试会话要重新登录。
 
+### 分离应用、迁移与备份的数据库账号
+
+先在独立 PostgreSQL 16 验收实例中准备三个登录账号。迁移账号持有业务数据库并运行应用迁移。应用账号读写业务表，持有 pg-boss 调度 schema。备份账号只能读取转储需要的数据库对象，上传目录按独立的只读权限挂载。每个账号使用独立凭据。通过受控密钥流程发放密码，分别给迁移命令、应用服务和备份进程注入连接配置。
+
+业务迁移完成后，用数据库管理员连接目标库运行：
+
+```sh
+psql -X -v migration_role=supply_migration -v runtime_role=supply_runtime \
+  -v backup_role=supply_backup -f docker/install-workbench-db-roles.sql
+```
+
+在同一应用镜像下使用应用账号的 `DATABASE_URL` 初始化调度。此步骤仅用于首次安装。之后以该账号正常启动应用。
+
+```sh
+node --input-type=module -e '
+  import { PgBoss } from "./apps/server/node_modules/pg-boss/dist/index.js";
+  const boss = new PgBoss({ connectionString: process.env.DATABASE_URL, createSchema: false });
+  await boss.start();
+  await boss.stop();
+'
+```
+
+检查应用健康、已注册调度和一次业务写入。应用账号修改 `public.schema_migrations` 或业务表结构应返回 PostgreSQL `42501`。用备份账号运行 `pg_dump`，在独立库恢复并核对数据。用同一账号尝试写入业务表或调度表应返回 `42501`。
+
+业务迁移由同一迁移账号运行，新增业务表和序列继承读写或只读授权。调度 schema 及其对象由应用账号维护。脚本遇到由其他角色持有的调度对象会回滚。正式站如从既有单账号迁移，先清点业务与调度对象归属、备份与回滚方案，在隔离副本预演，再由杭州运维在批准窗口完成。恢复到另一实例时，先受控重建账号，再按恢复方案核对对象归属和授权。应用数据库备份仅包含库内对象和数据。
+
 ### 验证周报只读账号
 
 在独立的合成 PostgreSQL 16 实例中，先运行应用迁移并生成一份周报。用数据库管理员连接目标库，在该实例首次安装周报视图时运行 `psql -X -f docker/install-reporting-reader.sql`。安装脚本同时创建 `supply_report_reader` 权限组和 `supply_reporting.weekly_report_summary` 视图。现有同名对象会使安装回滚。
