@@ -2,7 +2,7 @@ import { UploadOutlined } from '@ant-design/icons';
 import { Alert, Button, Checkbox, Collapse, Descriptions, Drawer, Flex, Form, Select, Typography, Upload } from 'antd';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
-  CreateDevelopmentProjectSchema, type DevelopmentWorkbookCandidate, type DevelopmentWorkbookEvidence,
+  type DevelopmentWorkbookCandidate, type DevelopmentWorkbookEvidence,
   type DevelopmentWorkbookPreview, type ProductDevelopment,
 } from '@sw/contracts';
 import { PRODUCT_DEVELOPMENT_STORES, type DevelopmentProjectStage, type ProductDevelopmentStore } from '@sw/domain';
@@ -10,7 +10,7 @@ import { apiErrorMessage } from '../../shared/api/client.js';
 import { ContentTabs } from '../../shared/ui/view-switch.js';
 import { WorkbookFile } from '../../shared/ui/workbook-file.js';
 import { drawerWide } from '../../theme/tokens.js';
-import { previewDevelopmentWorkbook, saveDevelopmentProject } from './product-development-api.js';
+import { confirmDevelopmentWorkbook, previewDevelopmentWorkbook } from './product-development-api.js';
 import { ProjectForm, SaveButton, useDevelopmentSave, type Saved } from './product-development-forms.js';
 import { developmentStages } from './product-development-workflow.js';
 import { storeLabels } from './store-query.js';
@@ -175,22 +175,20 @@ function ImportProjectForm({ candidate, workbook, data, onImported }: {
   readonly onImported: Saved;
 }) {
   const form = useDevelopmentSave(onImported);
-  const [inputError, setInputError] = useState('');
   const existing = data.projects.find((project) => project.store === candidate.store && project.id === candidate.id);
   const sameTitle = existing ?? data.projects.find((project) => project.store === candidate.store
     && project.title.trim().normalize('NFKC') === candidate.title.trim().normalize('NFKC'));
   if (sameTitle !== undefined) return <Alert title={existing === undefined ? '已有同名项目' : '这一行已导入'}
     description="请打开现有项目核对。" type="info" showIcon
     action={<Button onClick={() => onImported(sameTitle.id)}>打开项目</Button>} />;
-  function save(fields: ImportFields) {
-    const result = CreateDevelopmentProjectSchema.safeParse(importProject({ workbook, candidate, fields }));
-    if (!result.success) {
-      setInputError('这一行超出可保存的内容范围，请调整原表后重试。');
-      return;
-    }
-    setInputError('');
-    void form.save(() => saveDevelopmentProject(result.data));
-  }
+  const { artifact } = workbook;
+  if (artifact === undefined) return <Alert type="warning" showIcon title="原件尚未留存，请重新上传 Excel。" />;
+  const save = ({ owner, stage, reviewed }: ImportFields) => {
+    void form.save(() => confirmDevelopmentWorkbook({
+      ...artifact, store: candidate.store, fileName: workbook.fileName, candidateId: candidate.id, productLeadUserId: owner,
+      confirmedStage: stage === 'review' ? null : stage, acknowledgedConflicts: reviewed === true,
+    }));
+  };
   return <Form<ImportFields> name="development-workbook-import" layout="vertical"
     initialValues={{ stage: candidate.conflicts.length === 0 ? candidate.stage ?? 'review' : 'review' }}
     onFinish={save}>
@@ -202,7 +200,7 @@ function ImportProjectForm({ candidate, workbook, data, onImported }: {
       <Select options={Object.entries(developmentStages).map(([value, label]) => ({ value, label }))} />
     </Form.Item>
     {candidate.conflicts.length > 0 ? <ImportReviewCheckbox /> : null}
-    <SaveButton isSaving={form.isSaving} error={inputError || form.error} label="确认导入此项目" />
+    <SaveButton isSaving={form.isSaving} error={form.error} label="确认导入此项目" />
   </Form>;
 }
 
@@ -211,45 +209,4 @@ function ImportReviewCheckbox() {
     rules={[{ validator: async (_rule, value: unknown) => { if (value !== true) throw new Error('请先核对原表冲突。'); } }]}>
     <Checkbox>已核对原表冲突与所选阶段</Checkbox>
   </Form.Item>;
-}
-
-export function importProject({ workbook, candidate, fields }: {
-  readonly workbook: DevelopmentWorkbookPreview;
-  readonly candidate: DevelopmentWorkbookCandidate;
-  readonly fields: ImportFields;
-}) {
-  const currentNote = nonblankText(candidate.currentNote);
-  const contacts = nonblankText(candidate.contacts);
-  const requirement = workbookDate(candidate.required);
-  const forecast = workbookDate(candidate.forecast);
-  return {
-    id: candidate.id, title: candidate.title, store: candidate.store, productLeadUserId: fields.owner,
-    progress: {
-      confirmedStage: fields.stage === 'review' ? null : fields.stage,
-      ...(currentNote === undefined ? {} : { currentNote }),
-      ...(contacts === undefined ? {} : { contacts }),
-      ...(requirement === undefined ? {} : { requirement }),
-      ...(forecast === undefined ? {} : { forecast }),
-      source: {
-        fileName: workbook.fileName, sheet: candidate.source.sheet, row: candidate.source.row,
-        cells: candidate.evidence.map(({ cell, label, rawValue, displayText, formula }) => ({
-          address: cell, label, raw: rawValue === null ? '' : String(rawValue),
-          ...(displayText === String(rawValue ?? '') ? {} : { display: displayText }),
-          ...(formula === undefined ? {} : { formula }),
-        })),
-      },
-    },
-  };
-}
-
-function nonblankText(entry: DevelopmentWorkbookEvidence | null): string | undefined {
-  const value = entry?.displayText;
-  return value?.trim() ? value : undefined;
-}
-
-function workbookDate(entry: DevelopmentWorkbookEvidence | null) {
-  const raw = nonblankText(entry);
-  if (raw === undefined) return undefined;
-  const date = entry?.date;
-  return date === undefined ? { raw } : { raw, date };
 }
