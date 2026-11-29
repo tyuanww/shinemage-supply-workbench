@@ -1,0 +1,79 @@
+// @vitest-environment happy-dom
+import { afterEach, expect, it, vi } from 'vitest';
+import type { ProductDevelopmentNode, ProductDevelopmentProject } from '../../packages/contracts/src/index.js';
+import { entityId, localDate } from '../../packages/domain/src/index.js';
+import { DevelopmentWorkspace } from '../../apps/web/src/pages/progress/product-development-view.js';
+import { act, button, click, element, installMatchMedia, memoryRouter, mount, resetDom, useHostSearch } from './party-preview-dom.js';
+
+const today = localDate('2026-11-20');
+const projectId = entityId('development-project');
+const user = entityId('product-lead');
+let mounted: ReturnType<typeof mount> | undefined;
+
+afterEach(async () => {
+  await act(() => mounted?.unmount());
+  mounted = undefined;
+  resetDom();
+});
+
+it.each(['desktop', 'phone'] as const)('管理项目清单按正式 ID 打开同名项目，保留周期和负责人并返回焦点 %s', (viewport) => {
+  if (viewport === 'phone') installPhoneMatchMedia();
+  else installMatchMedia();
+  const milestone = developmentNode({ title: '检查样品', from: '2026-11-21', to: '2026-11-23' });
+  const first = project([milestone]);
+  const second = { ...project([]), id: entityId('other-project'), store: 'yiling' as const, canManage: false };
+  const search = 'developmentPeriod=month&developmentMonth=2026-11&developmentLead=product-lead&planSearch=合成项目';
+  const open = vi.fn();
+  function Workspace() {
+    const [params, update] = useHostSearch();
+    const projects = [first, second];
+    return element(DevelopmentWorkspace, { data: { projects, businessDate: today, canCreateProject: false, users: [] },
+      availableProjects: projects, store: 'all', params, update, open, closeDevelopment: vi.fn(), reload: vi.fn(), isManagement: true, isMine: false });
+  }
+  mounted = mount(memoryRouter(element(Workspace), `/progress/development?${search}`));
+  const table = document.querySelector('table');
+  expect(table?.textContent).toMatch(/达肤妍.*产品甲.*检查样品.*2026-11-23.*项目要求 2026-11-26.*项目预计 2026-11-27/s);
+  expect(table?.textContent).toContain('译龄');
+  click(button('检查样品'));
+  expect(open).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kind: 'development', project: first, node: milestone }), expect.any(String));
+
+  const chosen = [...document.querySelectorAll<HTMLAnchorElement>('table a')].find((link) =>
+    new URL(link.href).searchParams.get('developmentProject') === second.id);
+  if (chosen === undefined) throw new Error('没有译龄同名项目链接');
+  expect(chosen.textContent).toBe('合成项目');
+  click(chosen);
+  expect(document.querySelector('h2')?.textContent).toBe('合成项目');
+  expect(document.body.textContent).toContain('译龄 · 项目负责人 产品甲');
+  expect(document.body.textContent).not.toContain('编辑项目进度');
+  const back = [...document.querySelectorAll('a')].find((link) => link.textContent?.trim() === '返回项目');
+  if (back === undefined) throw new Error('没有返回项目入口');
+  expect(Object.fromEntries(new URL(back.href).searchParams)).toEqual(Object.fromEntries(new URLSearchParams(search)));
+  click(back);
+  expect(document.activeElement?.id).toBe(chosen.id);
+});
+
+function installPhoneMatchMedia() {
+  installMatchMedia();
+  const original = window.matchMedia;
+  vi.stubGlobal('matchMedia', (query: string) => ({ ...original(query), matches: query.includes('max-width') }));
+}
+
+function project(nodes: readonly ProductDevelopmentNode[]): ProductDevelopmentProject {
+  return {
+    id: projectId, title: '合成项目', store: 'dafuyan', productLeadUserId: user, productLeadName: '产品甲', createdBy: user,
+    createdAt: '2026-11-01T00:00:00Z', canManage: true, nodes: [...nodes],
+    progress: {
+      confirmedStage: null,
+      requirement: { raw: '项目需求', date: localDate('2026-11-26') },
+      forecast: { raw: '预计完工', date: localDate('2026-11-27') },
+    },
+  };
+}
+
+function developmentNode({ title, from, to }: { readonly title: string; readonly from: string; readonly to: string }): ProductDevelopmentNode {
+  return {
+    id: entityId(title), projectId, title, plannedStart: localDate(from), plannedEnd: localDate(to), daysUntilRequired: 3,
+    destination: 'finished_to_warehouse', status: 'planned', ownerUserId: user, ownerName: '产品甲',
+    buyerUserId: null, buyerName: null, version: 1, canReply: false, latestReply: null, replies: [], formalLink: null, batches: [],
+  };
+}

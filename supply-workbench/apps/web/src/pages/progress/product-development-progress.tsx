@@ -1,4 +1,4 @@
-import { FileCard } from '@ant-design/x';
+import { WorkbookFile } from '../../shared/ui/workbook-file.js';
 import { Card, Collapse, DatePicker, Descriptions, Form, Input, Select, Typography } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import type { ReactNode } from 'react';
@@ -233,7 +233,7 @@ function ProjectProgressFacts({ progress }: { readonly progress: DevelopmentProj
 function ProjectProgressSource({ source }: { readonly source: NonNullable<DevelopmentProjectProgress['source']> }) {
   return <Collapse size="small" items={[{
       key: 'source', label: '核对 Excel 来源', children: <div className="development-form-stack">
-        <FileCard size="small" icon="excel" name={source.fileName} />
+        <WorkbookFile name={source.fileName} />
         <Typography.Text type="secondary">{source.sheet} · 第 {source.row} 行</Typography.Text>
         <dl className="development-evidence">{source.cells.map(({ address, label, raw, display, formula }) => <div key={address}>
           <dt>{address} · {label}</dt><dd>{display ?? raw}{formula === undefined ? null : <small>公式 {formula}</small>}</dd>

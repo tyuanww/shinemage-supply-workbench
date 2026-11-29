@@ -58,6 +58,61 @@
 .development-search-field { inline-size: 14rem; max-inline-size: min(50vw, 100%); }
 .development-result-surface { display: grid; gap: 16px; min-inline-size: 0; min-block-size: 10rem; }
 .development-result-surface > * { min-inline-size: 0; }
+.development-project-list .development-project-list-body { padding: 0; }
+.development-project-list .ant-table-cell {
+  vertical-align: top;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.development-project-list .ant-table-tbody > tr > th[scope=row] {
+  background: var(--ant-color-bg-container);
+  font-weight: 400;
+}
+.development-project-list .ant-table-tbody > tr > th[scope=row].ant-table-cell-row-hover { background: var(--ant-color-fill-alter); }
+.development-project-list .development-list-project-link {
+  justify-content: start;
+  justify-self: start;
+  min-block-size: 28px;
+  padding-inline: 0;
+  white-space: normal;
+  font-weight: 600;
+}
+.development-project-list-stack, .development-project-list-compact {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  min-inline-size: 0;
+}
+.development-project-list-compact { gap: 8px; }
+.development-project-list-secondary { color: var(--ant-color-text-secondary); font-size: 12px; }
+.development-project-list time { font-variant-numeric: tabular-nums; }
+.development-project-list-lead { display: flex; align-items: center; gap: 6px; min-inline-size: 0; }
+.development-project-list-avatar {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: 50%;
+  background: var(--ant-color-primary-bg);
+  color: var(--ant-color-primary-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+.development-project-list .development-node-open.ant-btn { min-block-size: 28px; padding-block: 0; }
+.development-project-view { container-type: inline-size; }
+.development-project-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+.development-project-layout > * { min-inline-size: 0; }
+.development-project-information .ant-card-head-wrapper { flex-wrap: wrap; gap: 4px 8px; }
+.development-project-information .ant-card-head { padding-block: 4px; }
+@container (width >= 67rem) {
+  .development-project-layout { grid-template-columns: minmax(0, 1fr) minmax(16rem, 24%); }
+}
 .development-gantt-surface { background: var(--ant-color-bg-container); align-self: start; }
 .development-project-banner h2.ant-typography { margin: 0; overflow-wrap: anywhere; }
 .development-project-banner h2.ant-typography { font-size: 20px; }
@@ -113,6 +168,8 @@
   .development-workspace .ant-picker,
   .development-workspace .ant-select,
   .development-workspace .ant-segmented-item,
+  .development-project-list .development-list-project-link,
+  .development-project-list .development-node-open.ant-btn,
   .development-project-back { min-block-size: 44px; }
   .development-workspace .ant-segmented-item-label {
     display: grid;

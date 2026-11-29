@@ -1,5 +1,4 @@
 import { UploadOutlined } from '@ant-design/icons';
-import { FileCard } from '@ant-design/x';
 import { Alert, Button, Checkbox, Collapse, Descriptions, Drawer, Flex, Form, Select, Typography, Upload } from 'antd';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
@@ -9,6 +8,7 @@ import {
 import { PRODUCT_DEVELOPMENT_STORES, type DevelopmentProjectStage, type ProductDevelopmentStore } from '@sw/domain';
 import { apiErrorMessage } from '../../shared/api/client.js';
 import { ContentTabs } from '../../shared/ui/view-switch.js';
+import { WorkbookFile } from '../../shared/ui/workbook-file.js';
 import { drawerWide } from '../../theme/tokens.js';
 import { previewDevelopmentWorkbook, saveDevelopmentProject } from './product-development-api.js';
 import { ProjectForm, SaveButton, useDevelopmentSave, type Saved } from './product-development-forms.js';
@@ -109,7 +109,7 @@ function WorkbookResults({ workbook, candidate, data, onImported, setCandidate }
   readonly setCandidate: (value: string) => void;
 }) {
   return <>
-    <FileCard name={workbook.fileName} icon="excel" size="small" />
+    <WorkbookFile name={workbook.fileName} />
     <Typography.Text type="secondary" role="status">已读到 {workbook.candidates.length} 行候选项目</Typography.Text>
     {workbook.unidentifiedRows.length === 0 ? null : <Collapse size="small" items={[{
       key: 'unidentified',
