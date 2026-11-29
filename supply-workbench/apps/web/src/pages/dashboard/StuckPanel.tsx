@@ -60,10 +60,8 @@ export function StuckPanel(props: {
     isUpdating={isUpdating || (batchId !== null && data.page !== query.page)} listRef={listRef} onClose={() => select(null)} />;
   return (
     <div className="stuck-board">
-      <div className="stuck-board__overview" data-has-priorities={overview === undefined ? undefined : true}>
-        <CardRow kpis={data.kpis} filters={query} onSearch={filterList} />
-        {overview === undefined ? null : <PriorityMetrics data={data} schedule={overview.schedule} query={query} onSearch={filterList} />}
-      </div>
+      {overview === undefined ? null : <PriorityMetrics data={data} schedule={overview.schedule} query={query} onSearch={filterList} />}
+      <CardRow kpis={data.kpis} filters={query} onSearch={filterList} showOverdue={overview === undefined} />
       <div className="stuck-board__results">
         <StuckList ref={listRef} data={data} query={query} rows={stuck.rows} isUpdating={isUpdating} now={props.now} isPhone={isPhone}
           supplierName={supplierName} selection={selection} onSearch={onSearch} onClear={() => filterList(CLEAR_FILTERS)}
@@ -134,9 +132,11 @@ function CardRow(props: {
   readonly kpis: StuckDashboard['kpis'];
   readonly filters: StuckScope;
   readonly onSearch: SearchHandler;
+  readonly showOverdue: boolean;
 }) {
+  const cards = CARDS.filter(({ key }) => props.showOverdue || key !== 'overdue');
   return <div role="group" aria-label="卡点批次指标" className="stuck-metrics">
-    {CARDS.map(({ key, label, tone, icon: Icon, filters }) => <button key={key} type="button" className="stuck-metric"
+    {cards.map(({ key, label, tone, icon: Icon, filters }) => <button key={key} type="button" className="stuck-metric"
       data-tone={tone} aria-pressed={sameBatchFilters(filters, props.filters)} onClick={() => props.onSearch({ ...filters, page: 1 })}>
       <span className="stuck-metric__label">{label}<Icon aria-hidden="true" size={16} /></span>
       <span className="stuck-metric__value">{formatQuantity(props.kpis[key])} <small>批</small></span>

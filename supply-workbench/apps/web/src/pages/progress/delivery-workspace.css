@@ -17,6 +17,17 @@
   display: grid;
 }
 
+.delivery-controls-heading { padding: .875rem 1rem 0; }
+
+.delivery-controls-heading :is(h2, p) { margin: 0; }
+
+.delivery-controls-heading h2 { font-size: 1rem; }
+
+.delivery-controls-heading p {
+  color: var(--sw-color-text-secondary);
+  font-size: .8125rem;
+}
+
 .delivery-controls-main,
 .delivery-controls-secondary {
   display: flex;
@@ -36,10 +47,6 @@
 }
 
 .delivery-more-filters summary {
-  display: none;
-}
-
-.delivery-more-filters[data-phone=true] summary {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -59,12 +66,7 @@
   rotate: 180deg;
 }
 
-.delivery-more-filters[data-phone=true] .delivery-filter-label {
-  display: none;
-}
-
 .delivery-field,
-.delivery-filter-label,
 .delivery-period {
   display: flex;
   align-items: center;
@@ -72,8 +74,16 @@
   min-inline-size: 0;
 }
 
-.delivery-field span,
-.delivery-filter-label {
+.delivery-oa-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  min-inline-size: 0;
+}
+
+.delivery-oa-filter input { inline-size: 9rem; }
+
+.delivery-field > span:first-child {
   color: var(--sw-color-text-secondary);
   font-size: 0.8125rem;
   font-weight: 600;
@@ -90,8 +100,8 @@
   font-size: 0.8125rem;
 }
 
-.delivery-field :is(input, select),
-.delivery-controls-secondary > select,
+.delivery-field input,
+.delivery-oa-filter input,
 .delivery-pagination select,
 .delivery-outline-action,
 .delivery-icon-action {
@@ -104,8 +114,8 @@
   font: inherit;
 }
 
-.delivery-field :is(input, select),
-.delivery-controls-secondary > select,
+.delivery-field input,
+.delivery-oa-filter input,
 .delivery-pagination select {
   max-inline-size: 100%;
   min-inline-size: 0;

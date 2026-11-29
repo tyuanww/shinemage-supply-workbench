@@ -27,7 +27,7 @@ async function searchLines(page: Page, id: string): Promise<void> {
 async function checkLineQuery(page: Page, origin: URL): Promise<void> {
   await page.goto(new URL('/lines?q=UI-DEMO-001&pageSize=20', origin).href);
   await order(page, 'UI-DEMO-001').waitFor();
-  const overview = page.getByRole('button', { name: '筛选结果概览', exact: true });
+  const overview = page.getByRole('button', { name: '查看分布', exact: true });
   const metrics = page.getByRole('group', { name: '跟进中心筛选结果指标' });
   assert.equal(await overview.getAttribute('aria-expanded'), 'false');
   assert.equal(await metrics.isVisible(), false);

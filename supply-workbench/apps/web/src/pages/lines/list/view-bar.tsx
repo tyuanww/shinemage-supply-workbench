@@ -1,7 +1,7 @@
 import { IMPORT_RETURN_PARAM, importFollowUpCandidate } from '../../../features/imports/index.js';
-import { CheckOutlined } from '@ant-design/icons';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Button, Popover, Tag } from 'antd';
+import { Button, Tag } from 'antd';
+import { Check, Download, SlidersHorizontal } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { LINE_DESK_PINNED_KEY } from '@sw/domain';
 import { clearOrderLensParams, DELIVERY_QUERY_PARAM, deskAddress, exportAddress, importBatchOf, lineTableLayout, readDesk, renderedLineColumns, type LineDeskView } from '../../../features/follow-up/index.js';
@@ -151,10 +151,6 @@ export function LineViewBar(props: ViewBarProps): ReactNode {
     hiddenKeys: props.hiddenKeys,
     layout: lineTableLayout(viewport),
   });
-  const display = <>
-    <DensityControl density={props.density} search={props.search} setParams={props.setParams} />
-    <Button href={exportAddress({ query: props.query, columns: shown })}>导出 Excel</Button>
-  </>;
   return <div className="line-desk-view-bar">
     <ViewPicker search={props.search} views={props.views} setParams={props.setParams} />
     <div className="line-desk-view-actions" role="group" aria-label="视图操作">
@@ -164,24 +160,12 @@ export function LineViewBar(props: ViewBarProps): ReactNode {
     </div>
     {props.summary}
     <div className="line-desk-view-tools" role="group" aria-label="列表工具">
-      {viewport.band === 'phone' ? <DisplayControl>{display}</DisplayControl> : <>
-        <ColumnControl columns={props.columns} hiddenKeys={props.hiddenKeys} search={props.search} setParams={props.setParams} />
-        {display}
-      </>}
+      <DisplayOptions {...props} showColumns={viewport.band !== 'phone'} />
+      <a className="line-desk-secondary-action" href={exportAddress({ query: props.query, columns: shown })}>
+        <Download size={16} aria-hidden="true" />导出 Excel
+      </a>
     </div>
   </div>;
-}
-
-function DisplayControl({ children }: { readonly children: ReactNode }): ReactNode {
-  return (
-    <Popover
-      trigger="click"
-      placement="bottomRight"
-      content={<div className="line-desk-display-panel">{children}</div>}
-    >
-      <Button>显示</Button>
-    </Popover>
-  );
 }
 
 function ViewPicker(props: {
@@ -226,42 +210,48 @@ function saveAsView(props: Pick<ViewBarProps, 'search' | 'userId' | 'setMessage'
   return true;
 }
 
-function ColumnControl(props: { readonly columns: readonly ColumnView[]; readonly hiddenKeys: readonly string[]; readonly search: string; readonly setParams: SearchWriter }): ReactNode {
-  const hidden = new Set(props.hiddenKeys);
+type DisplayPreferences = Pick<ViewBarProps, 'columns' | 'density' | 'hiddenKeys' | 'search' | 'setParams'>;
+
+function DisplayOptions(props: DisplayPreferences & { readonly showColumns: boolean }): ReactNode {
   return (
     <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger className="line-desk-column-trigger">列</DropdownMenu.Trigger>
+      <DropdownMenu.Trigger className="line-desk-secondary-action">
+        <SlidersHorizontal size={16} aria-hidden="true" />显示设置
+      </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="line-desk-column-menu" align="end" sideOffset={4} collisionPadding={8} loop>
-          {hideableColumns(props.columns).map((column) => (
-            <DropdownMenu.CheckboxItem
-              className="line-desk-column-menu-item"
-              key={column.key}
-              checked={!hidden.has(column.key)}
-              onSelect={(event) => event.preventDefault()}
-              onCheckedChange={() => props.setParams(toggleColumn({ search: props.search, hiddenKeys: props.hiddenKeys, key: column.key }))}
-            >
-              <span className="line-desk-column-menu-indicator" aria-hidden="true">
-                <DropdownMenu.ItemIndicator><CheckOutlined /></DropdownMenu.ItemIndicator>
-              </span>
-              {column.title}
-            </DropdownMenu.CheckboxItem>
-          ))}
+          <DropdownMenu.Label className="line-desk-display-label">列表密度</DropdownMenu.Label>
+          <DropdownMenu.RadioGroup value={props.density} onValueChange={(value) => {
+            if (value === 'small' || value === 'middle') props.setParams(densityAddress({ search: props.search, density: value }));
+          }}>
+            {DENSITY_OPTIONS.map(({ value, label }) => <DropdownMenu.RadioItem key={value} value={value} className="line-desk-column-menu-item">
+              <DisplayIndicator />{label}
+            </DropdownMenu.RadioItem>)}
+          </DropdownMenu.RadioGroup>
+          {props.showColumns ? <VisibleColumnOptions {...props} /> : null}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   );
 }
 
-function DensityControl(props: { readonly density: Density; readonly search: string; readonly setParams: SearchWriter }): ReactNode {
-  return (
-    <ViewSwitch<Density>
-      aria-label="列表密度"
-      value={props.density}
-      options={DENSITY_OPTIONS}
-      onChange={(density) => props.setParams(densityAddress({ search: props.search, density }))}
-    />
-  );
+function VisibleColumnOptions(props: DisplayPreferences) {
+  const hidden = new Set(props.hiddenKeys);
+  return <>
+    <DropdownMenu.Separator className="line-desk-display-separator" />
+    <DropdownMenu.Label className="line-desk-display-label">显示列</DropdownMenu.Label>
+    {hideableColumns(props.columns).map((column) => <DropdownMenu.CheckboxItem className="line-desk-column-menu-item"
+      key={column.key} checked={!hidden.has(column.key)} onSelect={(event) => event.preventDefault()}
+      onCheckedChange={() => props.setParams(toggleColumn({ search: props.search, hiddenKeys: props.hiddenKeys, key: column.key }))}>
+      <DisplayIndicator />{column.title}
+    </DropdownMenu.CheckboxItem>)}
+  </>;
+}
+
+function DisplayIndicator() {
+  return <span className="line-desk-column-menu-indicator" aria-hidden="true">
+    <DropdownMenu.ItemIndicator><Check size={15} /></DropdownMenu.ItemIndicator>
+  </span>;
 }
 
 function copyParam(input: { readonly from: URLSearchParams; readonly to: URLSearchParams; readonly key: string }): void {

@@ -1,9 +1,8 @@
-import { CloseOutlined } from '@ant-design/icons';
-import { Search } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { Button, Select } from 'antd';
 import type { useSearchParams } from 'react-router';
 import { importBatchOf, readDesk, writeDesk } from '../../../features/follow-up/index.js';
+import { FilterSelect } from '../../../shared/ui/filter-select.js';
 import { ProcurementCutoff } from '../../../shared/ui/procurement-cutoff.js';
 import { ViewSwitch } from '../../../shared/ui/view-switch.js';
 import { clearImportScope } from './import-scope-query.js';
@@ -19,7 +18,7 @@ export function LineFilters(props: { readonly search: string; readonly desk: Des
     <search className="line-desk-surface line-desk-filters" aria-label="跟进中心筛选">
       <div className="line-desk-search-group">
         <SearchTerm applied={props.desk.q} onSearch={(value) => props.setParams(writeDesk({ search: props.search, change: { kind: 'text', value } }))} />
-        {props.desk.q === '' ? null : <Button type="link" aria-controls="line-search-results" onClick={props.onResults}>查看结果</Button>}
+        {props.desk.q === '' ? null : <button type="button" className="line-desk-quiet-action" aria-controls="line-search-results" onClick={props.onResults}>查看结果</button>}
       </div>
       <ViewSwitch
         aria-label="订单线别"
@@ -27,9 +26,9 @@ export function LineFilters(props: { readonly search: string; readonly desk: Des
         options={[{ label: '成品线', value: 'finished' }, { label: '物料线', value: 'material' }, { label: '全部线', value: 'all' }]}
         onChange={(value) => props.setParams(writeDesk({ search: props.search, change: { kind: 'lane', value } }))}
       />
-      {props.isPhone ? <Button autoInsertSpace={false} aria-expanded={isFilterOpen} aria-controls={filterId} onClick={() => setFilterOpen(!isFilterOpen)}>
+      {props.isPhone ? <button type="button" className="line-desk-secondary-action" aria-expanded={isFilterOpen} aria-controls={filterId} onClick={() => setFilterOpen(!isFilterOpen)}>
         {activeFilterCount === 0 ? '筛选' : `筛选（${activeFilterCount}）`}
-      </Button> : null}
+      </button> : null}
       <div className="line-desk-filter-options" id={filterId} hidden={props.isPhone && !isFilterOpen}>
         <StageFilter search={props.search} desk={props.desk} setParams={props.setParams} />
         <OverdueFilter search={props.search} isOverdue={props.desk.isOverdue} setParams={props.setParams} />
@@ -55,37 +54,35 @@ function SearchTerm({ applied, onSearch }: { readonly applied: string; readonly 
       <input ref={input} type="search" name="q" aria-label="搜索单号、品名或编码"
         placeholder="搜索单号 / 品名 / 编码" value={value}
         onChange={(event) => setDraft({ applied, value: event.target.value })} />
-      {value === '' ? null : <Button className="line-desk-search-clear" type="text" size="small" aria-label="清空搜索"
-        icon={<CloseOutlined aria-hidden />} onClick={() => {
+      {value === '' ? null : <button className="line-desk-search-clear line-desk-quiet-action" type="button" aria-label="清空搜索"
+        onClick={() => {
           input.current?.focus();
           setDraft({ applied, value: '' });
           onSearch('');
-        }} />}
+        }}><X size={14} aria-hidden="true" /></button>}
     </div>
-    <Button type="primary" htmlType="submit" autoInsertSpace={false}>搜索</Button>
+    <button type="submit" className="line-desk-secondary-action line-desk-primary-action">搜索</button>
   </form>;
 }
 
 function ImportScopeAction({ search, setParams }: { readonly search: string; readonly setParams: SearchSetter }) {
   const params = new URLSearchParams(search);
   if (importBatchOf(params) === undefined) return null;
-  return <Button onClick={() => setParams(clearImportScope(params))}>退出本次导入范围</Button>;
+  return <button type="button" className="line-desk-secondary-action" onClick={() => setParams(clearImportScope(params))}>退出本次导入范围</button>;
 }
 
 function StageFilter(props: { readonly search: string; readonly desk: Desk; readonly setParams: SearchSetter }) {
   const inputId = useId();
-  const selected = props.desk.stageChoices.find((choice) => choice.value === props.desk.stage.value)?.label ?? props.desk.stage.value;
   return <div className="line-desk-stage-filter">
-    <label htmlFor={inputId} style={{ flexShrink: 0 }}>阶段</label>
-    <Select<string>
+    <label htmlFor={inputId}>阶段</label>
+    <FilterSelect
       id={inputId}
-      aria-describedby={`${inputId}-value`}
+      name="stage"
       value={props.desk.stage.value}
-      options={props.desk.stageChoices.map((choice) => ({ value: choice.value, label: choice.label }))}
-      onChange={(value) => props.setParams(writeDesk({ search: props.search, change: { kind: 'stage', value } }))}
-      style={{ flex: 1, minWidth: 0 }}
-    />
-    <span id={`${inputId}-value`} hidden>{selected}</span>
+      onChange={(event) => props.setParams(writeDesk({ search: props.search, change: { kind: 'stage', value: event.currentTarget.value } }))}
+    >
+      {props.desk.stageChoices.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+    </FilterSelect>
   </div>;
 }
 

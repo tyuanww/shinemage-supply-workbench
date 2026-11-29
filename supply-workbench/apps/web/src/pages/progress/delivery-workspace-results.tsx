@@ -212,7 +212,7 @@ function DeliveryStatus({ order }: { readonly order: DeliveryOrder }) {
   const missingLabel = hasBatch ? '确认日待填' : '待建批次';
   return <div className="delivery-badges">
     {row.arrival.kind === 'overdue' ? <DeliveryBadge tone="danger">逾期未到</DeliveryBadge> : null}
-    {isLate ? <DeliveryBadge tone="warning">排期晚于需求</DeliveryBadge> : null}
+    {isLate ? <DeliveryBadge tone="warning">确认日晚于需求</DeliveryBadge> : null}
     {isCompletionUnverified ? <DeliveryBadge tone="warning">完成待核</DeliveryBadge> : null}
     {isConfirmed ? <DeliveryBadge tone="info">采购已确认</DeliveryBadge> : null}
     {row.arrival.kind === 'missing' && !isCompletionUnverified ? <DeliveryBadge tone="neutral">{missingLabel}</DeliveryBadge> : null}

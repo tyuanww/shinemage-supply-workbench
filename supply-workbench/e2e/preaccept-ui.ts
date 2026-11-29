@@ -607,33 +607,29 @@ async function checkLineColumns(page: Page) {
   await page.goto(address.href);
   const phaseHeader = page.getByRole('columnheader', { name: '阶段', exact: true }).first();
   const dueHeader = page.getByRole('columnheader', { name: '到货', exact: true });
-  const display = page.getByRole('button', { name: /^显\s*示$/ });
-  const columns = page.getByRole('button', { name: '列', exact: true });
+  const display = page.getByRole('button', { name: '显示设置', exact: true });
+  const menu = page.getByRole('menu', { name: '显示设置', exact: true });
   const exportLink = page.getByRole('link', { name: '导出 Excel', exact: true });
   const mobile = [];
   for (const width of [320, 340, 341, 390, 767]) {
     await page.setViewportSize({ width, height: 720 });
     await phaseHeader.waitFor();
     await dueHeader.waitFor({ state: width > 340 ? 'visible' : 'hidden' });
-    assert.equal(await columns.isVisible(), false);
     await display.click();
-    const menu = page.locator('.ant-popover').filter({ has: exportLink });
-    await menu.getByText('舒适', { exact: true }).waitFor();
-    assert.equal(await menu.getByRole('checkbox').count(), 0, `${width} 像素手机显示菜单使用固定列`);
+    await menu.getByRole('menuitemradio', { name: '舒适', exact: true }).waitFor();
+    assert.equal(await menu.getByRole('menuitemcheckbox').count(), 0, `${width} 像素手机显示菜单使用固定列`);
+    await page.keyboard.press('Escape');
     const headers = await downloadLineHeaders(page, exportLink);
     assert.deepEqual(headers, width > 340
       ? ['采购单号', '品名', '阶段', '下一到货', '卡了几天']
       : ['采购单号', '品名', '阶段', '卡了几天']);
     mobile.push({ width, headers });
-    await display.click();
   }
 
   await page.setViewportSize({ width: 768, height: 720 });
-  await columns.press('ArrowDown');
-  const menu = page.getByRole('menu', { name: '列', exact: true });
+  await display.press('ArrowDown');
   const phase = menu.getByRole('menuitemcheckbox', { name: '阶段', exact: true });
   await phase.waitFor();
-  assert.equal(await display.isVisible(), false);
   assert.equal(await phase.getAttribute('aria-checked'), 'false');
   await phaseHeader.waitFor({ state: 'hidden' });
   await phase.press('Space');
@@ -642,10 +638,10 @@ async function checkLineColumns(page: Page) {
   assert.equal(await phase.getAttribute('aria-checked'), 'true');
   await page.keyboard.press('Escape');
   await phase.waitFor({ state: 'hidden' });
-  assert.equal(await columns.evaluate((trigger) => trigger === document.activeElement), true);
+  assert.equal(await display.evaluate((trigger) => trigger === document.activeElement), true);
   const shown = await downloadLineHeaders(page, exportLink);
   assert.ok(shown.includes('阶段'));
-  await columns.click();
+  await display.click();
   await phase.click();
   await page.waitForURL((url) => url.searchParams.get('hide') === 'stage');
   await phaseHeader.waitFor({ state: 'hidden' });
@@ -1498,7 +1494,7 @@ async function saveOtherBatchView(page: Page): Promise<string> {
 async function openOrderSummary(page: Page) {
   const [response] = await Promise.all([
     page.waitForResponse((item) => new URL(item.url()).pathname === '/api/v1/lines/summary'),
-    page.getByRole('button', { name: '筛选结果概览', exact: true, expanded: false }).click(),
+    page.getByRole('button', { name: '查看分布', exact: true, expanded: false }).click(),
   ]);
   await page.getByRole('group', { name: '跟进中心筛选结果指标', exact: true }).waitFor();
   return response;

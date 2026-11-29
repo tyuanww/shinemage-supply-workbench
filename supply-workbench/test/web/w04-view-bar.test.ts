@@ -11,18 +11,18 @@ const COLUMNS = readDesk('lane=finished').columns;
 const SMALL = 'small';
 
 describe('跟进台视图条', () => {
-  it('常用视图和密度各有可识别的切换组，右侧有列和导出', () => {
+  it('常用视图和导出可直接使用，列和密度收在显示设置', () => {
     const html = render(LineViewBar, viewBarProps({}));
     expect(html).toContain('role="radiogroup" aria-label="常用视图"');
-    expect(html).toContain('role="radiogroup" aria-label="列表密度"');
     expect(html).toContain('我的逾期');
     expect(html).toContain('未建要货');
     expect(html).toContain('宜侬在途');
     expect(html).toContain('保存当前视图');
     expect(html).toContain('导出 Excel');
-    expect(html).toContain('>列<');
-    expect(html).toContain('紧凑');
-    expect(html).toContain('舒适');
+    expect(html).toContain('aria-haspopup="menu"');
+    expect(html).toContain('显示设置');
+    expect(html).not.toContain('紧凑');
+    expect(html).not.toContain('舒适');
   });
 });
 

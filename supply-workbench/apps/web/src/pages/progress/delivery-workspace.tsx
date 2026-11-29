@@ -1,14 +1,14 @@
-import type { Key, ReactNode, RefObject } from 'react';
-import { useSearchParams } from 'react-router';
+import { useState, type Key, type ReactNode, type RefObject } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { CalendarClock, CalendarDays, ChevronDown, ClipboardCheck, ClockArrowUp, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { localDate, weekStart, type LocalDate } from '@sw/domain';
 import { businessToday } from '../../features/follow-up/index.js';
 import { matchesProgressDrill, PROGRESS_STAYS, progressDrillKey, progressDrillLabel, readProgressDrill, type ProgressDrill, type ProgressInsight, type ProgressRow, type ProgressStay } from '../../features/progress/index.js';
-import { useShellViewport } from '../../features/shell/index.js';
+import { FilterSelect } from '../../shared/ui/filter-select.js';
 import { formatQuantity } from '../../shared/ui/format.js';
 import { ProcurementCutoff } from '../../shared/ui/procurement-cutoff.js';
 import { resetProgressPagination } from './store-query.js';
-import { ProgressOaFilter } from './store-order.js';
+import { progressOaOptions } from './store-order.js';
 import type { ProgressData } from './progress-load.js';
 import { DELIVERY_VIEWS, deliveryOrders, deliveryPeriod, readDeliveryWeek, type DeliveryOrder, type DeliveryPeriod, type DeliveryView } from './delivery-workspace-model.js';
 import { DeliveryResults } from './delivery-workspace-results.js';
@@ -16,9 +16,9 @@ import './delivery-workspace.css';
 
 const viewInfo = {
   expected: { icon: CalendarDays, tone: 'brand', basis: '按下一批采购确认日' },
-  required: { icon: CalendarClock, tone: 'info', basis: '有需求日，确认日未填' },
+  required: { icon: CalendarClock, tone: 'info', basis: '所选周有需求，确认日未填' },
   review: { icon: ClipboardCheck, tone: 'warning', basis: '批次、日期或店铺待核' },
-  late: { icon: ClockArrowUp, tone: 'danger', basis: '采购确认日晚于需求日' },
+  late: { icon: ClockArrowUp, tone: 'danger', basis: '确认到货日晚于工厂需求日' },
 } satisfies Record<DeliveryView, { readonly icon: typeof CalendarDays; readonly tone: string; readonly basis: string }>;
 
 type DeliveryWorkspaceProps = {
@@ -77,13 +77,19 @@ export function DeliveryWorkspace(props: DeliveryWorkspaceProps) {
   </div>;
 }
 
-function DeliveryControls(props: Pick<DeliveryWorkspaceProps, 'filters' | 'data' | 'insight' | 'oa' | 'stay' | 'drill' | 'setOa' | 'setStay' | 'setDrill'> & {
+type DeliveryOrderFilterProps = Pick<DeliveryWorkspaceProps, 'data' | 'insight' | 'oa' | 'stay' | 'drill' | 'setOa' | 'setStay' | 'setDrill'>;
+
+function DeliveryControls(props: DeliveryOrderFilterProps & {
+  readonly filters: ReactNode;
   readonly period: DeliveryPeriod;
   readonly onWeek: (value: LocalDate | null) => void;
 }) {
   const { period } = props;
-  const isPhone = useShellViewport().band === 'phone';
   return <section className="delivery-surface delivery-controls" aria-label="店铺交付筛选">
+    <header className="delivery-controls-heading">
+      <h2>店铺交付</h2>
+      <p>查成品订单什么时候到，以及哪笔还需要跟进。</p>
+    </header>
     <div className="delivery-controls-main">
       {props.filters}
       <label className="delivery-field">
@@ -99,21 +105,38 @@ function DeliveryControls(props: Pick<DeliveryWorkspaceProps, 'filters' | 'data'
       </div>
       <ProcurementCutoff />
     </div>
-    <details className="delivery-more-filters" data-phone={isPhone} open={isPhone ? undefined : true}>
-      <summary><SlidersHorizontal aria-hidden="true" size={16} /> 订单筛选 <ChevronDown aria-hidden="true" size={16} /></summary>
-      <div className="delivery-controls-secondary">
-        <span className="delivery-filter-label"><SlidersHorizontal aria-hidden="true" size={16} /> 订单筛选</span>
-        <ProgressOaFilter lines={[...props.data.lines.values()]} value={props.oa} onChange={props.setOa} />
-        <select aria-label="停留天数" value={props.stay ?? ''} onChange={(event) => {
-          props.setStay(PROGRESS_STAYS.find(({ bucket }) => bucket === event.currentTarget.value)?.bucket ?? null);
-        }}>
-          <option value="">全部停留</option>
-          {PROGRESS_STAYS.map(({ bucket, label }) => <option key={bucket} value={bucket}>{label}</option>)}
-        </select>
-        <DeliveryStageFilter insight={props.insight} drill={props.drill} onDrill={props.setDrill} />
-      </div>
-    </details>
+    <DeliveryMoreFilters {...props} />
   </section>;
+}
+
+function DeliveryMoreFilters(props: DeliveryOrderFilterProps) {
+  return <details className="delivery-more-filters">
+    <summary><SlidersHorizontal aria-hidden="true" size={16} /> 更多筛选 <ChevronDown aria-hidden="true" size={16} /></summary>
+    <div className="delivery-controls-secondary">
+      <DeliveryOaFilter data={props.data} oa={props.oa} setOa={props.setOa} />
+      <FilterSelect name="stay" aria-label="停留天数" value={props.stay ?? ''} onChange={(event) => {
+        props.setStay(PROGRESS_STAYS.find(({ bucket }) => bucket === event.currentTarget.value)?.bucket ?? null);
+      }}>
+        <option value="">全部停留</option>
+        {PROGRESS_STAYS.map(({ bucket, label }) => <option key={bucket} value={bucket}>{label}</option>)}
+      </FilterSelect>
+      <DeliveryStageFilter insight={props.insight} drill={props.drill} onDrill={props.setDrill} />
+    </div>
+  </details>;
+}
+
+function DeliveryOaFilter({ data, oa, setOa }: Pick<DeliveryOrderFilterProps, 'data' | 'oa' | 'setOa'>) {
+  const [search, setSearch] = useState('');
+  const term = search.trim().toLocaleLowerCase();
+  const choices = progressOaOptions([...data.lines.values()]).filter(({ value, label }) =>
+    value === '' || value === oa || label.toLocaleLowerCase().includes(term));
+  return <div className="delivery-oa-filter">
+    <input type="search" aria-label="搜索 OA 选项" placeholder="搜索 OA 编号" value={search} onChange={(event) => setSearch(event.target.value)} />
+    <FilterSelect name="oa" aria-label="OA 需求" value={oa ?? ''} onChange={(event) => setOa(event.currentTarget.value || null)}>
+      {choices.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+      {oa === null || choices.some(({ value }) => value === oa) ? null : <option value={oa}>{oa}</option>}
+    </FilterSelect>
+  </div>;
 }
 
 function DeliveryStageFilter({ insight, drill, onDrill }: Pick<DeliveryWorkspaceProps, 'insight' | 'drill'> & {
@@ -121,11 +144,11 @@ function DeliveryStageFilter({ insight, drill, onDrill }: Pick<DeliveryWorkspace
 }) {
   const selected = drill.kind === 'stage' ? drill.stage : null;
   const isAbsent = selected !== null && !insight.stages.some(({ key }) => key === selected);
-  return <select aria-label="订单阶段" value={selected === null ? '' : progressDrillKey(drill)} onChange={(event) => onDrill(readProgressDrill(event.currentTarget.value))}>
+  return <FilterSelect name="stage" aria-label="订单阶段" value={selected === null ? '' : progressDrillKey(drill)} onChange={(event) => onDrill(readProgressDrill(event.currentTarget.value))}>
     <option value="">全部阶段</option>
     {isAbsent ? <option value={progressDrillKey(drill)}>{progressDrillLabel(drill)}</option> : null}
     {insight.stages.map(({ key, label }) => <option key={key} value={`stage:${key}`}>{label}</option>)}
-  </select>;
+  </FilterSelect>;
 }
 
 function DeliveryMetrics({ orders, period, isReadable, view, onView }: {
@@ -167,8 +190,9 @@ function DeliveryResultHeading(props: Pick<DeliveryWorkspaceProps, 'isLoaded' | 
       </div>
       <div className="delivery-result-tools">
         {props.isReadable ? <button type="button" className="delivery-outline-action" aria-pressed={props.drill.kind === 'overdue'}
-          onClick={() => props.setDrill({ kind: 'overdue' })}>成品逾期未到 {props.overdue} 行</button> : null}
+          onClick={() => props.setDrill({ kind: props.drill.kind === 'overdue' ? 'all' : 'overdue' })}>成品逾期未到 {props.overdue} 行</button> : null}
         {props.hasFilters ? <button type="button" className="delivery-quiet-action" onClick={props.clearFilters}><RotateCcw size={14} aria-hidden="true" /> 清空筛选</button> : null}
+        <Link to="/today?view=arrivals" className="delivery-quiet-action">去在途待收</Link>
       </div>
     </div>
     {props.hasFilters ? <DeliveryActiveFilters {...props} /> : null}
@@ -190,8 +214,8 @@ function DeliveryActiveFilters({ view, period, oa, stay, drill }: Pick<DeliveryW
 function deliveryViewLabel(view: DeliveryView, { isCurrent }: DeliveryPeriod): string {
   switch (view) {
     case 'expected': return isCurrent ? '本周应到' : '当周应到';
-    case 'required': return isCurrent ? '本周有需求' : '当周有需求';
+    case 'required': return '需求待确认';
     case 'review': return '交付待核';
-    case 'late': return '排期晚于需求';
+    case 'late': return '确认日晚于需求';
   }
 }

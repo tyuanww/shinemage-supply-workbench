@@ -5,17 +5,12 @@
   container: stuck-board / inline-size;
 }
 
-.stuck-board__overview,
 .stuck-board__rail,
 .stuck-board__results {
   display: grid;
   gap: 1rem;
   min-inline-size: 0;
   align-items: start;
-}
-
-.stuck-board__overview {
-  gap: .75rem;
 }
 
 .stuck-metrics {
@@ -353,13 +348,7 @@
 
 @container stuck-board (min-width: 40rem) {
   .stuck-metrics {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-@container stuck-board (min-width: 52rem) {
-  .stuck-board__overview[data-has-priorities] {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
   }
 }
 

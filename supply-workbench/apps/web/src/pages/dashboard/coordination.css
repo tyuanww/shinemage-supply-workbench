@@ -6,7 +6,20 @@
 }
 
 .coordination-priority {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+
+.coordination-focus { padding: .875rem 1rem 1rem; }
+
+.coordination-focus h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.coordination-focus header > p {
+  margin: .25rem 0 .75rem;
+  color: var(--sw-color-text-secondary);
+  font-size: .8125rem;
 }
 
 .coordination-summary {

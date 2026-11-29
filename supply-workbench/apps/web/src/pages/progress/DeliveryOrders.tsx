@@ -1,5 +1,6 @@
 import { ProcurementStoreSchema, type ProcurementStore } from '@sw/contracts';
 import { deliveryBuyerOf, deliveryStoreOf, homeDeliveryRiskOf, useFollowUpSearch } from '../../features/follow-up/index.js';
+import { FilterSelect } from '../../shared/ui/filter-select.js';
 import { DeliveryRiskOrders } from './delivery-risk-orders.js';
 import { ProgressCurrent } from './progress-current.js';
 import { storeLabels, withProgressScope, withProgressStore } from './store-query.js';
@@ -41,21 +42,21 @@ function DeliveryScopeFields({ store, buyer, onStore, onBuyer }: {
   return <>
     <label className="delivery-field">
       <span>店铺</span>
-      <select aria-label="店铺" value={store ?? ''} onChange={(event) => {
+      <FilterSelect name="store" aria-label="店铺" value={store ?? ''} onChange={(event) => {
         const selection = ProcurementStoreSchema.safeParse(event.currentTarget.value);
         if (selection.success) onStore(selection.data);
       }}>
         {store === null ? <option value="" disabled>请选择店铺</option> : null}
         {Object.entries(storeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select>
+      </FilterSelect>
     </label>
     <label className="delivery-field">
       <span>范围</span>
-      <select aria-label="事项范围" value={buyer ?? ''} onChange={(event) => onBuyer(event.currentTarget.value === 'mine')}>
+      <FilterSelect name="scope" aria-label="事项范围" value={buyer ?? ''} onChange={(event) => onBuyer(event.currentTarget.value === 'mine')}>
         {buyer === null ? <option value="" disabled>请选择事项范围</option> : null}
         <option value="all">全部事项</option>
         <option value="mine">我的事项</option>
-      </select>
+      </FilterSelect>
     </label>
   </>;
 }

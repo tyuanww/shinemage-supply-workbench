@@ -27,17 +27,21 @@ export function matchingOa(line: OrderLineRow | undefined, oa: string | null): b
   return oa === null || oaKeys(line).includes(oa);
 }
 
+export function progressOaOptions(lines: readonly (OrderLineRow | undefined)[]) {
+  const keys = [...new Set(lines.flatMap(oaKeys))].sort();
+  return [{ value: '', label: '全部 OA' }, ...keys.map((key) => ({ value: key, label: key === UNKNOWN_OA ? '未关联 OA' : key }))];
+}
+
 export function ProgressOaFilter(props: {
   readonly lines: readonly (OrderLineRow | undefined)[];
   readonly value: string | null;
   readonly onChange: (value: string | null) => void;
 }) {
-  const keys = [...new Set(props.lines.flatMap(oaKeys))].sort();
   return (
     <Select
       aria-label="OA 需求"
       value={props.value ?? ''}
-      options={[{ value: '', label: '全部 OA' }, ...keys.map((key) => ({ value: key, label: key === UNKNOWN_OA ? '未关联 OA' : key }))]}
+      options={progressOaOptions(props.lines)}
       showSearch={{ optionFilterProp: 'label' }}
       style={progressFilterStyle}
       onChange={(value) => props.onChange(value === '' ? null : value)}

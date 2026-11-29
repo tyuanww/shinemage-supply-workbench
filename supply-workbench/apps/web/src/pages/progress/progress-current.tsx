@@ -50,7 +50,7 @@ export function ProgressCurrent({ filters, origin = 'progress', ...scope }: Prog
         isLoaded={isLoaded} error={error} retry={retry}
         selection={selection} emptyMessage={emptyMessage} />}
     {isLoaded ? <StoreGapSummary lines={oaRows.map((row) => data.lines.get(row.lineId))} /> : null}
-    {isLoaded ? <ArrivalMemos memos={memosForOa(data, oa)} /> : null}
+    {isLoaded && !isDelivery ? <ArrivalMemos memos={memosForOa(data, oa)} /> : null}
   </>;
 }
 
