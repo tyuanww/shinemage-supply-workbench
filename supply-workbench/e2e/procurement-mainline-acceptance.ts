@@ -254,7 +254,8 @@ async function checkScheduleRisk({ manager, origin, out, predecessor, fromItemId
       await riskTask.click();
       await manager.waitForURL((url) => url.searchParams.get('drawer') === 'task:' + fromItemId && url.searchParams.get('taskMode') === 'read');
       const task = manager.getByRole('dialog', { name: new RegExp(predecessor) });
-      await task.getByText('状态', { exact: true }).waitFor();
+      await task.getByText('阻塞', { exact: true }).waitFor();
+      assert.equal(await task.getByRole('group', { name: '任务操作' }).count(), 0);
       const returnControl = action === 'close' ? task.locator('.ant-drawer-footer').getByRole('button', { name: '关闭', exact: true })
         : task.getByRole('link', { name: '返回排期任务进度', exact: true });
       await returnControl.click();
