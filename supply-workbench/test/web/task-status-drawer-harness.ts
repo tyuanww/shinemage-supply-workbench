@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import type { WorkItemKind } from '../../packages/domain/src/index.js';
+import type { WorkItem } from '../../apps/web/src/features/today/index.js';
 import { installDrawerDom } from './task-status-drawer-dom.ts';
 
 installDrawerDom();
@@ -60,7 +60,7 @@ function exchangeOnly(item: Exchange): Exchange {
 }
 
 export function detail(input: {
-  readonly id: string; readonly title: string; readonly status: string; readonly kind?: WorkItemKind;
+  readonly id: string; readonly title: string; readonly status: string; readonly kind?: WorkItem['kind'];
   readonly dependenciesIn?: readonly unknown[];
 }): unknown {
   return {
