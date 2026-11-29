@@ -160,10 +160,11 @@ function sameForecast({ row, candidate, current }: {
 }): boolean {
   const sourceDate = candidate?.forecast;
   const { date, raw = '' } = current?.forecast ?? {};
+  if (raw.trim() !== row.arrival) return false;
   if (sourceDate?.date !== undefined) {
     return sourceDate.displayText.trim() === row.arrival && sourceDate.date === date;
   }
-  return date === undefined && raw.trim() === row.arrival;
+  return date === undefined;
 }
 
 async function main(args: readonly string[]): Promise<void> {

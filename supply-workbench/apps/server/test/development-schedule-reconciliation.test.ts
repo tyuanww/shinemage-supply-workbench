@@ -79,6 +79,16 @@ it('结构化字段变化以及将月份文本补成具体日均列为差异', (
   ]);
 });
 
+it('规范日期相同但进度页显示了不同的交期时仍列为差异', () => {
+  const input = fixture();
+  const projects = input.snapshot.projects.map(project => project.progress?.source?.row === 2
+    ? { ...project, progress: { ...project.progress, forecast: { raw: '2027/12/28', date: localDate('2026-12-08') } } }
+    : project);
+  expect(reconcileDevelopmentSchedule({ ...input, snapshot: { ...input.snapshot, projects } }).issues).toEqual([
+    { kind: 'fields_differ', row: 2, projectId: projects[0]?.id, fields: ['forecast'] },
+  ]);
+});
+
 it('拒绝越过签收业务日或原件摘要比对', () => {
   const input = fixture();
   expect(() => reconcileDevelopmentSchedule({ ...input, scope: { ...input.scope, workbookSha256: '0'.repeat(64) } })).toThrow('工作簿摘要');
