@@ -202,7 +202,7 @@ function HeaderStart(input: {
       <div className="shell-header-mobile-start">
         <HeaderMenuButton button={input.menuButton} />
         <BrandLink variant="mobile" />
-        <AcceptanceLabel />
+        <AcceptanceLabel compact />
       </div>
     );
   }
