@@ -1,4 +1,4 @@
-import { importCoverageOf, importSourceKey, type EntityId, type ImportCoverage, type TemplateId } from '@sw/domain';
+import { importCoverageOf, importSourceKey, type EntityId, type ImportBatch, type ImportCoverage, type TemplateId } from '@sw/domain';
 import type { StartImport, StartImportDeps } from '../boundary.js';
 import type { StartImportInput } from '../views.js';
 import type { ImportFingerprint, ImportTemplate } from '../../ports/import-template.js';
@@ -14,6 +14,7 @@ import { sha256Hex } from '../sha256.js';
 import { bomBaseline } from '../bom-baseline.js';
 import { previewConfirmedArrivals } from '../confirmed-arrival.js';
 import { prepareOwnerMapRows } from '../owner-map-review.js';
+import { factorySnapshotBaseline } from './factory-snapshots.js';
 
 export const makeStartImport =
   (deps: StartImportDeps): StartImport =>
@@ -25,7 +26,8 @@ export const makeStartImport =
     const at = deps.clock.now();
     const bytes = await readBytes(deps, input.fileId);
     const book = await deps.workbooks.read(bytes, nameOf(bytes));
-    const parsed = await parsedOf({ deps, input, template, book, at });
+    const preview = await parsedOf({ deps, input, template, book, at });
+    const { parsed } = preview;
     const images = await imagesOf({ deps, template, book });
     const facts = template.factsOf(parsed);
     const coverage = await trustedCoverage({ deps, input, parsedCoverage: parsed.coverage ?? 'full_snapshot', bytes, at });
@@ -33,7 +35,7 @@ export const makeStartImport =
       throw new ValidationFailedError(template.partialCoverageRejection, { field: 'coverage' });
     }
     const procurement = await procurementComparisonMetadata(parsed);
-    const started = { procurement, fingerprints: template.identityOf(parsed), failure: bomIdentityFailure(parsed) ?? structuralFailure(parsed), images, facts, parsed, coverage, bytes, book, at };
+    const started = { ...preview, procurement, fingerprints: template.identityOf(parsed), failure: bomIdentityFailure(parsed) ?? structuralFailure(parsed), images, facts, coverage, bytes, book, at };
     const batchId = deps.ids.next();
     await deps.uow.run((tx) => saveStarted({ tx, deps, input, actor, batchId, started }));
     return { importBatchId: batchId };
@@ -52,13 +54,18 @@ async function readBytes(deps: StartImportDeps, fileId: EntityId): Promise<Uint8
   return bytes;
 }
 
+type ParsedPreview = {
+  readonly parsed: ParsedImport;
+  readonly factorySnapshot: { readonly factorySnapshotBaseline?: string };
+};
+
 async function parsedOf(input: {
   readonly deps: StartImportDeps;
   readonly input: StartImportInput;
   readonly template: ImportTemplate;
   readonly book: Awaited<ReturnType<StartImportDeps['workbooks']['read']>>;
   readonly at: string;
-}): Promise<ParsedImport> {
+}): Promise<ParsedPreview> {
   if (input.template.id === 'bom-v1') {
     const parsed = input.template.parse(input.book, { uploadedAt: input.at, factoryPartyId: null });
     if (parsed.template !== 'bom-v1') throw new ImportTemplateUnknownError();
@@ -66,10 +73,10 @@ async function parsedOf(input: {
     const bomKeys = await input.deps.uow.run((tx) => tx.bomLines.listCurrentParts(barcodes));
     const diffed = input.template.diff(parsed, { ...input.template.existingFrom([]), bomKeys });
     if (diffed.template !== 'bom-v1') throw new ImportTemplateUnknownError();
-    return { ...diffed, bomBaseline: await bomBaseline(bomKeys) };
+    return { parsed: { ...diffed, bomBaseline: await bomBaseline(bomKeys) }, factorySnapshot: {} };
   }
   const context = await readContext(input);
-  return parseChosen({
+  const parsed = parseChosen({
     templates: input.deps.templates,
     templateId: input.input.template,
     book: input.book,
@@ -78,6 +85,7 @@ async function parsedOf(input: {
     ...(context.factoryName === null ? {} : { factoryNameRaw: context.factoryName }),
     existing: context.existing,
   });
+  return { parsed, factorySnapshot: context.factorySnapshot };
 }
 
 async function imagesOf(input: { readonly deps: StartImportDeps; readonly template: ImportTemplate; readonly book: Awaited<ReturnType<StartImportDeps['workbooks']['read']>> }): Promise<readonly { readonly rowNo: number; readonly slot: 'inner' | 'outer'; readonly sha256: string }[]> {
@@ -85,12 +93,11 @@ async function imagesOf(input: { readonly deps: StartImportDeps; readonly templa
   return input.template.mountImages(input.book, (imageBytes, fileName) => storeImage({ deps: input.deps, bytes: imageBytes, fileName }));
 }
 
-type Started = {
+type Started = ParsedPreview & {
   readonly fingerprints: readonly ImportFingerprint[];
   readonly failure: string | null;
   readonly images: readonly { readonly rowNo: number; readonly slot: 'inner' | 'outer'; readonly sha256: string }[];
   readonly facts: ReturnType<ImportTemplate['factsOf']>;
-  readonly parsed: ParsedImport;
   readonly procurement: Awaited<ReturnType<typeof procurementComparisonMetadata>>;
   readonly coverage: { readonly coverage: ImportCoverage; readonly attestationId?: string };
   readonly bytes: Uint8Array;
@@ -104,7 +111,7 @@ async function saveStarted(input: { readonly tx: StartImportStores; readonly dep
   const parsed = started.parsed.template === 'batch-confirmed-arrival-v1' ? await previewConfirmedArrivals(input.tx, started.parsed) : started.parsed;
   const batch = batchOf({ id: input.batchId, fileId: input.input.fileId, template: input.input.template, factoryPartyId: input.input.factoryPartyId ?? null, coverage: started.coverage.coverage, ...(started.coverage.attestationId === undefined ? {} : { coverageAttestationId: started.coverage.attestationId }), ...(started.parsed.candidateKeyVersion === undefined ? {} : { candidateKeyVersion: started.parsed.candidateKeyVersion }), at: started.at, actorId: input.actor.id, bytes: started.bytes.byteLength, sheets: started.book.sheets.map((sheet) => ({ name: sheet.name, hidden: sheet.hidden })), modifiedAt: started.book.source.modifiedAt ?? null, ignoredSheets: started.facts.ignoredSheets, pendingLinks: started.facts.codeLinks.length, codeLinks: started.facts.codeLinks, fingerprints: started.fingerprints, images: started.images, failure: started.failure });
   const factoryValidation = 'requiredSheetIssues' in parsed && started.failure === null ? { factoryRequiredSheetsValidated: true } : {};
-  await input.tx.imports.save({ ...batch, fileMeta: { ...batch.fileMeta, ...started.procurement, ...factoryValidation, ...bomReviewOf(parsed, started.failure) } });
+  await input.tx.imports.save({ ...batch, fileMeta: { ...batch.fileMeta, ...started.procurement, ...factoryValidation, ...started.factorySnapshot, ...bomReviewOf(parsed, started.failure) } });
   const rows = importRowsOf({ batchId: input.batchId, parsed, ids: input.deps.ids });
   const staged = parsed.template === 'owner-map-v1' ? await prepareOwnerMapRows({ tx: input.tx, actor: input.actor, rows }) : rows;
   for (const row of staged) await input.tx.imports.saveRow(row);
@@ -210,10 +217,13 @@ function nameOf(bytes: Uint8Array): string {
 
 async function readContext(input: { readonly deps: StartImportDeps; readonly template: ImportTemplate; readonly input: StartImportInput }) {
   return input.deps.uow.run(async (tx) => {
-    const fingerprints = await fingerprintsOf({ tx, template: input.template, input: input.input });
+    const sourceKey = importSourceKey({ template: input.template.id, factoryPartyId: input.input.factoryPartyId ?? null });
+    const active = await activePreviewBatches({ tx, template: input.template, input: input.input, sourceKey });
+    const fingerprints = active.flatMap((batch) => storedFingerprints(batch.fileMeta));
     const base = input.template.existingFrom(fingerprints);
     const poMaster = base.poMaster.length > 0 ? base.poMaster : await latestPoMaster(tx);
-    return { factoryName: await partyName(tx, input.input.factoryPartyId), existing: { ...base, poMaster } };
+    const factorySnapshot = sourceKey === null ? {} : { factorySnapshotBaseline: factorySnapshotBaseline(active) };
+    return { factoryName: await partyName(tx, input.input.factoryPartyId), existing: { ...base, poMaster }, factorySnapshot };
   });
 }
 
@@ -223,15 +233,16 @@ async function partyName(tx: StartImportStores, factoryPartyId: EntityId | undef
   return party === undefined ? null : party.displayName;
 }
 
-async function fingerprintsOf(input: { readonly tx: StartImportStores; readonly template: ImportTemplate; readonly input: StartImportInput }): Promise<readonly ImportFingerprint[]> {
-  const records: ImportFingerprint[] = [];
-  for (const batch of await input.tx.imports.list()) {
-    if (batch.status !== 'committed' || batch.template !== input.template.id) continue;
-    if (input.template.requiresFactory && batch.factoryPartyId !== (input.input.factoryPartyId ?? null)) continue;
-    if ((batch.supersededAt ?? null) !== null) continue;
-    records.push(...storedFingerprints(batch.fileMeta));
-  }
-  return records;
+async function activePreviewBatches(input: {
+  readonly tx: StartImportStores;
+  readonly template: ImportTemplate;
+  readonly input: StartImportInput;
+  readonly sourceKey: string | null;
+}): Promise<readonly ImportBatch[]> {
+  return (await input.tx.imports.list()).filter((batch) =>
+    batch.status === 'committed' && batch.template === input.template.id && batch.supersededAt == null
+    && (input.sourceKey === null || batch.sourceKey === input.sourceKey)
+    && (!input.template.requiresFactory || batch.factoryPartyId === (input.input.factoryPartyId ?? null)));
 }
 
 function storedFingerprints(value: unknown): ImportFingerprint[] {

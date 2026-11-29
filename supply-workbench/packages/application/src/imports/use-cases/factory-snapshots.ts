@@ -45,6 +45,23 @@ export async function factorySnapshotPredecessors(repo: ImportBatchRepository, b
     && (source === null ? item.factoryPartyId === batch.factoryPartyId : (item.supersededAt ?? null) === null));
 }
 
+export function factorySnapshotBaseline(batches: readonly ImportBatch[]): string {
+  return JSON.stringify(batches.map(({ id }) => id).sort());
+}
+
+export function assertFactorySnapshotPreviewCurrent(batch: ImportBatch, active: readonly ImportBatch[]): void {
+  if (batch.template !== 'factory-progress-v1') return;
+  const { fileMeta } = batch;
+  if (typeof fileMeta !== 'object' || fileMeta === null) return;
+  if ('factorySnapshotBaseline' in fileMeta && typeof fileMeta.factorySnapshotBaseline === 'string') {
+    if (fileMeta.factorySnapshotBaseline !== factorySnapshotBaseline(active)) {
+      throw new StateConflictError('factory_snapshot_preview_changed');
+    }
+  } else if ('sheets' in fileMeta) {
+    throw new StateConflictError('factory_snapshot_preview_required');
+  }
+}
+
 export async function retireFactorySnapshot(input: {
   readonly tx: CommitImportStores; readonly batch: ImportBatch; readonly at: string; readonly active: readonly ImportBatch[];
 }): Promise<void> {

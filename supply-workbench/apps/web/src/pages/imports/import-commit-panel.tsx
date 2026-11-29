@@ -4,14 +4,14 @@ import { Link, useLocation } from 'react-router';
 import type { ImportBatchSummary } from '@sw/contracts';
 import { continuationOf, type ImportContinuation, type ImportContinuationInput, type NextStep } from '../../features/imports/index.js';
 import { space } from '../../theme/tokens.js';
+import { factoryPartialPublicationText, type CommitFailure } from './import-commit-result.js';
 
 export type CommitRequest =
   | { readonly kind: 'idle' }
   | { readonly kind: 'pending' }
-  | { readonly kind: 'failed'; readonly message: string };
+  | CommitFailure;
 
 type CommitSummary = ImportContinuationInput & Pick<ImportBatchSummary, 'coverage'>;
-export const factoryPartialPublicationText = '这份工厂周报只涵盖部分范围，无法提交。请上传完整周报。';
 
 export function ImportCommitPanel(props: {
   readonly summary: CommitSummary;
@@ -21,8 +21,7 @@ export function ImportCommitPanel(props: {
 }) {
   const continuation = continuationOf(props.summary);
   const { canReviewAliases, pendingAliases } = props.summary;
-  const blockedReason = props.summary.template === 'factory-progress-v1' && props.summary.coverage === 'partial'
-    ? factoryPartialPublicationText : undefined;
+  const blockedReason = confirmationBlock(props.summary, props.request);
   return (
     <>
       <CommitAlert continuation={continuation} request={props.request} />
@@ -35,6 +34,12 @@ export function ImportCommitPanel(props: {
       {continuation.kind === 'committed' ? <StepList steps={continuation.steps} /> : null}
     </>
   );
+}
+
+function confirmationBlock(summary: CommitSummary, request: CommitRequest): string | undefined {
+  if (request.kind === 'expired') return request.message;
+  if (summary.template === 'factory-progress-v1' && summary.coverage === 'partial') return factoryPartialPublicationText;
+  return undefined;
 }
 
 function CommitAlert(props: { readonly continuation: ImportContinuation; readonly request: CommitRequest }) {
@@ -60,9 +65,10 @@ function ConfirmGate(props: {
   const isPending = props.request.kind === 'pending';
   const reasonId = useId();
   const reason = props.blockedReason ?? (props.continuation.enabled ? '可以确认导入' : `还剩 ${props.continuation.remaining} 个冲突`);
+  const tone = props.request.kind === 'expired' ? { type: 'danger' as const } : {};
   return (
     <Flex justify="space-between" align="center" wrap gap={space[2]}>
-      <Typography.Text id={reasonId} aria-live="polite">{reason}</Typography.Text>
+      <Typography.Text id={reasonId} aria-live="polite" {...tone}>{reason}</Typography.Text>
       <Button
         type="primary"
         loading={isPending}

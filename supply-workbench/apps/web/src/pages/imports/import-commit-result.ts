@@ -1,0 +1,36 @@
+import { ApiError, apiErrorMessage } from '../../shared/api/client.js';
+import { bomCommitFailureText } from './BomImportPreview.js';
+
+export type CommitFailure = { readonly kind: 'failed' | 'expired'; readonly message: string };
+
+export const factoryPartialPublicationText = '这份工厂周报只涵盖部分范围，无法提交。请上传完整周报。';
+
+const factoryPreviewConflicts = new Map([
+  ['factory_snapshot_preview_changed', '这家工厂的生效周报已更新。请重新上传文件并核对差异。'],
+  ['factory_snapshot_preview_required', '这份旧预览缺少核对依据。请重新上传工厂周报。'],
+]);
+
+const commitConflicts = new Map([
+  ['ARRIVAL_CONFIRM_DATE_CHANGED', '工作台确认日已变更。请重新导出并核对后再提交。'],
+  ['ARRIVAL_BATCH_RECEIVER_CHANGED', '该批次的收货方已变更。请重新导出并核对后再提交。'],
+  ['ARRIVAL_BATCH_IDENTITY_CHANGED', '批次 ID 与订单行或批次序号不符。请重新导出并核对后再提交。'],
+  ['ARRIVAL_BATCH_NOT_EDITABLE', '该批次已关闭或取消。请重新导出并核对。'],
+  ['ARRIVAL_BATCH_NOT_FOUND', '要货批次已不存在。请重新导出并核对。'],
+  ['po_master_preview', '成品来源已被另一批更新。请重新上传文件并核对后再提交。'],
+  ['candidate_key', '候选键已被另一批提交占用。请重新比对后再提交。'],
+  ['factory_partial_publication_unsupported', factoryPartialPublicationText],
+]);
+
+export function commitFailure(error: unknown): CommitFailure | undefined {
+  const state = error instanceof ApiError ? detailState(error.details) : undefined;
+  const expired = state === undefined ? undefined : factoryPreviewConflicts.get(state);
+  if (expired !== undefined) return { kind: 'expired', message: expired };
+  const conflict = state === undefined ? undefined : commitConflicts.get(state);
+  const message = conflict ?? bomCommitFailureText(state) ?? apiErrorMessage(error);
+  return message === undefined ? undefined : { kind: 'failed', message };
+}
+
+function detailState(details: unknown): string | undefined {
+  if (typeof details !== 'object' || details === null || !('state' in details)) return undefined;
+  return typeof details.state === 'string' ? details.state : undefined;
+}

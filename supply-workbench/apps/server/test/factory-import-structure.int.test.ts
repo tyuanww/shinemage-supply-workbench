@@ -121,6 +121,128 @@ it('旧部分覆盖暂存拒绝提交并保留两家工厂的生效快照', asyn
   }
 });
 
+it('同厂发布后拒绝过期预览，原样重传及其他工厂的预览仍可提交', async () => {
+  const { app, handle, close } = await openProcurementImport();
+  try {
+    const api = await procurementImportClient(app, handle);
+    const imports = importBatchRepository(handle.db);
+    const reports = factoryReportRepository(handle.db);
+    const factoryPartyId = 'factory-stale-preview';
+    const current = await uploadFactory({ api, factoryPartyId, delivered: 10 });
+    expect((await api.commit(current)).statusCode).toBe(200);
+    const old = await uploadFactory({ api, factoryPartyId, delivered: 20 });
+    const updatedFile = await detect(api, factoryWorkbook(30));
+    const first = await startFactory({ api, factoryPartyId, fileId: updatedFile });
+    const duplicate = await startFactory({ api, factoryPartyId, fileId: updatedFile });
+    const other = await uploadFactory({ api, factoryPartyId: 'factory-stale-other', delivered: 40 });
+
+    expect((await api.commit(first)).statusCode).toBe(200);
+    expect((await api.commit(other)).statusCode).toBe(200);
+    const replay = await api.commit(duplicate);
+    expect(replay.statusCode, replay.body).toBe(200);
+    expect(ImportBatchSummarySchema.parse(replay.json())).toMatchObject({ status: 'discarded', error: expect.stringContaining(first.id) });
+
+    const rejected = await api.commit(old);
+    expect({ status: rejected.statusCode, body: rejected.json() }).toMatchObject({
+      status: 409, body: { error: { code: 'STATE_CONFLICT', details: { state: 'factory_snapshot_preview_changed' } } },
+    });
+    expect(await imports.get(old.id)).toMatchObject({ status: 'parsed', committedAt: null });
+    const [oldRow] = await imports.listRows(old.id);
+    expect(oldRow?.rowNo).toBe(2);
+    expect(await reports.find(`${oldRow?.id}:report`)).toBeUndefined();
+    expect(await imports.get(first.id)).toMatchObject({ status: 'committed', supersededAt: null });
+    const [activeRow] = await imports.listRows(first.id);
+    expect(await reports.find(`${activeRow?.id}:report`)).toMatchObject({ raw: { qtyDeliveredFactory: { value: 30 } } });
+
+    const refreshed = await startFactory({ api, factoryPartyId, fileId: (await imports.get(old.id)).fileId });
+    expect((await api.commit(refreshed)).statusCode).toBe(200);
+    expect(await imports.get(first.id)).toMatchObject({ status: 'committed', supersededAt: expect.any(String) });
+    expect(await imports.get(other.id)).toMatchObject({ status: 'committed', supersededAt: null });
+    const [newRow] = await imports.listRows(refreshed.id);
+    expect(await reports.find(`${newRow?.id}:report`)).toMatchObject({ raw: { qtyDeliveredFactory: { value: 20 } }, rowNo: 2 });
+  } finally {
+    await close();
+  }
+});
+
+it('未记录生效版本的旧厂报预览必须重新上传，原回执可回读', async () => {
+  const { app, handle, close } = await openProcurementImport();
+  try {
+    const api = await procurementImportClient(app, handle);
+    const imports = importBatchRepository(handle.db);
+    const factoryPartyId = 'factory-old-preview';
+    const current = await uploadFactory({ api, factoryPartyId, delivered: 10 });
+    expect((await api.commit(current)).statusCode).toBe(200);
+    const draft = await uploadFactory({ api, factoryPartyId, delivered: 20 });
+    const batch = await imports.get(draft.id);
+    const { fileMeta } = batch;
+    if (typeof fileMeta !== 'object' || fileMeta === null) throw new Error('缺少上传文件元数据');
+    await imports.save({ ...batch, fileMeta: Object.fromEntries(Object.entries(fileMeta).filter(([key]) => key !== 'factorySnapshotBaseline')) });
+
+    const rejected = await api.commit(draft);
+    expect({ status: rejected.statusCode, body: rejected.json() }).toMatchObject({
+      status: 409, body: { error: { code: 'STATE_CONFLICT', details: { state: 'factory_snapshot_preview_required' } } },
+    });
+    const readback = await app.inject({ url: `/api/v1/imports/${current.id}`, headers: { cookie: api.cookie } });
+    expect(readback.statusCode, readback.body).toBe(200);
+    expect(ImportBatchSummarySchema.parse(readback.json())).toMatchObject({ status: 'committed', id: current.id });
+    expect(await imports.get(current.id)).toMatchObject({ supersededAt: null });
+  } finally {
+    await close();
+  }
+});
+
+it.skipIf(process.env.CG03_TEST_DATABASE_URL === undefined)('两份同厂预览并发提交只生效一份', async () => {
+  const { app, handle, close } = await openProcurementImport();
+  try {
+    const api = await procurementImportClient(app, handle);
+    const imports = importBatchRepository(handle.db);
+    const reports = factoryReportRepository(handle.db);
+    const factoryPartyId = 'factory-concurrent-preview';
+    const first = await uploadFactory({ api, factoryPartyId, delivered: 10 });
+    const second = await uploadFactory({ api, factoryPartyId, delivered: 20 });
+    const session = await handle.session();
+    const commands = [first, second];
+    let pending: Promise<Awaited<ReturnType<Client['commit']>>[]> | undefined;
+    try {
+      await session.exec('begin');
+      await session.exec("select pg_advisory_xact_lock(hashtextextended('supply.follow-up.factory-snapshot:factory-concurrent-preview', 0))");
+      pending = Promise.all(commands.map((batch) => api.commit(batch)));
+      void pending.catch(() => undefined);
+      await expect.poll(() => handle.exec(`
+        select exists (select 1 from pg_stat_activity where datname = current_database()
+          and wait_event = 'advisory' and query like '%supply.follow-up.factory-snapshot:%') as waiting
+      `)).toMatchObject({ rows: [{ waiting: true }] });
+    } finally {
+      await session.exec('rollback');
+      session.release();
+      await pending;
+    }
+    if (pending === undefined) throw new Error('未发起并发提交');
+    const responses = await pending;
+    const outcomes = responses.map(({ statusCode }) => statusCode);
+    expect([...outcomes].sort()).toEqual([200, 409]);
+    const winner = commands.find((_, index) => outcomes[index] === 200);
+    const loser = commands.find((_, index) => outcomes[index] === 409);
+    if (winner === undefined || loser === undefined) throw new Error('缺少提交结果');
+    expect(responses.find(({ statusCode }) => statusCode === 409)?.json()).toMatchObject({
+      error: { code: 'STATE_CONFLICT', details: { state: 'factory_snapshot_preview_changed' } },
+    });
+    expect(await imports.get(winner.id)).toMatchObject({ status: 'committed', supersededAt: null });
+    expect(await imports.get(loser.id)).toMatchObject({ status: 'parsed', committedAt: null });
+    const [winnerRow] = await imports.listRows(winner.id);
+    const [loserRow] = await imports.listRows(loser.id);
+    expect(await reports.find(`${winnerRow?.id}:report`)).toMatchObject({ importBatchId: winner.id, rowNo: 2 });
+    expect(await reports.find(`${loserRow?.id}:report`)).toBeUndefined();
+    expect(await handle.exec(`
+      select count(*)::int as commits from audit_log join import_batches on audit_log.entity_id = import_batches.id
+      where action = 'import.commit' and factory_party_id = 'factory-concurrent-preview'
+    `)).toMatchObject({ rows: [{ commits: 1 }] });
+  } finally {
+    await close();
+  }
+});
+
 function signCoverage({ fileId, template, factoryPartyId }: { readonly fileId: string; readonly template: string; readonly factoryPartyId: string | null }): string {
   const value = Buffer.from(JSON.stringify({
     attestationId: randomUUID(), template, factoryPartyId, sourceKey: importSourceKey({ template, factoryPartyId }),
@@ -141,6 +263,10 @@ async function simulateLegacyPreview({ db, id, missingFile }: { readonly db: App
 
 async function uploadFactory({ api, factoryPartyId, delivered, fault }: { readonly api: Client; readonly factoryPartyId: string; readonly delivered: number; readonly fault?: WorkbookFault }) {
   const fileId = await detect(api, factoryWorkbook(delivered, fault));
+  return startFactory({ api, factoryPartyId, fileId });
+}
+
+async function startFactory({ api, factoryPartyId, fileId }: { readonly api: Client; readonly factoryPartyId: string; readonly fileId: string }) {
   const started = await startFile(api, { fileId, template: 'factory-progress-v1', factoryPartyId });
   expect(started.statusCode, started.body).toBe(200);
   const batch = ImportBatchSummarySchema.parse(started.json());

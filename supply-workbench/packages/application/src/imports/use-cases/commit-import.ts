@@ -8,7 +8,7 @@ import { ImportHasConflictsError, StateConflictError } from '../../shared/errors
 import { retryOrderLineLock } from '../../shared/locked-order-lines.js';
 import { revisionOf, saveImportRevision } from './revision.js';
 import { refreshLineProjection } from '../../shared/line-projection.js';
-import { factorySnapshotPredecessors, FactorySnapshotReplayChanged, prepareFactorySnapshot, retireFactorySnapshot } from './factory-snapshots.js';
+import { assertFactorySnapshotPreviewCurrent, factorySnapshotPredecessors, FactorySnapshotReplayChanged, prepareFactorySnapshot, retireFactorySnapshot } from './factory-snapshots.js';
 import { refreshLatestImportPresence } from './po-presence.js';
 
 export const makeCommitImport =
@@ -89,6 +89,7 @@ async function applyImport({ tx, batch, rows, at, actor, executors }: {
   const executor = executors.find((item) => item.template === batch.template);
   if (executor === undefined) throw new Error(`没有提交执行器 ${batch.template}`);
   const active = await factorySnapshotPredecessors(tx.imports, batch);
+  assertFactorySnapshotPreviewCurrent(batch, active);
   const previous = batch.sourceKey == null ? undefined : active[0];
   const result = await executor.run({ tx, batch, rows, at, actor, ...(previous === undefined ? {} : { previousFactorySnapshotId: previous.id }) });
   await retireFactorySnapshot({ tx, batch, at, active });

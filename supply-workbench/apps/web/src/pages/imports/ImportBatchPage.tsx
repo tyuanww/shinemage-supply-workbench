@@ -3,7 +3,7 @@ import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { Alert, Button, Descriptions, Flex, Typography } from 'antd';
 import { ImportBatchSummarySchema, ProcurementStoreSchema, type ImportBatchSummary } from '@sw/contracts';
 import { importStatusLabel, templateIdLabel } from '@sw/domain';
-import { ApiError, apiErrorMessage, apiSend } from '../../shared/api/client.js';
+import { apiErrorMessage, apiSend } from '../../shared/api/client.js';
 import { useCanWrite } from '../../shared/actor.js';
 import { detailReturnState } from '../../shared/hooks/detail-return-focus.js';
 import { writeUrlState } from '../../shared/hooks/url-state.js';
@@ -13,13 +13,14 @@ import { SectionGroup } from '../../shared/ui/section.js';
 import { space } from '../../theme/tokens.js';
 import { BatchResult, ImportBatchBanner } from './import-batch-banner.js';
 import { ImportConflictPortal } from './ImportConflictPortal.js';
-import { commitSummary, factoryPartialPublicationText, ImportCommitPanel, type CommitRequest } from './import-commit-panel.js';
+import { commitSummary, ImportCommitPanel, type CommitRequest } from './import-commit-panel.js';
+import { commitFailure } from './import-commit-result.js';
 import { readImportConflictDrawer, writeImportConflictDrawer } from './import-conflict-drawer-url.js';
 import { ProcurementPreview } from './ProcurementPreview.js';
 import { StandaloneProcurementPreview } from './StandaloneProcurementPreview.js';
 import { ConfirmedArrivalPreview } from './ConfirmedArrivalPreview.js';
 import { OwnerMapPreview } from './OwnerMapPreview.js';
-import { BomImportPreview, bomCommitFailureText, canCommitBom } from './BomImportPreview.js';
+import { BomImportPreview, canCommitBom } from './BomImportPreview.js';
 import { useImportBatch } from './use-import-batch.js';
 import { ImportWorkflow } from './import-workflow.js';
 import { ImportSourceButton, ImportSourceDrawer } from './ImportSourceDrawer.js';
@@ -258,33 +259,6 @@ async function decide(input: {
   }
 }
 
-const arrivalConflictText = new Map([
-  ['ARRIVAL_CONFIRM_DATE_CHANGED', '工作台确认日已变更。请重新导出并核对后再提交。'],
-  ['ARRIVAL_BATCH_RECEIVER_CHANGED', '该批次的收货方已变更。请重新导出并核对后再提交。'],
-  ['ARRIVAL_BATCH_IDENTITY_CHANGED', '批次 ID 与订单行或批次序号不符。请重新导出并核对后再提交。'],
-  ['ARRIVAL_BATCH_NOT_EDITABLE', '该批次已关闭或取消。请重新导出并核对。'],
-  ['ARRIVAL_BATCH_NOT_FOUND', '要货批次已不存在。请重新导出并核对。'],
-]);
-
-export function commitFailureText(error: unknown): string | undefined {
-  const state = error instanceof ApiError ? detailState(error.details) : undefined;
-  const arrival = state === undefined ? undefined : arrivalConflictText.get(state);
-  if (arrival !== undefined) return arrival;
-  if (state === 'po_master_preview') {
-    return '成品来源已被另一批更新。请重新上传文件并核对后再提交。';
-  }
-  if (state === 'candidate_key') {
-    return '候选键已被另一批提交占用。请重新比对后再提交。';
-  }
-  if (state === 'factory_partial_publication_unsupported') return factoryPartialPublicationText;
-  return bomCommitFailureText(state) ?? apiErrorMessage(error);
-}
-
-function detailState(details: unknown): string | undefined {
-  if (typeof details !== 'object' || details === null || !('state' in details)) return undefined;
-  return typeof details.state === 'string' ? details.state : undefined;
-}
-
 async function commit(input: {
   readonly id: string;
   readonly revision: number;
@@ -299,9 +273,9 @@ async function commit(input: {
       setRequest: input.setRequest,
     });
   } catch (error) {
-    const message = commitFailureText(error);
-    if (message === undefined) throw error;
-    input.setRequest({ kind: 'failed', message });
+    const failure = commitFailure(error);
+    if (failure === undefined) throw error;
+    input.setRequest(failure);
   }
 }
 
