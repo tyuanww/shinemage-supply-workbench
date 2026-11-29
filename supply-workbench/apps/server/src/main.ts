@@ -15,6 +15,7 @@ import { composePlan } from './composition/plan.js';
 import { composePlatform, platformHealth } from './composition/platform.js';
 import { composeProductArchive, productAttachmentMaxBytes } from './composition/product-archive.js';
 import { directorSchedule } from './system/director-schedule.js';
+import { createShutdown } from './system/shutdown.js';
 import { composeReporting } from './composition/reporting.js';
 import { composeSearch } from './composition/search.js';
 import { composeToday } from './composition/today.js';
@@ -39,7 +40,22 @@ import type { PlatformApi } from './http/platform-api.js';
 
 export async function main(): Promise<void> {
   const config = loadConfig();
+  const shutdown = createShutdown();
+  try {
+    await start(config, shutdown);
+  } catch (error) {
+    try {
+      await shutdown.stop();
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], '工作台启动失败，关闭未完成', { cause: cleanupError });
+    }
+    throw error;
+  }
+}
+
+async function start(config: ReturnType<typeof loadConfig>, shutdown: ReturnType<typeof createShutdown>): Promise<void> {
   const handle = await createDb({ driver: 'pg', url: config.DATABASE_URL });
+  shutdown.defer(() => handle.close());
   await assertDatabaseConnected(handle.exec);
   const composed = composePlatform({
     db: handle.db,
@@ -48,26 +64,37 @@ export async function main(): Promise<void> {
     files: fileStoreWithProductWorkbookImages(config.UPLOAD_DIR, handle.db),
     health: () => platformHealth(handle.exec),
   });
-  const app = await httpApp({ config, db: handle.db, api: composed.api });
   const jobs = await startBoss(config.DATABASE_URL, config.TZ_BUSINESS);
-  const stop = async () => {
-    await app.close();
-    await jobs.stop();
-    await handle.close();
-  };
-  process.once('SIGTERM', () => {
-    void stop();
-  });
-  process.once('SIGINT', () => {
-    void stop();
-  });
+  shutdown.defer(() => jobs.stop());
+  const app = await httpApp({ config, db: handle.db, api: composed.api });
+  shutdown.defer(() => app.close());
+  const unbind = bindShutdownSignals(shutdown.stop);
   try {
     await registerJobs(jobs.scheduler, composed.triggers);
     await app.listen({ port: config.PORT, host: '0.0.0.0' });
   } catch (error) {
-    await stop();
+    unbind();
     throw error;
   }
+}
+
+function bindShutdownSignals(stop: () => Promise<void>): () => void {
+  let isObserving = false;
+  const unbind = () => {
+    process.off('SIGTERM', onSignal);
+    process.off('SIGINT', onSignal);
+  };
+  function onSignal() {
+    if (isObserving) return;
+    isObserving = true;
+    void stop().catch((error: unknown) => {
+      console.error(error);
+      process.exitCode = 1;
+    }).finally(unbind);
+  }
+  process.on('SIGTERM', onSignal);
+  process.on('SIGINT', onSignal);
+  return unbind;
 }
 
 export async function assertDatabaseConnected(exec: SqlExec): Promise<void> {
