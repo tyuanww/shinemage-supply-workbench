@@ -131,7 +131,7 @@ function orderFields(order: OrderLineRow | undefined): readonly (string | null)[
   return order === undefined ? [] : planningOrderFields(order);
 }
 
-function linkedLine(item: WorkItem): string | null {
+export function linkedLine(item: WorkItem): string | null {
   return item.orderLine?.id ?? item.batch?.orderLineId ?? (item.subjectType === 'order_line' ? item.subjectId : null);
 }
 

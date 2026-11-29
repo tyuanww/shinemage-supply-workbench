@@ -10,14 +10,14 @@ const views = {
 
 export type OverviewView = keyof typeof views;
 
-export function developmentOverviewViews({ requested, isManagement, isCoordinating, isPhone, isMine }: {
+export function developmentOverviewViews({ requested, isManagement, isCoordinating, isPhone }: {
   readonly requested: string | null; readonly isManagement: boolean; readonly isCoordinating: boolean;
   readonly isPhone: boolean; readonly isMine: boolean;
 }) {
   const legacyView = requested === 'cards' ? 'list' : requested;
   if (isCoordinating) return pickView(legacyView, { options: [views.list, views.gantt], fallback: 'list' });
-  if (isManagement) return pickView(legacyView === 'list' ? 'projects' : legacyView, { options: [views.projects, views.gantt], fallback: 'projects' });
-  const defaultView = isPhone ? 'list' : isMine ? 'projects' : 'gantt';
+  if (isManagement) return pickView(legacyView === 'list' ? 'projects' : legacyView, { options: [views.projects, views.gantt], fallback: isPhone ? 'projects' : 'gantt' });
+  const defaultView = isPhone ? 'list' : 'gantt';
   return pickView(legacyView, { options: [views.projects, views.list, views.gantt], fallback: defaultView });
 }
 

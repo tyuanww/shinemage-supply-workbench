@@ -243,7 +243,7 @@ function renderOverview({ nodes, search, isManagement = false, extraProjects = [
   const filters = readDevelopmentFilters(params);
   const projects = developmentProjects({ projects: [project(nodes), ...extraProjects], filters, period });
   const open = vi.fn();
-  mounted = mount(memoryRouter(element(DevelopmentOverview, { filters, open, period, projects, isManagement, isMine: !isManagement, params, today,
+  mounted = mount(memoryRouter(element(DevelopmentOverview, { data: { users: [] }, filters, open, period, projects, isManagement, isMine: !isManagement, params, today,
     clear: vi.fn(), write: vi.fn(), projectPath: (id: string) => ({ search: `${search}&developmentProject=${id}` }) }), `/progress/development?${search}`));
   return open;
 }

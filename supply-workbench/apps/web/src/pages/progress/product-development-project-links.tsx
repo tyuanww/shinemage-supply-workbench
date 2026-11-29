@@ -6,7 +6,7 @@ import { DevelopmentCoordinationTag, DevelopmentFollowUpValue } from './product-
 import { coordinationReasons, displayedProjectStages, projectStage, registeredFollowUpFacts, type DevelopmentCoordination } from './product-development-workflow.js';
 import { storeLabels } from './store-query.js';
 
-type ProjectLinkKind = 'list' | 'follow-up';
+type ProjectLinkKind = 'list' | 'follow-up' | 'card';
 
 export function developmentProjectLinkId(id: string, kind: ProjectLinkKind = 'list'): string {
   return `development-project-${kind}:${id}`;
@@ -23,8 +23,8 @@ export function DevelopmentProjectLink({ id, title, to, kind = 'list', children,
   const { state } = useLocation();
   const origin = typeof state === 'object' && state !== null ? state : {};
   return <Link id={developmentProjectLinkId(id, kind)} to={to} state={{ ...origin, developmentProjectOrigin: kind }} preventScrollReset
-    className="development-project-link development-list-project-link" aria-label={`打开项目 ${title}`} aria-describedby={describedBy}>
-    {children ?? '打开项目'}
+    className="development-project-link development-list-project-link" aria-label={`${kind === 'card' ? '查看项目详情' : '打开项目'} ${title}`} aria-describedby={describedBy}>
+    {children ?? (kind === 'card' ? '查看项目详情' : '打开项目')}
   </Link>;
 }
 

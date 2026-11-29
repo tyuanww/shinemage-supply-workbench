@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router';
 import type { ProcurementStore } from '@sw/contracts';
 import { localDate, type LocalDate } from '@sw/domain';
 import { businessToday } from '../../features/follow-up/index.js';
+import { useShellViewport } from '../../features/shell/index.js';
 import { TaskDrawer } from '../../features/plan/index.js';
 import { emptyScheduleFilters, readScheduleQuery, scheduleWindow, writeScheduleQuery, type ScheduleQuery, type ScheduleWindow } from '../../features/progress/index.js';
 import { useActorId, useCan } from '../../shared/actor.js';
@@ -175,6 +176,7 @@ type WorkspaceBody = {
 };
 
 function PlanningWorkspaceBody(props: WorkspaceBody): ReactNode {
+  const defaultDisplay = useShellViewport().band === 'phone' ? 'list' : 'gantt';
   const { nav, scope, keyword, query, window, today, resources, clear, write, toolbar, managementLink } = props;
   const { schedule, developmentLoad, developmentStore, detail, ordersLoad, lookup } = resources;
   const { orderDetail, groups, weekly, bucket, deliveryTasks } = usePlanningResults(props);
@@ -182,7 +184,7 @@ function PlanningWorkspaceBody(props: WorkspaceBody): ReactNode {
   return <>
     <PlanningResults {...{ groups, window, today, clear, keyword, query, lookup, toolbar, errors, managementLink, orderDetail }}
       kind={readPlanningKind(nav.params.get('planKind'))} onKind={(kind) => nav.write('planKind', kind === 'all' ? null : kind)}
-      display={planningDisplay(nav.params)} isWeekly={props.isWeekly} weeklyBucket={bucket}
+      display={planningDisplay(nav.params, defaultDisplay)} isWeekly={props.isWeekly} weeklyBucket={bucket}
       weeklySummary={weekly === null ? null : <WeeklyDeliverySummary delivery={weekly} bucket={bucket}
         onBucket={(bucket) => {
           const next = new URLSearchParams(nav.params);
@@ -192,7 +194,7 @@ function PlanningWorkspaceBody(props: WorkspaceBody): ReactNode {
           nav.update(next);
         }} />}
       resultState={planningResultState(props)} onClearStatus={() => write({ ...query, filters: { ...query.filters, status: null } })}
-      onDisplay={(value) => nav.write('planDisplay', value === 'gantt' ? null : value)}
+      onDisplay={(value) => nav.write('planDisplay', value)}
       onOpen={nav.open} onOpenOrder={nav.openOrder} selectedRow={nav.params.get('planSelected')}
       orderPage={planningOrderPage(nav.params.get('planOrderPage'))}
       onOrderPage={(page) => nav.write('planOrderPage', page === 1 ? null : String(page))} />

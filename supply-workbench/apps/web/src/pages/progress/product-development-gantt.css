@@ -94,11 +94,12 @@
 .development-gantt .planning-gantt-scroll { scroll-padding-inline-start: var(--development-gantt-sticky, 246px); }
 .development-gantt .planning-axis-day { flex-direction: column; gap: 0; min-block-size: 42px; white-space: nowrap; }
 
-@container (width < 1142px) {
+@container (width < 552px) {
   .development-gantt-pan { display: inline; }
 }
-@container (width < 1238px) {
-  .development-gantt-figure[data-period=month] .development-gantt-pan { display: inline; }
+.development-gantt-caption:has(> .development-gantt-pan:only-child) { display: none; }
+@container (width < 552px) {
+  .development-gantt-caption:has(> .development-gantt-pan:only-child) { display: flex; }
 }
 @container (width < 44rem) {
   .development-gantt .planning-gantt-scroll { --development-gantt-sticky: min(8.5rem, 44cqi); }
