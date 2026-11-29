@@ -47,6 +47,8 @@ curl --retry 10 --retry-delay 1 --retry-all-errors -fsS --max-time 5 http://127.
 acceptance_compose up -d backup
 ```
 
+如果杭州构建访问 Debian 默认源超时，可给 `acceptance_compose build` 传入 `--build-arg DEBIAN_MIRROR_HOST=mirrors.ustc.edu.cn`。先从构建环境确认该镜像能读取 Debian 主仓和安全更新仓。镜像仅改变下载主机，APT 继续校验 Debian 的软件包签名。
+
 合成环境由验收人员通过本机端口使用。先确认登录页和页面顶栏均显示「测试环境」，再开始上传样本。登录码可以选择任一合成角色，适合执行采购与审核权限用例。杭州多人验收使用另行分配的测试身份和获准的访问入口，按治理清单验证与正式环境的双向隔离。
 
 合成 Compose 根据 `SUPPLY_ACCEPTANCE_PORT` 为本站分配独立的 Cookie 和会话签名范围。独立启动的测试站可设置 `WORKBENCH_ACCEPTANCE_SESSION_SCOPE`，默认采用应用监听端口。恢复站与测试站使用不同范围及各自的 `SESSION_SECRET`。启用分离后，升级前的测试会话要重新登录。
