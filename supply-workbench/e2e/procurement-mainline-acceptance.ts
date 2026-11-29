@@ -952,7 +952,7 @@ export async function checkOrderLineNote({ page, manager, origin, out }: Scenari
   const followUp = page.getByRole('dialog', { name: '记跟进', exact: true });
   await followUp.getByText(/合成待催 250/).first().waitFor();
   await select(followUp.getByRole('combobox', { name: '类型', exact: true }), page, '备注');
-  await followUp.getByText('备注', { exact: true }).waitFor();
+  await followUp.getByTitle('备注', { exact: true }).waitFor();
   await followUp.getByLabel('内容', { exact: true }).fill(batchNote);
   assert.deepEqual(await recordOrderFollowUp(page, followUp.getByRole('button', { name: /^确\s*认$/ })), {
     orderLineId: batchedLineId, batchId, kind: 'note', text: batchNote,
