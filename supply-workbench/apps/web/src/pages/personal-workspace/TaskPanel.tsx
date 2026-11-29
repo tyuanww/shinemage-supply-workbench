@@ -1,9 +1,9 @@
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { CalendarOutlined, ProjectOutlined, UnorderedListOutlined } from '@ant-design/icons';
-import { Button, Card, Empty, Flex, Typography } from 'antd';
+import { Button, Empty, Typography } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { ViewSwitch } from '../../shared/ui/view-switch.js';
-import { fontSize, space } from '../../theme/tokens.js';
+import { fontSize } from '../../theme/tokens.js';
 import { TaskCalendar } from './TaskCalendar.js';
 import { allTaskFilters, hasTaskFilters, matchesTaskFilters, TaskControls, type TaskFilters } from './TaskControls.js';
 import { taskStyles } from './TaskStyles.js';
@@ -110,15 +110,15 @@ export function TaskPanel(props: TaskPanelProps) {
     filters, scope: props.scope, onChange: changeFilters, onClear: view === 'list' && tasks.length === 0 ? undefined : onClear,
   };
   return (
-    <Flex vertical gap={space[3]} className="personal-task-panel">
+    <div className="personal-task-panel">
       <style>{taskStyles}</style>
-      <Card size="small">
+      <div className="workbench-surface personal-task-surface">
         <TaskToolbar view={view} onView={setView} controls={controls} />
-      </Card>
+      </div>
       {props.overview}
-      <Card size="small">
+      <div className="workbench-surface personal-task-surface">
         <TaskResults view={view} month={month} onMonth={setMonth} data={{ ...props, tasks }} onClear={onClear} />
-      </Card>
-    </Flex>
+      </div>
+    </div>
   );
 }

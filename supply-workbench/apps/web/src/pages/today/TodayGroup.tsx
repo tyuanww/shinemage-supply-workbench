@@ -1,8 +1,7 @@
-import { Card, Flex, Tag, Typography } from 'antd';
+import { Tag, Typography } from 'antd';
 import type { ReactNode } from 'react';
 import type { GroupMode } from '../../features/today/index.js';
 import { ViewSwitch } from '../../shared/ui/view-switch.js';
-import { space } from '../../theme/tokens.js';
 
 export function TodayGrouping(props: {
   readonly label: string;
@@ -24,12 +23,12 @@ export function TodayGroup(props: {
   readonly action?: ReactNode;
   readonly children: ReactNode;
 }): ReactNode {
-  return <Card size="small" style={{ marginBottom: space[2] }} styles={{ title: { whiteSpace: 'normal', paddingBlock: space[1] } }}
-    title={<Flex className="today-touch" align="center" gap={space[1]} wrap>
-      <Typography.Title level={2} style={{ margin: 0, overflowWrap: 'anywhere' }}>{props.name}</Typography.Title>
-      {props.counts.map(({ label, count }) => <Tag key={label} style={{ marginInlineEnd: 0 }}>{label} {count}</Tag>)}
+  return <section className="workbench-surface today-group">
+    <header className="today-touch today-group-heading">
+      <Typography.Title level={2}>{props.name}</Typography.Title>
+      {props.counts.map(({ label, count }) => <Tag key={label}>{label} {count}</Tag>)}
       {props.action}
-    </Flex>}>
+    </header>
     {props.children}
-  </Card>;
+  </section>;
 }

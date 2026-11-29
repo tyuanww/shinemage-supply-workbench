@@ -1,4 +1,11 @@
+import { bg, border, brand, fontSize, radiusCard, space, text } from '../../theme/tokens.js';
+
 export const workspaceAssistantCss = `
+.today-assistant {
+  align-content: start;
+  padding: var(--sw-card-inset, ${space[3]}px);
+}
+
 .today-assistant h2,
 .today-assistant h3,
 .today-assistant dl,
@@ -7,13 +14,37 @@ export const workspaceAssistantCss = `
 }
 
 .today-assistant h2 {
-  font-size: var(--ant-font-size-lg);
+  font-size: ${fontSize.section}px;
 }
 
-.today-assistant .ant-card-head,
-.today-schedule-list .ant-card-head {
-  min-block-size: 56px;
-  padding-inline: var(--ant-padding);
+.today-assistant-heading {
+  display: flex;
+  align-items: center;
+  gap: ${space[1]}px;
+  padding-block-end: ${space[2]}px;
+  border-block-end: 1px solid ${border};
+}
+
+.today-assistant-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: ${radiusCard}px;
+  background: ${brand[100]};
+  color: ${brand[800]};
+}
+
+.today-schedule-list { padding: var(--sw-card-inset, ${space[3]}px); }
+
+.today-schedule-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: ${space[1]}px;
+  padding-block-end: ${space[2]}px;
+  border-block-end: 1px solid ${border};
 }
 
 .today-schedule-overview {
@@ -22,37 +53,32 @@ export const workspaceAssistantCss = `
   gap: 16px;
 }
 
-.today-schedule-list h2 {
+.today-schedule-heading h2 {
   margin: 0;
-  font-size: var(--ant-font-size-lg);
+  font-size: ${fontSize.section}px;
 }
 
 .today-assistant h3 {
-  color: var(--ant-color-text-secondary);
-  font-size: var(--ant-font-size-sm);
+  color: ${text.secondary};
+  font-size: ${fontSize.meta}px;
   font-weight: 600;
 }
 
 .today-assistant-hint {
-  margin: var(--ant-padding);
-  padding: var(--ant-padding-sm);
-  background: var(--ant-color-bg-layout);
-  border: 1px solid var(--ant-color-border-secondary);
-  border-radius: var(--ant-border-radius);
+  margin: ${space[2]}px 0 0;
+  padding: ${space[2]}px;
+  background: ${bg.muted};
+  border-radius: ${radiusCard}px;
 }
 
 .today-assistant-prompts,
 .today-assistant-waiting {
-  padding: var(--ant-padding);
+  margin-block-start: ${space[2]}px;
 }
 
 .today-assistant-prompts {
   display: grid;
   gap: var(--ant-padding-xs);
-}
-
-.today-assistant-hint + .today-assistant-prompts {
-  padding-block-start: 0;
 }
 
 .today-action-shortcuts.today-assistant .ant-btn {
@@ -77,10 +103,11 @@ export const workspaceAssistantCss = `
   padding-block: var(--ant-padding-xs);
 }
 
-.today-assistant-waiting:not(:first-child),
 .today-assistant-waiting dl > div + div {
-  border-block-start: 1px solid var(--ant-color-border-secondary);
+  border-block-start: 1px solid ${border};
 }
+
+.today-assistant-waiting { padding-block-start: ${space[2]}px; border-block-start: 1px solid ${border}; }
 
 .today-assistant-waiting dd {
   font-variant-numeric: tabular-nums;

@@ -1,5 +1,5 @@
 import { RightOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Empty, Flex, Result, Typography } from 'antd';
+import { Alert, Button, Empty, Flex, Result, Typography } from 'antd';
 import { useId, type CSSProperties, type ReactNode } from 'react';
 import { Link, useInRouterContext, useLocation, useSearchParams } from 'react-router';
 import { type GroupMode, type PlanBoardGroup, type PlanLoad, type PlanRow } from '../../features/today/index.js';
@@ -71,13 +71,14 @@ function ScheduleBody(props: ScheduleViewProps & { readonly selection: ScheduleS
   if (load.kind === 'ready' && (load.board.kind === 'groups' || load.unfilteredRows !== undefined)) {
     const matched = load.board.kind === 'groups' ? load.board.rows : [];
     return <ScheduleOverview rows={matched} completeRows={load.unfilteredRows ?? matched} selection={selection} onOpen={props.onOpen}>
-      <Card size="small" className="today-workspace-results today-schedule-list" title={<Flex align="center" justify="space-between" gap="small" wrap>
-        <Typography.Title level={2}>{props.isMine === true ? '我的任务清单' : '可见任务清单'}</Typography.Title>
-        <ScheduleControls {...props} />
-      </Flex>} styles={{ header: { paddingBlock: space[1] }, title: { whiteSpace: 'normal' }, body: { paddingBlock: space[0] } }}>
+      <section className="workbench-surface today-workspace-results today-schedule-list">
+        <header className="today-schedule-heading">
+          <Typography.Title level={2}>{props.isMine === true ? '我的任务清单' : '可见任务清单'}</Typography.Title>
+          <ScheduleControls {...props} />
+        </header>
         {load.board.kind === 'empty' ? <Empty description="当前筛选没有排期任务" />
           : load.board.groups.map((group) => <PlanGroupBlock key={group.key} group={group} focus={props.focus} onOpen={props.onOpen} />)}
-      </Card>
+      </section>
     </ScheduleOverview>;
   }
   return <>

@@ -1,11 +1,10 @@
-import { Alert, Button, Card, Empty, Flex, Typography } from 'antd';
+import { Alert, Button, Empty, Flex, Typography } from 'antd';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { CopyOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { ACTION_LANES, type ActionDetail, type BoardGroup, type BoardRow, type QuickAction } from '../../features/today/index.js';
 import { useCanWrite } from '../../shared/actor.js';
 import { fontSize, space } from '../../theme/tokens.js';
-import { surfaceStyle } from '../../shared/ui/page.js';
 import { ActionPagination, ActionResult, batchCopy, type ActionPageControls } from './ActionControls.js';
 import { ActionToolbar, type ActionToolbarProps } from './ActionToolbar.js';
 import type { ReceiptWork } from './TodayAgenda.js';
@@ -44,13 +43,13 @@ export function ActionBoard(props: ActionBoardProps): ReactNode {
   const displayed = useDisplayedResults(props);
   const layout = displayed ?? props;
   const isList = resultView(layout) === 'list';
-  const main = <Flex vertical className={isList ? 'today-action-main today-workspace-results today-list-panel' : 'today-action-main'}>
+  const main = <div className={isList ? 'workbench-surface today-action-main today-workspace-results today-list-panel' : 'workbench-surface today-action-main'}>
     <ActionView layout={layout} displayed={displayed} current={props} isList={isList} />
-  </Flex>;
+  </div>;
   return <section id="today-chase" className="today-jump-target" tabIndex={-1} aria-label="工作台待办">
     <style>{actionLayoutStyle}</style>
-    <Flex vertical gap={space[3]}>
-      <div className="today-action-controls" style={surfaceStyle()}>
+    <div className="today-actions">
+      <div className="workbench-surface today-action-controls">
         <ActionToolbar {...props} />
       </div>
       {props.summary}
@@ -58,11 +57,12 @@ export function ActionBoard(props: ActionBoardProps): ReactNode {
         label="调整行动清单与事项助手宽度" primary={main}
         secondary={layout.shortcuts === undefined ? undefined :
           <div className="today-action-assistant-slot" inert={displayed !== props}>{layout.shortcuts}</div>} />
-    </Flex>
+    </div>
   </section>;
 }
 
 const actionLayoutStyle = `
+  .today-actions { display: grid; gap: ${space[3]}px; min-inline-size: 0; }
   .today-action-controls > .today-toolbar { border-block-end: 0; }
   .today-action-controls > :is(.today-touch:not(.today-toolbar), [role="status"]) {
     padding: 0 ${space[2]}px ${space[1]}px;
@@ -134,7 +134,7 @@ function CalendarResults({ displayed, ...props }: ActionBoardProps & { readonly 
   const { page, asOf } = props;
   const day = resultDay(props) ?? asOf;
   const label = day === undefined ? undefined : `${day} ${dayjs(day).locale('zh-cn').format('dddd')}`;
-  return <Card size="small" className="today-workspace-results today-calendar-results" role="region"
+  return <section className="workbench-surface today-workspace-results today-calendar-results"
     aria-label={label === undefined ? '当日结果' : `${label} ${page?.inbox === 'scheduled' ? '已约跟进' : '待办'}`}>
     <Flex className="today-calendar-heading today-calendar-result-heading" align="center" gap="small" wrap>
       {day === undefined ? null : <Typography.Title className="today-calendar-desktop" level={2}><time dateTime={day}>{label}</time></Typography.Title>}
@@ -142,7 +142,7 @@ function CalendarResults({ displayed, ...props }: ActionBoardProps & { readonly 
         <ActionResult page={page} calendarCount={calendarResultTotal(props, page.paging.total)} />}
     </Flex>
     <ResultGroups page={page} displayed={displayed} />
-  </Card>;
+  </section>;
 }
 
 function calendarResultTotal(props: ActionBoardProps, total: number): number | null {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { TodayOrderLink } from '../../features/today/index.js';
-import { Button, Card, Flex, Pagination, Typography } from 'antd';
+import { Button, Flex, Pagination, Typography } from 'antd';
 import { HintBatchResultSchema, type TodayResponse } from '@sw/contracts';
 import { useCanWrite } from '../../shared/actor.js';
 import { apiErrorMessage, apiSend } from '../../shared/api/client.js';
@@ -69,9 +69,9 @@ export function pendingBatchCards(view: PendingBatchView, focus: string | null) 
     const id = pendingBatchRowId(row.orderLineId);
     return (
       <li key={id} className="today-jump-target" {...(index === 0 ? jumpTarget : {})}>
-        <article><Card className="today-row today-work-card today-batch-card" size="small" data-current={focus === id || undefined}>
+        <article className="workbench-surface today-row today-work-card today-batch-card" data-current={focus === id || undefined}>
           <PendingBatchItem row={row} view={view} />
-        </Card></article>
+        </article>
       </li>
     );
   });

@@ -1,4 +1,4 @@
-import { BorderBeam, Button, Card, Dropdown, Flex, Tooltip, Typography, type ButtonProps } from 'antd';
+import { BorderBeam, Button, Dropdown, Flex, Tooltip, Typography, type ButtonProps } from 'antd';
 import { CopyOutlined, EllipsisOutlined } from '@ant-design/icons';
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { actionIcon, actionReasonText, TodayOrderLink, type BoardRow, type QuickAction, type RowFace, type TodayOrderRef } from '../../features/today/index.js';
@@ -59,7 +59,7 @@ export function TodayRow(props: RowProps): ReactNode {
     </BorderBeam> : null}
   </div>;
   return props.isCard
-    ? <article aria-label={card.identity}><Card className="today-row today-work-card today-batch-card" size="small" {...state}>{content}</Card></article>
+    ? <article className="workbench-surface today-row today-work-card today-batch-card" aria-label={card.identity} {...state}>{content}</article>
     : <div className="today-row today-work-card today-batch-card today-grouped-row" role="group" aria-label={card.identity} {...state}>{content}</div>;
 }
 

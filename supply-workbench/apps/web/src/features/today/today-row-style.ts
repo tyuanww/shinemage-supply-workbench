@@ -6,7 +6,8 @@ export function todayRowCss(): string {
   return `
     .today-work-card { container: today-card / inline-size; }
     .today-kanban .today-row { max-inline-size: 49rem; }
-    .today-batch-card > .ant-card-body { padding: ${small}px ${regular}px; }
+    .today-batch-card:not(.today-grouped-row) > .today-row-layout { padding: ${small}px ${regular}px; }
+    .today-plan-card > .today-plan-summary { padding: ${medium}px var(--sw-card-inset, ${regular}px); }
     .today-row-layout, .today-row-facts, .today-row-details { display: grid; gap: ${tiny}px; min-inline-size: 0; }
     .today-row-layout { gap: ${small}px ${medium}px; align-items: center; }
     .today-row-facts .today-row-title { margin: 0; min-inline-size: 0; font-size: ${fontSize.body}px; line-height: 1.4; }
@@ -41,12 +42,12 @@ const responsiveRows = `
     }
     @container today-card (min-width: 46rem) {
       .today-list-panel .today-row-layout { grid-template-columns: minmax(0, 1fr) 12rem 10.5rem; }
-      .today-list-panel .today-batch-card > .ant-card-body {
-        display: grid; align-content: center; min-block-size: 76px;
+      .today-list-panel .today-batch-card:not(.today-grouped-row) > .today-row-layout {
+        align-content: center; min-block-size: 76px;
       }
     }
     @container today-card (max-width: 34.999rem) {
-      .today-batch-card > .ant-card-body { padding-inline: ${medium}px; }
+      .today-batch-card:not(.today-grouped-row) > .today-row-layout { padding-inline: ${medium}px; }
       .today-row-layout { grid-template-columns: minmax(0, 1fr) auto; }
       .today-row-facts { grid-column: 1 / -1; }
       .today-row-actions { grid-column: 2; align-self: end; max-inline-size: 10.5rem; }
