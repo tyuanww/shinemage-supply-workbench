@@ -157,6 +157,11 @@ export type AddProductImageInput = {
   readonly slot: ImageSlot;
   readonly file: { readonly bytes: Uint8Array; readonly fileName: string; readonly mime: string };
 };
+export type CreateProductInput = Omit<UpdateProductInput, 'productId' | 'skuName'> & {
+  readonly skuName: string;
+  readonly barcodeRaw: string;
+  readonly images: Readonly<Partial<Record<ImageSlot, AddProductImageInput['file']>>>;
+};
 export type HideProductImageInput = { readonly productId: string; readonly imageId: string; readonly reason: string };
 export type SetProductContactsInput = {
   readonly productId: ProductId;

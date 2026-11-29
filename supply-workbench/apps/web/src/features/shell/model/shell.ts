@@ -171,6 +171,7 @@ function allows(input: { readonly gate: PageGate; readonly roles: readonly Role[
   if (input.gate === 'oversight') return hasOversight(input.roles);
   if (input.gate === 'imports') return can({ roles: input.roles }, 'imports.read');
   if (input.gate === 'review') return can({ roles: input.roles }, 'master.review');
+  if (input.gate === 'product-maintenance') return can({ roles: input.roles }, 'products.maintain');
   return can({ roles: input.roles }, 'admin');
 }
 

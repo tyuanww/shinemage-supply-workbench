@@ -9,9 +9,10 @@ const allowed = {
   imports: ['buyer', 'reviewer', 'admin'],
   review: ['reviewer', 'admin'],
   admin: ['admin'],
+  'product-maintenance': ['reviewer', 'admin'],
 } satisfies Record<PageGate, readonly Role[]>;
 
-it.each(['always', 'oversight', 'imports', 'review', 'admin'] satisfies PageGate[])('%s 页面按角色门禁开放', (gate) => {
+it.each(['always', 'oversight', 'imports', 'review', 'admin', 'product-maintenance'] satisfies PageGate[])('%s 页面按角色门禁开放', (gate) => {
   const openRoles: readonly Role[] = allowed[gate];
   for (const role of allowed.always) {
     expect(routeAccess({ roles: [role], gate }), role).toBe(openRoles.includes(role) ? 'open' : 'forbidden');

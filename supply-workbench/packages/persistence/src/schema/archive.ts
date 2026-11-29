@@ -1,7 +1,7 @@
 import type { WorkbookSession } from '@sw/application';
-import type { Product } from '@sw/domain';
+import type { Product, ProductVersionSource, StoredProductVersionSnapshot } from '@sw/domain';
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
 import { at, day, id, qty, timestamps } from './columns.js';
 
 function meta() {
@@ -92,6 +92,24 @@ export const productArchiveOwners = pgTable(
   ],
 );
 
+export const productArchiveVersions = pgTable('product_archive_versions', {
+  productId: text('product_id').notNull().references(() => products.id, { onDelete: 'cascade' }),
+  version: integer('version').notNull(),
+  createdAt: at('created_at').notNull(),
+  actorId: text('actor_id'),
+  actorName: text('actor_name'),
+  source: text('source').$type<ProductVersionSource>().notNull(),
+  restoredFrom: integer('restored_from'),
+  transactionId: bigint('transaction_id', { mode: 'bigint' }).notNull(),
+  snapshot: jsonb('snapshot').$type<StoredProductVersionSnapshot>().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.productId, table.version] }),
+  foreignKey({ columns: [table.productId, table.restoredFrom], foreignColumns: [table.productId, table.version] }),
+  check('product_archive_versions_version_check', sql`${table.version} > 0`),
+  check('product_archive_versions_source_check', sql`${table.source} in ('baseline', 'manual', 'excel', 'restore', 'import')`),
+  check('product_archive_versions_check', sql`(${table.source} = 'restore') = (${table.restoredFrom} is not null) and (${table.restoredFrom} is null or ${table.restoredFrom} < ${table.version})`),
+]);
+
 export const productWorkbookImports = pgTable(
   'product_workbook_imports',
   {
@@ -117,7 +135,10 @@ export const productImages = pgTable('product_images', {
   hiddenAt: at('hidden_at'),
   hiddenBy: text('hidden_by'),
   hiddenReason: text('hidden_reason'),
-}, (table) => [index('product_images_visible_file').on(table.fileId).where(sql`${table.hiddenAt} IS NULL`)]);
+}, (table) => [
+  index('product_images_visible_file').on(table.fileId).where(sql`${table.hiddenAt} IS NULL`),
+  index('product_images_version_snapshot').on(table.productId, table.slot, table.order, table.id).where(sql`${table.hiddenAt} IS NULL AND ${table.slot} IN ('inner', 'outer')`),
+]);
 
 export const productContacts = pgTable(
   'product_contacts',

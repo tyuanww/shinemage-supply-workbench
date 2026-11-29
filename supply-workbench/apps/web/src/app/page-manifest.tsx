@@ -1,4 +1,5 @@
 import { ProductOriginReturn } from '../pages/products/product-journey.js';
+import { catalogViewOf } from '../pages/products/product-catalog-url.js';
 import { settingsSection, settingsSectionLabels } from '../pages/settings/settings-section.js';
 import { productSection, productSectionLabels } from '../pages/products/product-section.js';
 import type { ReactNode } from 'react';
@@ -12,6 +13,7 @@ import { ImportCenter } from '../pages/imports/ImportCenter.js';
 import { LineDetailPage } from '../pages/lines/detail/LineDetailPage.js';
 import { LineListPage } from '../pages/lines/list/LineListPage.js';
 import { MasterPage, PartyPage } from '../pages/master/MasterPage.js';
+import { ProductCreatePage } from '../pages/products/ProductCreatePage.js';
 import { ProductDetailPage, ProductListPage } from '../pages/products/ProductPages.js';
 import { ProgressPage } from '../pages/progress/ProgressPage.js';
 import { ReportDetailPage, ReportPrintPage } from '../pages/reports/ReportPages.js';
@@ -59,7 +61,8 @@ export const PAGE_MANIFEST: readonly PageManifestEntry[] = [
   { path: '/reports/:id', nav: null, breadcrumb: '周报详情', gate: 'oversight', element: <ReportDetailPage /> },
   { path: '/reports/:id/print', nav: null, gate: 'oversight', standalone: true, element: <ReportPrintPage /> },
   { path: '/parties/:id', nav: null, breadcrumb: '主体详情', element: <PartyPage /> },
-  { path: '/products', nav: { label: '产品档案' }, gate: 'always', element: <ProductListPage /> },
+  { path: '/products', nav: { label: '产品档案' }, gate: 'always', breadcrumb: (params) => [catalogViewOf(params.get('view')).label], element: <ProductListPage /> },
+  { path: '/products/new', nav: null, gate: 'product-maintenance', menuParent: '/products', breadcrumb: '新建产品', element: <ProductCreatePage /> },
   { path: '/products/:id', nav: null, breadcrumb: (params) => ['产品详情', productSectionLabels[productSection(params)]], element: <ProductDetailPage /> },
   { path: '/imports', nav: { label: '导入与审核' }, gate: 'imports', element: <ProductOriginReturn><ImportCenter /></ProductOriginReturn> },
   { path: '/imports/:id', nav: null, breadcrumb: '导入批次', gate: 'imports', menuParent: '/imports', element: <ProductOriginReturn><ImportBatchPage /></ProductOriginReturn> },

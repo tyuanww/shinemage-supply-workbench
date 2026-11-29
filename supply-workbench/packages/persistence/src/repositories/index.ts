@@ -39,7 +39,7 @@ export function placeholderStores(): UnitOfWorkStores {
     factoryReports: { get: p02, getForDemandGeneration: p02, demandSourcesAtGeneration: p02, find: p02, lockSnapshotSource: p02, lockReportSources: p02, effectiveReportOwners: p02, lockSnapshotOrders: p02, save: p02, linkUnassignedTransit: p02, listByCodeNorm: p02, lockRelinkRows: p02 },
     imports: { get: p02, find: p02, save: p02, list: p02, listRows: p02, saveRow: p02 },
     products: { get: p03, find: p03, save: p03 },
-    productImages: { get: p03, listByProduct: p03, save: p03 },
+    productImages: { get: p03, isVisible: p03, listByProduct: p03, save: p03 },
     productContacts: { listByProduct: p03, replaceRole: p03 },
     bomLines: { replace: p03 },
     weeklyReports: { get: p03, find: p03, findCurrent: p03, list: p03, replaceCurrent: p03, appendExport: p03 },

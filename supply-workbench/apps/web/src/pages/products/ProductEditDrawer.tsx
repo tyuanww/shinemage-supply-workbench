@@ -157,12 +157,12 @@ function WorkbookUpload({ editor, createOnly }: { readonly editor: WorkbookEdito
     <p>{createOnly
       ? '用产品条码和 SKU 名称新建产品。已有完整条码请打开对应商品详情，选择「更新此产品」。'
       : '两张表只接受上方的完整条码。档案字段留空时保留原值。'}</p>
-    <Button htmlType="button" icon={<DownloadOutlined />} loading={editor.isDownloading} disabled={editor.busy !== null}
+    <Button htmlType="button" icon={<DownloadOutlined aria-hidden />} loading={editor.isDownloading} disabled={editor.busy !== null}
       onClick={() => { void editor.download(); }}>下载 Excel 模板</Button>
     <Attachments name="file" getDropContainer={inlineDropOnly} maxCount={1} accept=".xlsx" multiple={false} disabled={editor.busy !== null}
       classNames={{ root: 'dossier-workbook-attachments', placeholder: 'dossier-workbook-dropzone' }}
       overflow="wrap" items={editor.file === null ? [] : [{ uid: 'workbook', name: editor.file.name, size: editor.file.size, icon: 'excel' }]}
-      placeholder={{ icon: <InboxOutlined />, title: '选择或拖入 Excel 文件', description: '每次导入一份 .xlsx 工作簿' }}
+      placeholder={{ icon: <InboxOutlined aria-hidden />, title: '选择或拖入 Excel 文件', description: '每次导入一份 .xlsx 工作簿' }}
       beforeUpload={(file) => { editor.chooseFile(file); return Upload.LIST_IGNORE; }}
       onRemove={() => { editor.newFile(); return false; }} />
   </>;

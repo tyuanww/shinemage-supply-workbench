@@ -20,6 +20,7 @@ export { importBatchRepository } from './repositories/import-batches.js';
 export { factoryReportRepository } from './repositories/factory-reports.js';
 export { productRepository, productImageRepository, productContactRepository, bomLineRepository, replaceBomLines } from './repositories/products.js';
 export { productQueries } from './queries/product-archive/index.js';
+export { productVersionRepository } from './repositories/product-archive-versions.js';
 export { productArchiveOwnerRepository } from './repositories/product-archive-owners.js';
 export { searchQueries } from './queries/search/index.js';
 export { reportingQueries } from './queries/reporting/index.js';

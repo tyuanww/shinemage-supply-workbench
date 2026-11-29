@@ -1,0 +1,171 @@
+.dossier-hero-rail {
+  --rail-gap: 14px;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  border: 1px solid var(--sw-card-border);
+  border-radius: 16px;
+  background: var(--ant-color-bg-container);
+  overflow: clip;
+}
+
+.dossier-hero-rail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 12px 14px;
+}
+
+.dossier-hero-rail-head h2.ant-typography {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.dossier-hero-controls { display: flex; gap: 4px; }
+
+.dossier-hero-control {
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sw-color-text-secondary);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+@media (hover: hover) {
+  .dossier-hero-control:hover {
+    background: var(--sw-color-brand-100);
+    color: var(--sw-color-text-primary);
+  }
+}
+
+.dossier-hero-control:active {
+  background: var(--sw-color-brand-200);
+  color: var(--sw-color-text-primary);
+}
+
+.dossier-hero-control:focus-visible {
+  outline: 2px solid var(--sw-color-primary-hover);
+  outline-offset: 2px;
+}
+.dossier-hero-direction { transform: rotate(-90deg); }
+
+.dossier-hero-track {
+  position: relative;
+  display: flex;
+  flex: 1 0 auto;
+  gap: var(--rail-gap);
+  min-inline-size: 0;
+  margin: 0 0 14px;
+  padding: 4px 0;
+  list-style: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overflow-anchor: none;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.dossier-hero-track::-webkit-scrollbar { display: none; }
+.dossier-hero-track > li {
+  flex: 0 0 min(78%, max(248px, 59%));
+  min-inline-size: 0;
+  block-size: clamp(206px, 33cqi, 236px);
+}
+.dossier-hero-track[data-single="true"] { justify-content: center; }
+.dossier-hero-track > li > div { block-size: 100%; }
+
+.dossier-hero-preview {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  block-size: 100%;
+  padding: 8px;
+  gap: 8px;
+  border: 1px solid var(--sw-card-border);
+  border-radius: 13px;
+  background: var(--ant-color-bg-container);
+  color: var(--sw-color-text-primary);
+}
+.dossier-hero-preview:hover {
+  border-color: var(--sw-color-primary-hover);
+  color: var(--sw-color-text-primary);
+}
+.dossier-hero-preview:focus-visible { outline: 2px solid var(--sw-color-primary-hover); outline-offset: -2px; }
+.dossier-hero-preview :is(.dossier-showcase-cover, .dossier-showcase-placeholder) {
+  block-size: 100%;
+  min-block-size: 0;
+  aspect-ratio: auto;
+  border: 0;
+  background: var(--sw-color-background-muted);
+}
+.dossier-hero-preview .dossier-showcase-cover { padding: 8px; }
+.dossier-hero-preview-copy {
+  display: grid;
+  gap: 3px;
+  min-inline-size: 0;
+  padding: 0 3px 1px;
+}
+.dossier-hero-preview-copy b,
+.dossier-hero-preview-spec {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dossier-hero-preview-copy b { font-size: 14px; font-weight: 650; }
+.dossier-hero-preview-spec { color: var(--sw-color-text-secondary); font-size: 12px; }
+.dossier-hero-preview-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 28px;
+  margin-block-start: 3px;
+  padding-inline: 8px;
+  border-radius: 6px;
+  background: var(--sw-color-background-muted);
+  color: var(--sw-color-text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.dossier-hero-preview:hover .dossier-hero-preview-action { background: var(--sw-color-brand-100); }
+.dossier-hero-status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@container product-hero (min-width: 820px) {
+  .dossier-hero-direction { transform: none; }
+  .dossier-hero-track {
+    --rail-card-height: clamp(234px, 24cqi, 282px);
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    min-block-size: calc(var(--rail-card-height) + 66px);
+    margin: 0;
+    padding: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-x: auto;
+    overscroll-behavior-y: contain;
+  }
+  .dossier-hero-track > li {
+    flex: 0 0 var(--rail-card-height);
+    inline-size: min(83%, 256px);
+    block-size: var(--rail-card-height);
+  }
+}
+
+@media (pointer: coarse) {
+  .dossier-hero-control { inline-size: 44px; block-size: 44px; }
+}

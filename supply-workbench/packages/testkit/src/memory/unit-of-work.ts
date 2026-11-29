@@ -189,10 +189,14 @@ function purchaseOrderRepository(box: MemoryBox): PurchaseOrderRepository {
   };
 }
 
-function productImageRepository(box: MemoryBox) {
+function productImageRepository(box: MemoryBox): UnitOfWorkStores['productImages'] {
   const repo = idRepository(() => box.current.productImages, '产品图片');
   return {
     ...repo,
+    async isVisible({ productId, imageId, fileId }) {
+      const image = box.current.productImages.get(imageId);
+      return image !== undefined && image.productId === productId && image.fileId === fileId && image.hiddenAt === null;
+    },
     async listByProduct(productId: string) {
       return [...box.current.productImages.values()].filter((row) => row.productId === productId);
     },

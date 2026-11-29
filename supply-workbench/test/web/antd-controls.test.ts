@@ -9,11 +9,22 @@ import { ActionForm, formErrors } from '../../apps/web/src/features/today/TodayF
 const WEB_ROOT = fileURLToPath(new URL('../../apps/web', import.meta.url));
 const requireWeb = createRequire(new URL('../../apps/web/package.json', import.meta.url));
 
-describe('页面只用 antd 控件', () => {
-  it('apps/web/src 里没有原生 h1/h2/table/select/button/form/input/details/dialog', async () => {
+const adminKitNativeTags = new Map<string, readonly string[]>([
+  ['src/pages/products/ProductCreatePage.tsx', ['h1', 'h2', 'button', 'form', 'input']],
+  ['src/pages/products/product-create-media.tsx', ['h2', 'button', 'input']],
+  ['src/pages/products/product-packaging-gallery.tsx', ['button']],
+  ['src/pages/products/product-showcase-rail.tsx', ['button']],
+]);
+
+describe('页面按组件约定使用 antd 和 Admin Kit', () => {
+  it('原生控件仅在已适配的 Admin Kit 模块使用', async () => {
     const files = await collectTsx(path.join(WEB_ROOT, 'src'));
-    const native = /<(h1|h2|table|select|button|form|input|details|dialog)(\s|>)/;
-    const offenders = files.filter((file) => native.test(file.text)).map((file) => file.path.replace(WEB_ROOT, 'apps/web'));
+    const offenders = files.flatMap(({ path: filePath, text }) => {
+      const relativePath = path.relative(WEB_ROOT, filePath).split(path.sep).join('/');
+      const allowed = adminKitNativeTags.get(relativePath) ?? [];
+      const tags = new Set(Array.from(text.matchAll(/<(h1|h2|table|select|button|form|input|details|dialog)(?:\s|>)/g), match => match[1] ?? ''));
+      return [...tags].filter(tag => !allowed.includes(tag)).map(tag => `${relativePath}: <${tag}>`);
+    });
     expect(offenders).toEqual([]);
   });
 

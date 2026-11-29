@@ -1,4 +1,4 @@
-import { and, eq, inArray, ne, notExists, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, notExists, sql, type SQL } from 'drizzle-orm';
 import { NotFoundError, StateConflictError } from '@sw/application/errors';
 import type { BomLine, Product, ProductContact, ProductContactRole, ProductImage } from '@sw/domain';
 import type { BomLineRepository } from '../../../application/src/ports/bom-line-repository.js';
@@ -9,6 +9,7 @@ import type { AppDatabase } from '../client.js';
 import { bomLines, productArchiveOwners, productContacts, productImages, products } from '../schema/archive.js';
 import { entityId, entityIdOrNull, productId } from '../mappers/id.js';
 import { instant, instantOrNull } from '../mappers/time.js';
+import { stampProductVersionChange } from './product-archive-versions.js';
 import { violatesUnique } from './unique-violation.js';
 
 export function productRepository(db: AppDatabase): ProductRepository {
@@ -24,6 +25,7 @@ export function productRepository(db: AppDatabase): ProductRepository {
     find: (id) => findProduct(db, eq(products.id, id)),
     findByBarcode: (barcode) => findProductByBarcode(db, barcode),
     lockBarcodes: (barcodes) => lockProductBarcodes(db, barcodes),
+    stampVersionChange: (change) => stampProductVersionChange(db, change),
     async save(entity) {
       try {
         await db.insert(products).values(entity).onConflictDoUpdate({ target: products.id, set: entity });
@@ -71,6 +73,15 @@ export function productImageRepository(db: AppDatabase): ProductImageRepository 
       const found = await findImage(db, id);
       if (found === undefined) throw new NotFoundError('产品图片', id);
       return found;
+    },
+    async isVisible({ productId, imageId, fileId }) {
+      const [visible] = await db.select({ id: productImages.id }).from(productImages).where(and(
+        eq(productImages.id, imageId),
+        eq(productImages.productId, productId),
+        eq(productImages.fileId, fileId),
+        isNull(productImages.hiddenAt),
+      )).limit(1);
+      return visible !== undefined;
     },
     async listByProduct(productId) {
       return (await db.select().from(productImages).where(eq(productImages.productId, productId))).map(toImage);
