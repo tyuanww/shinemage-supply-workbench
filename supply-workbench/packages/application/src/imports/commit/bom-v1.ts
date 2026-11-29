@@ -2,20 +2,24 @@ import type { BomLine, ImportRow } from '@sw/domain';
 import type { CommitContext, CommitResult } from './context.js';
 
 export async function commitBom(ctx: CommitContext): Promise<CommitResult> {
-  const grouped = new Map<string, BomLine[]>();
-  for (const row of ctx.rows) addLine(grouped, bomLine(ctx, row));
-  for (const barcode of [...grouped.keys()].sort()) await ctx.tx.bomLines.replace(barcode, grouped.get(barcode) ?? []);
+  const grouped = new Map<string, { readonly lines: BomLine[]; hasChanges: boolean }>();
+  for (const row of ctx.rows) {
+    const line = bomLine(ctx, row);
+    if (line === null) continue;
+    const group = grouped.get(line.productBarcodeRaw) ?? { lines: [], hasChanges: false };
+    group.lines.push(line);
+    group.hasChanges ||= row.action !== 'unchanged';
+    grouped.set(line.productBarcodeRaw, group);
+  }
+  for (const barcode of [...grouped.keys()].sort()) {
+    const group = grouped.get(barcode);
+    if (group?.hasChanges) await ctx.tx.bomLines.replace(barcode, group.lines);
+  }
   return { affectedLineIds: [], presentLineIds: [] };
 }
 
-function addLine(grouped: Map<string, BomLine[]>, line: BomLine | null): void {
-  if (line === null) return;
-  const current = grouped.get(line.productBarcodeRaw);
-  grouped.set(line.productBarcodeRaw, current === undefined ? [line] : [...current, line]);
-}
-
 function bomLine(ctx: CommitContext, row: ImportRow): BomLine | null {
-  if (row.action === 'skip' || row.action === 'unchanged' || !isBom(row.parsed)) return null;
+  if (row.action === 'skip' || !isBom(row.parsed)) return null;
   return {
     productBarcodeRaw: row.parsed.productBarcodeRaw,
     productName: row.parsed.productName,

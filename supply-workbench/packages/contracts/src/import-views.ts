@@ -5,6 +5,7 @@ import { ImportActionSchema, ImportCoverageSchema, ImportStatusSchema, IssueCode
 import { nullable, optional, strictObject } from './shape.js';
 import { UserRef, partyRef } from './refs.js';
 import { parsedDate } from './parsed-cell.js';
+import { LocalDateSchema } from './values.js';
 
 export const ConfirmedArrivalPayloadSchema: z.ZodType<ConfirmedArrivalPayload> = strictObject({
   batchId: z.string(),
@@ -13,6 +14,7 @@ export const ConfirmedArrivalPayloadSchema: z.ZodType<ConfirmedArrivalPayload> =
   sequence: nullable(z.string()),
   warehouse: nullable(z.string()),
   exportedDate: parsedDate,
+  currentDate: optional(nullable(LocalDateSchema)),
   exportedReceiverPartyId: nullable(z.string()),
   exportedLineId: nullable(z.string()),
   date: parsedDate,

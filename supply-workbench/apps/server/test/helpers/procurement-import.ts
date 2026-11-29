@@ -1,5 +1,5 @@
 import { devAuth } from '@sw/auth';
-import { ImportBatchSummarySchema, listResponseSchema, OrderLineDetailSchema, OrderLineRowSchema, ProcurementPreviewSelectionSchema } from '@sw/contracts';
+import { DetectResponseSchema, ImportBatchSummarySchema, listResponseSchema, OrderLineDetailSchema, OrderLineRowSchema, ProcurementPreviewSelectionSchema } from '@sw/contracts';
 import { createDb, migrate, seed, userDirectory, type AppHandle } from '@sw/persistence';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -46,7 +46,9 @@ export async function procurementImportClient(app: HttpApp, handle: AppHandle) {
     app,
     cookie,
     concurrent: <T>(commands: readonly (() => Promise<T>)[]) => runConcurrent(handle, commands),
-    upload: (name: string, bytes: Buffer) => uploadWorkbook({ app, cookie, name, bytes }),
+    upload: (name: string, bytes: Buffer) => uploadWorkbook({ app, cookie, name, bytes, source: { template: 'po-master-v1' } }),
+    uploadFactory: ({ name, bytes, factoryPartyId }: { readonly name: string; readonly bytes: Buffer; readonly factoryPartyId: string }) =>
+      uploadWorkbook({ app, cookie, name, bytes, source: { template: 'factory-progress-v1', factoryPartyId } }),
     async commit(batch: { readonly id: string; readonly revision: number }, options?: { readonly key?: string; readonly cookie?: string; readonly revision?: number }) {
       return app.inject({
         method: 'POST', url: `/api/v1/imports/${batch.id}/commit`,
@@ -78,11 +80,16 @@ export async function procurementImportClient(app: HttpApp, handle: AppHandle) {
   };
 }
 
-async function uploadWorkbook({ app, cookie, name, bytes }: {
+type ImportSource =
+  | { readonly template: 'po-master-v1' }
+  | { readonly template: 'factory-progress-v1'; readonly factoryPartyId: string };
+
+async function uploadWorkbook({ app, cookie, name, bytes, source }: {
   readonly app: HttpApp;
   readonly cookie: string;
   readonly name: string;
   readonly bytes: Buffer;
+  readonly source: ImportSource;
 }) {
   const boundary = '----sw-procurement';
   const detected = await app.inject({
@@ -94,7 +101,11 @@ async function uploadWorkbook({ app, cookie, name, bytes }: {
     ]),
   });
   expect(detected.statusCode, detected.body).toBe(200);
-  const started = await app.inject({ method: 'POST', url: '/api/v1/imports', headers: { cookie }, payload: { fileId: detected.json<{ readonly fileId: string }>().fileId, template: 'po-master-v1' } });
+  const { fileId } = DetectResponseSchema.parse(detected.json());
+  const started = await app.inject({
+    method: 'POST', url: '/api/v1/imports', headers: { cookie },
+    payload: { fileId, ...source },
+  });
   expect(started.statusCode, started.body).toBe(200);
   const batch = ImportBatchSummarySchema.parse(started.json());
   return { ...batch, revision: batch.revision ?? 0 };

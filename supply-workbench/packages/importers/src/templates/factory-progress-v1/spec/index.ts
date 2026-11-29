@@ -109,7 +109,7 @@ export const SHEETS = {
   ] }),
 } as const satisfies Record<string, SheetSpec>;
 
-export const REQUIRED_SHEET_TITLES = ['在途订单汇总', '成品出货明细', '库存数量汇总'] as const;
+export const REQUIRED_SHEET_TITLES: readonly string[] = Object.values(SHEETS).filter((sheet) => sheet.role === 'required').map((sheet) => sheet.title);
 
 export const OPTIONAL_SHEET_TITLES = ['排产计划', '包材组合', '客供原料登记表'] as const;
 

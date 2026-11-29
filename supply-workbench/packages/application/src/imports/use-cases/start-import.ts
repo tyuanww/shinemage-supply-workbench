@@ -22,8 +22,7 @@ export const makeStartImport =
     const at = deps.clock.now();
     const bytes = await readBytes(deps, input.fileId);
     const book = await deps.workbooks.read(bytes, nameOf(bytes));
-    const context = await readContext({ deps, template, input });
-    const parsed = parsedOf({ deps, input, book, at, context });
+    const parsed = await parsedOf({ deps, input, template, book, at });
     const images = await imagesOf({ deps, template, book });
     const facts = template.factsOf(parsed);
     const coverage = await trustedCoverage({ deps, input, parsedCoverage: parsed.coverage ?? 'full_snapshot', bytes, at });
@@ -47,15 +46,29 @@ async function readBytes(deps: StartImportDeps, fileId: EntityId): Promise<Uint8
   return bytes;
 }
 
-function parsedOf(input: { readonly deps: StartImportDeps; readonly input: StartImportInput; readonly book: Awaited<ReturnType<StartImportDeps['workbooks']['read']>>; readonly at: string; readonly context: { readonly factoryName: string | null; readonly existing: ReturnType<ImportTemplate['existingFrom']> } }): ParsedImport {
+async function parsedOf(input: {
+  readonly deps: StartImportDeps;
+  readonly input: StartImportInput;
+  readonly template: ImportTemplate;
+  readonly book: Awaited<ReturnType<StartImportDeps['workbooks']['read']>>;
+  readonly at: string;
+}): Promise<ParsedImport> {
+  if (input.template.id === 'bom-v1') {
+    const parsed = input.template.parse(input.book, { uploadedAt: input.at, factoryPartyId: null });
+    if (parsed.template !== 'bom-v1') throw new ImportTemplateUnknownError();
+    const barcodes = new Set(parsed.rows.filter((row) => row.skipReason === null).map((row) => row.payload.productBarcodeRaw));
+    const bomKeys = await input.deps.uow.run((tx) => tx.bomLines.listCurrentParts([...barcodes]));
+    return input.template.diff(parsed, { ...input.template.existingFrom([]), bomKeys });
+  }
+  const context = await readContext(input);
   return parseChosen({
     templates: input.deps.templates,
     templateId: input.input.template,
     book: input.book,
     uploadedAt: input.at,
     factoryPartyId: input.input.factoryPartyId ?? null,
-    ...(input.context.factoryName === null ? {} : { factoryNameRaw: input.context.factoryName }),
-    existing: input.context.existing,
+    ...(context.factoryName === null ? {} : { factoryNameRaw: context.factoryName }),
+    existing: context.existing,
   });
 }
 
@@ -82,7 +95,8 @@ async function saveStarted(input: { readonly tx: StartImportStores; readonly dep
   const started = input.started;
   const parsed = started.parsed.template === 'batch-confirmed-arrival-v1' ? await previewConfirmedArrivals(input.tx, started.parsed) : started.parsed;
   const batch = batchOf({ id: input.batchId, fileId: input.input.fileId, template: input.input.template, factoryPartyId: input.input.factoryPartyId ?? null, coverage: started.coverage.coverage, ...(started.coverage.attestationId === undefined ? {} : { coverageAttestationId: started.coverage.attestationId }), ...(started.parsed.candidateKeyVersion === undefined ? {} : { candidateKeyVersion: started.parsed.candidateKeyVersion }), at: started.at, actorId: input.actor.id, bytes: started.bytes.byteLength, sheets: started.book.sheets.map((sheet) => ({ name: sheet.name, hidden: sheet.hidden })), modifiedAt: started.book.source.modifiedAt ?? null, ignoredSheets: started.facts.ignoredSheets, pendingLinks: started.facts.codeLinks.length, codeLinks: started.facts.codeLinks, fingerprints: started.fingerprints, images: started.images, failure: started.failure });
-  await input.tx.imports.save({ ...batch, fileMeta: { ...batch.fileMeta, ...started.procurement } });
+  const factoryValidation = parsed.template === 'factory-progress-v1' && started.failure === null ? { factoryRequiredSheetsValidated: true } : {};
+  await input.tx.imports.save({ ...batch, fileMeta: { ...batch.fileMeta, ...started.procurement, ...factoryValidation } });
   for (const row of importRowsOf({ batchId: input.batchId, parsed, ids: input.deps.ids })) await input.tx.imports.saveRow(row);
   await input.tx.audit.record(auditOf({ action: 'import.start', subject: { id: input.batchId }, ctx: { actor: input.actor, at: started.at, entity: '导入批次' } }));
 }
@@ -95,11 +109,13 @@ async function rejectUsedAttestation(tx: StartImportStores, attestationId: strin
 }
 
 function structuralFailure(parsed: ParsedImport): string | null {
+  const headerError = '表头或必需的表找不到，不能当成导入成功';
+  if (parsed.template === 'factory-progress-v1' && parsed.requiredSheetIssues.length > 0) return headerError;
   const rows = parsedRows(parsed);
   const hasHeaderOnFile = 'fileIssues' in parsed && parsed.fileIssues.some((issue) => issue.code === 'HEADER_NOT_FOUND');
   const hasHeaderOnRow = rows.some((row) => row.skipReason === 'HEADER_NOT_FOUND' || row.issues.some((issue) => issue.code === 'HEADER_NOT_FOUND'));
   const canImport = rows.some((row) => row.skipReason === null && row.action !== 'skip');
-  if ((hasHeaderOnFile || hasHeaderOnRow) && !canImport) return '表头或必需的表找不到，不能当成导入成功';
+  if ((hasHeaderOnFile || hasHeaderOnRow) && !canImport) return headerError;
   return null;
 }
 

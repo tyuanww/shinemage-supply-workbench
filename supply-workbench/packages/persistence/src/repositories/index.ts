@@ -41,7 +41,7 @@ export function placeholderStores(): UnitOfWorkStores {
     products: { get: p03, find: p03, save: p03 },
     productImages: { get: p03, isVisible: p03, listByProduct: p03, save: p03 },
     productContacts: { listByProduct: p03, replaceRole: p03 },
-    bomLines: { replace: p03 },
+    bomLines: { listCurrentParts: p03, replace: p03 },
     weeklyReports: { get: p03, find: p03, findCurrent: p03, list: p03, replaceCurrent: p03, appendExport: p03 },
     audit: { record: p01, hasEntry: p01 },
   };

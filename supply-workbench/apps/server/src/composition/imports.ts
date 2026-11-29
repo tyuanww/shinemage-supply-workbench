@@ -1,6 +1,7 @@
 import { generateBlankPoMasterTemplate, importCommitExecutors, templates, workbookReader } from '@sw/importers';
 import {
   makeCommitImport,
+  type CommitImportDeps,
   type CommitImportStores,
   makeDetectImportFile,
   makeDiscardImport,
@@ -47,6 +48,7 @@ import type { ImportApi } from '../http/imports/routes.js';
 import { generateBlankTemplate } from '../../../../packages/importers/src/templates/factory-progress-v1/generate.js';
 import { discardStaleImportsTrigger } from '../jobs/discard-stale-imports.js';
 import { hmacCoverageAttestation } from '../import-coverage-attestation.js';
+import { withFactoryWorkbookValidation } from './factory-workbook-validation.js';
 
 export function register(): never {
   throw new Error('导入路由由 buildHttpApp 挂载');
@@ -64,7 +66,8 @@ export function composeImports(input: { readonly db: AppDatabase; readonly uploa
   const uow = createUnitOfWork(input.db, (tx) => stores(tx));
   const parse = { uow, clock, ids, files, workbooks, templates, ...(input.coverageAttestationSecret === undefined || input.coverageAttestationIssuers === undefined ? {} : { coverageAttestation: hmacCoverageAttestation(input.coverageAttestationSecret, input.coverageAttestationIssuers) }) };
   const queries = importQueries(input.db);
-  const commands = importCommands({ db: input.db, clock, uow });
+  const executors = withFactoryWorkbookValidation(importCommitExecutors, { files, workbooks });
+  const commands = importCommands({ db: input.db, clock, uow, executors });
   return {
     detect: (file, actor) => rememberDetected({ db: input.db, parse, clock, file, actor }),
     start: makeStartImport(parse),
@@ -95,10 +98,11 @@ type ImportCommandWiring = {
   readonly db: AppDatabase;
   readonly clock: ReturnType<typeof systemClock>;
   readonly uow: ReturnType<typeof createUnitOfWork<Required<CommitImportStores>>>;
+  readonly executors: CommitImportDeps['executors'];
 };
 
 function importCommands(input: ImportCommandWiring): Pick<ImportApi, 'commit' | 'discard' | 'decide'> {
-  const { db, clock, uow } = input;
+  const { db, clock, uow, executors } = input;
   const runMutation = makeIdempotentImportCommand({
     claim: (command) => claimCommand({ db, ...command, at: clock.now() }),
     release: (id) => releaseCommand(db, id),
@@ -108,7 +112,7 @@ function importCommands(input: ImportCommandWiring): Pick<ImportApi, 'commit' | 
     return runMutation({ route, resourceId, actorId: actor.id, key: meta.idempotencyKey, payload: meta, run: (claimId) => {
       const deps = mutationWrite(input, { claimId, resourceId });
       const execute = route === 'commit'
-        ? makeCommitImport({ ...deps, waitUow: uow, executors: importCommitExecutors })
+        ? makeCommitImport({ ...deps, waitUow: uow, executors })
         : makeDiscardImport(deps);
       return execute({ importBatchId: resourceId, expectedRevision: meta.expectedRevision }, actor);
     } });

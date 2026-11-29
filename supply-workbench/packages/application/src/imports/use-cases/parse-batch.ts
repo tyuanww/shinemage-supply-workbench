@@ -25,22 +25,26 @@ export function parseChosen(input: {
   return template.diff(parsed, input.existing ?? EMPTY_EXISTING);
 }
 
-export function importRowsOf(input: { readonly batchId: EntityId; readonly parsed: ParsedImport; readonly ids: { next(): EntityId } }): ImportRow[] {
-  return rowsOf(input.parsed).map((row) => ({
-    id: input.ids.next(),
-    importBatchId: input.batchId,
+export function importRowsOf({ batchId, parsed, ids }: { readonly batchId: EntityId; readonly parsed: ParsedImport; readonly ids: { next(): EntityId } }): ImportRow[] {
+  const toImportRow = (row: ImportDraftRow, parsedPayload: unknown): ImportRow => ({
+    id: ids.next(),
+    importBatchId: batchId,
     sheetName: row.sheetName,
     rowNo: row.rowNo,
     raw: row.payload,
-    parsed: parsedWithIdentity(row),
+    parsed: parsedPayload,
     issues: row.issues,
     action: row.action ?? 'create',
     targetId: null,
     skipReason: row.skipReason,
-  }));
+  });
+  if (parsed.template === 'batch-confirmed-arrival-v1') {
+    return parsed.rows.map((row) => toImportRow(row, row.currentDate === undefined ? row.payload : { ...row.payload, currentDate: row.currentDate }));
+  }
+  return rowsOf(parsed).map((row) => toImportRow(row, parsedWithIdentity(row)));
 }
 
-function parsedWithIdentity(row: { readonly payload: unknown; readonly fingerprint?: string; readonly poMasterKey?: string | null }): unknown {
+function parsedWithIdentity(row: ImportDraftRow): unknown {
   const identity = {
     ...(row.fingerprint === undefined ? {} : { fingerprint: row.fingerprint }),
     ...(row.poMasterKey === undefined ? {} : { poMasterKey: row.poMasterKey }),
@@ -70,7 +74,18 @@ export function aliasOf({ name, at, batchId = null }: { readonly name: string; r
   };
 }
 
-function rowsOf(parsed: ParsedImport): readonly { readonly sheetName: string; readonly rowNo: number; readonly payload: unknown; readonly fingerprint?: string; readonly poMasterKey?: string | null; readonly issues: ImportRow['issues']; readonly action: ImportRow['action'] | null; readonly skipReason: string | null }[] {
+type ImportDraftRow = {
+  readonly sheetName: string;
+  readonly rowNo: number;
+  readonly payload: unknown;
+  readonly fingerprint?: string;
+  readonly poMasterKey?: string | null;
+  readonly issues: ImportRow['issues'];
+  readonly action: ImportRow['action'] | null;
+  readonly skipReason: string | null;
+};
+
+function rowsOf(parsed: ParsedImport): readonly ImportDraftRow[] {
   if (parsed.template === 'factory-progress-v1') {
     return [...parsed.inTransit, ...parsed.shipments, ...parsed.stock, ...parsed.schedule, ...parsed.demand, ...parsed.packagingCombo, ...parsed.customerSupplied];
   }

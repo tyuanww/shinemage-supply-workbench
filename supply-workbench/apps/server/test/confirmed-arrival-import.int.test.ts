@@ -1,4 +1,4 @@
-import { BatchViewSchema, DetectResponseSchema, ExportConfirmedArrivalsRequestSchema, ImportBatchSummarySchema, OrderLineDetailSchema, TodayResponseSchema } from '@sw/contracts';
+import { BatchViewSchema, DetectResponseSchema, ExportConfirmedArrivalsRequestSchema, ImportBatchSummarySchema, ImportRowViewSchema, listResponseSchema, OrderLineDetailSchema, TodayResponseSchema } from '@sw/contracts';
 import { localDate } from '@sw/domain';
 import { workbookReader } from '@sw/importers';
 import { partyRepository } from '@sw/persistence';
@@ -41,6 +41,9 @@ it('导出同一 PO 的两个批次，提交一个确认日并回读提醒和改
     expect((await start(api, { fileId: detected.fileId, cookie: reviewer })).statusCode).toBe(403);
     const batch = await upload(api, file);
     expect(batch.stats.byAction).toMatchObject({ update: 1, skip: 1 });
+    const [updated, skipped] = await previewRows(api, batch.id);
+    expect(updated?.parsed).toHaveProperty('currentDate', null);
+    expect(skipped?.parsed).not.toHaveProperty('currentDate');
     const commit = { id: batch.id, revision: batch.revision ?? 0 };
     expect((await api.commit(commit, { cookie: reviewer })).statusCode).toBe(403);
     expect((await api.commit(commit, { cookie: admin })).statusCode).toBe(200);
@@ -83,27 +86,53 @@ it('冲突预览拒绝改期缺原因和同一批次不同日期，原日期不�
   }
 });
 
-it('提交时确认日已被人工修改则整批回退，旧表重新预览时提示重新导出', async () => {
+it('旧确认日表在预览与提交均被拦截，重导改期只写一次事件', async () => {
   const opened = await openScenario();
   try {
     const { api, b, lineId } = opened;
-    const rows = await exportRows(opened);
-    const file = writeWorkbook([fill(rows, { row: 1, date: FIRST_DATE }), fill(rows, { row: 2, date: NEXT_DATE })]);
+    const original = '2026-12-04';
+    const proposed = '2026-12-06';
+    const revised = '2026-12-08';
+    const reason = '工厂确认可提前到货';
+    await patchDate(api, { id: b, date: original });
+    const exported = await exportRows(opened);
+    expect(exported[2]?.[5]).toBe(original);
+    const file = writeWorkbook([fill(exported, { row: 1, date: FIRST_DATE }), fill(exported, { row: 2, date: proposed, reason })]);
     const staged = await upload(api, file);
     expect(staged.stats.byAction.update).toBe(2);
-    await patchDate(api, { id: b, date: MANUAL_DATE });
-    const committed = await api.commit({ id: staged.id, revision: staged.revision ?? 0 });
-    expect(committed.statusCode).toBe(409);
-    expect(committed.json()).toMatchObject({ error: { details: { state: 'ARRIVAL_CONFIRM_DATE_CHANGED' } } });
-    await assertDates(opened, { a: null, b: MANUAL_DATE });
-    const preview = await upload(api, file);
-    expect(preview.stats.byIssue.ARRIVAL_CONFIRM_DATE_CHANGED).toBe(1);
-    expect((await api.detail(lineId)).batches.find((batch) => batch.id === b)?.firstConfirmedDate).toBe(MANUAL_DATE);
+    await patchDate(api, { id: b, date: revised, reason: '采购手工改期' });
+    const commitStaged = await api.commit(staged);
+    expect(commitStaged.statusCode).toBe(409);
+    expect(commitStaged.json()).toMatchObject({ error: { details: { state: 'ARRIVAL_CONFIRM_DATE_CHANGED' } } });
+    await assertDates(opened, { a: null, b: revised });
+
+    const stale = await upload(api, file);
+    const row = must((await previewRows(api, stale.id))[1]);
+    expect(row).toMatchObject({
+      sheetName: '采购确认到货日', rowNo: 3, action: 'conflict',
+      parsed: { exportedDate: { value: original }, currentDate: revised, date: { value: proposed }, reason },
+      issues: [{ code: 'ARRIVAL_CONFIRM_DATE_CHANGED' }],
+    });
+    expect(row.raw).not.toHaveProperty('currentDate');
+    expect((await api.commit(stale)).statusCode).toBe(409);
+    await assertDates(opened, { a: null, b: revised });
+
     const refreshed = await exportRows(opened);
-    const same = await upload(api, writeWorkbook([fill(refreshed, { row: 2, date: MANUAL_DATE })]));
+    const replacement = writeWorkbook([fill(refreshed, { row: 2, date: proposed, reason })]);
+    const next = await upload(api, replacement);
+    expect((await api.commit(next)).statusCode).toBe(200);
+    expect((await api.commit(next)).statusCode).toBe(200);
+    await assertDates(opened, { a: null, b: proposed });
+    expect((await previewRows(api, stale.id))[1]?.parsed).toHaveProperty('currentDate', revised);
+    expect((await previewRows(api, next.id))[0]?.parsed).toHaveProperty('currentDate', revised);
+    const dates = (await api.detail(lineId)).batches.find((batch) => batch.id === b)?.dateChanges;
+    expect(dates).toHaveLength(3);
+    expect(dates).toContainEqual(expect.objectContaining({ oldValue: revised, newValue: proposed, reason, changedBy: BUYER }));
+
+    const same = await upload(api, replacement);
     expect(same.stats.byAction.unchanged).toBe(1);
     await patchDate(api, { id: b, date: NEXT_DATE, reason: '人工调整排期' });
-    expect((await api.commit({ id: same.id, revision: same.revision ?? 0 })).statusCode).toBe(409);
+    expect((await api.commit(same)).statusCode).toBe(409);
     await assertDates(opened, { a: null, b: NEXT_DATE });
   } finally {
     await opened.close();
@@ -158,6 +187,9 @@ it('同一 PO 下误粘另一批次的 ID，预览能识别错序号和错订单
     const valid = fill(rows, { row: 2, date: FIRST_DATE });
     const wrong = await upload(api, writeWorkbook([valid, [b, ...row], [other, ...row]]));
     expect(wrong.stats.byIssue.ARRIVAL_BATCH_IDENTITY_CHANGED).toBe(2);
+    const rowsWithIssues = (await previewRows(api, wrong.id)).filter((row) => row.action === 'conflict');
+    expect(rowsWithIssues).toHaveLength(2);
+    for (const row of rowsWithIssues) expect(row.parsed).not.toHaveProperty('currentDate');
     expect((await api.commit({ id: wrong.id, revision: wrong.revision ?? 0 })).statusCode).toBe(409);
     await assertDates(opened, { a: null, b: null });
     expect((await api.detail(otherLineId)).batches[0]?.dateBuyerConfirmed).toBeNull();
@@ -224,6 +256,12 @@ async function upload(api: Api, file: Uint8Array) {
   const response = await start(api, { fileId: detected.fileId, cookie: api.cookie });
   expect(response.statusCode, response.body).toBe(200);
   return ImportBatchSummarySchema.parse(response.json());
+}
+
+async function previewRows(api: Api, importBatchId: string) {
+  const response = await api.app.inject({ url: `/api/v1/imports/${importBatchId}/rows`, headers: { cookie: api.cookie } });
+  expect(response.statusCode, response.body).toBe(200);
+  return listResponseSchema(ImportRowViewSchema).parse(response.json()).items;
 }
 
 async function exportRows({ api, lineId }: Scenario) {

@@ -8,6 +8,7 @@ import type { ProductRepository } from '../../../application/src/ports/product-r
 import type { AppDatabase } from '../client.js';
 import { bomLines, productArchiveOwners, productContacts, productImages, products } from '../schema/archive.js';
 import { entityId, entityIdOrNull, productId } from '../mappers/id.js';
+import { numberOrNull } from '../mappers/number.js';
 import { instant, instantOrNull } from '../mappers/time.js';
 import { stampProductVersionChange } from './product-archive-versions.js';
 import { violatesUnique } from './unique-violation.js';
@@ -39,6 +40,16 @@ export function productRepository(db: AppDatabase): ProductRepository {
 
 export function bomLineRepository(db: AppDatabase): BomLineRepository {
   return {
+    async listCurrentParts(productBarcodes) {
+      if (productBarcodes.length === 0) return [];
+      const current = await db.select({
+        productBarcodeRaw: bomLines.productBarcodeRaw, productName: bomLines.productName,
+        partCodeRaw: bomLines.partCodeRaw, partName: bomLines.partName,
+        reorderCount: bomLines.reorderCount, cumulativeQty: bomLines.cumulativeQty, mergedFill: bomLines.mergedFill,
+      }).from(bomLines).where(sql`${bomLines.productBarcodeRaw} = any(${sql.param([...productBarcodes])}::text[])`)
+        .orderBy(bomLines.productBarcodeRaw, bomLines.rowNo, bomLines.partCodeRaw);
+      return current.map((row) => ({ ...row, cumulativeQty: numberOrNull(row.cumulativeQty) }));
+    },
     async replace(productBarcodeRaw, lines) {
       await replaceBomLines({ db, productBarcodeRaw, lines: lines.map(bomInsert) });
     },
