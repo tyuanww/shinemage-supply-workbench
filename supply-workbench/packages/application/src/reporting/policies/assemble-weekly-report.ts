@@ -7,7 +7,7 @@ import {
   diffDays,
   dueBatches,
   isOpenBatch,
-  localDate,
+  businessDay,
   noteReturnDays,
   onTimeRate,
   stuckDistribution,
@@ -31,11 +31,12 @@ export type WeeklyAssemblyInput = {
   readonly facts: PerformanceFacts;
   readonly previous: WeeklyReportData | null;
   readonly sources: readonly FreshnessSource[];
+  readonly timeZone: string;
 };
 
 export function assembleWeeklyReport(input: WeeklyAssemblyInput): WeeklyReportData {
   const week = scoped(input.facts, input.weekStart);
-  const overview = overviewOf(week, input.previous);
+  const overview = overviewOf(week, input);
   return {
     overview,
     risks: risksOf(week, input.facts.batchLabels),
@@ -61,11 +62,11 @@ function scoped(facts: PerformanceFacts, start: LocalDate): KpiInput {
   return { ...facts.kpi, from: start, to: weekEnd(start) };
 }
 
-function overviewOf(input: KpiInput, previous: WeeklyReportData | null): WeeklyReportData['overview'] {
+function overviewOf(input: KpiInput, { previous, timeZone }: Pick<WeeklyAssemblyInput, 'previous' | 'timeZone'>): WeeklyReportData['overview'] {
   const due = dueBatches(input).numerator;
   const onTime = onTimeRate(input);
   const overdue = currentlyOverdue(input).numerator;
-  const closed = closedInWeek(input);
+  const closed = closedInWeek(input, timeZone);
   return {
     dueBatches: delta(due, previous?.overview.dueBatches.value ?? null),
     onTime: delta({ rate: onTime.value, n: onTime.n }, previous?.overview.onTime.value ?? null),
@@ -80,10 +81,11 @@ function delta<T>(value: T, previous: T | null): WeekDelta<T> {
   return { value, previous };
 }
 
-function closedInWeek(input: KpiInput): { readonly opened: number; readonly closed: number } {
+function closedInWeek(input: KpiInput, timeZone: string): { readonly opened: number; readonly closed: number } {
+  const period = { from: input.from, to: input.to, timeZone };
   return {
-    opened: input.exceptions.filter((item) => inWeek(item.openedAt, input)).length,
-    closed: input.exceptions.filter((item) => item.closedAt !== null && inWeek(item.closedAt, input)).length,
+    opened: input.exceptions.filter((item) => inWeek(item.openedAt, period)).length,
+    closed: input.exceptions.filter((item) => item.closedAt !== null && inWeek(item.closedAt, period)).length,
   };
 }
 
@@ -93,11 +95,9 @@ function missingRate(input: KpiInput): number | null {
   return open.filter((batch) => batch.status === 'awaiting_date').length / open.length;
 }
 
-function inWeek(at: string, input: KpiInput): boolean {
-  const day = at.split('T')[0];
-  if (day === undefined) return false;
-  const date = localDate(day);
-  return diffDays(date, input.from) >= 0 && diffDays(input.to, date) >= 0;
+function inWeek(at: string, period: Pick<KpiInput, 'from' | 'to'> & { readonly timeZone: string }): boolean {
+  const date = businessDay(at, period.timeZone);
+  return period.from <= date && date <= period.to;
 }
 
 function risksOf(input: KpiInput, labels: PerformanceFacts['batchLabels']): WeeklyReportData['risks'] {

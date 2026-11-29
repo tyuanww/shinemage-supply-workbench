@@ -2,17 +2,19 @@ import { ProcurementCutoff } from '../../shared/ui/procurement-cutoff.js';
 import { Alert, Button, Empty, Flex, Input, Result, Skeleton, Space, Table, Tag, Typography } from 'antd';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router';
-import { MultiNameViewSchema, PartyAliasViewSchema, PartyDetailSchema, listResponseSchema, type MultiNameView, type PartyAliasView, type PartyDetail } from '@sw/contracts';
+import { MultiNameViewSchema, PartyAliasViewSchema, PartyDetailSchema, listResponseSchema, type ListResponse, type MultiNameView, type PartyAliasView, type PartyDetail } from '@sw/contracts';
 import { apiErrorMessage, apiGet, apiSend } from '../../shared/api/client.js';
 import { multiNameChoice, roleChoice } from '../../features/master-data/index.js';
 import { useRefreshReviewQueue } from '../../features/shell/index.js';
-import { WorkbenchPage } from '../../shared/ui/page.js';
+import { surfaceStyle, WorkbenchPage } from '../../shared/ui/page.js';
 import { SectionGroup, SectionRow } from '../../shared/ui/section.js';
+import { fontSize, space } from '../../theme/tokens.js';
 import { AliasReviewDrawer, type AliasRoles } from './AliasReviewDrawer.js';
 import { FactoryLinkTab, factoryLinkScopeOf } from './FactoryLinkTab.js';
 import { MASTER_TABS, masterTabOf, type MasterTabKey } from './master-tabs.js';
 import { OwnerMapTab } from './OwnerMapTab.js';
 import { readPartyAliasDrawer, writePartyAliasDrawer } from './party-alias-drawer-url.js';
+import './master-review.css';
 
 type LoadState<T> =
   | { readonly kind: 'loading' }
@@ -41,10 +43,10 @@ const factoryTitles = { actionable: '工厂待处理', active: '当前关联诊�
 
 function AliasReviewQueue({ refresh }: { readonly refresh: () => Promise<void> }) {
   const [params, setParams] = useSearchParams();
-  const [state, setState] = useState<LoadState<readonly PartyAliasView[]>>({ kind: 'loading' });
+  const [state, setState] = useState<LoadState<ListResponse<PartyAliasView>>>({ kind: 'loading' });
   const load = () => { setState({ kind: 'loading' }); void loadAliases(setState); };
   useEffect(load, []);
-  const aliases = state.kind === 'ready' ? state.value : [];
+  const aliases = state.kind === 'ready' ? state.value.items : [];
   const openedAliasId = readPartyAliasDrawer(params.toString());
   const openedAlias = openedAliasId === null ? undefined : aliases.find((alias) => alias.id === openedAliasId);
   return (
@@ -55,24 +57,26 @@ function AliasReviewQueue({ refresh }: { readonly refresh: () => Promise<void> }
   );
 }
 
-function AliasReviewList(props: { readonly state: LoadState<readonly PartyAliasView[]>; readonly onRetry: () => void; readonly onOpen: (aliasId: string) => void }) {
+function AliasReviewList(props: { readonly state: LoadState<ListResponse<PartyAliasView>>; readonly onRetry: () => void; readonly onOpen: (aliasId: string) => void }) {
   if (props.state.kind === 'loading') return <Skeleton active paragraph={{ rows: 3 }} />;
   if (props.state.kind === 'error') return <Result status="error" title="待审核别名没有读出来。" subTitle={props.state.message} extra={<Button type="primary" onClick={props.onRetry}>重试</Button>} />;
-  if (props.state.value.length === 0) return <SectionGroup title="待审核别名" action={<ProcurementCutoff />}>
-    <Empty description="没有待审核的别名。下一步：去导入总表。"><Button href="/imports">去导入</Button></Empty>
-  </SectionGroup>;
+  const { items, page } = props.state.value;
   return (
-    <SectionGroup title="待审核别名" action={<ProcurementCutoff />} meta={`${props.state.value.length} 条`}>
-      <Table<PartyAliasView>
-        size="small" rowKey="id" pagination={false} dataSource={props.state.value}
+    <SectionGroup title="待审核别名" action={<ProcurementCutoff />} meta={reviewCount(props.state.value)}>
+      {page.total === 0 ? <Empty description="没有待审核的别名。下一步：去导入总表。"><Button href="/imports">去导入</Button></Empty> : <Table<PartyAliasView>
+        style={surfaceStyle()} size="small" rowKey="id" pagination={false} dataSource={items}
         columns={[
-          { title: '来源原名', dataIndex: 'rawName', key: 'name', render: (name: string) => <Typography.Text strong style={{ overflowWrap: 'anywhere' }}>{name}</Typography.Text> },
+          { title: '来源原名', dataIndex: 'rawName', key: 'name', rowScope: 'row', render: (name: string) => <Typography.Text strong style={{ overflowWrap: 'anywhere' }}>{name}</Typography.Text> },
           { title: '次数', dataIndex: 'seenCount', key: 'count', align: 'right', width: 60 },
           { title: '操作', key: 'action', width: 76, render: (_, alias) => <Button size="small" aria-label={`审核 ${alias.rawName}`} onClick={() => props.onOpen(alias.id)}>审核</Button> },
         ]}
-      />
+      />}
     </SectionGroup>
   );
+}
+
+function reviewCount({ items, page }: ListResponse<unknown>) {
+  return items.length === page.total ? `共 ${page.total} 条` : `显示 ${items.length} 条 · 共 ${page.total} 条`;
 }
 
 function ActiveAliasDrawer(props: {
@@ -110,10 +114,10 @@ function ActiveAliasDrawer(props: {
   );
 }
 
-async function loadAliases(setState: (state: LoadState<readonly PartyAliasView[]>) => void) {
+async function loadAliases(setState: (state: LoadState<ListResponse<PartyAliasView>>) => void) {
   try {
     const listed = await apiGet('/api/v1/master/aliases?status=pending&pageSize=200', listResponseSchema(PartyAliasViewSchema));
-    setState({ kind: 'ready', value: listed.items });
+    setState({ kind: 'ready', value: listed });
   } catch {
     setState({ kind: 'error', message: '待审核别名没有读出来。' });
   }
@@ -136,20 +140,20 @@ export async function approveAlias(input: { readonly alias: PartyAliasView; read
 
 function MultiNameReview({ refresh }: { readonly refresh: () => Promise<void> }) {
   const [message, setMessage] = useState('');
-  const [state, setState] = useState<LoadState<readonly MultiNameView[]>>({ kind: 'loading' });
+  const [state, setState] = useState<LoadState<ListResponse<MultiNameView>>>({ kind: 'loading' });
   const [names, setNames] = useState<Readonly<Record<string, string>>>({});
   const [pending, setPending] = useState<string | null>(null);
   const load = () => { setState({ kind: 'loading' }); void loadMultiName(setState); };
   useEffect(() => { load(); }, []);
   if (state.kind === 'loading') return <Skeleton active paragraph={{ rows: 3 }} />;
   if (state.kind === 'error') return <Result status="error" title="一号多名没有读出来。" subTitle={state.message} extra={<Button type="primary" onClick={load}>重试</Button>} />;
-  if (state.value.length === 0) return <SectionGroup title="一号多名" action={<ProcurementCutoff />}>
+  if (state.value.items.length === 0) return <SectionGroup title="一号多名" action={<ProcurementCutoff />} meta={reviewCount(state.value)}>
     <Empty description="没有一号多名记录。下一步：去导入总表。"><Button href="/imports">去导入</Button></Empty>
   </SectionGroup>;
   return (
-    <SectionGroup title="一号多名" action={<ProcurementCutoff />} meta={`${state.value.length} 条`}>
+    <SectionGroup title="一号多名" action={<ProcurementCutoff />} meta={reviewCount(state.value)}>
       {message === '' ? null : <Alert type="error" showIcon title={message} />}
-      {state.value.map((row) => {
+      <div style={{ ...surfaceStyle(), paddingInline: space[3] }}>{state.value.items.map((row) => {
         const isRowPending = pending === row.codeId;
         return <SectionRow key={row.codeId} action={<Space wrap>
           <Button loading={isRowPending} disabled={pending !== null || (names[row.codeId] ?? '').trim() === ''} onClick={() => {
@@ -167,25 +171,25 @@ function MultiNameReview({ refresh }: { readonly refresh: () => Promise<void> })
             <Input aria-label={`统一名称 ${row.codeRaw}`} value={names[row.codeId] ?? ''} onChange={(event) => setNames((current) => ({ ...current, [row.codeId]: event.target.value }))} placeholder="统一名称" style={{ width: 'min(200px, 100%)' }} />
           </Space>
         </SectionRow>;
-      })}
+      })}</div>
     </SectionGroup>
   );
 }
 
-async function loadMultiName(setState: (state: LoadState<readonly MultiNameView[]>) => void): Promise<void> {
+async function loadMultiName(setState: (state: LoadState<ListResponse<MultiNameView>>) => void): Promise<void> {
   try {
     const listed = await apiGet('/api/v1/master/multi-name', listResponseSchema(MultiNameViewSchema));
-    setState({ kind: 'ready', value: listed.items });
+    setState({ kind: 'ready', value: listed });
   } catch {
     setState({ kind: 'error', message: '一号多名没有读出来。' });
   }
 }
 
-async function resolveName(input: { readonly codeId: string; readonly body: { readonly mode: 'same_item'; readonly displayName: string } | { readonly mode: 'shared_code' }; readonly refresh: () => Promise<void>; readonly setRows: (rows: readonly MultiNameView[]) => void }) {
+async function resolveName(input: { readonly codeId: string; readonly body: { readonly mode: 'same_item'; readonly displayName: string } | { readonly mode: 'shared_code' }; readonly refresh: () => Promise<void>; readonly setRows: (rows: ListResponse<MultiNameView>) => void }) {
   await apiSend({ path: `/api/v1/master/multi-name/${encodeURIComponent(input.codeId)}/resolve`, method: 'POST', body: input.body, schema: MultiNameViewSchema });
   await input.refresh();
   const listed = await apiGet('/api/v1/master/multi-name', listResponseSchema(MultiNameViewSchema));
-  input.setRows(listed.items);
+  input.setRows(listed);
 }
 
 function report(setMessage: (message: string) => void, error: unknown): void {
@@ -212,8 +216,10 @@ export function PartyPage() {
   const partyName = detail.party.displayName;
   return (
     <WorkbenchPage title={`主体 ${partyName}`} showIdentity action={<PartyOrderLinks partyId={detail.party.id} />}>
-      <SectionGroup title="别名"><PartyAliases detail={detail} /></SectionGroup>
-      <SectionGroup title="指标"><PartyKpis detail={detail} /></SectionGroup>
+      <div className="party-detail-sections">
+        <SectionGroup title="别名"><PartyAliases detail={detail} /></SectionGroup>
+        <SectionGroup title="指标"><PartyKpis detail={detail} /></SectionGroup>
+      </div>
     </WorkbenchPage>
   );
 }
@@ -222,7 +228,7 @@ function PartyOrderLinks({ partyId }: { readonly partyId: string }) {
   const supplierOrders = new URLSearchParams({ lane: 'all', supplierPartyId: partyId });
   const factoryOrders = new URLSearchParams({ lane: 'all', factoryPartyId: partyId });
   return (
-    <Flex gap="small" justify="flex-end" wrap>
+    <Flex gap={space[1]} wrap>
       <Button href={`/lines?${supplierOrders}`}>查看供应商订单</Button>
       <Button href={`/lines?${factoryOrders}`}>查看代工厂相关订单</Button>
     </Flex>
@@ -230,12 +236,19 @@ function PartyOrderLinks({ partyId }: { readonly partyId: string }) {
 }
 
 function PartyAliases({ detail }: { readonly detail: PartyDetail }) {
-  return <ul>{detail.aliases.map((alias) => <li key={alias.id}>{alias.rawName}</li>)}</ul>;
+  if (detail.aliases.length === 0) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无别名" />;
+  return <Flex component="ul" wrap gap={space[1]} role="list" style={{ ...surfaceStyle(), margin: 0, padding: space[3], listStyle: 'none' }}>
+    {detail.aliases.map((alias) => <li key={alias.id} style={{ minWidth: 0 }}>
+      <Tag style={{ marginInlineEnd: 0, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{alias.rawName}</Tag>
+    </li>)}
+  </Flex>;
 }
 
 function PartyKpis({ detail }: { readonly detail: PartyDetail }) {
   const due = detail.kpis.dueBatches.n;
   const onTime = detail.kpis.onTime.n;
   const { from, to } = detail.kpiWindow;
-  return <Typography.Text id="kpis">应到 {due} · 准时样本 {onTime} · 近一个月 {from} 至 {to}</Typography.Text>;
+  return <div style={{ ...surfaceStyle(), padding: space[3] }}>
+    <Typography.Text id="kpis">应到 <strong>{due}</strong> · 准时样本 <strong>{onTime}</strong> · <Typography.Text type="secondary" style={{ fontSize: fontSize.meta }}>近一个月 {from} 至 {to}</Typography.Text></Typography.Text>
+  </div>;
 }

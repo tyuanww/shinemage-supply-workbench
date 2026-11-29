@@ -3,8 +3,11 @@ import { bg, border, brand, fontSize, radiusCard, rowComfort, space } from '../.
 export const taskStyles = `
   .personal-task-panel {
     container: personal-tasks / inline-size;
+    display: grid;
+    gap: ${space[3]}px;
     min-inline-size: 0;
   }
+  .personal-task-surface { padding: var(--sw-card-inset, ${space[2]}px); min-inline-size: 0; }
   .personal-task-toolbar {
     display: flex;
     flex-wrap: wrap;
@@ -64,10 +67,11 @@ export const taskStyles = `
     padding: ${space[1]}px ${space[2]}px;
     border-color: ${border};
     border-radius: ${radiusCard}px;
+    background: ${bg.surface};
     text-align: start;
     white-space: normal;
   }
-  .personal-task-board-card.ant-btn:is(:hover, :active) { border-color: ${brand[600]}; }
+  .personal-task-board-card.ant-btn:is(:hover, :active) { border-color: ${brand[600]}; background: ${bg.muted}; }
   .personal-task-board-card .ant-tag { margin-inline-end: 0; }
   .personal-task-card-title { max-inline-size: 100%; font-weight: 600; overflow-wrap: anywhere; }
   .personal-task-card-date { font-size: ${fontSize.meta}px; }

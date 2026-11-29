@@ -2,14 +2,18 @@ import type { PoMasterPayload } from '../ports/parsed-rows.js';
 import { sha256Hex } from './sha256.js';
 
 export function samePoMasterPayload(left: PoMasterPayload, right: PoMasterPayload): boolean {
-  return sameValue(left, right);
+  return sameValue(comparisonFields(left), comparisonFields(right));
 }
 
 export function poMasterPayloadDigest(payload: PoMasterPayload): Promise<string> {
-  const serialized = JSON.stringify(payload, (_key, field: unknown) => (
+  const serialized = JSON.stringify(comparisonFields(payload), (_key, field: unknown) => (
     isRecord(field) ? Object.fromEntries(Object.keys(field).sort().map((key) => [key, field[key]])) : field
   ));
   return sha256Hex(new TextEncoder().encode(serialized));
+}
+
+function comparisonFields(payload: PoMasterPayload): object {
+  return Object.fromEntries(Object.entries(payload).filter(([key]) => key !== 'poMasterKey'));
 }
 
 function sameValue(left: unknown, right: unknown): boolean {

@@ -1,11 +1,11 @@
 import { entityId, orderLineId } from '../../packages/domain/src/index.js';
 import { expect, it } from 'vitest';
-import { makeCommitImport, makeStartImport } from '../../packages/application/src/imports/index.js';
+import { makeSaveImportDecisions, makeStartImport } from '../../packages/application/src/imports/index.js';
 import { REQUIRED_COLUMNS } from '../../packages/importers/src/templates/po-master-v1/columns.js';
 import { templates } from '../../packages/importers/src/registry.js';
 import { workbookReader } from '../../packages/importers/src/workbook/index.js';
 import { anOrderLine, aUser, createMemory, FixedClock, SequentialIds } from '../../packages/testkit/src/index.js';
-import './load-import-registry.js';
+import { makeCommitImport } from './commit-import-fixture.js';
 
 const at = '2026-10-12T00:00:00.000Z';
 
@@ -193,6 +193,64 @@ it('两次提交时间相同时，后写入的数量才是下一次比对的基�
   expect(lines[0]?.qtyOrdered).toBe(10);
 });
 
+it.each([false, true])('跳过重复采购行后，第二行仍写到预览匹配的订单（旧批次=%s）', async (legacy) => {
+  const memory = createMemory();
+  const actor = aUser({ id: entityId('buyer-duplicate'), roles: ['buyer'] });
+  const clock = new FixedClock(at);
+  const ids = new SequentialIds();
+  const write = { uow: memory.unitOfWork, clock };
+  const start = makeStartImport({ ...write, ids, files: memory.files, workbooks: workbookReader(), templates });
+  const commit = makeCommitImport(write);
+  const source = await upload({ memory, bytes: csv(10, 20), originalName: 'duplicate-source.csv' });
+  const seed = await start({ fileId: entityId(source.sha256), template: 'po-master-v1' }, actor);
+  await commit(seed, actor);
+  const initial = [...await memory.stores.imports.listRows(seed.importBatchId)].sort((a, b) => a.rowNo - b.rowNo);
+  const [first, second] = initial;
+  if (first?.targetId == null || second?.targetId == null) throw new Error('未建立两条候选订单行');
+
+  const changed = await upload({ memory, bytes: csv(10, 30), originalName: 'duplicate-change.csv' });
+  const draft = await start({ fileId: entityId(changed.sha256), template: 'po-master-v1' }, actor);
+  const [skip, update] = [...await memory.stores.imports.listRows(draft.importBatchId)].sort((a, b) => a.rowNo - b.rowNo);
+  if (skip === undefined || update === undefined) throw new Error('预览未包含两条重复行');
+  expect([skip.action, update.action]).toEqual(['unchanged', 'update']);
+  if (legacy) {
+    for (const row of [skip, update]) await memory.stores.imports.saveRow({ ...row, parsed: row.raw });
+  }
+  await makeSaveImportDecisions(write)({
+    ...draft, decisions: { issueDecisions: {}, conflictResolutions: [], rowSkips: [{ rowId: skip.id, reason: '保留第一条采购记录' }] },
+  }, actor);
+  const reversed = {
+    run: <T>(effect: Parameters<typeof memory.unitOfWork.run<T>>[0]) => memory.unitOfWork.run((tx) => effect({
+      ...tx, imports: { ...tx.imports, listRows: async (id) => [...await tx.imports.listRows(id)].reverse() },
+    })),
+  };
+  await makeCommitImport({ ...write, uow: reversed })(draft, actor);
+  expect((await memory.stores.orderLines.get(first.targetId)).qtyOrdered).toBe(10);
+  expect((await memory.stores.orderLines.get(second.targetId)).qtyOrdered).toBe(30);
+  expect((await memory.stores.imports.listRows(draft.importBatchId)).find((row) => row.id === update.id)?.targetId).toBe(second.targetId);
+});
+
+it('重新导入继续更新使用旧表行候选键的订单', async () => {
+  const memory = createMemory();
+  const actor = aUser({ roles: ['buyer'] });
+  const clock = new FixedClock(at);
+  const write = { uow: memory.unitOfWork, clock };
+  const start = makeStartImport({ ...write, ids: new SequentialIds(), files: memory.files, workbooks: workbookReader(), templates });
+  const commit = makeCommitImport(write);
+  const original = await upload({ memory, bytes: csv(10), originalName: 'legacy-source.csv' });
+  const seed = await start({ fileId: entityId(original.sha256), template: 'po-master-v1' }, actor);
+  await commit(seed, actor);
+  const [existing] = await memory.stores.imports.listRows(seed.importBatchId);
+  if (existing?.targetId == null) throw new Error('缺少历史订单');
+  const line = await memory.stores.orderLines.get(existing.targetId);
+  await memory.stores.orderLines.save({ ...line, candidateKey: `${existing.sheetName}:${existing.rowNo}` });
+  const changed = await upload({ memory, bytes: csv(25), originalName: 'legacy-update.csv' });
+  const draft = await start({ fileId: entityId(changed.sha256), template: 'po-master-v1' }, actor);
+  expect(await memory.stores.imports.listRows(draft.importBatchId)).toMatchObject([{ action: 'update' }]);
+  await commit(draft, actor);
+  expect(await memory.stores.orderLines.listAll?.()).toMatchObject([{ id: line.id, qtyOrdered: 25 }]);
+});
+
 function reverseImports(memory: ReturnType<typeof createMemory>): void {
   const entries = [...memory.box.current.imports.entries()].reverse();
   memory.box.current.imports.clear();
@@ -223,10 +281,10 @@ function isPayload(value: unknown): value is { readonly qtyOrdered: { readonly r
   return typeof value === 'object' && value !== null && 'qtyOrdered' in value;
 }
 
-function csv(qty: number): Uint8Array {
+function csv(...quantities: number[]): Uint8Array {
   const headers = [...REQUIRED_COLUMNS];
-  const values = headers.map((header) => (header === '订单数量' ? String(qty) : filled[header] ?? ''));
-  return new TextEncoder().encode([headers.join(','), values.join(',')].join('\n'));
+  const rows = quantities.map((qty) => headers.map((header) => (header === '订单数量' ? String(qty) : filled[header] ?? '')).join(','));
+  return new TextEncoder().encode([headers.join(','), ...rows].join('\n'));
 }
 
 function upload(input: { readonly memory: ReturnType<typeof createMemory>; readonly bytes: Uint8Array; readonly originalName: string }) {

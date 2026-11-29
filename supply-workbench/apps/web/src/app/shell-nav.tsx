@@ -1,201 +1,302 @@
-import { Tooltip, type MenuProps } from 'antd';
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
-import { Link, matchPath } from 'react-router';
-import { isScheduleRiskAddress } from '../features/progress/index.js';
+import {
+  AlertOutlined, ApartmentOutlined, BarsOutlined, CalendarOutlined, CarryOutOutlined, ClockCircleOutlined,
+  FileTextOutlined, HistoryOutlined, IdcardOutlined, ImportOutlined, LeftOutlined, LinkOutlined, ProfileOutlined,
+  RightOutlined, ShopOutlined, TagsOutlined, TeamOutlined, UnorderedListOutlined, UserSwitchOutlined,
+} from '@ant-design/icons';
+import { Button, Tooltip, Typography } from 'antd';
+import {
+  useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactElement, type ReactNode,
+  type Ref,
+} from 'react';
+import { Link, useLocation } from 'react-router';
+import { currentProgressPath, schedulePath } from '../features/progress/index.js';
 import type { NavPath, NavRow } from '../features/shell/index.js';
+import { todayArrivalsPath } from '../features/today/index.js';
 import type { NavDestination } from '../shared/page-manifest.js';
 import { navGlyph } from '../shared/ui/nav-glyph.js';
-import { fontSize, space } from '../theme/tokens.js';
-import { tabDestination, tabDestinationHref } from './navigation-destinations.js';
-import { NavBadge } from './shell-session.js';
+import { destinationHref, navigationSelection, selectedDestination, type NavLocation } from './navigation-destinations.js';
 
-export type NavLocation = { readonly pathname: string; readonly search: string };
-export type NavSelection = { readonly row: NavRow; readonly destination?: NavDestination };
+type NavGroup = NavRow & { readonly destinations: readonly NavDestination[] };
+type LevelChoice = { readonly entry: string; readonly group: NavPath | null };
+type FocusTarget = { readonly kind: 'back' } | { readonly kind: 'parent'; readonly to: NavPath };
 
-export function navMenuItems(input: {
-  readonly rows: readonly NavRow[];
+export function useSidebarNavigation(rows: readonly NavRow[]) {
+  const location = useLocation();
+  const active = navigationSelection(rows, location);
+  const [choice, setChoice] = useState<LevelChoice | null>(null);
+  const currentChoice = choice?.entry === location.key ? choice : null;
+  if (choice !== currentChoice) setChoice(null);
+
+  const groupPath = currentChoice === null ? active?.row.to : currentChoice.group;
+  const row = rows.find(({ to }) => to === groupPath);
+  const group = row !== undefined && hasDestinations(row) ? row : undefined;
+  return {
+    rows,
+    location,
+    group,
+    activeRow: active?.row.to,
+    selected: selectedDestination(active, location),
+    setGroup: (next: NavPath | null) => setChoice({ entry: location.key, group: next }),
+  };
+}
+
+type SidebarNavigation = ReturnType<typeof useSidebarNavigation>;
+
+export function ShellNavigation({ navigation, isCollapsed, onExpand, onNavigate }: {
+  readonly navigation: SidebarNavigation;
   readonly isCollapsed: boolean;
-  readonly onNavigate: () => void;
-  readonly navigate: (to: string) => void;
-  readonly location: NavLocation;
-  readonly selected: string | undefined;
-}): NonNullable<MenuProps['items']> {
-  const leaf = ({ to, label, key, children }: {
-    readonly to: string; readonly label: string; readonly key: string; readonly children: ReactNode;
-  }) => ({
-    key,
-    label: <Link to={to} aria-label={label} aria-current={input.selected === key ? 'page' : undefined}
-      onClick={input.onNavigate} style={{ color: 'inherit' }}>{children}</Link>,
-    onClick: ({ domEvent }: Parameters<NonNullable<MenuProps['onClick']>>[0]) => {
-      if (domEvent.target instanceof Element && domEvent.target.closest('a') !== null) return;
-      input.navigate(to);
-      input.onNavigate();
-    },
-  });
-  return input.rows.map((row) => {
-    const { isCollapsed } = input;
-    const icon = navIcon({ row, isCollapsed });
-    const label = <NavLabel row={row} isCollapsed={isCollapsed} />;
-    if (row.destinations === undefined) return { ...leaf({ to: row.to, label: row.label, key: row.to, children: label }), icon };
-    return {
-      key: groupKey(row.to),
-      ...(row.todayBadge === undefined ? { title: row.badge.kind === 'count' ? `${row.badge.value} 项待办` : row.label } : {}),
-      icon, label,
-      children: row.destinations.map((destination) => leaf({
-        to: destinationHref({ row, destination, location: input.location }),
-        label: destination.label,
-        key: destination.to,
-        children: destination.label,
-      })),
-    };
-  });
-}
-
-function navIcon({ row, isCollapsed }: { readonly row: NavRow; readonly isCollapsed: boolean }) {
-  return <span aria-hidden="true">
-    {isCollapsed && row.todayBadge !== undefined
-      ? <TodayBadgeHint description={row.todayBadge.description} style={collapsedBadgeHintStyle} />
-      : null}
-    {navGlyph(row.to)}
-  </span>;
-}
-
-function NavLabel({ row, isCollapsed }: { readonly row: NavRow; readonly isCollapsed: boolean }) {
-  if (row.todayBadge !== undefined) {
-    if (isCollapsed) return row.label;
-    return (
-      <TodayBadgeHint style={badgeSlotStyle} description={row.todayBadge.description}>
-        <span style={{ display: 'grid', minWidth: 0, lineHeight: 1.2 }}>
-          <span style={badgeTitleStyle}>{row.label}</span>
-          <span aria-hidden="true" style={{ ...badgeTitleStyle, fontSize: fontSize.meta, opacity: 0.84 }}>{row.todayBadge.label}</span>
-        </span>
-        <span aria-hidden="true"><NavBadge mark={row.badge} compact={false} countProps={{ overflowCount: 999, title: false }} /></span>
-      </TodayBadgeHint>
-    );
+  readonly onExpand?: () => void;
+  readonly onNavigate?: () => void;
+}) {
+  const { group, activeRow, selected, location, rows, setGroup } = navigation;
+  const focus = useNavigationFocus({ groupPath: group?.to, entry: location.key });
+  function choose(next: NavPath | null, target: FocusTarget): void {
+    focus.request(target);
+    setGroup(next);
   }
+
   return (
-    <span>
-      {row.label}{' '}
-      <span aria-hidden="true"><NavBadge mark={row.badge} compact={isCollapsed} /></span>
-    </span>
+    <nav ref={focus.region} className="shell-nav" aria-label="主导航" data-level={group === undefined ? 'root' : 'group'}
+      onPointerDownCapture={(event) => { event.currentTarget.dataset.pointer = ''; }}>
+      {group === undefined ? (
+        <RootNavigation rows={rows} activeRow={activeRow} selected={selected} isCollapsed={isCollapsed}
+          onNavigate={onNavigate} onGroup={(to) => {
+            choose(to, { kind: 'back' });
+            if (isCollapsed) onExpand?.();
+          }} parentRef={focus.parentRef} />
+      ) : (
+        <GroupNavigation group={group} selected={selected} location={location} isCollapsed={isCollapsed}
+          onNavigate={onNavigate} onBack={() => choose(null, { kind: 'parent', to: group.to })} backRef={focus.backButton} />
+      )}
+    </nav>
   );
 }
 
-const badgeSlotStyle: CSSProperties = {
-  display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) max-content', alignItems: 'center',
-  gap: space[0], paddingInlineEnd: space[3],
-};
-const badgeTitleStyle: CSSProperties = { overflow: 'hidden', textOverflow: 'ellipsis' };
-const collapsedBadgeHintStyle: CSSProperties = { position: 'absolute', inset: 0, zIndex: 1 };
+function useNavigationFocus({ groupPath, entry }: { readonly groupPath: NavPath | undefined; readonly entry: string }) {
+  const region = useRef<HTMLElement>(null);
+  const backButton = useRef<HTMLButtonElement>(null);
+  const parents = useRef(new Map<NavPath, HTMLButtonElement>());
+  const pending = useRef<{ readonly entry: string; readonly target: FocusTarget } | null>(null);
 
-function TodayBadgeHint({ description, style, children }: {
-  readonly description: string; readonly style: CSSProperties; readonly children?: ReactNode;
+  useEffect(() => {
+    const resumeFocusRing = () => { region.current?.removeAttribute('data-pointer'); };
+    document.addEventListener('keydown', resumeFocusRing, true);
+    return () => document.removeEventListener('keydown', resumeFocusRing, true);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (region.current !== null) region.current.scrollTop = 0;
+  }, [groupPath]);
+
+  useLayoutEffect(() => {
+    const next = pending.current;
+    pending.current = null;
+    if (next?.entry !== entry) return;
+    const target = next.target.kind === 'back' ? backButton.current : parents.current.get(next.target.to);
+    target?.focus();
+  }, [groupPath, entry]);
+
+  return {
+    region, backButton,
+    request: (target: FocusTarget) => { pending.current = { entry, target }; },
+    parentRef: (to: NavPath) => (button: HTMLButtonElement | null) => {
+      if (button === null) parents.current.delete(to);
+      else parents.current.set(to, button);
+    },
+  };
+}
+
+function RootNavigation({ rows, activeRow, selected, isCollapsed, onNavigate, onGroup, parentRef }: {
+  readonly rows: readonly NavRow[];
+  readonly activeRow: NavPath | undefined;
+  readonly selected: string | undefined;
+  readonly isCollapsed: boolean;
+  readonly onNavigate: (() => void) | undefined;
+  readonly onGroup: (to: NavPath) => void;
+  readonly parentRef: (to: NavPath) => Ref<HTMLButtonElement>;
 }) {
-  const anchor = useRef<HTMLSpanElement>(null);
-  const descriptionId = useId();
-  const [isHovered, setHovered] = useState(false);
-  const isFocused = useNavBadgeFocus({ anchor, descriptionId, dismissHover: setHovered });
   return (
-    <Tooltip title={description} placement="top" trigger={['hover']} open={isHovered || isFocused} onOpenChange={setHovered}>
-      <span ref={anchor} style={style}>
-        {children}
-        <span id={descriptionId} hidden>{description}</span>
+    <>
+      <div className="shell-nav-root-label">工作台</div>
+      <ul className="shell-nav-list">
+        {rows.map((row) => (
+          <li key={row.to}>
+            <NavItem label={row.label} icon={navGlyph(row.to)} row={row} isCollapsed={isCollapsed}
+              action={hasDestinations(row)
+                ? { kind: 'group', current: activeRow === row.to, parentRef: parentRef(row.to), select: () => onGroup(row.to) }
+                : { kind: 'link', to: row.to, current: selected === row.to, onNavigate }} />
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function GroupNavigation({ group, selected, location, isCollapsed, onNavigate, onBack, backRef }: {
+  readonly group: NavGroup;
+  readonly selected: string | undefined;
+  readonly location: NavLocation;
+  readonly isCollapsed: boolean;
+  readonly onNavigate: (() => void) | undefined;
+  readonly onBack: () => void;
+  readonly backRef: Ref<HTMLButtonElement>;
+}) {
+  return (
+    <>
+      <GroupHeading group={group} isCollapsed={isCollapsed} onBack={onBack} backRef={backRef} />
+      <ul className="shell-nav-list">
+        {group.destinations.map((destination) => (
+          <li key={destination.to}>
+            <NavItem label={destination.label} icon={destinationGlyphs.get(destination.to) ?? <ProfileOutlined />}
+              isCollapsed={isCollapsed} action={{
+                kind: 'link', to: destinationHref({ row: group, destination, location }),
+                current: selected === destination.to, onNavigate,
+              }} />
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function GroupHeading({ group, isCollapsed, onBack, backRef }: {
+  readonly group: NavGroup;
+  readonly isCollapsed: boolean;
+  readonly onBack: () => void;
+  readonly backRef: Ref<HTMLButtonElement>;
+}) {
+  const id = useId();
+  const description = badgeDescription(group);
+  const collapsedDescription = isCollapsed ? description : undefined;
+
+  return (
+    <div className="shell-nav-group-heading">
+      <Button ref={backRef} type="text" htmlType="button" className="shell-nav-back" aria-label="返回主导航"
+        aria-describedby={collapsedDescription === undefined ? undefined : id}
+        title={isCollapsed ? '返回主导航' : undefined} onClick={onBack}>
+        <LeftOutlined aria-hidden="true" />
+        <span className="shell-nav-copy">返回主导航</span>
+      </Button>
+      {isCollapsed ? null : (
+        <Typography.Title level={2} className="shell-nav-group-name"
+          {...(description === undefined ? {} : { title: description, 'aria-label': `${group.label}，${description}` })}>
+          <span className="shell-nav-icon" aria-hidden="true">{navGlyph(group.to)}</span>
+          <NavItemText label={group.label} row={group} isGroup={false} />
+        </Typography.Title>
+      )}
+      {collapsedDescription === undefined ? null : <span id={id} hidden>{collapsedDescription}</span>}
+    </div>
+  );
+}
+
+function hasDestinations(row: NavRow): row is NavGroup {
+  return row.destinations !== undefined;
+}
+
+const destinationGlyphs = new Map<string, ReactNode>([
+  ['/today', <UnorderedListOutlined />],
+  [todayArrivalsPath, <CarryOutOutlined />],
+  ['/today?group=schedule', <CalendarOutlined />],
+  [schedulePath, <CalendarOutlined />],
+  ['/progress/development', <ApartmentOutlined />],
+  [currentProgressPath, <BarsOutlined />],
+  ['/dashboard', <AlertOutlined />],
+  ['/dashboard?view=suppliers', <ShopOutlined />],
+  ['/dashboard?view=buyers', <IdcardOutlined />],
+  [`${schedulePath}?lens=risk`, <ClockCircleOutlined />],
+  ['/dashboard?view=meeting', <TeamOutlined />],
+  ['/reports', <FileTextOutlined />],
+  ['/imports', <ImportOutlined />],
+  ['/master', <TagsOutlined />],
+  ['/master?tab=multi', <BarsOutlined />],
+  ['/master?tab=owner-map', <UserSwitchOutlined />],
+  ['/master?tab=factory-link', <ShopOutlined />],
+  ['/master?tab=factory-link&scope=active', <LinkOutlined />],
+  ['/master?tab=factory-link&scope=historical', <HistoryOutlined />],
+]);
+
+type NavAction =
+  | { readonly kind: 'group'; readonly current: boolean; readonly parentRef: Ref<HTMLButtonElement>; readonly select: () => void }
+  | { readonly kind: 'link'; readonly current: boolean; readonly to: string; readonly onNavigate: (() => void) | undefined };
+
+function NavItem({ label, icon, row, isCollapsed, action }: {
+  readonly label: string;
+  readonly icon: ReactNode;
+  readonly row?: NavRow;
+  readonly isCollapsed: boolean;
+  readonly action: NavAction;
+}) {
+  const id = useId();
+  const description = badgeDescription(row);
+  const properties = { className: 'shell-nav-item', 'aria-label': label, 'aria-describedby': description === undefined ? undefined : id };
+  const content = [
+    <span key="icon" className="shell-nav-icon" aria-hidden="true">{icon}</span>,
+    isCollapsed ? null : <NavItemText key="copy" label={label} row={row} isGroup={action.kind === 'group'} />,
+    description === undefined ? null : <span key="description" id={id} hidden>{description}</span>,
+  ];
+  const hint = isCollapsed ? [label, description].filter(Boolean).join(' · ') : row?.todayBadge?.description;
+  return (
+    <NavItemHint hint={hint}>
+      {action.kind === 'group' ? (
+        <Button {...properties} type="text" htmlType="button" ref={action.parentRef} aria-current={action.current || undefined}
+          onClick={action.select}>{content}</Button>
+      ) : (
+        <Link {...properties} to={action.to} draggable={false} aria-current={action.current ? 'page' : undefined}
+          onClick={(event) => closeOnNavigate(event, action.onNavigate)}>{content}</Link>
+      )}
+    </NavItemHint>
+  );
+}
+
+function NavItemText({ label, row, isGroup }: {
+  readonly label: string;
+  readonly row: NavRow | undefined;
+  readonly isGroup: boolean;
+}) {
+  return (
+    <>
+      <span className="shell-nav-copy">
+        <span className="shell-nav-name">{label}</span>
+        {row?.todayBadge === undefined ? null : <span className="shell-nav-note">{row.todayBadge.label}</span>}
       </span>
+      {row === undefined ? null : <NavItemBadge row={row} />}
+      {isGroup ? <RightOutlined className="shell-nav-chevron" aria-hidden="true" /> : null}
+    </>
+  );
+}
+
+function NavItemBadge({ row }: { readonly row: NavRow }) {
+  if (row.badge.kind === 'missing') return <span className="shell-nav-missing" aria-hidden="true">—</span>;
+  if (row.badge.kind !== 'count') return null;
+  const limit = row.todayBadge === undefined ? 99 : 999;
+  return <span className="shell-nav-badge" aria-hidden="true">{row.badge.value > limit ? `${limit}+` : row.badge.value}</span>;
+}
+
+function NavItemHint({ hint, children }: { readonly hint: string | undefined; readonly children: ReactElement }) {
+  const [isOpen, setOpen] = useState(false);
+  useEffect(() => {
+    if (!isOpen) return;
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('keydown', dismiss);
+    return () => document.removeEventListener('keydown', dismiss);
+  }, [isOpen]);
+  return (
+    <Tooltip title={<span aria-hidden="true">{hint}</span>} placement="right" open={hint !== undefined && isOpen} onOpenChange={setOpen}
+      trigger={['hover', 'focus']} destroyOnHidden>
+      {children}
     </Tooltip>
   );
 }
 
-function useNavBadgeFocus({ anchor, descriptionId, dismissHover }: {
-  readonly anchor: RefObject<HTMLSpanElement | null>;
-  readonly descriptionId: string;
-  readonly dismissHover: (open: false) => void;
-}): boolean {
-  const [isFocused, setFocused] = useState(false);
-  useEffect(() => {
-    const item = anchor.current?.closest('[role="menuitem"]');
-    if (item === undefined || item === null) return;
-    const showOnFocus = () => { setFocused(item.ownerDocument.activeElement?.matches(':focus-visible') === true); };
-    const hideOnBlur = () => { setFocused(false); };
-    const dismiss = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        dismissHover(false);
-        hideOnBlur();
-      }
-    };
-    item.setAttribute('aria-describedby', descriptionId);
-    item.addEventListener('focusin', showOnFocus);
-    item.addEventListener('focusout', hideOnBlur);
-    item.ownerDocument.addEventListener('keydown', dismiss);
-    if (item.contains(item.ownerDocument.activeElement)) showOnFocus();
-    return () => {
-      item.removeAttribute('aria-describedby');
-      item.removeEventListener('focusin', showOnFocus);
-      item.removeEventListener('focusout', hideOnBlur);
-      item.ownerDocument.removeEventListener('keydown', dismiss);
-    };
-  }, [anchor, descriptionId, dismissHover]);
-  return isFocused;
+function badgeDescription(row: NavRow | undefined): string | undefined {
+  if (row?.todayBadge !== undefined) return row.todayBadge.description;
+  if (row?.badge.kind === 'count') return `${row.badge.value} 项待办`;
+  if (row?.badge.kind === 'missing') return row.to === '/today' ? '需关注数量暂不可用' : '待办数量暂不可用';
+  return undefined;
 }
 
-export function groupKey(to: NavPath): string {
-  return `group:${to}`;
-}
-
-export function navigationSelection(rows: readonly NavRow[], location: NavLocation): NavSelection | undefined {
-  if (isScheduleRiskAddress(location.pathname, location.search)) {
-    const row = rows.find(({ to }) => to === '/dashboard');
-    const destination = row?.destinations?.find(({ to }) => {
-      const [path = '', search = ''] = to.split('?');
-      return isScheduleRiskAddress(path, search);
-    });
-    return row === undefined || destination === undefined ? undefined : { row, destination };
-  }
-  const query = new URLSearchParams(location.search);
-  const [match] = rows.flatMap((row) => (row.destinations ?? []).flatMap((destination) => [destination.to, ...(destination.aliases ?? [])]
-    .map((target) => ({ row, destination, score: matchDestination({ target, pathname: location.pathname, query }) }))
-    .filter(({ score }) => score >= 0))).sort((left, right) => right.score - left.score);
-  if (match !== undefined) return { row: match.row, destination: match.destination };
-  const row = rows.flatMap((candidate) => candidate.matchPaths
-    .filter((path) => matchPath({ path, end: false }, location.pathname) !== null)
-    .map((path) => ({ candidate, length: path.length })))
-    .sort((left, right) => right.length - left.length)[0]?.candidate;
-  return row === undefined ? undefined : { row };
-}
-
-export function sidebarSelection(rows: readonly NavRow[], location: NavLocation) {
-  const active = navigationSelection(rows, location);
-  if (active?.row.destinations === undefined) return { selected: active?.row.to, group: undefined };
-  const { row } = active;
-  const selected = row.to === '/today' || row.to === '/progress' ? tabDestination(row.to, location) : active.destination?.to ?? row.to;
-  return { selected, group: groupKey(row.to) };
-}
-
-function matchDestination({ target, pathname, query }: { readonly target: string; readonly pathname: string; readonly query: URLSearchParams }): number {
-  const [path = '', search] = target.split('?');
-  if (path === '' || matchPath({ path, end: false }, pathname) === null) return -1;
-  const expected = new URLSearchParams(search);
-  for (const [key, value] of expected) if (query.get(key) !== value) return -1;
-  return path.length + expected.size;
-}
-
-function destinationHref({ row, destination, location }: { readonly row: NavRow; readonly destination: NavDestination; readonly location: NavLocation }): string {
-  const tabHref = tabDestinationHref({ group: row.to, to: destination.to, location });
-  if (tabHref !== undefined) return tabHref;
-  return row.to === '/dashboard' ? dashboardDestinationHref(destination.to, location) : destination.to;
-}
-
-function dashboardDestinationHref(to: string, location: NavLocation): string {
-  const [path = '', search = ''] = to.split('?');
-  if (!isDashboardView({ pathname: path, search }) || !isDashboardView(location)) return to;
-  const previous = new URLSearchParams(location.search);
-  const next = new URLSearchParams(search);
-  for (const key of ['preset', 'from', 'to', 'lane']) {
-    const value = previous.get(key);
-    if (value !== null) next.set(key, value);
-  }
-  return next.size === 0 ? to : `${path}?${next}`;
-}
-
-function isDashboardView({ pathname, search }: NavLocation): boolean {
-  return matchPath('/dashboard', pathname) !== null || isScheduleRiskAddress(pathname, search);
+export function closeOnNavigate(event: MouseEvent<HTMLAnchorElement>, close: (() => void) | undefined): void {
+  if (!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) close?.();
 }

@@ -3,10 +3,12 @@ import type { ImportBatchRepository } from '../../ports/import-batch-repository.
 import type { PoMasterPayload } from '../../ports/parsed-rows.js';
 import type { UnitOfWorkStores } from '../../ports/unit-of-work.js';
 
+type PoStores = Pick<UnitOfWorkStores, 'imports' | 'orderLines'>;
+
 type KnownPo = { readonly candidateKey: string; readonly values: PoMasterPayload };
 
-export async function latestPoMaster(tx: UnitOfWorkStores): Promise<readonly KnownPo[]> {
-  const rows = await tx.imports.listCurrentPoMasterRows?.();
+export async function latestPoMaster(tx: PoStores, candidateKeys?: readonly string[]): Promise<readonly KnownPo[]> {
+  const rows = await tx.imports.listCurrentPoMasterRows?.(candidateKeys);
   if (rows !== undefined) {
     return rows.flatMap(({ candidateKey, parsed }) => {
       const values = poPayload(parsed);
@@ -17,7 +19,8 @@ export async function latestPoMaster(tx: UnitOfWorkStores): Promise<readonly Kno
   for (const batch of [...await appliedPoMasterBatches(tx.imports)].sort(byCommitOrder)) {
     await rememberBatch({ tx, batch, found });
   }
-  return [...found].map(([candidateKey, values]) => ({ candidateKey, values }));
+  const selected = candidateKeys === undefined ? undefined : new Set(candidateKeys);
+  return [...found].flatMap(([candidateKey, values]) => selected === undefined || selected.has(candidateKey) ? [{ candidateKey, values }] : []);
 }
 
 export async function appliedPoMasterBatches(repo: ImportBatchRepository): Promise<readonly ImportBatch[]> {
@@ -25,7 +28,7 @@ export async function appliedPoMasterBatches(repo: ImportBatchRepository): Promi
     ?? (await repo.list()).filter((batch) => batch.template === 'po-master-v1' && batch.status === 'committed');
 }
 
-async function rememberBatch(input: { readonly tx: UnitOfWorkStores; readonly batch: ImportBatch; readonly found: Map<string, PoMasterPayload> }): Promise<void> {
+async function rememberBatch(input: { readonly tx: PoStores; readonly batch: ImportBatch; readonly found: Map<string, PoMasterPayload> }): Promise<void> {
   for (const row of await input.tx.imports.listRows(input.batch.id)) {
     if (row.action === 'skip' || row.action === 'conflict') continue;
     const values = poPayload(row.parsed);
@@ -35,7 +38,7 @@ async function rememberBatch(input: { readonly tx: UnitOfWorkStores; readonly ba
   }
 }
 
-async function lineKey(tx: UnitOfWorkStores, targetId: string | null): Promise<string | null> {
+async function lineKey(tx: PoStores, targetId: string | null): Promise<string | null> {
   if (targetId === null) return null;
   const line = await tx.orderLines.find(targetId);
   if (line?.lane !== 'finished') return null;

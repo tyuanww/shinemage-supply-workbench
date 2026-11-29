@@ -3,7 +3,7 @@ import type { LineFactoryLinkRepository } from '../ports/factory-link-repository
 import type { UnitOfWorkStores } from '../ports/unit-of-work.js';
 
 /** 仓储没接线时立刻失败，不静默返回无关联。 */
-export function lineFactoryLinksOf(tx: UnitOfWorkStores): LineFactoryLinkRepository {
+export function lineFactoryLinksOf(tx: Pick<UnitOfWorkStores, 'factoryLinks'>): LineFactoryLinkRepository {
   const stores = tx.factoryLinks;
   if (stores === undefined) throw new Error('工厂关联仓储没有接线：UnitOfWorkStores.factoryLinks 为空');
   return stores;

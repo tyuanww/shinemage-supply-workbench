@@ -67,6 +67,10 @@ const todayRowInteractionCss = `
   `;
 
 const todayWorkspaceCss = `
+    .today-batch-progress { margin-block: ${medium}px; padding: var(--sw-card-inset, ${medium}px); }
+    .today-batch-progress > h3.ant-typography {
+      font-size: ${fontSize.section}px; margin: 0; margin-block-end: ${small}px; padding-block-end: ${small}px; border-block-end: 1px solid ${border};
+    }
     .today-workspace-screen {
       container: today-workspace / inline-size;
       inline-size: 100%;
@@ -75,21 +79,33 @@ const todayWorkspaceCss = `
     .today-section-switch { --section-tabs-gap: var(--today-workspace-gap, ${regular}px); }
     .today-section-switch .section-tabs-panel[aria-hidden="false"] { display: flex; flex-direction: column; gap: var(--section-tabs-gap); }
     .today-action-summary { --metric-padding: ${medium}px ${regular}px; --metric-height: 92px; }
-    .today-action-summary .ant-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .today-metric-column { display: flex; min-inline-size: 0; }
-    .today-metric-card { inline-size: 100%; }
-    .today-metric-card .ant-btn {
-      height: auto; padding: 0; border-radius: inherit; text-align: start; white-space: normal;
+    .today-metric-grid {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: ${small}px;
     }
-    .today-metric-card .ant-btn:focus-visible { outline: 2px solid ${brand[600]}; outline-offset: -3px; }
-    .today-metric-card .ant-btn > span { inline-size: 100%; }
+    .today-metric-grid .today-metric-card {
+      display: flex; align-items: center; justify-content: start;
+      inline-size: 100%; min-inline-size: 0; min-block-size: var(--metric-height);
+      block-size: auto; padding: var(--metric-padding); text-align: start; white-space: normal;
+    }
+    .today-metric-layout { display: flex; align-items: center; gap: ${small}px; inline-size: 100%; min-inline-size: 0; }
+    .today-metric-grid .today-metric-card.ant-btn:not(:disabled) {
+      border-color: ${border}; background: ${bg.surface}; color: ${text.primary};
+    }
+    .today-metric-grid .today-metric-card.ant-btn:not(:disabled):is(:hover, :active) { background: ${bg.muted}; }
+    .today-metric-grid .today-metric-card.ant-btn[data-current="true"]:not(:disabled) {
+      background: color-mix(in srgb, ${brand[100]} 55%, ${bg.surface}); border-color: ${brand[600]};
+    }
+    .today-metric-card.ant-btn:focus-visible { outline: 2px solid ${brand[600]}; outline-offset: 2px; }
+    .today-metric-icon {
+      display: grid; place-items: center; flex: none; inline-size: 36px; block-size: 36px;
+      border-radius: var(--sw-card-radius, ${radiusCard}px); background: ${brand[100]}; color: ${brand[800]}; font-size: ${fontSize.section}px;
+    }
     .today-metric-content {
-      display: grid; align-content: center; gap: ${small}px;
-      min-block-size: var(--metric-height); min-inline-size: 0; padding: var(--metric-padding);
+      display: grid; flex: 1 1 auto; align-content: center; gap: 2px; min-inline-size: 0;
     }
-    .today-metric-label { display: flex; align-items: center; justify-content: space-between; color: ${text.secondary}; font-size: ${fontSize.meta}px; }
+    .today-metric-label { color: ${text.secondary}; font-size: ${fontSize.meta}px; line-height: 1.4; }
     .today-metric-card[data-current="true"] .today-metric-label { color: ${brand[800]}; font-weight: 600; }
-    .today-metric-label > .anticon { font-size: ${tiny * 2}px; }
+    .today-metric-affordance { flex: none; color: ${text.secondary}; font-size: ${fontSize.meta}px; }
     .today-metric-value { font-size: ${fontSize.metric}px; line-height: 1.12; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
     .today-metric-value > span { font-size: ${fontSize.meta}px; font-weight: 400; margin-inline-start: ${tiny}px; }
     .today-split > .ant-splitter-panel { display: flex; overflow: visible; }
@@ -109,26 +125,36 @@ const todayWorkspaceCss = `
       .today-actions-layout > .today-split > .ant-splitter-panel { flex: none !important; }
       .today-actions-layout > .today-split > .ant-splitter-bar { display: none; }
     }
-    .today-action-main { align-self: stretch; background: ${bg.surface}; border: 1px solid ${border}; border-radius: ${radiusCard}px; }
+    .today-action-main { align-self: stretch; min-inline-size: 0; }
     .today-action-view-inset { padding: ${small}px; }
     .today-action-assistant-slot { display: grid; }
     .today-action-shortcuts { display: grid; }
     .today-action-shortcuts .ant-btn { text-align: start; justify-content: flex-start; block-size: auto; white-space: normal; }
-    .today-batch-card, .today-batch-card > .ant-card-body { position: relative; }
-    .today-batch-card > .ant-card-body { border-radius: inherit; }
+    .today-batch-card { position: relative; }
+    .today-group { margin-block-end: ${medium}px; }
+    .today-group-heading {
+      display: flex; align-items: center; flex-wrap: wrap; gap: ${small}px;
+      border-block-end: 1px solid ${border}; padding: ${small}px var(--sw-card-inset, ${regular}px);
+    }
+    .today-group-heading h2 { margin: 0; font-size: ${fontSize.section}px; overflow-wrap: anywhere; }
+    .today-group-heading .ant-tag { margin-inline-end: 0; }
+    .today-group > .today-action-list { padding-inline: var(--sw-card-inset, ${regular}px); }
+    .today-group > .today-action-list > li:last-child .today-grouped-row { border-block-end: 0; }
+    .today-arrivals-panel, .today-loading-panel { padding: var(--sw-card-inset, ${regular}px); }
     .today-row-beam-host { display: none; }
     @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
       .today-action-list > li:focus-within .today-row-beam-host { display: block; position: absolute; inset: 2px; border-radius: inherit; pointer-events: none; }
     }
     .today-list-panel .today-priority-list { gap: 0; }
-    .today-list-panel .today-work-card { border-radius: 0; background: transparent; }
+    .today-list-panel .today-work-card { border-radius: 0; background: transparent; box-shadow: none; }
+    .today-list-panel .today-group { margin: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
     .today-action-main > .today-touch:not(.today-toolbar),
     .today-list-panel .today-action-results-body > :is(nav, [role="status"]) { padding: ${small}px ${regular}px; }
     .today-action-results-body > [role="status"] { display: block; }
     .today-list-panel .today-action-list > li:last-child .today-work-card { border-end-start-radius: ${radiusCard}px; border-end-end-radius: ${radiusCard}px; }
     .today-list-panel .ant-empty { padding: ${regular}px; }
     .today-list-panel .today-priority-list > li + li, .today-kanban .today-priority-list > li + li { border-block-start: 1px solid ${border}; }
-    .today-list-panel .today-priority-list .today-work-card, .today-kanban .today-priority-list .today-work-card { border: 0; }
+    .today-list-panel .today-priority-list .today-work-card, .today-kanban .today-priority-list .today-work-card { border: 0; box-shadow: none; }
     .today-row-title > .ant-btn { color: inherit; padding: 0; block-size: auto; text-align: start; white-space: normal; font: inherit; }
     .today-row-title > .ant-btn:is(:hover, :focus-visible) { text-decoration: underline; }
     .today-workspace-heading { display: flex; align-items: center; flex-wrap: wrap; gap: ${small}px; }
@@ -149,9 +175,10 @@ const todayWorkspaceCss = `
       }
     }
     @container today-workspace (max-width: 37.5rem) {
-      .today-action-summary .ant-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .today-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .today-action-summary { --metric-padding: ${small}px ${medium}px; --metric-height: 74px; }
-      .today-metric-content { gap: ${tiny}px; }
+      .today-metric-icon { inline-size: 28px; block-size: 28px; font-size: ${fontSize.body}px; }
+      .today-metric-value { font-size: 24px; }
       .today-toolbar { padding-inline: ${small}px; }
       .today-workspace-heading .ant-btn { min-block-size: 44px; }
     }
@@ -163,7 +190,7 @@ const todayWorkspaceCss = `
     }
     @container today-action (max-width: 26rem) {
       .today-action-main > .today-touch:not(.today-toolbar), .today-action-view-inset { padding-block: 0; }
-      .today-action-main > .today-touch:not(.today-toolbar) .ant-btn { min-block-size: 44px; }
+      .today-action-controls > .today-touch:not(.today-toolbar) .ant-btn { min-block-size: 44px; }
       .today-toolbar { column-gap: ${tiny}px; }
       .today-toolbar-context, .today-toolbar-main { gap: ${tiny}px; }
       .today-toolbar-compact { display: inline-flex; padding-inline: ${tiny}px; min-block-size: 44px; min-inline-size: 44px; }
@@ -177,11 +204,14 @@ const todayWorkspaceCss = `
     }
 
     @container today-workspace (max-width: 22rem) {
-      .today-procurement-summary { --metric-padding: ${tiny}px ${small}px; --metric-height: 46px; }
-      .today-procurement-summary .today-metric-content {
-        grid-template-columns: minmax(0, 1fr) fit-content(50%); align-items: center;
+      .today-procurement-summary { --metric-padding: ${small}px; --metric-height: 62px; }
+      .today-procurement-summary .today-metric-layout {
+        display: grid; grid-template-columns: auto minmax(0, 1fr); gap: ${tiny}px;
       }
-      .today-procurement-summary .today-metric-label > .anticon { display: none; }
+      .today-procurement-summary .today-metric-content { display: contents; }
+      .today-procurement-summary .today-metric-icon { inline-size: 22px; block-size: 22px; font-size: ${fontSize.meta}px; }
+      .today-procurement-summary .today-metric-affordance { display: none; }
+      .today-procurement-summary .today-metric-value { grid-column: 1 / -1; font-size: ${fontSize.page}px; }
     }
   `;
 

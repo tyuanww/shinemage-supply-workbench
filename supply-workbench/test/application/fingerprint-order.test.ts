@@ -1,8 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { entityId, type ImportBatch, type ImportRow } from '../../packages/domain/src/index.js';
 import { expect, it } from 'vitest';
-import { makeCommitImport } from '../../packages/application/src/imports/index.js';
-import './load-import-registry.js';
+import { makeCommitImport } from './commit-import-fixture.js';
 import { aUser, FixedClock } from '../../packages/testkit/src/index.js';
 import { createDb } from '../../packages/persistence/src/client.js';
 import { migrate } from '../../packages/persistence/src/migrate.js';

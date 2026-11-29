@@ -1,7 +1,7 @@
+import { CalendarOutlined, ClockCircleOutlined, StopOutlined, WarningOutlined } from '@ant-design/icons';
 import type { ReactNode } from 'react';
 import type { PlanRow } from '../../features/today/index.js';
-import type { MetricItem } from '../../shared/ui/analytics.js';
-import { TodayMetricStrip } from './TodayMetricStrip.js';
+import { TodayMetricStrip, type TodayMetricItem } from './TodayMetricStrip.js';
 import { TodaySplit } from './TodaySplit.js';
 import { WorkspaceAssistant } from './WorkspaceAssistant.js';
 import { focusSection, workspaceRowId } from './today-focus.js';
@@ -29,17 +29,17 @@ export function ScheduleOverview({ rows, completeRows, children, selection, onOp
   </div>;
 }
 
-function scheduleMetrics(rows: readonly PlanRow[], { filter, onFilter }: ScheduleSelection): readonly MetricItem[] {
-  const measures: readonly { readonly field?: ScheduleFilter; readonly label: string; readonly tone: NonNullable<MetricItem['tone']> }[] = [
-    { label: '到期未完成', tone: 'neutral' },
-    { field: 'overdue', label: '已逾期', tone: 'danger' },
-    { field: 'today', label: '今日到期', tone: 'warning' },
-    { field: 'blocked', label: '已阻塞', tone: 'attention' },
+function scheduleMetrics(rows: readonly PlanRow[], { filter, onFilter }: ScheduleSelection): readonly TodayMetricItem[] {
+  const measures: readonly (Pick<TodayMetricItem, 'label' | 'tone' | 'icon'> & { readonly field?: ScheduleFilter })[] = [
+    { label: '到期未完成', icon: <ClockCircleOutlined />, tone: 'neutral' },
+    { field: 'overdue', label: '已逾期', icon: <WarningOutlined />, tone: 'danger' },
+    { field: 'today', label: '今日到期', icon: <CalendarOutlined />, tone: 'warning' },
+    { field: 'blocked', label: '已阻塞', icon: <StopOutlined />, tone: 'attention' },
   ];
-  return measures.map(({ field, label, tone }) => {
+  return measures.map(({ field, ...measure }) => {
     const value = rows.filter((row) => matchesScheduleFilter(row, field)).length;
     const isActive = filter === field;
-    return { key: field ?? 'pending', label, value, unit: ' 项', tone,
+    return { ...measure, key: field ?? 'pending', value, unit: ' 项',
       ...(onFilter !== undefined && (value > 0 || isActive) ? { action: { isActive, select: () => onFilter(isActive ? undefined : field) } } : {}) };
   });
 }

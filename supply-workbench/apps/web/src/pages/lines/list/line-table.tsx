@@ -11,6 +11,7 @@ import { previewButtonStyle, renderLineCell } from './line-cell.js';
 import { lineMobileColumns, lineMobileDetails, lineMobileIdentifiers, repeatedMobileIdentityIds, type LineMobileInput } from './lines-mobile.js';
 import { closeFollowUpPreview, openFollowUpPreview } from './follow-up-preview-url.js';
 import type { OpenParty } from './party-preview.js';
+import './line-table.css';
 
 type SearchSetter = ReturnType<typeof useSearchParams>[1];
 type DeskColumns = ReturnType<typeof readDesk>['columns'];
@@ -45,6 +46,7 @@ export function LineTable(props: LineTableProps) {
       dataSource={[...props.rows]}
       rowSelection={lineSelection(props, mobileInput?.repeatedIdentityIds)}
       {...(mobileInput !== null ? {
+        className: 'line-desk-mobile',
         tableLayout: 'fixed' as const,
         expandable: { columnWidth: 32, expandedRowRender: (row: OrderLineRow) => lineMobileDetails(row, mobileInput) },
         styles: { header: { wrapper: { position: 'sticky', top: topBar, zIndex: 4 } } },

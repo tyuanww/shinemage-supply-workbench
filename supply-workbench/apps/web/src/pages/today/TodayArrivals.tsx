@@ -1,4 +1,4 @@
-import { Card, Empty, Typography } from 'antd';
+import { Empty, Typography } from 'antd';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 import { ArrivalMemos, TodayDrawer, arrivalMemoButtonId, arrivalShortcutPath, type ArrivalTiming, type ArrivalsView, type ReceiptWork } from '../../features/today/index.js';
@@ -29,11 +29,11 @@ export function ArrivalsPane({ view, memos, search, drawerId, hasMissingDrawer, 
   return <>
     {view.timing === undefined ? null : <Link style={{ alignSelf: 'flex-start' }} to={arrivalShortcutPath({ returnSearch })}>查看全部在途</Link>}
     {hasMissingDrawer ? <MissingArrival /> : null}
-    <Card size="small">
+    <div className="workbench-surface today-arrivals-panel">
       {rows.length === 0 ? <Empty description={`当前没有${title}批次。`} />
         : <ArrivalMemos memos={rows} today={{ focusBatch: receipt === undefined && !hasMissingDrawer ? view.focusBatch : null,
           title: view.timing === undefined ? '待收批次' : title, onOpen: (batchId) => onOpen('batch:' + batchId) }} />}
-    </Card>
+    </div>
     <TodayDrawer row={null} drawerId={drawerId} receipt={receipt} isOpen={receipt !== undefined} keyboard
       returnFocusId={receipt === undefined ? undefined : arrivalMemoButtonId(receipt.batchId)}
       draft={null} hadDate={false} lane="finished" isSaving={false} saveError=""

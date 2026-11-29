@@ -4,10 +4,10 @@ import type { ProcurementPreview } from '../../../../application/src/ports/procu
 import type { AppDatabase } from '../../client.js';
 import { importBatches, importRows } from '../../schema/archive.js';
 import { itemCodes, parties, partyAliases, storedFiles, users } from '../../schema/platform.js';
-import { and, count, desc, eq, getTableColumns, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import { procurementSubmission } from './procurement.js';
 import { toSummary } from './summary.js';
-import { pageOf, rowView, rowsMatching } from './rows.js';
+import { rowFilter, rowView } from './rows.js';
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_PAGE_SIZE = 50;
@@ -42,8 +42,14 @@ export function importQueries(db: AppDatabase): ImportQueries {
     async listRows(query) {
       const page = query.page ?? DEFAULT_PAGE;
       const pageSize = query.pageSize ?? DEFAULT_PAGE_SIZE;
-      const rows = rowsMatching(await db.select().from(importRows).where(eq(importRows.importBatchId, query.importBatchId)), query);
-      return { items: pageOf({ rows, page, pageSize }).map(rowView), page: { page, pageSize, total: rows.length } };
+      const where = rowFilter(query);
+      const [rows, [total]] = await Promise.all([
+        db.select().from(importRows).where(where).orderBy(asc(importRows.rowNo), asc(importRows.id))
+          .limit(pageSize).offset((page - 1) * pageSize),
+        db.select({ value: count() }).from(importRows).where(where),
+      ]);
+      if (total === undefined) throw new Error('导入明细计数没有结果');
+      return { items: rows.map(rowView), page: { page, pageSize, total: total.value } };
     },
   };
 }

@@ -6,7 +6,7 @@ import type { Actor } from './actor.js';
 import { ForbiddenError, ValidationFailedError } from './errors.js';
 
 /** 新仓储没接线时立刻失败，不静默跳过历史。 */
-export function ownerAssignmentsOf(tx: UnitOfWorkStores): OwnerAssignmentRepository {
+export function ownerAssignmentsOf(tx: Pick<UnitOfWorkStores, 'ownerAssignments'>): OwnerAssignmentRepository {
   const stores = tx.ownerAssignments;
   if (stores === undefined) throw new Error('负责人仓储没有接线：UnitOfWorkStores.ownerAssignments 为空');
   return stores;
@@ -29,7 +29,7 @@ export async function requireOwnerAccount(users: UserRepository, id: string): Pr
 }
 
 export async function recordManualOwner(input: {
-  readonly tx: UnitOfWorkStores;
+  readonly tx: Pick<UnitOfWorkStores, 'orderLines' | 'ownerAssignments'>;
   readonly at: string;
   readonly line: OrderLine;
   readonly owner: User | null;
@@ -54,7 +54,7 @@ export type DesiredOwner = {
  * 返回可能需要保存的订单行（buyerUserId 同步）。
  */
 export async function applyOwnerAssignment(input: {
-  readonly tx: UnitOfWorkStores;
+  readonly tx: Pick<UnitOfWorkStores, 'orderLines' | 'ownerAssignments'>;
   readonly nextId: () => EntityId;
   readonly at: string;
   readonly line: OrderLine;
@@ -71,7 +71,7 @@ export async function applyOwnerAssignment(input: {
 
 /** 取消负责人：只退休当前记录，不写新记录。 */
 export async function revokeOwnerAssignment(input: {
-  readonly tx: UnitOfWorkStores;
+  readonly tx: Pick<UnitOfWorkStores, 'orderLines' | 'ownerAssignments'>;
   readonly at: string;
   readonly line: OrderLine;
 }): Promise<OrderLine> {
@@ -123,7 +123,7 @@ function assignmentOf(input: { readonly id: EntityId; readonly at: string; reado
   };
 }
 
-async function syncBuyer(input: { readonly tx: UnitOfWorkStores; readonly at: string; readonly line: OrderLine; readonly desired: DesiredOwner }): Promise<OrderLine> {
+async function syncBuyer(input: { readonly tx: Pick<UnitOfWorkStores, 'orderLines' | 'ownerAssignments'>; readonly at: string; readonly line: OrderLine; readonly desired: DesiredOwner }): Promise<OrderLine> {
   if (input.desired.status !== 'assigned') return input.line;
   if (input.line.buyerUserId === input.desired.ownerUserId) return input.line;
   const next = { ...input.line, buyerUserId: input.desired.ownerUserId, updatedAt: input.at };

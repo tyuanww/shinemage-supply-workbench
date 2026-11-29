@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { NotFoundError } from '@sw/application/errors';
 import {
   BATCH_ORIGINS,
@@ -29,6 +29,9 @@ export function deliveryBatchRepository(db: AppDatabase): DeliveryBatchRepositor
     listByOrderLine: (orderLineId) => listByLine(db, orderLineId),
     listByOriginRef: (ref) => listBySlot(db, ref),
     lockDemandGeneration: (scope) => lockDemandGeneration(db, scope),
+    async lockShipmentAdoption(rowId) {
+      await db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'supply.follow-up.shipment-adoption:' + rowId}, 0))`);
+    },
     findAdoptedShipment: (rowId) => adopted(db, rowId),
     findBatchIdOf: (kind, recordId) => batchIdOf({ db, kind, recordId }),
     save: (entity) => saveBatch(db, entity),
@@ -160,9 +163,9 @@ async function lockDemandGeneration(db: AppDatabase, scope: Parameters<DeliveryB
 }
 
 async function adopted(db: AppDatabase, rowId: string) {
-  const row = (await db.select().from(shipments).where(eq(shipments.factoryShipmentRowId, rowId)))
-    .find((item) => item.voidedAt === null);
-  return row === undefined ? undefined : { shipmentId: row.id, batchId: row.batchId };
+  const [row] = await db.select({ shipmentId: shipments.id, batchId: shipments.batchId }).from(shipments)
+    .where(and(eq(shipments.factoryShipmentRowId, rowId), isNull(shipments.voidedAt))).limit(1);
+  return row;
 }
 
 async function batchIdOf({ db, kind, recordId }: { readonly db: AppDatabase; readonly kind: 'shipment' | 'receipt' | 'delivery_note'; readonly recordId: string }): Promise<string | undefined> {

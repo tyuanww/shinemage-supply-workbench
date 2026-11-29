@@ -19,7 +19,7 @@ it('端口文件只导出类型，没有运行时代码', () => {
 
 it('各能力导出的用例工厂和 08 第 9 节一致', () => {
   expect(Object.keys(platform).sort()).toEqual(
-    ['makeCreateUser', 'makeGetFreshness', 'makeGetSettings', 'makeListAuditEntries', 'makeListUsers', 'makeUpdateSettings', 'makeUpdateUser'].sort(),
+    ['makeCreateUser', 'makeGetFreshness', 'makeGetSettings', 'makeListAuditEntries', 'makeListUsers', 'makeReadStoredFile', 'makeUpdateSettings', 'makeUpdateUser'].sort(),
   );
   expect(Object.keys(imports).sort()).toEqual(
     [

@@ -16,12 +16,15 @@ import {
 } from '../../features/performance/index.js';
 import {
   dwellColor,
+  fontSize,
+  rowComfort,
   space,
   text,
   topBar,
 } from '../../theme/tokens.js';
 import { useShellViewport } from '../../features/shell/index.js';
 import { MetricStrip, StackedBarChart, type MetricItem } from '../../shared/ui/analytics.js';
+import { surfaceStyle } from '../../shared/ui/page.js';
 import { StuckSelection, stuckTriggerId, useStuckSelection } from './StuckSelection.js';
 import { mobileStuckColumns } from './stuck-mobile.js';
 import { CAUSE_LABEL, CauseFilter, SourceLinks } from './cause-filter.js';
@@ -54,15 +57,16 @@ export function StuckPanel(props: {
     onSearch(patch);
     listRef.current?.focus();
   };
-  const filters = <Flex vertical gap={space[2]}>
-    <CardRow kpis={data.kpis} filters={query} onSearch={filterList} />
+  const filters = <Flex vertical gap={space[3]}>
     <CauseFilter counts={data.causeCounts} cause={query.cause} onSearch={filterList} />
+    <CardRow kpis={data.kpis} filters={query} onSearch={filterList} />
   </Flex>;
   const selection = <StuckSelection batchId={batchId} data={data} rows={stuck.rows} now={props.now}
     isUpdating={isUpdating || (batchId !== null && data.page !== query.page)} listRef={listRef} onClose={() => select(null)} />;
   return (
     <Flex vertical gap={space[3]}>
-      {isPhone ? <Collapse size="small" items={[{ key: 'filters', label: '卡点指标与原因筛选', children: filters }]} /> : filters}
+      {isPhone ? <Collapse size="small" styles={{ header: { minBlockSize: rowComfort } }}
+        items={[{ key: 'filters', label: '卡点指标与原因筛选', children: filters }]} /> : filters}
       <StuckList ref={listRef} data={data} query={query} rows={stuck.rows} isUpdating={isUpdating} now={props.now} isPhone={isPhone}
         selection={selection} onSearch={onSearch} onClear={() => filterList(CLEAR_FILTERS)}
         onOpen={(batch) => select(batch.batchId, data.page === query.page ? undefined : data.page)} />
@@ -85,13 +89,15 @@ function StuckList({ ref, data, query, rows, isUpdating, now, isPhone, selection
   readonly onClear: () => void;
   readonly onOpen: (row: StuckTableRow) => void;
 }) {
-  return <section ref={ref} aria-label="卡点明细" tabIndex={-1} style={{ scrollMarginTop: topBar + space[2] }}>
-    <Flex vertical gap={space[2]}>
-      <Typography.Title level={2} style={{ margin: 0 }}>
-        卡点清单{isUpdating ? '' : `（${formatQuantity(data.total)} 批）`}
-      </Typography.Title>
+  return <section ref={ref} aria-label="卡点明细" tabIndex={-1} style={{ ...surfaceStyle(), scrollMarginBlockStart: topBar + space[2] }}>
+    <Flex vertical gap={space[1]}>
+      <Flex vertical gap={space[1]} style={{ padding: `${space[2]}px ${space[2]}px 0` }}>
+        <Typography.Title level={2} style={{ margin: 0 }}>
+          卡点清单{isUpdating ? '' : `（${formatQuantity(data.total)} 批）`}
+        </Typography.Title>
+        <StuckFilter filters={query} onClear={onClear} />
+      </Flex>
       {selection}
-      <StuckFilter filters={query} onClear={onClear} />
       {data.total === 0 && !isUpdating ? <Empty description="当前筛选没有卡点" /> : (
         <StuckTable rows={isUpdating ? [] : rows} page={data.page} pageSize={data.pageSize}
           total={data.total} isUpdating={isUpdating} now={now} onSearch={onSearch} isPhone={isPhone} onOpen={onOpen} />
@@ -124,7 +130,7 @@ function DwellChart(props: {
       <Typography.Title level={2} style={{ margin: 0 }}>
         各阶段卡了几天
       </Typography.Title>
-      <Typography.Text type="secondary">每条横条表示该阶段内部的批次占比。选择天数档可筛选卡点清单。</Typography.Text>
+      <Typography.Text style={{ color: text.tertiary, fontSize: fontSize.meta }}>每条横条表示该阶段内部的批次占比。选择天数档可筛选卡点清单。</Typography.Text>
       <StackedBarChart
         ariaLabel="各批次阶段停留天数分布"
         scale="composition"

@@ -1,0 +1,14 @@
+.import-upload-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+  margin-block-end: 16px;
+}
+
+.import-upload-grid > div {
+  min-inline-size: 0;
+}
+
+.import-upload-grid > div > section {
+  margin-block-end: 0 !important;
+}

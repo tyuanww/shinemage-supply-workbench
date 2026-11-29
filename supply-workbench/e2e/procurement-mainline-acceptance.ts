@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { URLSearchParams } from 'node:url';
 import type { Locator, Page, Request } from '../node_modules/.pnpm/node_modules/playwright/index.js';
-import { sidebarLink } from './sidebar.ts';
+import { sidebarLink, sidebarNavigation } from './sidebar.ts';
 
 const finishedPo = 'PO20261117009001';
 const finishedName = '测试成品水';
@@ -17,7 +17,7 @@ type Scenario = { readonly origin: URL; readonly out: string };
 
 export async function checkStoreSchedule({ page, manager, origin, out }: Scenario & { readonly page: Page; readonly manager: Page }) {
   await manager.goto(new URL('/progress/schedule', origin).href);
-  const currentEntry = manager.locator('aside').getByRole('link', { name: '当前进度', exact: true });
+  const currentEntry = sidebarNavigation(manager).getByRole('link', { name: '当前进度', exact: true });
   await currentEntry.click();
   await manager.waitForURL(new URL('/progress/current', origin).href);
   await currentEntry.and(manager.locator('[aria-current="page"]')).waitFor();
@@ -129,7 +129,7 @@ export async function checkStoreSchedule({ page, manager, origin, out }: Scenari
   await task.getByText(finishedPo + ' · ' + finishedName, { exact: true }).waitFor();
   await task.getByRole('button', { name: /^关\s*闭$/ }).last().click();
   await task.waitFor({ state: 'hidden' });
-  const planning = await sidebarLink(page.locator('aside'), '计划与新品', '订单与任务排期');
+  const planning = await sidebarLink(sidebarNavigation(page), '计划与新品', '订单与任务排期');
   await planning.click();
   await page.waitForURL((url) => url.pathname === '/progress/schedule');
   await page.getByRole('tab', { name: '订单与任务排期', selected: true }).waitFor();
@@ -540,7 +540,7 @@ export async function checkManagementMeeting({ page, origin, out, materialPo }: 
   readonly materialPo: string;
 }) {
   await page.goto(new URL('/dashboard', origin).href);
-  await (await sidebarLink(page.locator('aside'), '管理看板', '管理周会')).click();
+  await (await sidebarLink(sidebarNavigation(page), '管理看板', '管理周会')).click();
   await select(page.getByRole('combobox', { name: '店铺', exact: true }), page, otherStoreName);
   await page.getByText('这个店铺没有采购事项。', { exact: true }).waitFor();
   await select(page.getByRole('combobox', { name: '店铺', exact: true }), page, storeName);
@@ -763,8 +763,8 @@ async function checkDirectorViewport(page: Page) {
     ]);
     assert.ok(date && brand && date.x >= brand.x + brand.width && date.y < brand.y + brand.height && brand.y < date.y + date.height,
       `店铺筛选和截止日期应同行。宽度 ${viewport.width}，位置 ${JSON.stringify({ brand, date })}`);
-    assert.ok(title && caption && caption.x >= title.x + title.width && caption.y < title.y + title.height && title.y < caption.y + caption.height,
-      `排行口径应在标题右侧。宽度 ${viewport.width}，位置 ${JSON.stringify({ title, caption })}`);
+    assert.ok(title && caption && Math.abs(title.x - caption.x) < 1 && caption.y >= title.y + title.height,
+      `排行口径应与标题左边对齐并显示在下方。宽度 ${viewport.width}，位置 ${JSON.stringify({ title, caption })}`);
     const [navigation, projects, tracking, staff] = await Promise.all([
       shortcuts.boundingBox(),
       ...[dev, details, rank].map((panel) => panel.locator('.ant-card').first().boundingBox()),

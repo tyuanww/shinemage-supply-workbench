@@ -1,10 +1,10 @@
 import type { KpiBatch, KpiInput, Lane, OrderLineLoad } from '@sw/domain';
-import type { PerformanceFacts, PerformanceReadModel } from '../../ports/performance-read-model.js';
+import type { PerformanceFacts, PerformanceReadModel, PerformanceView } from '../../ports/performance-read-model.js';
 import type { PeriodQuery } from '../views.js';
 
-export async function loadScoped(performance: PerformanceReadModel, input: PeriodQuery & { readonly includeBatchDelivery?: boolean }): Promise<PerformanceFacts> {
-  const { includeBatchDelivery: shouldIncludeBatchDelivery = false, ...query } = input;
-  const facts = await performance.load(query, { includeBatchDelivery: shouldIncludeBatchDelivery });
+export async function loadScoped(performance: PerformanceReadModel, input: PeriodQuery & { readonly view?: PerformanceView }): Promise<PerformanceFacts> {
+  const { view = 'metrics', ...query } = input;
+  const facts = await performance.load(query, view);
   return {
     ...facts,
     kpi: {

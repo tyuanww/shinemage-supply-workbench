@@ -37,6 +37,10 @@ export function workItemRepository(db: AppDatabase): WorkItemRepository {
       const row = workItemInsert(entity);
       await db.insert(workItems).values(row).onConflictDoUpdate({ target: workItems.id, set: row });
     },
+    async insertIfAbsent(entity) {
+      const inserted = await db.insert(workItems).values(workItemInsert(entity)).onConflictDoNothing({ target: workItems.id }).returning();
+      return inserted.length > 0;
+    },
     async saveConditional(entity, expectedVersion) {
       const row = workItemInsert(entity);
       const updated = await db.update(workItems).set(row).where(and(eq(workItems.id, entity.id), eq(workItems.version, expectedVersion))).returning();

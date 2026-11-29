@@ -73,14 +73,66 @@ it.each([
   expect(html.match(/<header\b[^>]*\bshell-header\b[^>]*>/g)).toHaveLength(1);
   const header = html.match(/<header\b[^>]*>(.*?)<\/header>/s)?.[1] ?? '';
   const nav = header.match(/<nav[^>]*aria-label="当前位置"[^>]*>(.*?)<\/nav>/s)?.[1] ?? '';
-  const trail = [...nav.matchAll(/<li[^>]+class="ant-breadcrumb-item"[^>]*>(.*?)<\/li>/gs)].map((match) => match[1]?.replace(/<[^>]+>/g, ''));
+  const trail = [...nav.matchAll(/<li\b[^>]*>\s*<a\b[^>]*>([^<]+)<\/a>\s*<\/li>/gs)].map((match) => match[1]);
+  expect(nav).toMatch(/^<ol\b/);
   expect(trail).toEqual(labels);
-  expect(nav).toContain(`aria-current="page">${labels.at(-1)}<`);
+  expect(nav).toMatch(new RegExp(`<a[^>]*aria-current="page"[^>]*>${labels.at(-1)}<`));
 });
 
 it.each(['/master?tab=owner-map', '/settings', '/reports/id', '/lines/id/unknown', '/progress/schedule?lens=risk', '/progress?view=schedule&lens=risk', '/progress?lens=risk',
   '/progress?view=unknown&lens=risk', '/progress?view=&lens=risk', '/progress/schedule//?lens=risk', '/progress///?view=schedule&lens=risk'])('无权或不存在的页面 %s 不显示业务路径', (path) => {
   expect(render(path, ['buyer'])).not.toContain('aria-label="当前位置"');
+});
+
+it.each<{ path: string; role: Role; state?: unknown; current: string; links: readonly (readonly [string, string])[] }>([
+  { path: '/home', role: 'manager', current: '首页', links: [] },
+  { path: '/dashboard?preset=custom&from=2026-11-16&to=2026-11-22', role: 'lead', current: '卡点', links: [
+    ['管理看板', '/dashboard?preset=custom&from=2026-11-16&to=2026-11-22'],
+  ] },
+  { path: '/dashboard?view=stuck&preset=custom&from=2026-11-16&to=2026-11-22', role: 'lead', current: '卡点', links: [
+    ['管理看板', '/dashboard?view=stuck&preset=custom&from=2026-11-16&to=2026-11-22'],
+  ] },
+  { path: '/dashboard?view=suppliers&preset=custom&from=2026-11-16&to=2026-11-22', role: 'lead', current: '供应商表现', links: [
+    ['管理看板', '/dashboard?preset=custom&from=2026-11-16&to=2026-11-22'],
+  ] },
+  { path: '/progress/schedule?lens=risk&lane=purchase&preset=custom&from=2026-11-16&to=2026-11-22', role: 'lead', current: '排期任务进度', links: [
+    ['管理看板', '/dashboard?preset=custom&from=2026-11-16&to=2026-11-22&lane=purchase'],
+  ] },
+  { path: '/today?view=arrivals&actionReturn=group%3Dwaiting', role: 'buyer', current: '在途待收', links: [['今日事项', '/today?group=waiting']] },
+  { path: '/progress/current?store=dafuyan', role: 'buyer', current: '当前进度', links: [['计划与新品', '/progress/schedule?store=dafuyan']] },
+  { path: '/progress?view=schedule&store=dafuyan', role: 'buyer', current: '订单与任务排期', links: [['计划与新品', '/progress?view=schedule&store=dafuyan']] },
+  { path: '/lines/id#batch', state: { lineDeskSearch: 'q=abc&store=dafuyan' }, role: 'buyer', current: '订单行详情', links: [['跟进中心', '/lines?q=abc&store=dafuyan']] },
+  { path: '/lines/id#follow-up?backToDelivery=store%3Ddafuyan%26page%3D2%26riskLine%3Did', role: 'buyer', current: '订单行详情', links: [
+    ['跟进中心', '/lines?store=dafuyan&page=2&riskLine=id&lens=delivery'],
+  ] },
+  { path: '/products/id?card=stock', state: { catalogSearch: '?q=abc&view=table' }, role: 'buyer', current: '库存', links: [
+    ['产品档案', '/products?q=abc&view=table'], ['产品详情', '/products/id'],
+  ] },
+  { path: '/imports/id?historyStatus=committed&finishedPage=3', role: 'buyer', current: '导入批次', links: [
+    ['导入中心', '/imports?historyStatus=committed'],
+  ] },
+  { path: '/imports/id?historyStatus=committed&finishedPage=3', role: 'admin', current: '导入批次', links: [
+    ['导入与审核', '/imports?historyStatus=committed'], ['导入中心', '/imports?historyStatus=committed'],
+  ] },
+  { path: '/reports/id', role: 'lead', current: '周报详情', links: [['管理看板', '/dashboard'], ['周报（待开发）', '/reports']] },
+  { path: '/settings?entity=orders', role: 'admin', current: '审计', links: [['系统设置', '/settings']] },
+  { path: '/parties/id', role: 'buyer', current: '主体详情', links: [] },
+])('%s 的每级面包屑可点击并保留适用筛选', ({ path, role, state, current, links }) => {
+  const html = render({ path, state }, [role]);
+  const nav = html.match(/<nav[^>]*aria-label="当前位置"[^>]*>(.*?)<\/nav>/s)?.[1] ?? '';
+  const anchors = [...nav.matchAll(/<a[^>]+href="([^"]+)"[^>]*>([^<]+)<\/a>/gs)];
+  expect(anchors.map(([, href, label]) => [label, href?.replaceAll('&amp;', '&')])).toEqual([...links, [current, path]]);
+  expect(nav.match(/aria-current="page"/g)).toHaveLength(1);
+});
+
+it('导入范围尚未核实时，订单详情不把跟进中心指向未筛选的列表', () => {
+  const html = render({
+    path: '/lines/id?importBatchId=batch-a',
+    state: { lineDeskSearch: 'importBatchId=batch-a&page=2' },
+  }, ['buyer']);
+  const breadcrumb = html.match(/<nav[^>]*aria-label="当前位置"[^>]*>(.*?)<\/nav>/s)?.[1] ?? '';
+  expect(breadcrumb).toContain('跟进中心');
+  expect(breadcrumb).not.toMatch(/<a[^>]*>跟进中心<\/a>/);
 });
 
 it('负责人可查看和打印周报，管理层可生成周报但无设置权限', () => {
@@ -95,7 +147,7 @@ it('负责人可查看和打印周报，管理层可生成周报但无设置权�
   expect(printed).not.toContain('aria-label="管理看板"');
 });
 
-function render(pathname: string, roles: readonly Role[]): string {
+function render(input: string | { readonly path: string; readonly state: unknown }, roles: readonly Role[]): string {
   const react = requireWeb('react');
   const server = requireWeb('react-dom/server');
   const router = requireWeb('react-router');
@@ -103,7 +155,9 @@ function render(pathname: string, roles: readonly Role[]): string {
   const page = react.createElement(AppRoutes, {
     user: { id: entityId('user-1'), name: '用户', roles },
   });
-  const html = server.renderToStaticMarkup(react.createElement(router.MemoryRouter, { initialEntries: [pathname], children: page }));
+  const address = typeof input === 'string' ? undefined : new URL(input.path, 'https://workbench.invalid');
+  const entry = typeof input === 'string' || address === undefined ? input : { pathname: address.pathname, search: address.search, hash: address.hash, state: input.state };
+  const html = server.renderToStaticMarkup(react.createElement(router.MemoryRouter, { initialEntries: [entry], children: page }));
   if (typeof html !== 'string') throw new Error('没有渲染成字符串');
   return html;
 }

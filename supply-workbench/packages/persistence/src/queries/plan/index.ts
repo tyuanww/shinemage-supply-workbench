@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, or, sql } from 'drizzle-orm';
 import { NotFoundError } from '@sw/application/errors';
 import { attributeWorkItemEvents, eventInstant, eventUserIds, type AttributableWorkItemEvent } from '../../../../application/src/shared/work-item-event-attribution.js';
 import { storeFilter } from '../store-progress/scope.js';
@@ -58,11 +58,19 @@ async function projectItems(db: AppDatabase, query: { readonly from: LocalDate; 
 }
 
 async function listItems(db: AppDatabase, query: WorkItemListQuery): Promise<WorkItemListResult> {
-  const rows = await selectWorkItems(db, { where: listWhere(query), orderBy: [asc(workItems.plannedStart), asc(workItems.title)] });
-  const items = rows.map(toWorkItemView);
   const page = query.page ?? DEFAULT_PAGE;
   const pageSize = Math.min(query.pageSize ?? DEFAULT_PAGE_SIZE, PAGE_MAX);
-  return { items: items.slice((page - 1) * pageSize, page * pageSize), page: { page, pageSize, total: items.length } };
+  const where = listWhere(query);
+  const [rows, [total]] = await Promise.all([
+    selectWorkItems(db, {
+      where,
+      orderBy: [asc(workItems.plannedStart), asc(workItems.title), asc(workItems.id)],
+      pagination: { limit: pageSize, offset: (page - 1) * pageSize },
+    }),
+    db.select({ value: count() }).from(workItems).where(where),
+  ]);
+  if (total === undefined) throw new Error('计划工作项计数没有结果');
+  return { items: rows.map(toWorkItemView), page: { page, pageSize, total: total.value } };
 }
 
 async function getItem(db: AppDatabase, query: { readonly workItemId: string; readonly eventLimit: number }): Promise<WorkItemDetailView> {

@@ -4,8 +4,10 @@ import { BrowserRouter } from 'react-router';
 import { App as AntApp, Button, ConfigProvider, Result, Skeleton } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import 'antd/dist/reset.css';
+import '../theme/cards.css';
 import '../pages/products/dossier-review.css';
-import { antdTheme, themePatchCss } from '../theme/antd.js';
+import { antdThemes, themePatchCss } from '../theme/antd.js';
+import { ColorModeProvider, useColorMode } from '../theme/color-mode.js';
 import { SessionMetaSchema, type MeResponse } from '@sw/contracts';
 import { ApiError, apiGet } from '../shared/api/client.js';
 import { failureText, read, readFailureOf, ReadError } from '../shared/api/reads.js';
@@ -18,11 +20,25 @@ const root = document.querySelector('#root');
 if (root === null) throw new Error('找不到根节点');
 
 async function boot(mount: Element): Promise<void> {
+  provideStaticMediaQueries();
   if (import.meta.env.DEV) {
     const mocks = await import('../mocks/browser.js');
     await mocks.startMocks();
   }
-  createRoot(mount).render(<AppRoot />);
+  createRoot(mount).render(
+    <ColorModeProvider><AppRoot /></ColorModeProvider>,
+  );
+}
+
+function provideStaticMediaQueries(): void {
+  if (typeof window.matchMedia === 'function') return;
+  window.matchMedia = (media) => Object.assign(new EventTarget(), {
+    media,
+    matches: false,
+    onchange: null,
+    addListener() {},
+    removeListener() {},
+  });
 }
 
 type BootState =
@@ -31,13 +47,14 @@ type BootState =
   | { readonly kind: 'failed'; readonly message: string };
 
 function AppRoot() {
+  const { mode } = useColorMode();
   const [state, setState] = useState<BootState>({ kind: 'loading' });
   useEffect(() => {
     void loadSession().then((next) => setState(next));
   }, []);
   return (
     <StrictMode>
-      <ConfigProvider theme={antdTheme} locale={zhCN} button={{ autoInsertSpace: false }}>
+      <ConfigProvider theme={antdThemes[mode]} locale={zhCN} button={{ autoInsertSpace: false }}>
         <AntApp>
           <style>{themePatchCss}</style>
           <BrowserRouter>

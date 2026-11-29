@@ -5,7 +5,6 @@ import { ImportFactoryRequiredError } from '../../packages/application/src/share
 import { templates } from '../../packages/importers/src/registry.js';
 import { workbookReader } from '../../packages/importers/src/workbook/index.js';
 import { aUser, createMemory, FixedClock, SequentialIds } from '../../packages/testkit/src/index.js';
-import './load-import-registry.js';
 
 const at = '2026-10-12T00:00:00.000Z';
 

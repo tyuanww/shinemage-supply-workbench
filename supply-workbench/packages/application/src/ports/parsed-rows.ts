@@ -219,7 +219,7 @@ export type PoMasterParsed = {
   readonly coverage?: ImportCoverage;
   /** 候选键算法版本，供历史回算和审计定位。 */
   readonly candidateKeyVersion?: string;
-  readonly rows: readonly (ParsedRow<PoMasterPayload> & { readonly comparedPayload?: PoMasterPayload })[];
+  readonly rows: readonly (ParsedRow<PoMasterPayload> & { readonly comparedPayload?: PoMasterPayload; readonly poMasterKey?: string | null })[];
   readonly procurement?: ProcurementPreview;
 };
 

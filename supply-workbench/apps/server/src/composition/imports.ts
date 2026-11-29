@@ -1,7 +1,7 @@
 import { generateBlankPoMasterTemplate, importCommitExecutors, templates, workbookReader } from '@sw/importers';
-import { bindCommitExecutors } from '../../../../packages/application/src/imports/commit/index.js';
 import {
   makeCommitImport,
+  type CommitImportStores,
   makeDetectImportFile,
   makeDiscardImport,
   makeGetImportBatch,
@@ -29,7 +29,6 @@ import {
   importQueries,
   orderLineRepository,
   partyRepository,
-  placeholderStores,
   productContactRepository,
   productImageRepository,
   productRepository,
@@ -38,7 +37,7 @@ import {
   requireDatabase,
   rememberStoredFile,
   claimCommand,
-  completeCommand,
+  importCommandUnitOfWork,
   releaseCommand,
   type AppDatabase,
 } from '@sw/persistence';
@@ -48,8 +47,6 @@ import type { ImportApi } from '../http/imports/routes.js';
 import { generateBlankTemplate } from '../../../../packages/importers/src/templates/factory-progress-v1/generate.js';
 import { discardStaleImportsTrigger } from '../jobs/discard-stale-imports.js';
 import { hmacCoverageAttestation } from '../import-coverage-attestation.js';
-
-bindCommitExecutors(importCommitExecutors);
 
 export function register(): never {
   throw new Error('导入路由由 buildHttpApp 挂载');
@@ -66,15 +63,8 @@ export function composeImports(input: { readonly db: AppDatabase; readonly uploa
   const workbooks = workbookReader();
   const uow = createUnitOfWork(input.db, (tx) => stores(tx));
   const parse = { uow, clock, ids, files, workbooks, templates, ...(input.coverageAttestationSecret === undefined || input.coverageAttestationIssuers === undefined ? {} : { coverageAttestation: hmacCoverageAttestation(input.coverageAttestationSecret, input.coverageAttestationIssuers) }) };
-  const write = { uow, clock };
   const queries = importQueries(input.db);
-  const runMutation = importMutations({ db: input.db, clock });
-  const commands = importCommands({
-    runMutation,
-    commit: makeCommitImport(write),
-    discard: makeDiscardImport(write),
-    decide: makeSaveImportDecisions(write),
-  });
+  const commands = importCommands({ db: input.db, clock, uow });
   return {
     detect: (file, actor) => rememberDetected({ db: input.db, parse, clock, file, actor }),
     start: makeStartImport(parse),
@@ -89,18 +79,6 @@ export function composeImports(input: { readonly db: AppDatabase; readonly uploa
 }
 
 type MutationResult = { readonly importBatchId: string };
-type MutationRunner = ReturnType<typeof makeIdempotentImportCommand>;
-type ImportActor = Parameters<ImportApi['commit']>[1];
-type ImportCommand = (input: { readonly importBatchId: string; readonly expectedRevision?: number | undefined }, actor: ImportActor) => Promise<MutationResult>;
-
-function importMutations(input: { readonly db: AppDatabase; readonly clock: ReturnType<typeof systemClock> }): MutationRunner {
-  return makeIdempotentImportCommand({
-    claim: (command) => claimCommand({ db: input.db, actorId: command.actorId, route: command.route, resourceId: command.resourceId, key: command.key, payload: command.payload, at: input.clock.now() }),
-    complete: (claimed) => completeCommand({ db: input.db, id: claimed.id, result: claimed.result, at: input.clock.now() }),
-    release: (id) => releaseCommand(input.db, id),
-  });
-}
-
 async function rememberDetected(input: {
   readonly db: AppDatabase;
   readonly parse: Parameters<typeof makeDetectImportFile>[0];
@@ -113,28 +91,48 @@ async function rememberDetected(input: {
   return detected;
 }
 
-function importCommands(input: {
-  readonly runMutation: MutationRunner;
-  readonly commit: ReturnType<typeof makeCommitImport>;
-  readonly discard: ReturnType<typeof makeDiscardImport>;
-  readonly decide: ReturnType<typeof makeSaveImportDecisions>;
-}): Pick<ImportApi, 'commit' | 'discard' | 'decide'> {
-  const commit: ImportApi['commit'] = (...args) => commandOf({ route: 'commit', command: input.commit, runMutation: input.runMutation }, args);
-  const discard: ImportApi['discard'] = (...args) => commandOf({ route: 'discard', command: input.discard, runMutation: input.runMutation }, args);
-  const decide: ImportApi['decide'] = (body, actor) => input.runMutation({ route: 'decide', resourceId: body.importBatchId, actorId: actor.id, key: body.idempotencyKey, payload: body, run: () => input.decide({ importBatchId: body.importBatchId, decisions: body.decisions, expectedRevision: body.expectedRevision }, actor) });
-  return { commit, discard, decide };
+type ImportCommandWiring = {
+  readonly db: AppDatabase;
+  readonly clock: ReturnType<typeof systemClock>;
+  readonly uow: ReturnType<typeof createUnitOfWork<Required<CommitImportStores>>>;
+};
+
+function importCommands(input: ImportCommandWiring): Pick<ImportApi, 'commit' | 'discard' | 'decide'> {
+  const { db, clock, uow } = input;
+  const runMutation = makeIdempotentImportCommand({
+    claim: (command) => claimCommand({ db, ...command, at: clock.now() }),
+    release: (id) => releaseCommand(db, id),
+  });
+
+  function onBatch(route: 'commit' | 'discard', [resourceId, actor, meta = {}]: Parameters<ImportApi['commit']>): Promise<MutationResult> {
+    return runMutation({ route, resourceId, actorId: actor.id, key: meta.idempotencyKey, payload: meta, run: (claimId) => {
+      const deps = mutationWrite(input, { claimId, resourceId });
+      const execute = route === 'commit'
+        ? makeCommitImport({ ...deps, waitUow: uow, executors: importCommitExecutors })
+        : makeDiscardImport(deps);
+      return execute({ importBatchId: resourceId, expectedRevision: meta.expectedRevision }, actor);
+    } });
+  }
+
+  return {
+    commit: (...args) => onBatch('commit', args),
+    discard: (...args) => onBatch('discard', args),
+    decide: (body, actor) => runMutation({
+      route: 'decide', resourceId: body.importBatchId, actorId: actor.id, key: body.idempotencyKey, payload: body,
+      run: (claimId) => makeSaveImportDecisions(mutationWrite(input, { claimId, resourceId: body.importBatchId }))({
+        importBatchId: body.importBatchId, decisions: body.decisions, expectedRevision: body.expectedRevision,
+      }, actor),
+    }),
+  };
 }
 
-function commandOf(input: { readonly route: string; readonly command: ImportCommand; readonly runMutation: MutationRunner }, args: Parameters<ImportApi['commit']>): Promise<MutationResult> {
-  const [id, actor, meta] = args;
-  const normalizedMeta = meta ?? {};
-  return input.runMutation({ route: input.route, resourceId: id, actorId: actor.id, key: normalizedMeta.idempotencyKey, payload: normalizedMeta, run: () => input.command({ importBatchId: id, expectedRevision: normalizedMeta.expectedRevision }, actor) });
+function mutationWrite({ db, clock, uow }: ImportCommandWiring, { claimId, resourceId }: { readonly claimId?: string | undefined; readonly resourceId: string }) {
+  return { clock, uow: importCommandUnitOfWork({ db, uow, stores, now: () => clock.now() }, { claimId, result: { importBatchId: resourceId } }) };
 }
 
-function stores(tx: unknown) {
+function stores(tx: unknown): Required<CommitImportStores> {
   const db = requireDatabase(tx);
   return {
-    ...placeholderStores(),
     parties: partyRepository(db),
     aliases: aliasRepository(db),
     itemCodes: itemCodeRepository(db),

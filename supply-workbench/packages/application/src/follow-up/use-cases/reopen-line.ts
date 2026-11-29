@@ -8,10 +8,10 @@ export const makeReopenLine =
   (deps: ReopenLineDeps): ReopenLine =>
   async (input, actor) => {
     authorize(actor, 'lines.write');
-    const at = deps.clock.now();
     await deps.uow.run(async (tx) => {
-      const before = await tx.orderLines.get(input.lineId);
+      const before = await tx.orderLines.lock(input.lineId);
       const batches = await tx.batches.listByOrderLine(input.lineId);
+      const at = deps.clock.now();
       const after = reopenLine({ line: before, batches, input: { reason: input.reason, at } });
       await tx.orderLines.save(after);
       await refreshLineProjection(tx, [after.id]);

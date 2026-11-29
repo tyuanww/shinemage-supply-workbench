@@ -8,6 +8,7 @@ import {
   UserViewSchema,
   listResponseSchema,
   type AuditEntryView,
+  type ListResponse,
   type Settings,
   type UserView,
 } from '@sw/contracts';
@@ -23,7 +24,7 @@ export function SettingsPage() {
   const [params] = useSearchParams();
   const [users, setUsers] = useState<readonly UserView[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [audit, setAudit] = useState<readonly AuditEntryView[]>([]);
+  const [audit, setAudit] = useState<ListResponse<AuditEntryView> | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [message, setMessage] = useState<UiNotice | null>(null);
   // Keep the first render useful for SSR and route snapshots. The effect below
@@ -66,7 +67,7 @@ type SettingsSectionsProps = {
   readonly setMessage: (message: UiNotice | null) => void;
   readonly settings: Settings | null;
   readonly setSettings: (settings: Settings) => void;
-  readonly audit: readonly AuditEntryView[];
+  readonly audit: ListResponse<AuditEntryView> | null;
   readonly openId: string | null;
   readonly setOpenId: (id: string | null) => void;
 };
@@ -113,7 +114,7 @@ async function load(input: {
   readonly entity: string;
   readonly setUsers: (users: readonly UserView[]) => void;
   readonly setSettings: (settings: Settings) => void;
-  readonly setAudit: (entries: readonly AuditEntryView[]) => void;
+  readonly setAudit: (entries: ListResponse<AuditEntryView>) => void;
   readonly setLoadState: (state: SettingsLoadState) => void;
 }) {
   try {
@@ -125,7 +126,7 @@ async function load(input: {
     ]);
     input.setUsers(users);
     input.setSettings(settings);
-    input.setAudit(audit.items);
+    input.setAudit(audit);
     input.setLoadState({ kind: 'ready' });
   } catch (error) {
     input.setLoadState({ kind: 'error', message: apiErrorMessage(error) ?? '检查登录或网络后重试。' });

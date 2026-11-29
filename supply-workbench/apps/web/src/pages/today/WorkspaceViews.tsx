@@ -1,5 +1,5 @@
 import { AppstoreOutlined, CalendarOutlined, LeftOutlined, RightOutlined, UnorderedListOutlined } from '@ant-design/icons';
-import { Badge, Button, Calendar, Card, DatePicker, Flex, Typography, type CalendarProps } from 'antd';
+import { Badge, Button, Calendar, DatePicker, Flex, Typography, type CalendarProps } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import 'dayjs/locale/zh-cn';
 import { useEffect, useId, useRef, useState, type ComponentRef, type KeyboardEvent } from 'react';
@@ -57,7 +57,7 @@ export function WorkspaceCalendar({ date, inbox, onDay, ...countsInput }: Worksp
   const { month, browse } = useCalendarMonth({ selected, inbox });
   const { noticeOf, monthNotices, calendarMonth, hasSchedulePreview } = calendarNotices({ ...countsInput, inbox });
   const chooseDay = (day: Dayjs) => onDay(dateKey(day));
-  return <Card size="small" className="today-calendar" role="region" aria-label="工作台日历">
+  return <section className="workbench-surface today-calendar" aria-label="工作台日历">
     <style>{workspaceCalendarCss}</style>
     <div className="today-calendar-mobile">
       <CalendarDatePicker selected={selected} onDay={chooseDay} noticeOf={noticeOf} calendarMonth={calendarMonth} />
@@ -69,7 +69,7 @@ export function WorkspaceCalendar({ date, inbox, onDay, ...countsInput }: Worksp
     {countsInput.todayAdditions?.isPartial === true || countsInput.businessDay?.notice?.isPartial === true
       ? <CalendarNote>今日项数暂不含排期</CalendarNote> : null}
     {countsInput.businessDay?.hasError === true ? <CalendarNote>业务日待办数量暂未更新</CalendarNote> : null}
-  </Card>;
+  </section>;
 }
 
 function useCalendarMonth({ selected, inbox }: { readonly selected: Dayjs; readonly inbox: WorkspaceInbox }) {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { URLSearchParams } from 'node:url';
 import type { Locator, Page } from '../node_modules/.pnpm/node_modules/playwright/index.js';
-import { sidebarEntries, sidebarGroup } from './sidebar.ts';
+import { sidebarBack, sidebarEntries, sidebarGroup, sidebarNavigation } from './sidebar.ts';
 import { checkProductPurchaseEntry } from './product-purchase-acceptance.ts';
 
 const cleanser = '/products/ui-demo-cleanser';
@@ -68,7 +68,7 @@ async function checkSaveFollowUpView(page: Page): Promise<void> {
 }
 
 async function checkCollapsedIcons(page: Page, out: string): Promise<number> {
-  const expanded = page.locator('aside');
+  const expanded = sidebarNavigation(page);
   const entryCount = await sidebarEntries(expanded).count();
   const attention = page.getByRole('tooltip').filter({ hasText: '全范围需关注 1000 项' });
   const todayGroup = sidebarGroup(expanded, '今日事项');
@@ -77,23 +77,22 @@ async function checkCollapsedIcons(page: Page, out: string): Promise<number> {
   await page.keyboard.press('Escape');
   await attention.waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: '收起侧栏', exact: true }).click();
-  const sidebar = page.locator('.ant-layout-sider-collapsed');
+  const sidebar = page.locator('aside[data-collapsed="true"]');
   await sidebar.waitFor();
   const toggle = sidebar.getByRole('button', { name: '展开侧栏', exact: true });
   await toggle.waitFor();
   await page.waitForFunction((expectedIconCount) => {
-    const sider = document.querySelector('.ant-layout-sider-collapsed');
+    const sider = document.querySelector('aside[data-collapsed="true"]');
     if (sider === null) return false;
     const { x, width } = sider.getBoundingClientRect();
-    const icons = sider.querySelectorAll('ul.ant-menu-root > li > .ant-menu-item-icon svg, ul.ant-menu-root > li > .ant-menu-submenu-title > .ant-menu-item-icon svg, button[aria-label="展开侧栏"] svg');
-    return icons.length === expectedIconCount && [...icons].every((icon) => {
-      const bounds = icon.getBoundingClientRect();
-      return bounds.width > 0 && Math.abs(bounds.x + bounds.width / 2 - x - width / 2) <= 1;
-    });
+    const icons = [...sider.querySelectorAll('nav[aria-label="主导航"] li svg, button[aria-label="展开侧栏"] svg')]
+      .map((icon) => icon.getBoundingClientRect()).filter((bounds) => bounds.width > 0);
+    return icons.length === expectedIconCount && icons.every((bounds) => Math.abs(bounds.x + bounds.width / 2 - x - width / 2) <= 1);
   }, entryCount + 1);
+  const brand = sidebar.getByRole('link', { name: 'SHINE MAGE Supply', exact: true });
+  assert.deepEqual(await brand.locator('img').evaluateAll((images) => images.map((image) => image.getAttribute('src'))), ['/brand-symbol.png']);
   await page.screenshot({ path: join(out, 'closeout-collapsed-sidebar.png'), animations: 'disabled' });
-  await checkCollapsedTodayBadge(page, sidebar, attention);
-  await toggle.click();
+  await checkCollapsedTodayBadge(page, expanded, attention);
   await sidebar.waitFor({ state: 'hidden' });
   return entryCount;
 }
@@ -101,6 +100,7 @@ async function checkCollapsedIcons(page: Page, out: string): Promise<number> {
 async function checkCollapsedTodayBadge(page: Page, sidebar: Locator, attention: Locator): Promise<void> {
   const tooltip = page.getByRole('tooltip');
   const today = sidebarGroup(sidebar, '今日事项');
+  assert.equal(await today.getByText('999+', { exact: true }).isVisible(), false);
   await today.hover();
   await attention.waitFor();
   assert.equal(await tooltip.count(), 1);
@@ -108,19 +108,25 @@ async function checkCollapsedTodayBadge(page: Page, sidebar: Locator, attention:
   await attention.waitFor({ state: 'hidden' });
   const original = page.url();
   await page.mouse.move(200, 200);
-  await today.hover();
-  const action = page.getByRole('link', { name: '行动板', exact: true });
+  await page.keyboard.press('Tab');
+  await today.focus();
+  await attention.waitFor();
+  await tooltip.filter({ hasNotText: '全范围需关注 1000 项' }).first().waitFor({ state: 'hidden' });
+  assert.equal(await tooltip.count(), 1);
+  await page.keyboard.press('Escape');
+  await attention.waitFor({ state: 'hidden' });
+  await page.keyboard.press('Enter');
+  const focused = page.locator(':focus');
+  const back = sidebarBack(sidebar);
+  await back.and(focused).waitFor();
+  await page.getByRole('button', { name: '收起侧栏', exact: true }).waitFor();
+  const action = sidebar.getByRole('link', { name: '行动板', exact: true });
   const [newTab] = await Promise.all([page.context().waitForEvent('page'), action.click({ modifiers: ['ControlOrMeta'] })]);
   await newTab.waitForURL(new URL('/today', original).href);
   assert.equal(page.url(), original);
   await newTab.close();
-  await page.mouse.move(200, 200);
-  await page.keyboard.press('Tab');
-  await today.focus();
-  await attention.waitFor();
-  assert.equal(await tooltip.count(), 1);
-  await page.keyboard.press('Escape');
-  await attention.waitFor({ state: 'hidden' });
+  await back.press('Enter');
+  await today.and(focused).waitFor();
 }
 
 async function checkActionBoard(page: Page): Promise<void> {
@@ -140,7 +146,7 @@ async function checkActionBoard(page: Page): Promise<void> {
   await page.getByRole('menuitem', { name: /^已约跟进/u }).waitFor({ state: 'hidden' });
   await switchScope.and(page.locator(':focus')).waitFor();
   const breadcrumb = page.getByRole('banner').getByRole('navigation', { name: '当前位置' });
-  assert.deepEqual(await breadcrumb.locator('.ant-breadcrumb-link').allTextContents(), ['今日事项', '个人工作台']);
+  assert.deepEqual(await breadcrumb.getByRole('link').allTextContents(), ['今日事项', '个人工作台']);
   assert.equal(await page.getByText(/^业务日\s+\d{4}-\d{2}-\d{2}$/u).count(), 0);
   await page.getByRole('main').getByText(/^\*数据截止 \d{4}-\d{2}-\d{2}$/u).waitFor();
   const pending = board.getByText('UI-DEMO-003', { exact: false }).first();
@@ -447,7 +453,10 @@ async function checkProductArchive(page: Page, out: string): Promise<void> {
   const stockPanel = page.getByRole('tabpanel', { name: '库存', exact: true });
   await stockPanel.waitFor();
   const breadcrumb = page.getByRole('banner').getByRole('navigation', { name: '当前位置' });
-  assert.deepEqual(await breadcrumb.locator('.ant-breadcrumb-link').allTextContents(), ['产品档案', '产品详情', '库存']);
+  assert.deepEqual(await breadcrumb.getByRole('link').allTextContents(), ['产品档案', '产品详情', '库存']);
+  const stockUrl = page.url();
+  await breadcrumb.getByRole('link', { name: '库存', exact: true }).and(page.locator('[aria-current="page"]')).click();
+  assert.equal(page.url(), stockUrl);
   await stockPanel.getByText(/^共 1 行来源记录/u).waitFor();
   await stockPanel.getByText('320', { exact: true }).waitFor();
   const stock = await page.request.get(new URL('/api/v1/products/ui-demo-cleanser/stock', page.url()).href);

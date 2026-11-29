@@ -3,14 +3,17 @@ import type { OrderLineRepository } from '../ports/order-line-repository.js';
 import type { UnitOfWork, UnitOfWorkStores } from '../ports/unit-of-work.js';
 import { isOrderLineLockBusy, NotFoundError } from './errors.js';
 
-export async function retryOrderLineLock<T>(uow: UnitOfWork, run: (tx: UnitOfWorkStores) => Promise<T>): Promise<T> {
+export async function retryOrderLineLock<T, TStores extends Pick<UnitOfWorkStores, 'orderLines'>>(
+  uow: UnitOfWork<TStores>,
+  { run, waitUow = uow }: { readonly run: (tx: TStores) => Promise<T>; readonly waitUow?: UnitOfWork<Pick<UnitOfWorkStores, 'orderLines'>> | undefined },
+): Promise<T> {
   for (;;) {
     try {
       return await uow.run(run);
     } catch (error) {
       if (!isOrderLineLockBusy(error)) throw error;
       // 上一次事务已回滚。单独等这一行，再从头读取业务数据。
-      await uow.run((tx) => lockOrderLines(tx.orderLines, [error.lineId]));
+      await waitUow.run((tx) => lockOrderLines(tx.orderLines, [error.lineId]));
     }
   }
 }

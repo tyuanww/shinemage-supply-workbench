@@ -47,6 +47,9 @@ it('上传接口拒绝错误类型，管理层上传返回 403', async () => {
   const manager = await loginAs(opened.app, 'manager');
   const wrong = await opened.app.inject({ method: 'POST', url: '/api/v1/imports/detect', headers: { cookie: buyer, ...multipart('notes.txt', Buffer.from('x')).headers }, payload: multipart('notes.txt', Buffer.from('x')).body });
   const denied = await opened.app.inject({ method: 'POST', url: '/api/v1/imports/detect', headers: { cookie: manager, ...multipart('po.csv', Buffer.from('a')).headers }, payload: multipart('po.csv', Buffer.from('a')).body });
+  const withoutFile = { method: 'POST' as const, url: '/api/v1/imports/detect', payload: {} };
+  expect((await opened.app.inject(withoutFile)).statusCode).toBe(401);
+  expect((await opened.app.inject({ ...withoutFile, headers: { cookie: manager } })).statusCode).toBe(403);
   expect(wrong.statusCode).toBe(415);
   expect(wrong.json()).toMatchObject({ error: { code: 'FILE_TYPE_NOT_ALLOWED' } });
   expect(denied.statusCode).toBe(403);

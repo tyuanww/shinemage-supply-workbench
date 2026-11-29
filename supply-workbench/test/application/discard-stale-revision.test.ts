@@ -1,9 +1,9 @@
 import { entityId } from '../../packages/domain/src/index.js';
 import type { ImportBatch } from '../../packages/domain/src/index.js';
 import { expect, it } from 'vitest';
-import { makeCommitImport, makeDiscardStaleImports } from '../../packages/application/src/imports/index.js';
+import { makeDiscardStaleImports } from '../../packages/application/src/imports/index.js';
 import { aUser, createMemory, FixedClock } from '../../packages/testkit/src/index.js';
-import './load-import-registry.js';
+import { makeCommitImport } from './commit-import-fixture.js';
 
 const at = '2026-10-12T00:00:00.000Z';
 const staleAt = '2026-10-01T00:00:00.000Z';

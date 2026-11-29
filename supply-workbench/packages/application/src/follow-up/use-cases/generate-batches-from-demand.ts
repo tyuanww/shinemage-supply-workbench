@@ -20,7 +20,7 @@ export const makeGenerateBatchesFromDemand =
     let materialRetries = 0;
     for (;;) {
       try {
-        return await retryOrderLineLock(deps.uow, (tx) => generateOnce({ ...context, tx }, input.rowIds));
+        return await retryOrderLineLock(deps.uow, { run: (tx) => generateOnce({ ...context, tx }, input.rowIds) });
       } catch (error) {
         if (!(error instanceof DemandMaterialChanged)) throw error;
         if (materialRetries === MATERIAL_RETRIES) throw new StateConflictError('order_line.material_changed');

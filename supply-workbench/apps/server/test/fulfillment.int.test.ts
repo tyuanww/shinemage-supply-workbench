@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { devAuth } from '@sw/auth';
+import { BatchViewSchema } from '@sw/contracts';
 import { createDb, migrate, seed, userDirectory } from '@sw/persistence';
 import { FixedClock } from '../../../packages/testkit/src/index.js';
 import { countAudit } from '../../../packages/persistence/src/repositories/audit-log.js';
@@ -18,11 +19,11 @@ it('采购批次保存报发、核实实际发收并可按原依据与作废记�
   await migrate(handle);
   await seed(handle.exec);
   const followUp = composeFollowUp({ db: handle.db, uploadDir, timeZone: 'Asia/Shanghai', clock });
-  let shouldHideReceiptResponse = false;
+  let shouldHideRecordResponse = false;
   const api = { ...followUp, getBatch: async (...args: Parameters<typeof followUp.getBatch>) => {
-    if (shouldHideReceiptResponse) {
-      shouldHideReceiptResponse = false;
-      throw new Error('收货已写入，回读响应故障');
+    if (shouldHideRecordResponse) {
+      shouldHideRecordResponse = false;
+      throw new Error('记录已写入，回读响应故障');
     }
     return followUp.getBatch(...args);
   } };
@@ -65,7 +66,7 @@ it('采购批次保存报发、核实实际发收并可按原依据与作废记�
     const invalidAttempt = await app.inject({ method: 'POST', url: `${batch}/receipts`, payload: receive,
       headers: { cookie, 'idempotency-key': 'invalid' } });
     expect(invalidAttempt.statusCode).toBe(400);
-    shouldHideReceiptResponse = true;
+    shouldHideRecordResponse = true;
     expect((await replayReceipt()).statusCode).toBe(500);
     const committedReceipt = (await read()).receipts[0];
     const receipt = await replayReceipt();
@@ -127,6 +128,28 @@ it('采购批次保存报发、核实实际发收并可按原依据与作废记�
     expect((await app.inject({ method: 'DELETE', url: `/api/v1/receipts/${undoId}`, headers: { cookie } })).statusCode).toBe(204);
     expect((await receiptAttempt()).statusCode).toBe(409);
     expect(await countAudit(handle.db, undoId)).toBe(2);
+
+    const shipmentAttempt = (payload = send) => app.inject({ method: 'POST', url: `${batch}/shipments`, payload,
+      headers: { cookie, 'idempotency-key': '14435c88-91d2-4db1-ae77-01b539aaf2b0' } });
+    const beforeShipment = BatchViewSchema.parse(await read());
+    const priorShipments = new Set(beforeShipment.shipments.map((row) => row.id));
+    shouldHideRecordResponse = true;
+    expect((await shipmentAttempt()).statusCode).toBe(500);
+    const committedShipment = BatchViewSchema.parse(await read()).shipments.find((row) => !priorShipments.has(row.id));
+    if (committedShipment === undefined) throw new Error('发货回执丢失后找不到已保存的记录');
+    const replayedShipments = await Promise.all([shipmentAttempt(), shipmentAttempt()]);
+    for (const response of replayedShipments) {
+      expect(response.statusCode).toBe(200);
+      expect(response.json().id).toBe(committedShipment.id);
+    }
+    expect((await shipmentAttempt({ ...send, qty: 3 })).statusCode).toBe(409);
+    const afterShipment = await read();
+    expect(afterShipment.shipments).toHaveLength(beforeShipment.shipments.length + 1);
+    expect(afterShipment.shippedQty).toBe((beforeShipment.shippedQty ?? 0) + send.qty);
+    expect(await countAudit(handle.db, committedShipment.id)).toBe(1);
+    expect((await app.inject({ method: 'DELETE', url: `/api/v1/shipments/${committedShipment.id}`, headers: { cookie } })).statusCode).toBe(204);
+    expect((await shipmentAttempt()).statusCode).toBe(409);
+    expect((await read()).shipments).toHaveLength(beforeShipment.shipments.length);
   } finally {
     await app.close();
     await handle.close();

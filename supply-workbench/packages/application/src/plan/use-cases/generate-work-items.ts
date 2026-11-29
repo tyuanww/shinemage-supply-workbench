@@ -49,7 +49,7 @@ async function batchesOf(tx: PlanStores, input: GenerateWorkItemsInput): Promise
   const byLine = await Promise.all((input.orderLineIds ?? []).map((id) => tx.batches.listByOrderLine(id)));
   const merged = new Map<string, DeliveryBatch>();
   for (const batch of [...byBatch, ...byLine.flat()]) merged.set(batch.id, batch);
-  return [...merged.values()];
+  return [...merged.values()].sort((left, right) => left.id.localeCompare(right.id));
 }
 
 function indexOf(existing: readonly WorkItem[]): ExistingIndex {
@@ -74,7 +74,10 @@ async function generateOne(input: BatchContext & { readonly batch: DeliveryBatch
     return;
   }
   const entity = milestoneOf({ batch: input.batch, draft: input.draft, id, ownerUserId: input.ownerUserId, at: input.at });
-  await input.tx.workItems.save(entity);
+  if (!await input.tx.workItems.insertIfAbsent(entity)) {
+    input.state.skipped += 1;
+    return;
+  }
   await input.tx.workItemEvents.append(newWorkItemEvent({
     id: input.ids.next(),
     workItemId: id,

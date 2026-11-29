@@ -1,6 +1,8 @@
 import type { FactoryReportKind, FactoryReportRow, OrderLineId } from '@sw/domain';
 import type { BatchDemandSource } from './delivery-batch-repository.js';
 
+export type FactorySnapshotCarryRow = Pick<FactoryReportRow, 'id' | 'fingerprint' | 'linkedOrderLineId' | 'linkStatus' | 'linkReason'>;
+
 export interface FactoryReportRepository {
   /** 找不到就抛 NotFoundError。 */
   get(id: string): Promise<FactoryReportRow>;
@@ -17,6 +19,8 @@ export interface FactoryReportRepository {
   }): Promise<ReadonlyMap<number, BatchDemandSource>>;
   /** 找不到返回 undefined。 */
   find(id: string): Promise<FactoryReportRow | undefined>;
+  /** 读取一份前序快照上的继承字段，不展开原始表格行。 */
+  listSnapshotCarryRows?(batchId: string): Promise<readonly FactorySnapshotCarryRow[]>;
   /** 发布时先锁同厂快照来源，防止上报改挂改变继承和退休范围。 */
   lockSnapshotSource(factoryPartyId: string): Promise<void>;
   /** 改挂现有报告前按工厂锁住涉及的快照来源。 */

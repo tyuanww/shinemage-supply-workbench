@@ -271,7 +271,7 @@ it('读模型从待审别名和 BOM 缺行算出订单行集合', async () => {
     await insertProduct(handle, { id: 'product-clean', barcode: '333', at });
     await handle.exec(`insert into bom_lines (product_barcode_raw, product_name, reorder_count, cumulative_qty, part_code_raw, part_name, import_batch_id, row_no, merged_fill) values ('333', '有 BOM 的产品', null, null, 'PART-1', '物料', 'batch-1', 2, false)`);
 
-    const facts = await performanceQueries({ db: handle.db, clock: { today: () => today }, timeZone: 'Asia/Shanghai' }).load(query());
+    const facts = await performanceQueries({ db: handle.db, clock: { today: () => today }, timeZone: 'Asia/Shanghai' }).load(query(), 'stuck');
     expect([...facts.pendingSupplierAliasOrderLineIds]).toEqual(['line-alias']);
     expect([...facts.bomMissingOrderLineIds]).toEqual(['line-bom']);
   } finally {

@@ -16,6 +16,8 @@ export interface WorkItemRepository {
   find(id: string): Promise<WorkItem | undefined>;
   /** 插入或按 id 覆盖。事务由 PlanUnitOfWork.run 负责。 */
   save(entity: WorkItem): Promise<void>;
+  /** 仅创建新的 id；已有排期项时保留原值并返回 false。 */
+  insertIfAbsent(entity: WorkItem): Promise<boolean>;
   /** 只有 version 仍等于 expectedVersion 才更新；返回是否写入。 */
   saveConditional(entity: WorkItem, expectedVersion: number): Promise<boolean>;
   /** 同一批 subject 上的全部 work item，用于生成的幂等与手工项保护。 */

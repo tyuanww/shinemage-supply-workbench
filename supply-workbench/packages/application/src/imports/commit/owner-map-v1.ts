@@ -52,7 +52,8 @@ async function assignLines(input: {
 }): Promise<string[]> {
   const ids: string[] = [];
   const desired = await desiredOf({ ctx: input.ctx, ownerNameRaw: input.ownerNameRaw });
-  for (const line of input.lines) {
+  for (const previous of input.lines) {
+    const line = await input.ctx.tx.orderLines.lock(previous.id, { noWait: true });
     await applyOwnerAssignment({ tx: input.ctx.tx, nextId: () => assignmentIdOf(input.ctx, line), at: input.ctx.at, line, desired });
     ids.push(line.id);
   }

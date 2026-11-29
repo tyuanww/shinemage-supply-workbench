@@ -3,6 +3,7 @@ import type { ParsedImport, PoMasterPayload } from '../ports/parsed-rows.js';
 import { StateConflictError } from '../shared/errors.js';
 import { procurementSourceKey } from '../shared/procurement-source.js';
 import type { CommitContext } from './commit/context.js';
+import { poMasterLegacyKey } from './po-master-identity.js';
 import { poMasterPayloadDigest, samePoMasterPayload } from './po-master-payload.js';
 import { latestPoMaster } from './use-cases/po-existing.js';
 
@@ -23,11 +24,18 @@ async function digestForRow(input: { readonly row: Pick<ImportRow, 'sheetName' |
   return [procurementSourceKey(input.row), await poMasterPayloadDigest(input.payload)] as const;
 }
 
-export async function loadPoMasterComparison(ctx: CommitContext, isProcurementWorkbook: boolean): Promise<Comparison | undefined> {
+export async function loadPoMasterComparison(ctx: CommitContext, { candidateKeys, isProcurementWorkbook }: {
+  readonly candidateKeys: ReadonlyMap<string, string>; readonly isProcurementWorkbook: boolean;
+}): Promise<Comparison | undefined> {
   if (!isProcurementWorkbook) return undefined;
   const meta = ctx.batch.fileMeta;
   const expected = isRecord(meta) && isRecord(meta.procurementComparison) ? meta.procurementComparison : undefined;
-  const sources = await latestPoMaster(ctx.tx);
+  const keys = ctx.rows.flatMap((row) => {
+    if (row.targetId !== null || row.action === 'skip') return [];
+    const key = candidateKeys.get(row.id);
+    return key === undefined ? [] : [key, poMasterLegacyKey(row)];
+  });
+  const sources = await latestPoMaster(ctx.tx, keys);
   return { expected, latest: new Map(sources.map(({ candidateKey, values }) => [candidateKey, values])) };
 }
 

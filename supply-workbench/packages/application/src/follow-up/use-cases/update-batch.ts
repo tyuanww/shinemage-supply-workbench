@@ -28,7 +28,7 @@ export const makeUpdateBatch =
   };
 
 export async function updateLockedBatch({ tx, loaded, input, ctx }: {
-  readonly tx: UnitOfWorkStores;
+  readonly tx: Pick<UnitOfWorkStores, 'audit' | 'batches' | 'orderLines'>;
   readonly loaded: BatchWithRecords;
   readonly input: UpdateBatchInput;
   readonly ctx: PatchContext;

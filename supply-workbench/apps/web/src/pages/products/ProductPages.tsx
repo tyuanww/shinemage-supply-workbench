@@ -9,14 +9,15 @@ import {
 } from '@sw/contracts';
 import { Button, Card, Empty, Flex, Form, Input, Pagination, Result, Skeleton, Typography } from 'antd';
 import { apiGetWithSignal } from '../../shared/api/client.js';
+import { isChannelVariant } from '../../features/product-archive/index.js';
 import { useCan } from '../../shared/actor.js';
 import { detailReturnState, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
 import { writeUrlState } from '../../shared/hooks/url-state.js';
 import { PageHeader, surfaceStyle, WorkbenchPage } from '../../shared/ui/page.js';
 import { ViewSwitch } from '../../shared/ui/view-switch.js';
-import { space, topBar } from '../../theme/tokens.js';
+import { fontSize, space, topBar } from '../../theme/tokens.js';
 import { ProductDetailBody, productHeading } from './ProductDetailBody.js';
-import { ProductCards, productViewOf, type ProductView } from './product-cards.js';
+import { ProductCards, ProductVariantTag, productViewOf, type ProductView } from './product-cards.js';
 import { ProductEditDrawer } from './ProductEditDrawer.js';
 import { ProductTable } from './product-table.js';
 import { readProductEdit, resolveProductDetailDrawers, writeProductEdit, writeWorkbookBatch } from './product-edit-url.js';
@@ -45,7 +46,7 @@ export function ProductListPage() {
   };
   return (
     <WorkbenchPage title="产品档案">
-      <Flex wrap align="center" justify="space-between" gap={space[2]} style={{ ...surfaceStyle(), padding: space[3], marginBottom: space[3] }}>
+      <Flex wrap align="center" justify="space-between" gap={space[1]} style={{ ...surfaceStyle(), padding: space[2], marginBottom: space[3] }}>
         <ProductSearch query={query} onSearch={searchFor} />
         <CatalogImporter onCommitted={() => setRevision(value => value + 1)} />
       </Flex>
@@ -128,22 +129,22 @@ function ProductCatalog(props: CatalogProps) {
 
 function ProductCatalogResults({ query, page, view, onClear, onPage, onView, list }: CatalogProps & { readonly list: ProductList }) {
   const { items } = list;
-  if (items.length === 0) return <ProductCatalogEmpty query={query} page={page} onClear={onClear} onPage={onPage} />;
   return (
-    <Flex vertical gap={space[2]}>
-      <Flex align="center" justify="space-between" wrap gap={space[2]}>
-        <Typography.Text type="secondary" role="status">
+    <Flex vertical gap={space[1]}>
+      <Flex align="center" justify="space-between" wrap gap={space[1]} style={{ paddingInline: space[1] }}>
+        <Typography.Text type="secondary" role="status" style={{ fontSize: fontSize.meta }}>
           共 {list.page.total} 款产品{list.page.total > list.page.pageSize ? ` · 第 ${list.page.page} 页` : ''}
         </Typography.Text>
         <ViewSwitch<ProductView> aria-label="产品档案显示方式" value={view}
           options={[{ label: '卡片', value: 'card' }, { label: '表格', value: 'table' }]} onChange={onView} />
       </Flex>
       <div key={view} className="dossier-result-view">
-        {view === 'table' ? <Card size="small" className="dossier-table-card">
+        {items.length === 0 ? <Card size="small"><ProductCatalogEmpty query={query} page={page} onClear={onClear} onPage={onPage} /></Card>
+          : view === 'table' ? <Card size="small" className="dossier-table-card">
           <ProductTable items={items} exactBarcode={query} />
         </Card> : <ProductCards items={items} exactBarcode={query} />}
       </div>
-      {list.page.total <= list.page.pageSize ? null : <nav aria-label="产品档案分页">
+      {items.length === 0 || list.page.total <= list.page.pageSize ? null : <nav aria-label="产品档案分页">
         <Pagination size="small" current={list.page.page} pageSize={list.page.pageSize} total={list.page.total}
           showLessItems showSizeChanger={false} onChange={onPage} />
       </nav>}
@@ -176,19 +177,18 @@ function ProductDetail({ id }: { readonly id: string }) {
   }, [resolvedSearch, setSearch, shouldReplace, state]);
   const setParams = (next: Parameters<typeof setSearch>[0]) => setSearch(next, { state: locationState });
   const detail = useProductDetail(id);
-  const { overview, hasOverviewError } = detail;
+  const { overview, lastRead, hasOverviewError } = detail;
   const setEdit = (isOpen: boolean) => setParams(writeProductEdit({ search: search.toString(), isOpen }));
-  const canEdit = overview !== null && canImport;
+  const canEdit = lastRead !== null && canImport;
   return (
-    <section className="dossier-detail" style={detailCard}>
-      <ProductCatalogReturn detailPath={pathname} locationState={locationState} />
-      <PageHeader title={productHeading(overview)} showIdentity action={canEdit ? <Button type="primary" icon={<UploadOutlined aria-hidden />} onClick={() => setEdit(true)}>
-        更新此产品
-      </Button> : null} />
+    <section className="dossier-detail">
+      <ProductDetailHeader overview={overview} detailPath={pathname} locationState={locationState} onEdit={canEdit ? () => setEdit(true) : null} />
       {hasOverviewError ? <Result status="error" title="产品详情没有读出来。" extra={<Button type="primary" onClick={detail.reload}>重试</Button>} /> : overview === null ? <Skeleton active paragraph={{ rows: 4 }} /> : (
-        <ProductJourney><ProductDetailBody id={id} overview={overview} search={search} archiveRevision={detail.revision} patch={(patch) => setParams(writeUrlState(search.toString(), patch))} /></ProductJourney>
+        <div style={detailCard}>
+          <ProductJourney><ProductDetailBody id={id} overview={overview} search={search} archiveRevision={detail.revision} patch={(patch) => setParams(writeUrlState(search.toString(), patch))} /></ProductJourney>
+        </div>
       )}
-      {canEdit ? <ProductEditDrawer product={overview} batchId={search.get('workbookBatch')}
+      {canEdit ? <ProductEditDrawer product={lastRead} batchId={search.get('workbookBatch')}
         setBatchId={(batchId) => setSearch(writeWorkbookBatch({ search: search.toString(), batchId }), { state: locationState, replace: true })}
         onCommitted={detail.reload}
         receiptDestination={(productId) => ({
@@ -201,27 +201,61 @@ function ProductDetail({ id }: { readonly id: string }) {
   );
 }
 
+function ProductDetailHeader({ overview, detailPath, locationState, onEdit }: {
+  readonly overview: ProductOverview | null;
+  readonly detailPath: string;
+  readonly locationState: unknown;
+  readonly onEdit: (() => void) | null;
+}) {
+  return <header style={detailCard}>
+    <ProductCatalogReturn detailPath={detailPath} locationState={locationState} />
+    <PageHeader title={productHeading(overview)} showIdentity action={onEdit === null ? null : <Button type="primary" icon={<UploadOutlined aria-hidden />} onClick={onEdit}>
+      更新此产品
+    </Button>} />
+    {overview === null ? null : <ProductPackaging overview={overview} />}
+  </header>;
+}
+
+function ProductPackaging({ overview }: { readonly overview: ProductOverview }) {
+  const { product, ownerName } = overview;
+  return <dl className="dossier-identity">
+    <div><dt>规格</dt><dd><ProductVariantTag isChannelVariant={isChannelVariant(product.barcodeRaw)} /></dd></div>
+    <div><dt>条码</dt><dd>{product.barcodeRaw}</dd></div>
+    <div><dt>净含量</dt><dd>{product.netContent.value ?? '—'}</dd></div>
+    <div><dt>箱规</dt><dd>{product.casePack.value ?? '—'}</dd></div>
+    <div><dt>项目推荐人</dt><dd>{ownerName ?? '未指定'}</dd></div>
+  </dl>;
+}
+
 function useProductDetail(id: string) {
-  const [overview, setOverview] = useState<ProductOverview | null>(null);
+  const [read, setRead] = useState<{ readonly overview: ProductOverview; readonly revision: number } | null>(null);
   const [hasOverviewError, setOverviewError] = useState(false);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     void apiGetWithSignal({ path: `/api/v1/products/${encodeURIComponent(id)}?owners=1`, schema: ProductOverviewSchema, signal: controller.signal })
-      .then((value) => { if (!controller.signal.aborted) setOverview(value); })
+      .then((overview) => { if (!controller.signal.aborted) setRead({ overview, revision }); })
       .catch(() => { if (!controller.signal.aborted) setOverviewError(true); });
     return () => controller.abort();
   }, [id, revision]);
   return {
-    overview, hasOverviewError, revision,
+    overview: read?.revision === revision ? read.overview : null,
+    lastRead: read?.overview ?? null,
+    hasOverviewError, revision,
     reload() { setOverviewError(false); setRevision(value => value + 1); },
   };
 }
 
 function ProductCatalogReturn({ detailPath, locationState }: { readonly detailPath: string; readonly locationState: unknown }) {
+  return <Typography.Paragraph style={{ marginBlockEnd: space[1] }}><Link {...productCatalogReturn({ detailPath, locationState })}>返回产品档案</Link></Typography.Paragraph>;
+}
+
+export function productCatalogReturn({ detailPath, locationState }: { readonly detailPath: string; readonly locationState: unknown }) {
   const search = catalogSearchOf(locationState);
-  return <Typography.Paragraph><Link to={{ pathname: '/products', search }}
-    state={detailReturnState(locationState, catalogOriginPathOf(locationState) ?? detailPath)}>返回产品档案</Link></Typography.Paragraph>;
+  return {
+    to: { pathname: '/products', search },
+    state: detailReturnState(locationState, catalogOriginPathOf(locationState) ?? detailPath),
+  };
 }
 
 function catalogReceiptState(state: unknown, pathname: string): unknown {

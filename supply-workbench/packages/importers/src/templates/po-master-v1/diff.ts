@@ -2,6 +2,7 @@ import type { ImportExisting, ParsedRow, PoMasterPayload } from '../../../../app
 import type { PoMasterParsed } from '../../../../application/src/ports/parsed-rows.js';
 import { cellIssue } from '@sw/domain';
 import { candidateKeys } from './keys.js';
+import { poMasterLegacyKey } from '../../../../application/src/imports/po-master-identity.js';
 import { samePoMasterPayload } from '../../../../application/src/imports/po-master-payload.js';
 
 type ExistingRow = ImportExisting['poMaster'][number];
@@ -18,20 +19,21 @@ function mark({ row, key, existing, trackComparison }: {
   readonly existing: readonly ExistingRow[];
   readonly trackComparison: boolean;
 }): DiffRow {
-  if (row.skipReason !== null) return { ...row, action: 'skip' };
+  const identified = { ...row, poMasterKey: key ?? null };
+  if (row.skipReason !== null) return { ...identified, action: 'skip' };
   const hits = existing.filter((item) => isMatch({ candidateKey: item.candidateKey, row, key }));
-  if (hits.length > 1) return conflict(row, key);
+  if (hits.length > 1) return conflict(identified, key);
   const only = hits[0];
-  if (only === undefined) return { ...row, action: 'create' };
+  if (only === undefined) return { ...identified, action: 'create' };
   return {
-    ...row,
+    ...identified,
     action: samePoMasterPayload(only.values, row.payload) ? 'unchanged' : 'update',
     ...(trackComparison ? { comparedPayload: only.values } : {}),
   };
 }
 
 function isMatch({ candidateKey, row, key }: { readonly candidateKey: string; readonly row: ParsedRow<PoMasterPayload>; readonly key: string | undefined }): boolean {
-  if (candidateKey === `${row.sheetName}:${row.rowNo}`) return true;
+  if (candidateKey === poMasterLegacyKey(row)) return true;
   return key !== undefined && candidateKey === key;
 }
 

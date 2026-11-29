@@ -1,8 +1,8 @@
-import { and, eq, isNotNull, notInArray } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull, ne, notInArray, sql } from 'drizzle-orm';
 import { NotFoundError } from '@sw/application/errors';
 import type { ImportBatch, ImportRow } from '@sw/domain';
-import { IMPORT_ACTIONS, IMPORT_STATUSES, TEMPLATE_IDS, importCoverageOf } from '@sw/domain';
-import type { ImportBatchRepository } from '../../../application/src/ports/import-batch-repository.js';
+import { IMPORT_ACTIONS, IMPORT_STATUSES, TEMPLATE_IDS, importCoverageOf, projectLatestImportPresence } from '@sw/domain';
+import type { ImportBatchRepository, PoMasterPresenceRow } from '../../../application/src/ports/import-batch-repository.js';
 import type { AppDatabase } from '../client.js';
 import { importBatches, importRows } from '../schema/archive.js';
 import { orderLines, orderLineSnapshots } from '../schema/orders.js';
@@ -30,10 +30,13 @@ export function importBatchRepository(db: AppDatabase): ImportBatchRepository {
     async list() {
       return (await db.select().from(importBatches)).map(toBatch);
     },
-    listCurrentPoMasterRows: () => currentPoMasterRows(db),
+    listCurrentPoMasterRows: (keys) => currentPoMasterRows(db, keys),
     async listAppliedPoMasterBatches() {
       return (await db.select().from(importBatches).where(and(eq(importBatches.template, 'po-master-v1'), isAppliedImportBatch()))).map(toBatch);
     },
+    listPoMasterPresence: () => poMasterPresence(db),
+    findFactorySnapshotReplay: (batch) => findFactorySnapshotReplay(db, batch),
+    listFactorySnapshotPredecessors: (batch) => factorySnapshotPredecessors(db, batch),
     async listRows(batchId) {
       return (await db.select().from(importRows).where(eq(importRows.importBatchId, batchId))).map(toRow);
     },
@@ -43,13 +46,59 @@ export function importBatchRepository(db: AppDatabase): ImportBatchRepository {
   };
 }
 
-async function currentPoMasterRows(db: AppDatabase) {
+async function poMasterPresence(db: AppDatabase): Promise<readonly PoMasterPresenceRow[]> {
+  const latest = db.selectDistinctOn([importRows.targetId], {
+    targetId: importRows.targetId, batchId: importBatches.id, factoryPartyId: importBatches.factoryPartyId,
+  }).from(importRows)
+    .innerJoin(importBatches, eq(importBatches.id, importRows.importBatchId))
+    .innerJoin(orderLines, eq(orderLines.id, importRows.targetId))
+    .where(and(eq(orderLines.origin, 'import_po_master'), eq(importBatches.template, 'po-master-v1'),
+      isAppliedImportBatch(), notInArray(importRows.action, ['skip', 'conflict'])))
+    .orderBy(asc(importRows.targetId), desc(sql`coalesce(${importBatches.committedAt}, ${importBatches.updatedAt})`), desc(importBatches.id))
+    .as('latest_po_source');
+  const rows = await db.select({
+    id: orderLines.id, origin: orderLines.origin,
+    latestImportPresence: orderLines.latestImportPresence, missingInLatestImport: orderLines.missingInLatestImport,
+    batchId: latest.batchId, factoryPartyId: latest.factoryPartyId,
+  }).from(orderLines).leftJoin(latest, eq(latest.targetId, orderLines.id))
+    .where(eq(orderLines.origin, 'import_po_master')).orderBy(asc(orderLines.id));
+  return rows.map((row) => ({
+    id: row.id, ...projectLatestImportPresence(row),
+    source: row.batchId === null ? null : { factoryPartyId: row.factoryPartyId },
+  }));
+}
+
+async function findFactorySnapshotReplay(db: AppDatabase, batch: ImportBatch): Promise<ImportBatch | undefined> {
+  if (batch.sourceKey == null) return undefined;
+  const [row] = await db.select().from(importBatches)
+    .where(and(ne(importBatches.id, batch.id), eq(importBatches.template, 'factory-progress-v1'),
+      eq(importBatches.status, 'committed'), eq(importBatches.sourceKey, batch.sourceKey),
+      sql`coalesce(${importBatches.sourceFingerprint}, ${importBatches.fileId}) = ${batch.sourceFingerprint ?? batch.fileId}`))
+    .orderBy(desc(importBatches.committedAt), desc(importBatches.id)).limit(1);
+  return row === undefined ? undefined : toBatch(row);
+}
+
+async function factorySnapshotPredecessors(db: AppDatabase, batch: ImportBatch): Promise<readonly ImportBatch[]> {
+  const source = batch.sourceKey == null
+    ? and(isNull(importBatches.sourceKey), batch.factoryPartyId === null ? isNull(importBatches.factoryPartyId) : eq(importBatches.factoryPartyId, batch.factoryPartyId))
+    : and(eq(importBatches.sourceKey, batch.sourceKey), isNull(importBatches.supersededAt));
+  const rows = await db.select().from(importBatches)
+    .where(and(ne(importBatches.id, batch.id), eq(importBatches.template, 'factory-progress-v1'), eq(importBatches.status, 'committed'), source))
+    .orderBy(desc(importBatches.committedAt), desc(importBatches.id));
+  return rows.map(toBatch);
+}
+
+async function currentPoMasterRows(db: AppDatabase, keys?: readonly string[]) {
+  if (keys?.length === 0) return [];
+  const target = keys === undefined ? undefined : sql`${orderLines.candidateKey} in (
+    select jsonb_array_elements_text(${JSON.stringify(keys)}::jsonb)
+  )`;
   const rows = await db.select({ candidateKey: orderLines.candidateKey, parsed: importRows.parsed }).from(orderLines)
     .innerJoin(orderLineSnapshots, eq(orderLineSnapshots.id, orderLines.currentSnapshotId))
     .innerJoin(importRows, and(eq(importRows.id, orderLineSnapshots.importRowId), eq(importRows.targetId, orderLines.id)))
     .innerJoin(importBatches, eq(importBatches.id, importRows.importBatchId))
     .where(and(eq(orderLines.lane, 'finished'), isNotNull(orderLines.candidateKey), notInArray(importRows.action, ['skip', 'conflict']),
-      eq(importBatches.template, 'po-master-v1'), isAppliedImportBatch()));
+      eq(importBatches.template, 'po-master-v1'), isAppliedImportBatch(), target));
   return rows.flatMap(({ candidateKey, parsed }) => candidateKey === null ? [] : [{ candidateKey, parsed }]);
 }
 

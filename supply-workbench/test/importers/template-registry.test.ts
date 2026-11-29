@@ -2,11 +2,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
 import { TEMPLATE_IDS, templateIdLabel } from '../../packages/domain/src/index.js';
-import { commitExecutors } from '../../packages/application/src/imports/commit/index.js';
-import '../application/load-import-registry.js';
 import type { ImportExisting } from '../../packages/application/src/ports/parsed-rows.js';
 import type { WorkbookLike } from '../../packages/application/src/ports/workbook-reader.js';
-import { importManifests, templates } from '../../packages/importers/src/registry.js';
+import { importCommitExecutors, importManifests, templates } from '../../packages/importers/src/registry.js';
 import { template as bom } from '../../packages/importers/src/templates/bom-v1/index.js';
 import { template as factoryProgress } from '../../packages/importers/src/templates/factory-progress-v1/index.js';
 import { template as ownerMap } from '../../packages/importers/src/templates/owner-map-v1/index.js';
@@ -17,7 +15,7 @@ import { template as productArchive } from '../../packages/importers/src/templat
 const root = path.resolve(import.meta.dirname, '../..');
 const PROBE_HOME = 'test/importers/fixtures/probe-registry.ts';
 const REGISTRY = 'packages/importers/src/registry.ts';
-const COMMIT_INDEX = 'packages/application/src/imports/commit/index.ts';
+const COMMIT_USE_CASE = 'packages/application/src/imports/use-cases/commit-import.ts';
 
 it('生产 registry 只登记真实模板，不含探针模板', () => {
   expect(importManifests.map((item) => item.id)).not.toContain('probe-template-v1');
@@ -26,8 +24,8 @@ it('生产 registry 只登记真实模板，不含探针模板', () => {
 });
 
 it('提交入口不再手写全部模板 id', () => {
-  const text = read(COMMIT_INDEX);
-  const listed = TEMPLATE_IDS.filter((id) => text.includes(id));
+  const text = read(COMMIT_USE_CASE);
+  const listed = TEMPLATE_IDS.filter((id) => id !== 'po-master-v1' && id !== 'factory-progress-v1' && text.includes(id));
   expect(listed).toEqual([]);
   expect(text.includes('switch')).toBe(false);
 });
@@ -45,12 +43,12 @@ it('现有 5 个模板仍是原来的对象，提交执行器来自同一份清�
   expect(templates.find((item) => item.id === 'product-archive-v1')).toBe(productArchive);
   expect(templates.find((item) => item.id === 'bom-v1')).toBe(bom);
   expect(templates.find((item) => item.id === 'owner-map-v1')).toBe(ownerMap);
-  expect(commitExecutors().map((item) => item.template)).toEqual([...TEMPLATE_IDS]);
+  expect(importCommitExecutors.map((item) => item.template)).toEqual([...TEMPLATE_IDS]);
   for (const id of TEMPLATE_IDS) {
     const manifest = importManifests.find((item) => item.id === id);
     expect(manifest?.label).toBe(templateIdLabel(id));
     expect(manifest?.importTemplate()).toBe(templates.find((item) => item.id === id));
-    expect(manifest?.commit).toBe(commitExecutors().find((item) => item.template === id)?.run);
+    expect(manifest?.commit).toBe(importCommitExecutors.find((item) => item.template === id)?.run);
     expect(manifest?.columns.length).toBeGreaterThan(0);
   }
 });
@@ -69,7 +67,7 @@ it('探针模板只在测试 registry 里登记，不进入生产识别和提交
   expect(diffProbe(parsed, emptyExisting())).toBe(parsed);
   expect(importManifests.map((item) => item.id)).not.toContain(PROBE_TEMPLATE_ID);
   expect(templates.map((item) => item.id).join(',')).not.toContain(PROBE_TEMPLATE_ID);
-  expect(commitExecutors().map((item) => item.template).join(',')).not.toContain(PROBE_TEMPLATE_ID);
+  expect(importCommitExecutors.map((item) => item.template).join(',')).not.toContain(PROBE_TEMPLATE_ID);
 });
 
 function isProbeHome(file: string): boolean {

@@ -1,8 +1,7 @@
-import '../application/load-import-registry.js';
+import { makeCommitImport } from '../application/commit-import-fixture.js';
 
 import { expect, it } from 'vitest';
 import { makeCreateLineFromInTransit } from '../../packages/application/src/follow-up/index.js';
-import { makeCommitImport } from '../../packages/application/src/imports/index.js';
 import { entityId, factorySourceKey } from '../../packages/domain/src/index.js';
 import type { AppDatabase } from '../../packages/persistence/src/client.js';
 import { factoryReportRepository } from '../../packages/persistence/src/repositories/factory-reports.js';
@@ -18,7 +17,7 @@ it.skipIf(url === undefined)('从在途创建订单与换快照重叠时，成�
     const seeded = await stageInheritedTransit(main.db, sample);
     try {
       const paused = gate();
-      const publish = makeCommitImport(beforePreviousRead(main.db, { rowId: seeded.oldReportId, paused }));
+      const publish = makeCommitImport(beforePreviousRead(main.db, { previousBatchId: sample.importId, paused }));
       const publishing = publish({ importBatchId: seeded.newBatchId }, sample.reviewer);
       let claiming: ReturnType<ReturnType<typeof makeCreateLineFromInTransit>> | undefined;
       try {
@@ -51,16 +50,18 @@ it.skipIf(url === undefined)('从在途创建订单与换快照重叠时，成�
   });
 }, 15000);
 
-function beforePreviousRead(db: AppDatabase, { rowId, paused }: { readonly rowId: string; readonly paused: ReturnType<typeof gate> }) {
+function beforePreviousRead(db: AppDatabase, { previousBatchId, paused }: { readonly previousBatchId: string; readonly paused: ReturnType<typeof gate> }) {
   const deps = writes(db);
   const uow: typeof deps.uow = {
     run: (effect) => deps.uow.run((tx) => effect({
       ...tx,
       factoryReports: {
         ...tx.factoryReports,
-        async find(id: string) {
-          if (id === rowId) await paused.hold();
-          return tx.factoryReports.find(id);
+        async listSnapshotCarryRows(id: string) {
+          if (id === previousBatchId) await paused.hold();
+          const list = tx.factoryReports.listSnapshotCarryRows;
+          if (list === undefined) throw new Error('缺少前序快照批量读取');
+          return list(id);
         },
       },
     })),

@@ -21,6 +21,7 @@ import { progressColumns } from './progress-columns.js';
 import { matchingOa, scopedLineLink, StoreGapSummary, StoreOrderDetails, type ProgressOrderOrigin } from './store-order.js';
 import { progressPagination, resetProgressPagination, withProgressPagination } from './store-query.js';
 import { useDeliveryDetailLinks, useDeliveryReturnFocus, type ProgressOrderLinkProps } from './delivery-detail-link.js';
+import './progress-presentation.css';
 
 type ProgressScope = { readonly store: ProcurementStore; readonly isMine: boolean };
 const emptyProgress: ProgressData = { rows: [], lines: new Map(), batchFacts: new Map(), arrivalMemos: [], actionNotice: '' };
@@ -254,6 +255,7 @@ function ProgressTable(props: ProgressTableProps) {
   const expand = (row: ProgressRow) => <ProgressExpandedRow row={row} line={lineOf(row.lineId)} facts={props.batchFacts.get(row.lineId)} search={search} origin={origin} note={isPhone ? note(row.lineId) : null} />;
   return (
     <Table
+      {...(origin === 'delivery' ? {} : { className: 'progress-list-table' })}
       rowKey="lineId"
       size="small"
       dataSource={[...props.rows]}
@@ -263,7 +265,7 @@ function ProgressTable(props: ProgressTableProps) {
       }}
       {...(isPhone ? {} : { sticky: { offsetHeader: topBar } })}
       tableLayout="fixed"
-      columns={isPhone ? progressMobileColumns({ isNarrowPhone, lineOf, lineLink, overdueLink, now, showFullIdentity: origin === 'delivery' }) : progressColumns({ lines, lineLink, overdueLink, note, now })}
+      columns={isPhone ? progressMobileColumns({ isNarrowPhone, lineOf, lineLink, overdueLink, now }) : progressColumns({ lines, lineLink, overdueLink, note, now })}
       pagination={tablePagination({
         page: Math.min(props.page, Math.max(1, Math.ceil(props.rows.length / props.pageSize))),
         pageSize: props.pageSize,

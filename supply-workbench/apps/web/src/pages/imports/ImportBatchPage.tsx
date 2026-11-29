@@ -8,7 +8,7 @@ import { useCanWrite } from '../../shared/actor.js';
 import { detailReturnState } from '../../shared/hooks/detail-return-focus.js';
 import { writeUrlState } from '../../shared/hooks/url-state.js';
 import { BATCH_IMPORT_SOURCE, decisionsWithDateDecision, issueGroupText, PROCUREMENT_BATCH_IMPORT_SOURCE } from '../../features/imports/index.js';
-import { WorkbenchPage } from '../../shared/ui/page.js';
+import { surfaceStyle, WorkbenchPage } from '../../shared/ui/page.js';
 import { SectionGroup } from '../../shared/ui/section.js';
 import { space } from '../../theme/tokens.js';
 import { ImportBatchBanner, ImportStatusTag } from './import-batch-banner.js';
@@ -28,14 +28,10 @@ export function ImportBatchPage() {
 }
 
 function ImportBatchContent({ id }: { readonly id: string }) {
-  const { pathname, state } = useLocation();
+  const location = useLocation();
+  const { state } = location;
   const [search, setParams] = useSearchParams();
-  const backSearch = writeUrlState(search.toString(), importPreviewKeys);
-  const origin = importBatchOrigin(state);
-  const returnFocus = detailReturnState(origin, pathname);
-  const productOrigin = typeof origin === 'object' && origin !== null && 'productOrigin' in origin ? origin.productOrigin : undefined;
-  const returnState = productOrigin === undefined ? returnFocus : { ...returnFocus, productOrigin };
-  const back = <Link to={{ pathname: '/imports', search: backSearch }} state={returnState}>返回导入中心</Link>;
+  const back = <Link {...importCenterReturn(location)}>返回导入中心</Link>;
   const { load, retry, setSummary } = useImportBatch(id);
   const [request, setRequest] = useState<CommitRequest>({ kind: 'idle' });
   const [reasons, setReasons] = useState<readonly string[]>([]);
@@ -60,6 +56,16 @@ function ImportBatchContent({ id }: { readonly id: string }) {
       )}
     </WorkbenchPage>
   );
+}
+
+export function importCenterReturn({ pathname, search, state }: { readonly pathname: string; readonly search: string; readonly state: unknown }) {
+  const origin = importBatchOrigin(state);
+  const returnFocus = detailReturnState(origin, pathname);
+  const productOrigin = typeof origin === 'object' && origin !== null && 'productOrigin' in origin ? origin.productOrigin : undefined;
+  return {
+    to: { pathname: '/imports', search: writeUrlState(search, importPreviewKeys) },
+    state: productOrigin === undefined ? returnFocus : { ...returnFocus, productOrigin },
+  };
 }
 
 type ImportBatchReadyProps = {
@@ -101,8 +107,8 @@ function ImportBatchReady(props: ImportBatchReadyProps) {
 
 function BatchOverview({ summary }: { readonly summary: ImportBatchSummary }) {
   return (
-    <div>
-      <Descriptions size="small" column={{ xs: 1, sm: 2 }} styles={{ content: { overflowWrap: 'anywhere' } }}
+    <div style={{ ...surfaceStyle(), padding: space[3] }}>
+      <Descriptions size="small" column={1} styles={{ content: { overflowWrap: 'anywhere' } }}
         items={[
           { key: 'file', label: '文件', children: <Typography.Text strong>{summary.file.originalName}</Typography.Text> },
           ...(summary.factoryParty === null ? [] : [{ key: 'factory', label: '代工厂', children: summary.factoryParty.displayName }]),
@@ -122,8 +128,10 @@ function ImportBatchReceipt({ summary, request, canReviewAliases }: {
   if (summary.status === 'failed') return null;
   const hasOrderSource = summary.status === 'committed' && ['po-master-v1', 'factory-progress-v1'].includes(summary.template);
   return <SectionGroup title="提交结果">
-    <ImportCommitPanel summary={commitSummary(summary, canReviewAliases)} request={request} />
-    {hasOrderSource ? <CommittedImportSource summary={summary} /> : null}
+    <Flex vertical align="start" gap={space[1]} style={{ ...surfaceStyle(), padding: space[3] }}>
+      <ImportCommitPanel summary={commitSummary(summary, canReviewAliases)} request={request} />
+      {hasOrderSource ? <CommittedImportSource summary={summary} /> : null}
+    </Flex>
   </SectionGroup>;
 }
 
@@ -153,7 +161,7 @@ function BatchResult({ summary }: { readonly summary: ImportBatchSummary }) {
   const actions = IMPORT_ACTIONS.filter((action) => summary.stats.byAction[action] > 0)
     .map((action) => `${importActionLabel(action)} ${summary.stats.byAction[action]} 行`);
   return (
-    <Typography.Paragraph role="status">
+    <Typography.Paragraph role="status" style={{ marginBlockEnd: 0 }}>
       <ImportStatusTag status={summary.status} /> · 共 {summary.stats.rows} 行{actions.length === 0 ? '' : ` · ${actions.join(' · ')}`}
     </Typography.Paragraph>
   );
@@ -170,7 +178,7 @@ function ImportBatchReview({ canEdit, canReviewAliases, summary, ...props }: Imp
   return (
     <>
       {summary.issueGroups.length === 0 && !hasConflicts ? null : <SectionGroup title="导入问题">
-        <Flex vertical gap={space[2]} align="start">
+        <Flex vertical gap={space[1]} align="start" style={{ ...surfaceStyle(), padding: space[3] }}>
           <IssueGroups summary={summary} canEdit={canEdit} isDeciding={isDeciding} isBusy={isBusy} onDecide={() => {
             setDeciding(true);
             void decide({ ...save, decisions: summary.decisions, setReasons: props.setReasons }).finally(() => setDeciding(false));
@@ -182,7 +190,9 @@ function ImportBatchReview({ canEdit, canReviewAliases, summary, ...props }: Imp
         </Flex>
       </SectionGroup>}
       {canEdit ? <SectionGroup title="提交导入">
-        <ImportCommitPanel summary={commitSummary(summary, canReviewAliases)} request={props.request} disabled={isDeciding} onCommit={() => { void commit(save); }} />
+        <div style={{ ...surfaceStyle(), padding: space[3] }}>
+          <ImportCommitPanel summary={commitSummary(summary, canReviewAliases)} request={props.request} disabled={isDeciding} onCommit={() => { void commit(save); }} />
+        </div>
       </SectionGroup> : null}
     </>
   );

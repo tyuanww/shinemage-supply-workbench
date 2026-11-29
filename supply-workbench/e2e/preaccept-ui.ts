@@ -23,7 +23,7 @@ import { checkPoMasterTemplate } from './po-master-template-acceptance.ts';
 import { checkChaseToday, checkFirstBatch, checkKeyboardReceipt, checkTodayDrawer, seedChaseSample, seedDemoFixture } from './procurement-today-acceptance.ts';
 import { addStuckSecondBatch, checkStuckRoundTrip, openStuckSecondBatch } from './stuck-follow-up-acceptance.ts';
 import { checkRedReview } from './red-review-acceptance.ts';
-import { sidebarGroup, sidebarLink } from './sidebar.ts';
+import { sidebarBack, sidebarGroup, sidebarLink, sidebarNavigation, sidebarRoot } from './sidebar.ts';
 
 const workbook = new URL('../fixtures/synthetic/po-master-procurement.xlsx', import.meta.url);
 const workbookName = 'po-master-procurement.xlsx';
@@ -132,7 +132,7 @@ async function procurementAcceptance(): Promise<void> {
   result.checks.receipt = await checkKeyboardReceipt({ page: buyer, origin, out });
   const { page: manager } = await open('manager', '/', '/home');
   await manager.getByRole('region', { name: '新品开发进度', exact: true }).waitFor();
-  const directorMenu = manager.locator('aside');
+  const directorMenu = sidebarNavigation(manager);
   const home = await directorMenu.getByRole('link', { name: '首页', exact: true }).boundingBox();
   const today = sidebarGroup(directorMenu, '今日事项');
   const todayBox = await today.boundingBox();
@@ -146,6 +146,7 @@ async function procurementAcceptance(): Promise<void> {
   await checkMobileOrders(buyer);
   await checkLineColumns(buyer);
   await checkNavigation(buyer);
+  result.checks.colorModes = await checkColorModes(buyer);
   result.checks.partyOrderNavigation = await checkPartyOrderNavigation(buyer);
   result.checks.firstBatch = await checkFirstBatch({ page: buyer, origin, buyer: users.buyer, warehouse });
 
@@ -157,8 +158,14 @@ async function procurementAcceptance(): Promise<void> {
   await buyer.getByRole('heading', { name: '这个角色看不到这页。', exact: true }).waitFor();
   await buyer.goto(new URL('/home', origin).href);
   await buyer.getByRole('heading', { name: '这个角色看不到这页。', exact: true }).waitFor();
-  assert.equal(await buyer.locator('aside').getByRole('link', { name: '首页', exact: true }).count(), 0);
-  result.checks.procurementHome = { buyer: '/today', manager: '/home', restoredDeepLink: deep, forbiddenReports: true, forbiddenHome: true };
+  await buyer.goto(new URL('/dashboard', origin).href);
+  await buyer.getByRole('heading', { name: '这个角色看不到这页。', exact: true }).waitFor();
+  const buyerMenu = sidebarNavigation(buyer);
+  await sidebarRoot(buyerMenu);
+  assert.equal(await buyerMenu.getByRole('link', { name: '首页', exact: true }).count(), 0);
+  assert.equal(await sidebarGroup(buyerMenu, '管理看板').count(), 0);
+  assert.equal(await buyerMenu.getByRole('link', { name: '管理看板', exact: true }).or(buyerMenu.locator('a[href="/dashboard"]')).count(), 0);
+  result.checks.procurementHome = { buyer: '/today', manager: '/home', restoredDeepLink: deep, forbiddenReports: true, forbiddenHome: true, forbiddenDashboard: true };
   result.checks.orderLineNote = await checkOrderLineNote({ page: buyer, manager, origin, out });
 
   const { page: reviewer, devtools } = await open('reviewer', '/', '/master');
@@ -170,13 +177,15 @@ async function procurementAcceptance(): Promise<void> {
   result.checks.pageStories = await checkPageStories({ buyer, manager });
   const { page: lead } = await open('lead', '/', '/reports');
   result.checks.managementNavigation = await checkManagementNavigation({ manager, lead, buyer, reviewer, reportPath: meeting.frozenReport });
-  const badge = sidebarGroup(reviewer.locator('aside'), '导入与审核').locator('.ant-badge');
+  const reviewerMenu = sidebarNavigation(reviewer);
+  await sidebarRoot(reviewerMenu);
+  const badge = sidebarGroup(reviewerMenu, '导入与审核').getByText(/^[1-9]\d*\+?$/u);
   await badge.waitFor();
   const visibleCount = (await badge.innerText()).trim();
   assert.match(visibleCount, /^[1-9]\d*\+?$/);
   await devtools.send('Accessibility.enable');
   const { nodes } = await devtools.send('Accessibility.getFullAXTree');
-  const reviewGroup = nodes.find((node) => node.role?.value === 'menuitem' && node.name?.value === '导入与审核');
+  const reviewGroup = nodes.find((node) => node.role?.value === 'button' && node.name?.value === '导入与审核');
   assert.equal(reviewGroup?.description?.value, `${visibleCount} 项待办`);
   const queueReads = result.network.filter((row) => row.path === queuePath);
   assert.ok(queueReads.length > 0 && queueReads.every(({ role, status }) => role === 'reviewer' && status === 200));
@@ -209,7 +218,7 @@ async function procurementAcceptance(): Promise<void> {
 
 async function checkPageStories({ buyer, manager }: { readonly buyer: Page; readonly manager: Page }) {
   await buyer.goto(new URL('/progress?view=development&store=dafuyan', origin).href);
-  const progress = buyer.locator('aside');
+  const progress = sidebarNavigation(buyer);
   const development = await sidebarLink(progress, '计划与新品', '新品开发');
   await development.and(progress.locator('[aria-current="page"]')).waitFor();
   await progress.getByRole('link', { name: '当前进度', exact: true }).press('Enter');
@@ -246,7 +255,7 @@ async function checkPageStories({ buyer, manager }: { readonly buyer: Page; read
   await buyer.goto(opened.href);
   await buyer.getByRole('heading', { name: '这个角色看不到这页。', exact: true }).waitFor();
 
-  const sidebar = manager.locator('aside');
+  const sidebar = sidebarNavigation(manager);
   const suppliers = await sidebarLink(sidebar, '管理看板', '供应商表现');
   await suppliers.click();
   assert.equal(new URL(manager.url()).searchParams.get('from'), '2025-01-01');
@@ -258,15 +267,23 @@ async function checkPageStories({ buyer, manager }: { readonly buyer: Page; read
   assert.equal(new URL(manager.url()).searchParams.get('view'), 'suppliers');
   await manager.keyboard.press('Escape');
   await supplierDetails.waitFor({ state: 'hidden' });
-  await (await sidebarLink(sidebar, '管理看板', '采购负荷')).click();
-  await manager.getByRole('heading', { name: '采购负荷', level: 1, exact: true }).waitFor();
+  const workload = await sidebarLink(sidebar, '管理看板', '采购负荷');
+  await workload.click();
+  const workloadHeading = manager.getByRole('heading', { name: '采购负荷', level: 1, exact: true });
+  await workloadHeading.waitFor();
   const risk = await sidebarLink(sidebar, '管理看板', '排期任务进度');
   await risk.click();
   await manager.getByRole('heading', { name: '排期任务进度', level: 1, exact: true }).waitFor();
   await risk.and(sidebar.locator('[aria-current="page"]')).waitFor();
   assertDashboardPeriod(manager, stuckUrl);
-  await (await sidebarLink(sidebar, '管理看板', '采购负荷')).click();
-  await manager.getByRole('heading', { name: '采购负荷', level: 1, exact: true }).waitFor();
+  await workload.click();
+  await workloadHeading.waitFor();
+  assertDashboardPeriod(manager, stuckUrl);
+  await manager.goBack();
+  await risk.and(sidebar.locator('[aria-current="page"]')).waitFor();
+  assertDashboardPeriod(manager, stuckUrl);
+  await manager.goForward();
+  await workload.and(sidebar.locator('[aria-current="page"]')).waitFor();
   assertDashboardPeriod(manager, stuckUrl);
   await manager.setViewportSize({ width: 320, height: 780 });
   await manager.goto(stuckUrl.href);
@@ -293,7 +310,7 @@ async function checkPageStories({ buyer, manager }: { readonly buyer: Page; read
   const list = manager.getByRole('region', { name: '卡点明细', exact: true });
   await list.getByText('原批次已不在当前卡点清单，原筛选已保留。', { exact: true }).waitFor();
   await list.and(manager.locator(':focus')).waitFor();
-  return { legacyDevelopment: true, scope: 'dafuyan', hiddenPageBanner: true, localDetails: ['卡点', '供应商表现'], focusedStuckBatch: true, phoneWidth: 320 };
+  return { legacyDevelopment: true, scope: 'dafuyan', hiddenPageBanner: true, localDetails: ['卡点', '供应商表现'], dashboardHistoryFilters: true, focusedStuckBatch: true, phoneWidth: 320 };
 }
 
 function assertDashboardPeriod(page: Page, expected: URL): void {
@@ -381,7 +398,7 @@ async function checkManagementNavigation({ manager, lead, buyer, reviewer, repor
   readonly reportPath: string;
 }) {
   await manager.goto(new URL(reportPath, origin).href);
-  const sidebar = manager.locator('aside');
+  const sidebar = sidebarNavigation(manager);
   const current = sidebar.locator('[aria-current="page"]');
   const bottlenecks = await sidebarLink(sidebar, '管理看板', '卡点');
   await bottlenecks.click();
@@ -408,6 +425,7 @@ async function checkManagementNavigation({ manager, lead, buyer, reviewer, repor
   await lead.goto(new URL(reportPath + '/print', origin).href);
   await lead.getByRole('heading', { name: '管理周会 · 达肤妍', exact: true }).waitFor();
   assert.equal(await lead.getByRole('navigation', { name: '管理视图' }).count(), 0);
+  await checkReportPaper(lead);
 
   const forbidden = { name: '这个角色看不到这页。', exact: true };
   await buyer.goto(new URL(reportPath + '/print', origin).href);
@@ -416,6 +434,38 @@ async function checkManagementNavigation({ manager, lead, buyer, reviewer, repor
   await reviewer.getByRole('heading', forbidden).waitFor();
   await reviewer.goto(new URL('/progress', origin).href);
   return { manager: ['/dashboard', '/reports', reportPath], leadHome: '/reports', phoneWidth: 320, deniedRoles: ['buyer', 'reviewer'] };
+}
+
+async function checkReportPaper(page: Page) {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  try {
+    await page.locator('html[data-color-mode="dark"]').waitFor();
+    assert.equal(await page.locator('html').evaluate((html) => getComputedStyle(html).colorScheme), 'dark');
+    await page.emulateMedia({ media: 'print' });
+    const main = page.locator('main.report-print');
+    const paper = await main.evaluate((main) => ({
+      background: getComputedStyle(main).backgroundColor,
+      scheme: getComputedStyle(main).colorScheme,
+      title: getComputedStyle(main.querySelector('h1') ?? main).color,
+    }));
+    assert.deepEqual(paper, { background: 'rgb(255, 255, 255)', scheme: 'light', title: 'rgb(61, 60, 79)' });
+    const dataTable = main.getByRole('table').filter({ has: page.getByRole('columnheader', { name: '采购事项', exact: true }) })
+      .filter({ has: page.locator('tbody > tr[data-row-key]') }).first();
+    const table = await dataTable.evaluate((element) => {
+      const header = element.querySelector(':scope > thead');
+      const row = element.querySelector(':scope > tbody > tr[data-row-key]');
+      if (header === null || row === null) throw new Error('周报采购事项表缺少表头或数据行');
+      return { header: getComputedStyle(header).display, row: getComputedStyle(row).breakInside };
+    });
+    assert.deepEqual(table, { header: 'table-header-group', row: 'avoid' });
+    await page.screenshot({ path: join(out, 'weekly-print-320.png'), animations: 'disabled' });
+    if (headless) {
+      const pdf = await page.pdf({ path: join(out, 'weekly-print-a4.pdf'), preferCSSPageSize: true });
+      assert.equal(pdf.subarray(0, 4).toString(), '%PDF');
+    }
+  } finally {
+    await page.emulateMedia({ media: null, colorScheme: null });
+  }
 }
 
 async function checkShell(page: Page, entry: { readonly asset: string; readonly sha256: string }) {
@@ -432,15 +482,35 @@ async function checkShell(page: Page, entry: { readonly asset: string; readonly 
   await page.keyboard.press('Escape');
   await page.getByRole('dialog', { name: '搜索' }).waitFor({ state: 'hidden' });
 
-  const icon = await page.locator('link[rel="icon"]').getAttribute('href');
-  assert.equal(icon, '/favicon.png');
-  const iconResponse = await page.request.get(new URL(icon, origin).href);
+  const icon = page.locator('link[rel="icon"]');
+  const iconHref = await icon.getAttribute('href');
+  assert.ok(iconHref);
+  const iconUrl = new URL(iconHref, origin);
+  assert.equal(iconUrl.pathname, '/favicon.png');
+  assert.equal(await icon.getAttribute('sizes'), '64x64');
+  const iconResponse = await page.request.get(iconUrl.href);
   assert.equal(iconResponse.status(), 200);
   assert.match(iconResponse.headers()['content-type'] ?? '', /^image\/png/);
+  const iconSize = await page.evaluate(async (href) => {
+    const image = document.createElement('img');
+    image.src = href;
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight];
+  }, iconUrl.href);
+  assert.deepEqual(iconSize, [64, 64]);
+  const brand = page.getByRole('link', { name: 'SHINE MAGE Supply', exact: true });
+  await brand.waitFor();
+  assert.equal(await brand.getAttribute('href'), '/');
+  const brandAssets = await brand.locator('img').evaluateAll(async (images) => Promise.all(images.map(async (image) => {
+    if (!(image instanceof globalThis.HTMLImageElement)) throw new Error('品牌资源需要为可解码的图片');
+    await image.decode();
+    return new URL(image.src).pathname;
+  })));
+  assert.deepEqual(brandAssets, ['/brand-symbol.png', '/brand-wordmark.png']);
   const asset = await page.locator('script[type="module"][src]').getAttribute('src');
   assert.match(asset ?? '', /^\/assets\/[^/]+\.js$/);
   assert.equal(entry.asset, asset);
-  result.checks.shell = { shortcut: label, favicon: icon, ...entry };
+  result.checks.shell = { shortcut: label, favicon: iconHref, iconSize, brandAssets, ...entry };
 }
 
 async function checkMobileOrders(page: Page) {
@@ -583,7 +653,49 @@ async function downloadLineHeaders(page: Page, link: Locator): Promise<string[]>
 async function checkNavigation(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(new URL('/progress', origin).href);
-  await page.locator('aside').getByRole('link', { name: '跟进中心', exact: true }).waitFor();
+  const desktopSidebar = sidebarNavigation(page);
+  const focused = page.locator(':focus');
+  await sidebarBack(desktopSidebar).press('Enter');
+  const planning = sidebarGroup(desktopSidebar, '计划与新品');
+  await planning.and(focused).waitFor();
+  assert.equal(await planning.getAttribute('aria-current'), 'true');
+  const desktopItem = await planning.boundingBox();
+  assert.ok(desktopItem && desktopItem.height >= 40);
+  const desktopPaint = await sidebarItemPaint(planning);
+  assert.deepEqual(desktopPaint, {
+    height: '32px', radius: '12px', background: 'rgb(230, 165, 184)',
+    selectionBorder: '0px', focusStyle: 'solid', focusRing: '3px', focusColor: 'rgb(105, 89, 133)',
+  });
+  const followUp = desktopSidebar.getByRole('link', { name: '跟进中心', exact: true });
+  const location = page.url();
+  const navItem = await followUp.boundingBox();
+  assert.ok(navItem);
+  await followUp.focus();
+  assert.equal((await sidebarItemPaint(followUp)).focusStyle, 'solid');
+  await page.mouse.move(navItem.x + navItem.width / 2, navItem.y + navItem.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(navItem.x + navItem.width + 28, navItem.y + navItem.height + 16, { steps: 8 });
+  await page.mouse.up();
+  assert.equal(page.url(), location);
+  assert.equal((await sidebarItemPaint(followUp)).focusStyle, 'none');
+  assert.equal((await sidebarItemPaint(planning)).selectionBorder, '0px');
+  assert.equal(await followUp.getAttribute('draggable'), 'false');
+  await planning.press('Enter');
+  await sidebarBack(desktopSidebar).and(focused).waitFor();
+  const back = sidebarBack(desktopSidebar);
+  assert.equal((await sidebarItemPaint(back)).focusStyle, 'solid');
+  await back.hover();
+  assert.equal((await sidebarItemPaint(back)).focusStyle, 'solid');
+  await desktopSidebar.getByRole('link', { name: '当前进度', exact: true }).hover();
+  await back.and(focused).waitFor();
+  assert.equal((await sidebarItemPaint(back)).focusStyle, 'solid');
+  assert.equal((await sidebarItemPaint(back)).selectionBorder, '0px');
+  await back.click();
+  await planning.and(focused).waitFor();
+  const pointerReturn = await sidebarItemPaint(planning);
+  assert.equal(pointerReturn.focusStyle, 'none');
+  assert.equal(pointerReturn.selectionBorder, '0px');
+  assert.equal(pointerReturn.background, desktopPaint.background);
   await page.setViewportSize({ width: 320, height: 780 });
   const toggle = page.getByRole('button', { name: '打开菜单', exact: true });
   await toggle.waitFor();
@@ -591,10 +703,19 @@ async function checkNavigation(page: Page) {
   assert.ok(target && target.width >= 44 && target.height >= 44);
   await toggle.press('Enter');
   const navigation = page.getByRole('dialog', { name: '导航', exact: true });
-  const link = navigation.getByRole('link', { name: '跟进中心', exact: true });
+  const mobileSidebar = sidebarNavigation(navigation);
+  await sidebarRoot(mobileSidebar);
+  const link = mobileSidebar.getByRole('link', { name: '跟进中心', exact: true });
   await link.waitFor();
-  const item = await navigation.getByRole('menuitem', { name: '跟进中心', exact: true }).boundingBox();
+  const item = await link.boundingBox();
   assert.ok(item && item.width >= 44 && item.height >= 44);
+  await link.hover();
+  const mobilePaint = await sidebarItemPaint(link);
+  assert.equal(mobilePaint.height, desktopPaint.height);
+  assert.equal(mobilePaint.radius, desktopPaint.radius);
+  assert.notEqual(mobilePaint.background, desktopPaint.background);
+  assert.notEqual(mobilePaint.background, 'rgba(0, 0, 0, 0)');
+  assert.equal(mobilePaint.selectionBorder, '0px');
   await page.screenshot({ path: join(out, 'mobile-navigation.png'), animations: 'disabled' });
   const hasFocus = () => link.evaluate((node: BrowserElement) => node.ownerDocument.activeElement === node);
   for (let step = 0; step < 24 && !await hasFocus(); step++) await page.keyboard.press('Tab');
@@ -603,7 +724,61 @@ async function checkNavigation(page: Page) {
   await page.waitForURL(new URL('/lines', origin).href);
   await page.getByRole('heading', { name: '跟进中心', exact: true }).waitFor();
   await navigation.waitFor({ state: 'hidden' });
-  result.checks.navigation = { accessibleName: '跟进中心', touch: [target.width, target.height], itemTouch: [item.width, item.height], keyboardNavigated: true };
+  const brand = page.getByRole('banner').getByRole('link', { name: 'SHINE MAGE Supply', exact: true });
+  await brand.click();
+  await page.waitForURL(new URL('/today', origin).href);
+  result.checks.navigation = { accessibleName: '跟进中心', touch: [target.width, target.height], itemTouch: [item.width, item.height], desktopPaint, mobilePaint, keyboardNavigated: true, desktopGroupFocusRestored: true, hoverPreservesFocusRing: true, pointerDragRingSuppressed: true, mobileBrandHome: '/today' };
+}
+
+function sidebarItemPaint(item: Locator) {
+  return item.evaluate((node) => {
+    const style = getComputedStyle(node, '::before');
+    return {
+      height: style.height, radius: style.borderTopLeftRadius, background: style.backgroundColor,
+      selectionBorder: style.borderTopWidth, focusStyle: style.outlineStyle, focusRing: style.outlineWidth, focusColor: style.outlineColor,
+    };
+  });
+}
+
+async function checkColorModes(page: Page) {
+  const themeMenu = page.getByRole('button', { name: '颜色模式', exact: true });
+  const choose = async (label: '浅色' | '深色' | '跟随系统') => {
+    await themeMenu.click();
+    await page.getByRole('menuitemradio', { name: label, exact: true }).click();
+  };
+  const expectMode = async (mode: 'light' | 'dark') => {
+    await page.locator(`html[data-color-mode="${mode}"]`).waitFor();
+    assert.equal(await page.locator('html').evaluate((element) => getComputedStyle(element).colorScheme), mode);
+  };
+  await choose('深色');
+  await expectMode('dark');
+  await page.reload();
+  await expectMode('dark');
+  await choose('浅色');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.reload();
+  await expectMode('light');
+  assert.equal(await page.evaluate(() => window.matchMedia('(prefers-color-scheme: dark)').matches), true);
+  await choose('跟随系统');
+  await expectMode('dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expectMode('light');
+
+  const focused = page.locator(':focus');
+  const system = page.getByRole('menuitemradio', { name: '跟随系统', exact: true });
+  await system.waitFor({ state: 'hidden' });
+  await themeMenu.press('Enter');
+  await system.focus();
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+  const search = page.getByRole('dialog', { name: '搜索', exact: true });
+  await search.getByRole('textbox').and(focused).waitFor();
+  await themeMenu.and(page.locator('[aria-expanded="false"]')).waitFor();
+  await system.waitFor({ state: 'hidden' });
+  await page.keyboard.press('Escape');
+  await search.waitFor({ state: 'hidden' });
+  await themeMenu.and(focused).waitFor();
+
+  return { explicitThemeSurvivesReload: true, explicitLightOverridesDarkSystem: true, systemChangesWithoutReload: true, searchShortcutDismissesMenu: true };
 }
 
 async function checkPartyOrderNavigation(page: Page) {

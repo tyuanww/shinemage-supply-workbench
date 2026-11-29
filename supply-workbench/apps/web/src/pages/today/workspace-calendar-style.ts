@@ -10,6 +10,7 @@ export const workspaceCalendarCss = `
     .today-workspace-calendar-layout .today-split > .ant-splitter-panel { flex: none !important; }
     .today-workspace-calendar-layout .today-split > .ant-splitter-bar { display: none; }
   }
+  .today-workspace-calendar-layout :is(.today-calendar, .today-calendar-results) { min-inline-size: 0; padding: var(--sw-card-inset, ${space[2]}px); }
   .today-calendar-mobile { display: none; }
   .today-calendar-heading { min-block-size: 24px; }
   .today-calendar-heading h2.ant-typography { margin: 0; font-size: ${fontSize.section}px; }
@@ -65,8 +66,7 @@ export const workspaceCalendarCss = `
     .today-workspace-calendar-layout .today-split { gap: ${space[1]}px; }
     .today-workspace-calendar-layout .today-calendar-desktop { display: none; }
     .today-calendar-mobile { display: block; }
-    .today-workspace-calendar-layout .today-split-content > .ant-card { background: transparent; border: 0; }
-    .today-workspace-calendar-layout .today-split-content > .ant-card > .ant-card-body { padding: 0; }
+    .today-workspace-calendar-layout :is(.today-calendar, .today-calendar-results) { padding: ${space[1]}px; }
     .today-calendar .today-calendar-input { margin-inline-start: auto; min-block-size: ${rowComfort}px; }
     .today-calendar-result-heading { min-block-size: 0; margin-block-end: ${space[0]}px; }
     .today-calendar-result-heading:not(:has([role="status"])) { display: none; }

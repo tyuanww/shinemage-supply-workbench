@@ -1,0 +1,21 @@
+.report-compose > .ant-card-body,
+.report-summary > .ant-card-body {
+  padding: 16px;
+}
+
+.report-actions {
+  border-block-start: 1px solid var(--ant-color-border-secondary);
+  padding-block-start: 12px;
+}
+
+:is(.report-workspace, .report-print) :is(.ant-table-cell, .ant-descriptions-item-content) {
+  overflow-wrap: anywhere;
+}
+
+.report-print {
+  box-sizing: border-box;
+  max-inline-size: 1120px;
+  min-block-size: 100vh;
+  margin-inline: auto;
+  padding: clamp(16px, 4vw, 32px);
+}

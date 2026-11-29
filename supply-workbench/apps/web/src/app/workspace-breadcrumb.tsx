@@ -1,37 +1,167 @@
-import { Breadcrumb } from 'antd';
-import { matchPath, useLocation } from 'react-router';
-import { routeAccess, type NavRow } from '../features/shell/index.js';
-import { useActorRoles, useCan } from '../shared/actor.js';
+import { useLayoutEffect, useRef, type MouseEvent } from 'react';
+import { createPath, Link, matchPath, useLocation, type Location } from 'react-router';
 import { isScheduleRiskAddress } from '../features/progress/index.js';
-import { space } from '../theme/tokens.js';
+import { routeAccess, type NavRow } from '../features/shell/index.js';
+import { importCenterReturn } from '../pages/imports/ImportBatchPage.js';
+import { useOptionalLineDetailNavigation } from '../pages/lines/detail/desk-navigation.js';
+import { productCatalogReturn } from '../pages/products/ProductPages.js';
+import { purchaseRecordParam } from '../pages/products/product-edit-url.js';
+import { productSection } from '../pages/products/product-section.js';
+import { settingsSection } from '../pages/settings/settings-section.js';
+import { useActorRoles, useCan } from '../shared/actor.js';
+import { writeUrlState } from '../shared/hooks/url-state.js';
+import { destinationHref, navigationSelection, parentDestinationHref, type NavSelection } from './navigation-destinations.js';
 import { PAGE_MANIFEST, type PageManifestEntry } from './page-manifest.js';
-import { navigationSelection, type NavSelection } from './shell-nav.js';
+import './workspace-breadcrumb.css';
+
+type Target = { readonly to: string; readonly state?: unknown; readonly restoreSourceFocus?: boolean };
+type Candidate = { readonly label: string; readonly target?: Target | null };
+type Crumb = { readonly label: string; readonly target: Target | null; readonly isCurrent: boolean };
+type Access = { readonly roles: ReturnType<typeof useActorRoles>; readonly canSeeRisk: boolean };
+type LineNavigation = ReturnType<typeof useOptionalLineDetailNavigation>;
+type TrailContext = { readonly page: PageManifestEntry; readonly location: Location<unknown>; readonly line: LineNavigation };
 
 export function WorkspaceBreadcrumb({ rows, inline = false }: { readonly rows: readonly NavRow[]; readonly inline?: boolean }) {
   const location = useLocation();
   const roles = useActorRoles();
   const canSeeRisk = useCan('dashboard.read');
-  const page = PAGE_MANIFEST.find(({ path }) => matchPath(path, location.pathname) !== null);
-  if (page === undefined || routeAccess({ roles, gate: page.gate ?? 'always' }) !== 'open') return null;
-  if (!canSeeRisk && isScheduleRiskAddress(page.path, location.search)) return null;
-  const trail = breadcrumbTrail({ page, active: navigationSelection(rows, location), search: location.search });
+  const line = useOptionalLineDetailNavigation();
+  const address = { to: createPath(location) };
+  const { current, onLinkClick } = useBreadcrumbFocus(location.key, address.to);
+  const trail = breadcrumbTrail({ rows, location, address, access: { roles, canSeeRisk }, line });
   if (trail.length === 0) return null;
-  const items = trail.map((label, index) => ({
-    title: index === trail.length - 1 ? <span aria-current="page">{label}</span> : label,
-  }));
-  return <Breadcrumb aria-label="当前位置" items={items} style={inline
-    ? { minWidth: 0, lineHeight: '20px' }
-    : { marginBottom: space[3] }} />;
+
+  return <nav aria-label="当前位置" className="workspace-breadcrumb" data-inline={inline}>
+    <ol>{trail.map(({ label, target, isCurrent }) => <li key={label}>
+      {target === null ? <span aria-disabled="true" title="正在核对导入范围">{label}</span> : (
+        <Link to={target.to} state={target.state} ref={isCurrent ? current : undefined}
+          aria-current={isCurrent ? 'page' : undefined} title={inline ? label : undefined}
+          onClick={(event) => onLinkClick(event, target)}>
+          {label}
+        </Link>
+      )}
+    </li>)}</ol>
+  </nav>;
 }
 
-function breadcrumbTrail({ page, active, search }: { readonly page: PageManifestEntry; readonly active: NavSelection | undefined; readonly search: string }): readonly string[] {
-  const labels = pageLabels(page, search);
-  const destination = (page.nav !== null || active?.row.to === '/progress') && labels.length > 0 ? undefined : active?.destination?.label;
-  return [active?.row.label, destination, ...labels].filter((label) => label !== undefined);
+function useBreadcrumbFocus(key: string, address: string) {
+  const current = useRef<HTMLAnchorElement>(null);
+  const pending = useRef<{ key: string; link: HTMLAnchorElement; restoreSourceFocus: boolean } | null>(null);
+  useLayoutEffect(() => {
+    const click = pending.current;
+    if (click === null || click.key === key) return;
+    pending.current = null;
+    const active = document.activeElement;
+    if (active !== document.body && active !== click.link) return;
+    if (click.restoreSourceFocus) {
+      if (active === click.link) click.link.blur();
+    } else current.current?.focus({ preventScroll: true });
+  }, [key]);
+  return {
+    current,
+    onLinkClick(event: MouseEvent<HTMLAnchorElement>, target: Target) {
+      if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (target.to === address) {
+        event.preventDefault();
+        return;
+      }
+      pending.current = { key, link: event.currentTarget, restoreSourceFocus: target.restoreSourceFocus === true };
+    },
+  };
 }
 
-function pageLabels(page: PageManifestEntry, search: string): readonly string[] {
+function breadcrumbTrail({ rows, location, address, access, line }: {
+  readonly rows: readonly NavRow[]; readonly location: Location<unknown>; readonly address: Target; readonly access: Access; readonly line: LineNavigation;
+}): readonly Crumb[] {
+  const page = openPage(location, access);
+  if (page === undefined) return [];
+  const params = new URLSearchParams(location.search);
+  const labels = pageLabels(page, params);
+  const context = { page, location, line };
+  const candidates = navigationCrumbs({ active: navigationSelection(rows, location), hasPageLabels: labels.length > 0, context });
+  const detail = detailTarget({ page, location, params });
+  candidates.push(...labels.map((label, index) => index === 0 && detail !== undefined ? { label, target: detail } : { label }));
+  const current = candidates.pop();
+  return current === undefined ? [] : toCrumbs({ candidates, current: current.label, address, access });
+}
+
+function navigationCrumbs({ active, hasPageLabels, context }: {
+  readonly active: NavSelection | undefined; readonly hasPageLabels: boolean; readonly context: TrailContext;
+}): Candidate[] {
+  if (active === undefined) return [];
+  const { row, destination } = active;
+  const { page, location } = context;
+  const href = parentDestinationHref({ active, location });
+  const parent = href === undefined ? { label: row.label } : { label: row.label, target: parentTarget(context, href) };
+  if (destination === undefined || (hasPageLabels && (page.nav !== null || row.to === '/progress'))) return [parent];
+  return [parent, { label: destination.label, target: parentTarget(context, destinationHref({ row, destination, location })) }];
+}
+
+function toCrumbs({ candidates, current, address, access }: {
+  readonly candidates: Candidate[]; readonly current: string; readonly address: Target; readonly access: Access;
+}): readonly Crumb[] {
+  const used = new Set([current]);
+  const ancestors: Crumb[] = [];
+  for (const { label, target } of candidates.reverse()) {
+    const destination = target === undefined ? address : target;
+    if (used.has(label) || (destination !== null && openPage(splitAddress(destination.to), access) === undefined)) continue;
+    used.add(label);
+    ancestors.push({ label, target: destination, isCurrent: false });
+  }
+  return [...ancestors.reverse(), { label: current, target: address, isCurrent: true }];
+}
+
+function pageLabels(page: PageManifestEntry, params: URLSearchParams): readonly string[] {
   if (page.breadcrumb === undefined) return [];
   if (typeof page.breadcrumb === 'string') return [page.breadcrumb];
-  return page.breadcrumb(new URLSearchParams(search));
+  return page.breadcrumb(params);
+}
+
+function openPage(location: Pick<Location, 'pathname' | 'search'>, { roles, canSeeRisk }: Access) {
+  const page = PAGE_MANIFEST.find(({ path }) => matchPath(path, location.pathname) !== null);
+  if (page === undefined || page.standalone || routeAccess({ roles, gate: page.gate ?? 'always' }) !== 'open') return undefined;
+  return canSeeRisk || !isScheduleRiskAddress(page.path, location.search) ? page : undefined;
+}
+
+function parentTarget({ page, location, line }: TrailContext, fallback: string): Target | null {
+  if (page.path === '/lines/:id' && fallback === '/lines') return lineParentTarget(line);
+  if (page.path === '/products/:id' && fallback === '/products') return productParentTarget(location);
+  if (page.path === '/imports/:id' && fallback === '/imports') return importParentTarget(location);
+  return { to: fallback };
+}
+
+function lineParentTarget(line: LineNavigation): Target | null {
+  if (line === null) return { to: '/lines' };
+  const { back, membership } = line;
+  if (back !== null && splitAddress(back.to).pathname === '/lines') {
+    return { to: back.to, state: back.state, restoreSourceFocus: back.state !== undefined };
+  }
+  if (back === null && (membership.isCheckingImportMembership || membership.isCheckingImportSource)) return null;
+  return { to: '/lines' };
+}
+
+function productParentTarget({ pathname, state }: Location<unknown>): Target {
+  const back = productCatalogReturn({ detailPath: pathname, locationState: state });
+  return { to: createPath(back.to), state: back.state, restoreSourceFocus: back.state !== undefined };
+}
+
+function importParentTarget(location: Location<unknown>): Target {
+  const back = importCenterReturn(location);
+  return { to: createPath(back.to), state: back.state, restoreSourceFocus: back.state !== undefined && 'detailOrigin' in back.state };
+}
+
+function detailTarget({ page, location, params }: {
+  readonly page: PageManifestEntry; readonly location: Location<unknown>; readonly params: URLSearchParams;
+}): Target | undefined {
+  const { pathname, search, state } = location;
+  if (page.path === '/products/:id' && productSection(params) !== 'archive') {
+    return { to: pathname + writeUrlState(search, { card: null, [purchaseRecordParam]: null }), state };
+  }
+  if (page.path === '/settings' && settingsSection(params).activeKey !== 'users') return { to: '/settings' };
+  return undefined;
+}
+
+function splitAddress(address: string) {
+  const { pathname, search } = new URL(address, 'https://workbench.invalid');
+  return { pathname, search };
 }

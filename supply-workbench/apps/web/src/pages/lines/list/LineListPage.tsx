@@ -4,7 +4,7 @@ import { Button, Result, Skeleton } from 'antd';
 import { importBatchOf, loadViews, orderLensOf, presetViews, readDesk, switchOrderLens, useFollowUpSearch, type OrderLens } from '../../../features/follow-up/index.js';
 import { importFollowUpCandidate, ImportReturnTemplateContext, useImportReturnTemplate, useImportReturnTemplateContext } from '../../../features/imports/index.js';
 import { useShellViewport } from '../../../features/shell/index.js';
-import { WorkbenchPage } from '../../../shared/ui/page.js';
+import { surfaceStyle, WorkbenchPage } from '../../../shared/ui/page.js';
 import { ViewSwitch } from '../../../shared/ui/view-switch.js';
 import { DeliveryOrders } from '../../progress/DeliveryOrders.js';
 import { space, topBar } from '../../../theme/tokens.js';
@@ -42,7 +42,7 @@ export function LineListPage() {
   const back = canReadImports ? importFollowUpReturn({ params, state, template }) : null;
   return <WorkbenchPage title="跟进中心" browserTitle={lens === 'delivery' ? '按店铺交付' : '订单查询'}
     action={back === null ? null : <Link to={back.to} state={back.state}>{back.label}</Link>}>
-    {hasImportBatch ? null : <div style={{ marginBottom: space[2] }}>
+    {hasImportBatch ? null : <div style={{ marginBottom: space[1] }}>
       <ViewSwitch<OrderLens> aria-label="订单查法" value={lens}
         options={[{ value: 'query', label: '订单查询' }, { value: 'delivery', label: '按店铺交付' }]}
         onChange={(value) => setParams(switchOrderLens(params, value))} />
@@ -166,7 +166,8 @@ function viewChoices(userId: string): readonly SavedView[] {
 }
 
 function DeskResults({ results, reload, ...body }: Parameters<typeof DeskBody>[0] & { readonly results: ResultsRef; readonly reload: number }) {
-  return <div ref={results} id="line-search-results" role="region" aria-label="订单查询结果" tabIndex={-1} style={{ scrollMarginTop: topBar + space[2] }}>
+  return <div ref={results} id="line-search-results" role="region" aria-label="订单查询结果" tabIndex={-1}
+    style={{ ...surfaceStyle(), minWidth: 0, marginBlockStart: space[3], padding: space[1], scrollMarginTop: topBar + space[1] }}>
     <LineResultSummary query={body.desk.requestQuery} reload={reload} total={body.load.kind === 'ready' ? body.load.total : null} />
     <DeskBody {...body} />
   </div>;

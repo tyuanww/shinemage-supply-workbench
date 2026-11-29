@@ -1,3 +1,4 @@
+import { CalendarOutlined, BarsOutlined } from '@ant-design/icons';
 import { Button, Card, Empty, Skeleton, Typography } from 'antd';
 import { useId, type ReactNode } from 'react';
 import type { OrderLineDetail, OrderLineRow } from '@sw/contracts';
@@ -66,13 +67,16 @@ function PlanningRecordCard(props: Pick<Results, 'display' | 'groups' | 'window'
   const titleId = useId();
   if (resultState === 'failed' && !props.hasRows) return null;
   const view = isPhone ? null : <ViewSwitch<PlanningDisplay> aria-label="结果视图" value={display}
-    options={[{ value: 'gantt', label: '甘特图' }, { value: 'list', label: '列表' }]} onChange={onDisplay} />;
+    options={[
+      { value: 'gantt', label: '甘特图', icon: <CalendarOutlined aria-hidden /> },
+      { value: 'list', label: '列表', icon: <BarsOutlined aria-hidden /> },
+    ]} onChange={onDisplay} />;
   return <article aria-labelledby={titleId}>
     <Card className="planning-record-card" extra={view} classNames={{ header: 'planning-record-header', body: 'planning-record-body' }}
       title={<Typography.Title id={titleId} level={2}>任务、里程碑及批次</Typography.Title>}>
       {props.hasRows
         ? <PlanningTimeline key={weeklyBucket ?? 'all'} groups={groups} window={window} today={today} scale={query.scale}
-          onOpen={onOpen} selectedRow={selectedRow} isList={isPhone || display === 'list'} compactWeek={props.isWeekly} />
+          onOpen={onOpen} selectedRow={selectedRow} isList={isPhone || display === 'list'} compactWeek={props.isWeekly} recordLabel="任务 / 批次" />
         : resultState === 'loading' ? <Skeleton active paragraph={{ rows: 4 }} style={{ padding: space[2] }} />
           : <PlanningEmpty {...{ keyword, lookup, clear, query, weeklyBucket }} onClearStatus={props.onClearStatus} />}
     </Card>

@@ -1,24 +1,16 @@
-import { Button, ConfigProvider, Drawer, Layout, Menu } from 'antd';
+import { Button, Drawer, Layout } from 'antd';
 import { CloseOutlined, MenuFoldOutlined, MenuUnfoldOutlined, SearchOutlined } from '@ant-design/icons';
-import type { CSSProperties, ReactNode } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useRef, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { Link } from 'react-router';
 import { shellLayer, type NavRow, type ShellChrome, type ShellView } from '../features/shell/index.js';
 import { searchShortcutHint } from '../shared/hooks/shortcuts.js';
-import { bg, border, brand, navCollapsed, navWidth, onBrand, space, topBar } from '../theme/tokens.js';
-import { groupKey, navMenuItems, sidebarSelection } from './shell-nav.js';
-import { AccountMenu } from './shell-session.js';
+import { bg, border, navCollapsed, navWidth, navigationColor, space, topBar } from '../theme/tokens.js';
+import { closeOnNavigate, ShellNavigation, useSidebarNavigation } from './shell-nav.js';
+import { AccountMenu, ColorModeMenu } from './shell-session.js';
+import './shell-nav.css';
 
 export const searchTrackPx = 280;
 const searchLabel = '搜索单号、品名、供应商';
-
-export function menuWidth(input: { readonly isCollapsed: boolean }): typeof navCollapsed | typeof navWidth {
-  if (input.isCollapsed) return navCollapsed;
-  return navWidth;
-}
-
-export function onBrandIconColor(): CSSProperties {
-  return { color: onBrand.solid };
-}
 
 export function headerGridColumns(input: { readonly isPhone: boolean }): string {
   if (input.isPhone) return 'auto minmax(0, 1fr) auto';
@@ -35,21 +27,31 @@ export function headerBarStyle(input: { readonly contentInset: 16 | 24; readonly
     display: 'grid',
     gridTemplateColumns: headerGridColumns({ isPhone: input.isPhone }),
     alignItems: 'center',
-    columnGap: space[2],
+    columnGap: input.isPhone ? space[1] : space[2],
     padding: `0 ${input.contentInset}px`,
     background: bg.surface,
     borderBottom: `1px solid ${border}`,
   };
 }
 
+const sidebarPalette = {
+  '--shell-nav-foreground': navigationColor.foreground,
+  '--shell-nav-muted': navigationColor.muted,
+  '--shell-nav-border': navigationColor.border,
+  '--shell-nav-selected-bg': navigationColor.selectedBg,
+  '--shell-nav-selected-text': navigationColor.selectedText,
+  '--shell-nav-focus': navigationColor.focus,
+};
+
 export function siderBarStyle(): CSSProperties {
   return {
+    ...sidebarPalette,
     position: 'sticky',
     top: 0,
     zIndex: shellLayer.sider,
     height: '100vh',
     alignSelf: 'flex-start',
-    background: brand[800],
+    background: navigationColor.background,
   };
 }
 
@@ -83,32 +85,73 @@ export type MenuButton = {
   readonly onToggle: () => void;
 };
 
-export function ShellSider(input: {
-  readonly chrome: Extract<ShellChrome, { readonly kind: 'sider' }>;
+export function ShellSidebar({ chrome, nav, account, onToggle, onClose }: {
+  readonly chrome: ShellChrome;
   readonly nav: readonly NavRow[];
+  readonly account: ShellView['account'];
   readonly onToggle: () => void;
+  readonly onClose: () => void;
 }): ReactNode {
+  const navigation = useSidebarNavigation(nav);
+  if (chrome.kind === 'drawer') {
+    return (
+      <NavigationDrawer isOpen={chrome.isOpen} onClose={onClose} account={account}>
+        <ShellNavigation navigation={navigation} isCollapsed={false} onNavigate={onClose} />
+      </NavigationDrawer>
+    );
+  }
+
   return (
     <Layout.Sider
       width={navWidth}
       collapsedWidth={navCollapsed}
-      collapsed={input.chrome.isCollapsed}
+      collapsed={chrome.isCollapsed}
       trigger={null}
       className="shell-sider"
+      data-collapsed={chrome.isCollapsed}
       style={siderBarStyle()}
-      styles={{ body: siderBodyStyle() }}
+      classNames={{ body: 'shell-sider-body' }}
     >
-      <SiderLogo isCollapsed={input.chrome.isCollapsed} />
-      <div style={menuRegionStyle()}>
-        <ShellMenu rows={input.nav} isCollapsed={input.chrome.isCollapsed} onNavigate={noop} />
+      <div className="shell-sider-header">
+        <BrandLink variant={chrome.isCollapsed ? 'rail' : 'full'} />
+        <CollapseButton name={chrome.toggleName} hitPx={chrome.hitPx} isCollapsed={chrome.isCollapsed} onToggle={onToggle} />
       </div>
-      <CollapseButton name={input.chrome.toggleName} hitPx={input.chrome.hitPx} isCollapsed={input.chrome.isCollapsed} onToggle={input.onToggle} />
+      <ShellNavigation navigation={navigation} isCollapsed={chrome.isCollapsed} onExpand={onToggle} />
+      <div className="shell-sider-footer">
+        <AccountMenu account={account} variant={chrome.isCollapsed ? 'rail' : 'sider'} />
+      </div>
     </Layout.Sider>
   );
 }
 
-export function ShellTop(input: {
+function NavigationDrawer({ isOpen, onClose, children, account }: {
+  readonly isOpen: boolean;
+  readonly onClose: () => void;
+  readonly children: ReactNode;
   readonly account: ShellView['account'];
+}) {
+  const drawerStart = useRef<HTMLButtonElement>(null);
+  return (
+    <Drawer
+      {...drawerFrame({ width: navWidth })}
+      open={isOpen}
+      onClose={onClose}
+      closable={false}
+      forceRender
+      title="导航"
+      extra={<DrawerCloseButton onClose={onClose} buttonRef={drawerStart} />}
+      footer={<div className="shell-sider-footer">
+        <AccountMenu account={account} variant="drawer" onNavigate={onClose} drawerStart={drawerStart} />
+      </div>}
+      styles={drawerChromeStyles()}
+    >
+      <BrandLink variant="full" onNavigate={onClose} />
+      {children}
+    </Drawer>
+  );
+}
+
+export function ShellTop(input: {
   readonly onSearch: () => void;
   readonly contentInset: 16 | 24;
   readonly menuButton: MenuButton | null;
@@ -119,72 +162,33 @@ export function ShellTop(input: {
     <Layout.Header className="shell-header" style={headerBarStyle({ contentInset: input.contentInset, isPhone })}>
       <HeaderStart menuButton={input.menuButton} startContent={input.startContent} />
       <SearchButton onSearch={input.onSearch} hitPx={input.menuButton?.hitPx} />
-      <AccountMenu account={input.account} hitPx={input.menuButton?.hitPx} />
+      <ColorModeMenu hitPx={input.menuButton?.hitPx} />
     </Layout.Header>
-  );
-}
-
-export function ShellDrawer(input: {
-  readonly chrome: Extract<ShellChrome, { readonly kind: 'drawer' }>;
-  readonly nav: readonly NavRow[];
-  readonly onClose: () => void;
-}): ReactNode {
-  return (
-    <Drawer
-      {...drawerFrame({ width: navWidth })}
-      open={input.chrome.isOpen}
-      onClose={input.onClose}
-      closable={false}
-      title={<span style={drawerTitleStyle()}>导航</span>}
-      extra={<DrawerCloseButton onClose={input.onClose} />}
-      styles={drawerChromeStyles()}
-    >
-      <ConfigProvider theme={{ components: { Menu: { itemHeight: input.chrome.hitPx } } }}>
-        <ShellMenu rows={input.nav} isCollapsed={false} onNavigate={input.onClose} />
-      </ConfigProvider>
-    </Drawer>
   );
 }
 
 export const searchButtonLabel = searchLabel;
 
-function ShellMenu(input: {
-  readonly rows: readonly NavRow[];
-  readonly isCollapsed: boolean;
-  readonly onNavigate: () => void;
-}) {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const { selected, group } = sidebarSelection(input.rows, location);
-  const isTabGroup = group === groupKey('/today') || group === groupKey('/progress');
-  return (
-    <Menu
-      key={isTabGroup && input.isCollapsed ? `${group}:collapsed` : group ?? 'main'}
-      theme="dark"
-      mode="inline"
-      inlineCollapsed={input.isCollapsed}
-      defaultOpenKeys={[group].filter((key): key is string => key !== undefined && !input.isCollapsed)}
-      selectedKeys={selected === undefined ? [] : [selected]}
-      style={{ background: brand[800], width: menuWidth({ isCollapsed: input.isCollapsed }) }}
-      items={navMenuItems({ ...input, location, selected, navigate })}
-    />
-  );
-}
-
-function CollapseButton(input: {
+function CollapseButton({ name, hitPx, isCollapsed, onToggle }: {
   readonly name: '收起侧栏' | '展开侧栏';
   readonly hitPx: 40;
   readonly isCollapsed: boolean;
   readonly onToggle: () => void;
 }) {
   return (
-    <Button
-      type="text"
-      aria-label={input.name}
-      onClick={input.onToggle}
-      icon={input.isCollapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
-      style={{ ...onBrandIconColor(), width: input.hitPx, height: input.hitPx, flexShrink: 0, alignSelf: input.isCollapsed ? 'center' : 'flex-start' }}
-    />
+    <Button type="text" htmlType="button" className="shell-sider-collapse" aria-label={name} title={isCollapsed ? name : undefined}
+      aria-expanded={!isCollapsed} style={{ width: hitPx, height: hitPx }} onClick={onToggle}
+      icon={<SidebarPanelIcon />} />
+  );
+}
+
+function SidebarPanelIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M9 3v18" />
+    </svg>
   );
 }
 
@@ -192,19 +196,25 @@ function HeaderStart(input: {
   readonly menuButton: MenuButton | null;
   readonly startContent: ReactNode;
 }) {
-  if (input.menuButton !== null) return <HeaderMenuButton button={input.menuButton} />;
+  if (input.menuButton !== null) {
+    return (
+      <div className="shell-header-mobile-start">
+        <HeaderMenuButton button={input.menuButton} />
+        <BrandLink variant="mobile" />
+      </div>
+    );
+  }
   return <div style={{ minWidth: 0, overflow: 'hidden' }}>{input.startContent}</div>;
 }
 
-function DrawerCloseButton({ onClose }: { readonly onClose: () => void }) {
+function DrawerCloseButton({ onClose, buttonRef }: {
+  readonly onClose: () => void;
+  readonly buttonRef: RefObject<HTMLButtonElement | null>;
+}) {
   return (
-    <Button
-      type="text"
-      aria-label="关闭导航"
-      onClick={onClose}
-      icon={<CloseOutlined />}
-      style={{ ...onBrandIconColor(), width: 44, height: 44 }}
-    />
+    <Button ref={buttonRef} type="text" htmlType="button" className="shell-nav-close" aria-label="关闭导航" onClick={onClose}>
+      <CloseOutlined aria-hidden="true" />
+    </Button>
   );
 }
 
@@ -213,8 +223,13 @@ function HeaderMenuButton({ button }: { readonly button: MenuButton }) {
     <Button
       type="text"
       aria-label={button.toggleName}
-      onClick={button.onToggle}
-      icon={button.isOpen ? <MenuFoldOutlined /> : <MenuUnfoldOutlined />}
+      aria-expanded={button.isOpen}
+      aria-haspopup="dialog"
+      onClick={(event) => {
+        if (!button.isOpen) event.currentTarget.focus();
+        button.onToggle();
+      }}
+      icon={button.isOpen ? <MenuFoldOutlined aria-hidden="true" /> : <MenuUnfoldOutlined aria-hidden="true" />}
       style={{ width: button.hitPx, height: button.hitPx, flexShrink: 0 }}
     />
   );
@@ -229,60 +244,53 @@ function SearchButton({ onSearch, hitPx }: { readonly onSearch: () => void; read
       aria-haspopup="dialog"
       aria-keyshortcuts={hint.ariaKeys}
       onClick={onSearch}
-      icon={isPhone ? <SearchOutlined aria-hidden="true" /> : undefined}
       style={isPhone
         ? {
           ...searchButtonStyle(),
           minHeight: hitPx,
+          minWidth: hitPx,
           justifyContent: 'center',
           paddingInline: space[2],
           lineHeight: 'var(--ant-line-height, 1.5)',
         }
         : searchButtonStyle()}
     >
-      <span style={searchTextStyle()}>{isPhone ? '搜索' : searchLabel}</span>
-      {isPhone ? null : <span aria-hidden="true" style={{ flexShrink: 0 }}>{hint.label}</span>}
+      <span className="shell-search-label">
+        <SearchOutlined aria-hidden="true" />
+        <span style={searchTextStyle()}>{isPhone ? '搜索' : searchLabel}</span>
+      </span>
+      {isPhone ? null : <kbd className="shell-search-shortcut" aria-hidden="true">{hint.label}</kbd>}
     </Button>
   );
 }
 
-function SiderLogo({ isCollapsed }: { readonly isCollapsed: boolean }) {
+function BrandLink({ variant, onNavigate }: {
+  readonly variant: 'full' | 'rail' | 'mobile';
+  readonly onNavigate?: () => void;
+}) {
   return (
-    <div style={logoStyle(isCollapsed)}>{isCollapsed ? '供' : '供应链'}</div>
+    <Link className="shell-brand" data-variant={variant} to="/" aria-label="SHINE MAGE Supply" draggable={false}
+      onClick={(event) => closeOnNavigate(event, onNavigate)}>
+      <img className="shell-brand-symbol" src="/brand-symbol.png" alt="" draggable={false} />
+      {variant === 'full' ? (
+        <span className="shell-brand-copy" aria-hidden="true">
+          <img className="shell-brand-wordmark" src="/brand-wordmark.png" alt="" draggable={false} />
+          <span className="shell-brand-descriptor">Supply</span>
+        </span>
+      ) : null}
+    </Link>
   );
 }
 
-function siderBodyStyle(): CSSProperties {
-  return { display: 'flex', flexDirection: 'column', height: '100%' };
-}
-
-function menuRegionStyle(): CSSProperties {
-  return { flex: 1, minHeight: 0, overflowY: 'auto' };
-}
-
-function logoStyle(isCollapsed: boolean): CSSProperties {
+function drawerChromeStyles(): { readonly header: CSSProperties; readonly body: CSSProperties; readonly footer: CSSProperties } {
   return {
-    height: topBar,
-    lineHeight: `${topBar}px`,
-    color: onBrand.solid,
-    fontWeight: 600,
-    flexShrink: 0,
-    paddingInline: isCollapsed ? 0 : space[3],
-    textAlign: isCollapsed ? 'center' : 'start',
+    header: {
+      ...sidebarPalette, background: navigationColor.background, padding: '0 4px 0 16px', minHeight: topBar,
+      borderBottom: `1px solid ${navigationColor.border}`,
+    },
+    body: {
+      ...sidebarPalette, display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: 0, background: navigationColor.background,
+    },
+    footer: { ...sidebarPalette, padding: 0, border: 0, background: navigationColor.background },
   };
-}
-
-function drawerChromeStyles(): { readonly header: CSSProperties; readonly body: CSSProperties } {
-  return {
-    header: { background: brand[800], borderBottom: 'none', paddingInline: space[3], color: onBrand.solid },
-    body: { padding: 0, background: brand[800] },
-  };
-}
-
-function drawerTitleStyle(): CSSProperties {
-  return { color: onBrand.solid, fontWeight: 600 };
-}
-
-function noop(): void {
-  return undefined;
 }

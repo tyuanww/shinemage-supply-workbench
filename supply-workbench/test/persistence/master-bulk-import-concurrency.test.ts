@@ -1,8 +1,7 @@
-import '../application/load-import-registry.js';
+import { makeCommitImport } from '../application/commit-import-fixture.js';
 
 import { expect, it } from 'vitest';
 import { composeMasterData } from '../../apps/server/src/composition/master-data.js';
-import { makeCommitImport } from '../../packages/application/src/imports/index.js';
 import { makeBulkCreateItems } from '../../packages/application/src/master-data/index.js';
 import type { PoMasterPayload } from '../../packages/application/src/ports/parsed-rows.js';
 import { entityId, orderLineId, parsePoCell, type ImportBatch, type ItemCode } from '../../packages/domain/src/index.js';
@@ -163,11 +162,11 @@ function observedBulk(db: AppDatabase, { waiting, scanned }: { readonly waiting:
           scanned.push('全部订单一次');
           return await lines.listAll?.() ?? [];
         },
-        async listByCodeNorm(norm) {
+        async listByCodeNorm(norm: string) {
           scanned.push('单编码 ' + norm);
           return lines.listByCodeNorm(norm);
         },
-        async lock(id) {
+        async lock(id: string) {
           if (!waiting.hasEntered()) await waiting.hold();
           return lines.lock(id);
         },
@@ -193,10 +192,10 @@ function procurementImport(db: AppDatabase, { paused, high }: { readonly paused:
     const imports = importBatchRepository(tx);
     return {
       ...placeholderStores(), audit: auditRepository(tx), batches: deliveryBatchRepository(tx), procurement: procurementRepository(tx),
-      imports: { ...imports, async listRows(id) { return (await imports.listRows(id)).slice().sort((a, b) => a.rowNo - b.rowNo); } },
-      orderLines: { ...lines, async save(line) {
-        await lines.save(line);
-        if (line.id === high && !paused.hasEntered()) await paused.hold();
+      imports: { ...imports, async listRows(id: string) { return (await imports.listRows(id)).slice().sort((a, b) => a.rowNo - b.rowNo); } },
+      orderLines: { ...lines, async updateImported(id: string, patch: Parameters<typeof lines.updateImported>[1]) {
+        await lines.updateImported(id, patch);
+        if (id === high && !paused.hasEntered()) await paused.hold();
       } },
       purchaseOrders: purchaseOrderRepository(tx),
     };

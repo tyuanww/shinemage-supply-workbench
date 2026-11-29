@@ -1,8 +1,9 @@
 import { CheckOutlined } from '@ant-design/icons';
-import { Button, Card, Col, Row, Statistic, Typography } from 'antd';
-import type { AriaAttributes, CSSProperties, ReactNode, Ref } from 'react';
-import { bg, border, brand, fontSize, space, statusColor, text } from '../../theme/tokens.js';
+import { Button } from 'antd';
+import type { AriaAttributes, ReactNode, Ref } from 'react';
+import { statusColor } from '../../theme/tokens.js';
 import { formatQuantity } from './format.js';
+import './metric-strip.css';
 
 export type MetricTone = 'neutral' | 'danger' | 'warning' | 'attention' | 'info' | 'success';
 
@@ -18,52 +19,48 @@ export type MetricItem = {
   readonly unit?: string;
   readonly hint?: string;
   readonly tone?: MetricTone;
+  readonly icon?: ReactNode;
   readonly action?: MetricAction;
 };
 
-export function MetricStrip(input: { readonly items: readonly MetricItem[]; readonly ariaLabel: string; readonly compact?: boolean }): ReactNode {
-  const isCompact = input.compact === true;
-  return (
-    <Row gutter={[isCompact ? space[1] : space[2], space[2]]} role="group" aria-label={input.ariaLabel}>
-      {input.items.map((item) => (
-        <Col key={item.key} flex={isCompact ? '1 1 0' : '1 1 min(100%, 144px)'} style={{ display: 'flex', minWidth: 0 }}>
-          <MetricCard item={item} isCompact={isCompact} />
-        </Col>
-      ))}
-    </Row>
-  );
+export function MetricStrip({ items, ariaLabel, compact = false }: {
+  readonly items: readonly MetricItem[];
+  readonly ariaLabel: string;
+  readonly compact?: boolean;
+}): ReactNode {
+  return <div className="metric-strip" data-compact={compact} role="group" aria-label={ariaLabel}>
+    {items.map((item) => <MetricCard key={item.key} item={item} />)}
+  </div>;
 }
 
-function MetricCard(input: { readonly item: MetricItem; readonly isCompact: boolean }): ReactNode {
-  if (input.item.action !== undefined) return <MetricButton item={input.item} action={input.item.action} isCompact={input.isCompact} />;
-  return (
-    <Card size="small" styles={{ body: { padding: `var(--metric-padding, ${space[2]}px)` } }} style={{ width: '100%', borderTop: metricBorder(input.item) }}>
-      <Typography.Text type="secondary" style={{ fontSize: fontSize.meta }}>{input.item.label}</Typography.Text>
-      <Statistic value={input.item.value} suffix={input.item.unit} styles={{ content: metricValueStyle() }} />
-      {input.item.hint === undefined ? null : <Typography.Text type="secondary" style={{ fontSize: fontSize.meta }}>{input.item.hint}</Typography.Text>}
-    </Card>
-  );
+function MetricCard({ item }: { readonly item: MetricItem }) {
+  const { action } = item;
+  const isActive = (action?.dialog?.isOpen ?? action?.isActive) === true;
+  const tone = item.value === 0 ? 'neutral' : item.tone ?? 'neutral';
+  const surface = { className: 'workbench-surface metric-card', 'data-tone': tone };
+  const content = <MetricContent item={item} isActive={isActive} />;
+  return action === undefined ? <div {...surface}>{content}</div> :
+    <Button {...surface} type="text" ref={action.dialog?.trigger} {...metricButtonSemantics(action)} onClick={action.select}>
+      {content}
+    </Button>;
 }
 
-function MetricButton({ item, action, isCompact }: { readonly item: MetricItem; readonly action: MetricAction; readonly isCompact: boolean }): ReactNode {
-  const { dialog } = action;
-  const isActive = dialog?.isOpen ?? action.isActive;
-  return (
-    <Button block ref={dialog?.trigger} {...metricButtonSemantics(action)} onClick={action.select} style={{
-      display: 'block', height: 'auto', whiteSpace: 'normal', textAlign: 'start', padding: `var(--metric-padding, ${isCompact ? space[1] : space[2]}px)`,
-      borderTop: metricBorder(item),
-      ...metricSelectionStyle(isActive === true),
-    }}>
-      <span style={{ display: 'grid', minWidth: 0 }}>
-        <span style={{ color: text.secondary, fontSize: fontSize.meta }}>{item.label}{isActive ? <> <CheckOutlined aria-hidden="true" /></> : null}</span>
-        <strong style={isCompact ? { ...metricValueStyle(), overflowWrap: 'anywhere' } : metricValueStyle()}>
+function MetricContent({ item, isActive }: { readonly item: MetricItem; readonly isActive: boolean }) {
+  return <span className="metric-card-content">
+    <span className="metric-card-main">
+      {item.icon === undefined ? null : <span className="metric-card-icon" aria-hidden="true">{item.icon}</span>}
+      <span className="metric-card-reading">
+        <span className="metric-card-label">
+          {item.label}{isActive ? <> <CheckOutlined aria-hidden="true" /></> : null}
+        </span>
+        <strong className="metric-card-value">
           {typeof item.value === 'number' ? formatQuantity(item.value) : item.value}
-          {isCompact ? <span style={{ fontSize: fontSize.meta }}>{item.unit}</span> : item.unit}
+          {item.unit === undefined ? null : <span className="metric-card-unit">{item.unit}</span>}
         </strong>
-        {item.hint === undefined ? null : <span style={{ color: text.secondary, fontSize: fontSize.meta }}>{item.hint}</span>}
       </span>
-    </Button>
-  );
+    </span>
+    {item.hint === undefined ? null : <span className="metric-card-hint">{item.hint}</span>}
+  </span>;
 }
 
 function metricButtonSemantics({ dialog, isActive }: MetricAction): AriaAttributes {
@@ -71,20 +68,6 @@ function metricButtonSemantics({ dialog, isActive }: MetricAction): AriaAttribut
   return { 'aria-haspopup': 'dialog', 'aria-expanded': dialog.isOpen, 'aria-controls': dialog.isOpen ? dialog.id : undefined };
 }
 
-function metricSelectionStyle(isActive: boolean): CSSProperties {
-  const outline = isActive ? brand[600] : border;
-  return { background: isActive ? brand[100] : bg.surface, borderInlineColor: outline, borderBottomColor: outline };
-}
-
 export function toneColor(tone: MetricTone | undefined): string {
   return statusColor[tone ?? 'neutral'].text;
-}
-
-function metricBorder(item: MetricItem): string {
-  const hasAccent = item.tone !== undefined && item.tone !== 'neutral' && item.value !== 0;
-  return `2px solid ${hasAccent ? toneColor(item.tone) : border}`;
-}
-
-function metricValueStyle(): CSSProperties {
-  return { fontSize: fontSize.metric, lineHeight: 1.25, color: text.primary, fontVariantNumeric: 'tabular-nums' };
 }

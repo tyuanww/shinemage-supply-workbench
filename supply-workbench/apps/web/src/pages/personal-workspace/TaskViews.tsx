@@ -78,7 +78,7 @@ function TaskBoardItem({ task, onOpen }: { task: PersonalTask; onOpen: TaskViewP
   const id = useId();
   return (
     <Button
-      className="personal-task-board-card"
+      className="workbench-surface personal-task-board-card"
       data-workspace-entry={task.id}
       aria-labelledby={id}
       aria-describedby={`${id}-priority ${id}-due`}

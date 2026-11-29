@@ -5,8 +5,7 @@ import type { Actor } from '../../shared/actor.js';
 import type { UnitOfWorkStores } from '../../ports/unit-of-work.js';
 import { auditOf } from '../../shared/audit.js';
 import { authorize } from '../../shared/authorize.js';
-import { UndoNotOwnerError, UndoWindowExpiredError } from '../../shared/errors.js';
-import { NotFoundError } from '../../shared/errors.js';
+import { NotFoundError, StateConflictError, UndoNotOwnerError, UndoWindowExpiredError } from '../../shared/errors.js';
 import { commandContext, persistBatch } from './persist-batch.js';
 
 const MS_PER_SECOND = 1000;
@@ -41,8 +40,9 @@ async function undoFollowUp(tx: UnitOfWorkStores, ctx: { readonly id: string; re
 }
 
 async function undoException(tx: UnitOfWorkStores, ctx: { readonly id: string; readonly actor: Actor; readonly at: string }): Promise<void> {
-  const row = await tx.exceptions.get(ctx.id);
+  const row = await tx.exceptions.lock(ctx.id);
   assertOwnerWindow({ createdBy: row.openedBy, createdAt: row.createdAt, ctx });
+  if (row.status !== 'open') throw new StateConflictError(row.status);
   await tx.exceptions.remove(ctx.id);
   await tx.audit.record(auditOf({ action: 'exception.undo', subject: row, ctx: { actor: ctx.actor, at: ctx.at, before: row, after: null, entity: '异常' } }));
 }

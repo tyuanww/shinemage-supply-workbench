@@ -11,13 +11,12 @@ import type { WeeklyReportData, WeeklyReportListItem } from '../views.js';
 export type StoredWeekly = {
   readonly report: WeeklyReportData;
   readonly generatedByName: string;
-  readonly exports: WeeklyReportListItem['exports'];
 };
 
 const EXPORT_FORMATS = ['xlsx', 'pdf', 'png', 'feishu'] as const;
 
-export function packWeekly({ report, generatedByName, exports = [] }: { readonly report: WeeklyReportData; readonly generatedByName: string; readonly exports?: WeeklyReportListItem['exports'] | undefined }): StoredWeekly {
-  return { report, generatedByName, exports };
+export function packWeekly({ report, generatedByName }: StoredWeekly): StoredWeekly {
+  return { report, generatedByName };
 }
 
 export function unpackWeekly(data: unknown): StoredWeekly | null {
@@ -25,9 +24,13 @@ export function unpackWeekly(data: unknown): StoredWeekly | null {
   return data;
 }
 
+export function readWeeklyExports(data: unknown): WeeklyReportListItem['exports'] {
+  if (!Array.isArray(data)) return [];
+  return data.filter(isExport);
+}
+
 function isStored(data: unknown): data is StoredWeekly {
-  if (!isRecord(data) || typeof data.generatedByName !== 'string' || !Array.isArray(data.exports)) return false;
-  return data.exports.every(isExport) && isWeeklyReport(data.report);
+  return isRecord(data) && typeof data.generatedByName === 'string' && isWeeklyReport(data.report);
 }
 
 function isExport(value: unknown): value is WeeklyReportListItem['exports'][number] {

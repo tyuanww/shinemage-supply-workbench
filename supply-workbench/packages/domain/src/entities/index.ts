@@ -85,6 +85,7 @@ export type {
   StoredFile,
   User,
   WeeklyReport,
+  WeeklyReportExport,
 } from './records.js';
 export type { KpiBatch, KpiInput, OrderLineLoad } from './kpi.js';
 export { hasWorkItemDependencyConflict, isOpenWorkItemStatus } from './work-items.js';

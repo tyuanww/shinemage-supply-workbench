@@ -14,12 +14,11 @@ export type ImportMutation = {
   readonly actorId: string;
   readonly key?: string | undefined;
   readonly payload: unknown;
-  readonly run: () => Promise<ImportMutationResult>;
+  readonly run: (claimId?: string) => Promise<ImportMutationResult>;
 };
 
 type IdempotencyPort = {
   readonly claim: (input: { readonly actorId: string; readonly route: string; readonly resourceId: string; readonly key: string; readonly payload: unknown }) => Promise<ImportMutationClaim>;
-  readonly complete: (input: { readonly id: string; readonly result: ImportMutationResult }) => Promise<void>;
   readonly release: (id: string) => Promise<void>;
 };
 
@@ -34,16 +33,10 @@ async function runImportMutation(port: IdempotencyPort, command: ImportMutation)
   if (claim.kind === 'replay') return claim.result;
   if (claim.kind === 'payload_conflict') throw new StateConflictError('idempotency payload');
   if (claim.kind === 'busy') throw new StateConflictError('idempotency in progress');
-  return finishClaim(port, { id: claim.id, run: command.run });
-}
-
-async function finishClaim(port: IdempotencyPort, claimed: { readonly id: string; readonly run: () => Promise<ImportMutationResult> }): Promise<ImportMutationResult> {
   try {
-    const result = await claimed.run();
-    await port.complete({ id: claimed.id, result });
-    return result;
+    return await command.run(claim.id);
   } catch (error) {
-    await port.release(claimed.id);
+    await port.release(claim.id);
     throw error;
   }
 }

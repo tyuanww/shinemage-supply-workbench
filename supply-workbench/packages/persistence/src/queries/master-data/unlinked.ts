@@ -1,11 +1,12 @@
-import { and, eq, inArray, type SQL } from 'drizzle-orm';
-import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+import { and, count, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { unionAll, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { FactoryReportRowView, LinkedFactoryRow } from '@sw/application';
 import { NotFoundError } from '@sw/application/errors';
 import type { AppDatabase } from '../../client.js';
 import { factoryInTransitRows, factoryMaterialDemandRows, factoryPackagingComboRows, factoryScheduleCells, factoryShipmentRows, factoryStockRows } from '../../schema/factory.js';
+import { factoryReportTables } from '../factory-links/report-tables.js';
 import { activeFactoryBatchIds } from '../factory-links/snapshot-scope.js';
-import { actionableFactoryReport } from '../factory-report-actionable.js';
+import { activeActionableFactoryReport } from '../factory-report-actionable.js';
 import { comboOf, demandOf, scheduleOf, shipmentOf, stockOf, transitOf } from '../follow-up/payloads.js';
 
 type ReportFilter = { readonly factoryPartyId?: string; readonly sheet?: string };
@@ -13,7 +14,7 @@ type ReportFilter = { readonly factoryPartyId?: string; readonly sheet?: string 
 type LinkKind = LinkedFactoryRow['kind'];
 type ReportIdentity = { readonly id: string; readonly kind: LinkKind };
 
-export type ReportKey = ReportIdentity & {
+type ReportKey = ReportIdentity & {
   readonly sheetName: string;
   readonly rowNo: number;
 };
@@ -23,22 +24,24 @@ type ReportTable = {
   readonly importBatchId: AnyPgColumn;
 };
 
-export async function listUnlinkedKeys(db: AppDatabase, query: ReportFilter): Promise<ReportKey[]> {
+export async function listUnlinkedPage(db: AppDatabase, query: ReportFilter & { readonly page: number; readonly pageSize: number }) {
   const activeIds = [...await activeFactoryBatchIds(db)];
-  const rows = await Promise.all([
-    reportKeys({ db, query, activeIds, table: factoryInTransitRows, kind: 'in_transit' }),
-    reportKeys({ db, query, activeIds, table: factoryShipmentRows, kind: 'shipment' }),
-    reportKeys({ db, query, activeIds, table: factoryStockRows, kind: 'stock' }),
-    reportKeys({ db, query, activeIds, table: factoryScheduleCells, kind: 'schedule' }),
-    reportKeys({ db, query, activeIds, table: factoryMaterialDemandRows, kind: 'demand' }),
-    reportKeys({ db, query, activeIds, table: factoryPackagingComboRows, kind: 'packaging_combo' }),
+  const report = (kind: LinkKind) => reportKeys(db, { kind, activeIds, query });
+  const keys = unionAll(
+    report('in_transit'), report('shipment'), report('stock'), report('schedule'), report('demand'), report('packaging_combo'),
+  ).as('unlinked');
+  const [rows, [total]] = await Promise.all([
+    db.select().from(keys)
+      .orderBy(sql`${keys.sheetName} collate "C"`, keys.rowNo, keys.kind, sql`${keys.id} collate "C"`)
+      .limit(query.pageSize).offset((query.page - 1) * query.pageSize),
+    db.select({ value: count() }).from(keys),
   ]);
-  return rows.flat().sort(byKey);
+  if (total === undefined) throw new Error('未关联上报计数没有结果');
+  return { items: await hydrateUnlinked(db, { keys: rows, activeIds }), page: { page: query.page, pageSize: query.pageSize, total: total.value } };
 }
 
-export async function hydrateUnlinked(db: AppDatabase, keys: readonly ReportKey[]): Promise<FactoryReportRowView[]> {
+async function hydrateUnlinked(db: AppDatabase, { keys, activeIds }: { readonly keys: readonly ReportKey[]; readonly activeIds: readonly string[] }): Promise<FactoryReportRowView[]> {
   if (keys.length === 0) return [];
-  const activeIds = [...await activeFactoryBatchIds(db)];
   const views = viewsOf(await loadPage({ db, keys, activeIds }));
   const byId = new Map(views.map((view) => [`${view.kind}:${view.id}`, view]));
   return keys.flatMap((key) => {
@@ -53,21 +56,19 @@ export async function linkedReportView(db: AppDatabase, input: LinkedFactoryRow)
   return row;
 }
 
-async function reportKeys(input: {
-  readonly db: AppDatabase;
-  readonly table: typeof factoryInTransitRows | typeof factoryShipmentRows | typeof factoryStockRows | typeof factoryScheduleCells | typeof factoryMaterialDemandRows | typeof factoryPackagingComboRows;
+function reportKeys(db: AppDatabase, input: {
   readonly kind: LinkKind;
   readonly query: ReportFilter;
   readonly activeIds: readonly string[];
-}): Promise<ReportKey[]> {
-  const { db, table, kind, query, activeIds } = input;
-  const rows = await db.select({ id: table.id, sheetName: table.sheetName, rowNo: table.rowNo }).from(table).where(and(
-    actionableFactoryReport(kind, table.linkStatus),
-    inArray(table.importBatchId, [...activeIds]),
-    query.factoryPartyId === undefined ? undefined : eq(table.factoryPartyId, query.factoryPartyId),
-    query.sheet === undefined ? undefined : eq(table.sheetName, query.sheet),
-  ));
-  return rows.map((row) => ({ ...row, kind }));
+}) {
+  const { kind, query, activeIds } = input;
+  const table = factoryReportTables[kind];
+  return db.select({ id: table.id, sheetName: table.sheetName, rowNo: table.rowNo, kind: sql<LinkKind>`${kind}::text`.as('kind') })
+    .from(table).where(and(
+      activeActionableFactoryReport(kind, activeIds),
+      query.factoryPartyId === undefined ? undefined : eq(table.factoryPartyId, query.factoryPartyId),
+      query.sheet === undefined ? undefined : eq(table.sheetName, query.sheet),
+    ));
 }
 
 async function loadPage(input: { readonly db: AppDatabase; readonly keys: readonly ReportIdentity[]; readonly activeIds?: readonly string[] }) {
@@ -112,19 +113,4 @@ function keptSchedule(row: Parameters<typeof scheduleOf>[0]): NonNullable<Return
 function scopedByIds(input: { readonly table: ReportTable; readonly ids: readonly string[]; readonly activeIds: readonly string[] | undefined }): SQL | undefined {
   const { table, ids, activeIds } = input;
   return and(inArray(table.id, [...ids]), activeIds === undefined ? undefined : inArray(table.importBatchId, [...activeIds]));
-}
-
-function byKey(left: ReportKey, right: ReportKey): number {
-  const sheet = compareText(left.sheetName, right.sheetName);
-  if (sheet !== 0) return sheet;
-  if (left.rowNo !== right.rowNo) return left.rowNo - right.rowNo;
-  const kind = compareText(left.kind, right.kind);
-  if (kind !== 0) return kind;
-  return compareText(left.id, right.id);
-}
-
-function compareText(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
 }

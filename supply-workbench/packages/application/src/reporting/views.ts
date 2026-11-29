@@ -1,4 +1,4 @@
-import type { LocalDate } from '@sw/domain';
+import type { LocalDate, WeeklyReportExport } from '@sw/domain';
 import type { PageQuery } from '../shared/page.js';
 import type { ManagementMeetingSnapshot } from './management-meeting.js';
 import type { UserRef } from '../shared/refs.js';
@@ -47,7 +47,7 @@ export type WeeklyReportListItem = {
   readonly generatedAt: string;
   readonly generatedBy: UserRef;
   readonly supersededBy: string | null;
-  readonly exports: readonly { readonly format: 'xlsx' | 'pdf' | 'png' | 'feishu'; readonly fileId: string | null; readonly docUrl: string | null }[];
+  readonly exports: readonly WeeklyReportExport[];
 };
 
 export type GenerateWeeklyReportInput = { readonly weekStart: LocalDate };

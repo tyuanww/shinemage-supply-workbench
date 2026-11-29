@@ -13,11 +13,11 @@ import {
 } from '../../apps/web/src/features/shell/model/chrome.js';
 import { readViewport, shellQuery, subscribeViewport, unknownViewport } from '../../apps/web/src/features/shell/use-viewport.js';
 import { matchesShortcut, searchShortcutHint, type Shortcut } from '../../apps/web/src/shared/hooks/shortcuts.js';
-import { antdTheme } from '../../apps/web/src/theme/antd.js';
-import { contrastRatio } from '../../apps/web/src/theme/contrast.js';
-import { drawerFrame, headerBarStyle, headerGridColumns, menuWidth, searchButtonStyle, searchTextStyle, siderBarStyle } from '../../apps/web/src/app/shell-frame.js';
+import { antdTheme, paintedTheme } from '../../apps/web/src/theme/antd.js';
+import { resolvedPalette } from '../../apps/web/src/theme/palette.js';
+import { drawerFrame, headerBarStyle, headerGridColumns, searchButtonStyle, searchTextStyle, siderBarStyle } from '../../apps/web/src/app/shell-frame.js';
 import { surfaceStyle } from '../../apps/web/src/shared/ui/page.js';
-import { bg, border, brand, navCollapsed, navWidth, onBrand, radius, radiusCard, space } from '../../apps/web/src/theme/tokens.js';
+import { bg, border, navigationColor, navWidth, radius, radiusCard, space } from '../../apps/web/src/theme/tokens.js';
 
 const tablet: ViewportSnapshot = { band: 'tablet', contentInset: 16, isNarrow: false };
 const wide: ViewportSnapshot = { band: 'wide', contentInset: 24, isNarrow: false };
@@ -126,18 +126,13 @@ describe('层、圆角和菜单对比', () => {
     expect(radius).toBe(6);
   });
 
-  it('主题圆角和菜单色沿用现有令牌，对比至少 4.5', () => {
-    const token = antdTheme.token;
-    const menu = antdTheme.components?.Menu;
-    if (token === undefined || menu === undefined) throw new Error('主题缺菜单');
+  it('浅色布局使用统一的侧栏背景和圆角', () => {
+    const token = paintedTheme();
+    const layout = antdTheme.components?.Layout;
     expect(token.borderRadius).toBe(6);
     expect(token.borderRadiusLG).toBe(8);
-    expect(menu.darkItemSelectedBg).toBe(brand[600]);
-    expect(menu.darkItemSelectedColor).toBe(onBrand.solid);
-    expect(menu.darkItemColor).toBe(onBrand.muted);
-    expect(menu.darkItemBg).toBe(brand[800]);
-    expect(contrastRatio(onBrand.solid, brand[600])).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(onBrand.muted, brand[800])).toBeGreaterThanOrEqual(4.5);
+    expect(layout?.siderBg).toBe(resolvedPalette.light.navigationColor.background);
+    expect(layout?.lightSiderBg).toBe(resolvedPalette.light.navigationColor.background);
   });
 
   it('Ctrl 或 Meta 加 k 打开搜索，别的键不行', () => {
@@ -171,11 +166,11 @@ describe('层、圆角和菜单对比', () => {
     expect(narrow.gridTemplateColumns).toContain('minmax(0, 280px)');
     expect(roomy.gridTemplateColumns).toContain('minmax(0, 280px)');
     expect(searchButtonStyle().width).toBe(280);
-    expect(siderBarStyle()).toMatchObject({ zIndex: shellLayer.sider, height: '100vh', alignSelf: 'flex-start' });
+    expect(siderBarStyle()).toMatchObject({
+      zIndex: shellLayer.sider, height: '100vh', alignSelf: 'flex-start', background: navigationColor.background,
+    });
     expect(Object.keys(drawerFrame({ width: navWidth }))).toEqual(['placement', 'size']);
     expect(drawerFrame({ width: navWidth })).toEqual({ placement: 'left', size: navWidth });
-    expect(menuWidth({ isCollapsed: true })).toBe(navCollapsed);
-    expect(menuWidth({ isCollapsed: false })).toBe(navWidth);
   });
 
   it('手机顶栏为菜单、可缩搜索和账号，宽屏搜索固定在账号左边', () => {
@@ -208,12 +203,12 @@ describe('层、圆角和菜单对比', () => {
     expect(calls).toBe(4);
   });
 
-  it('卡片无阴影', () => {
+  it('独立内容区继承卡片的主题表面和阴影', () => {
     expect(surfaceStyle()).toEqual({
       background: bg.surface,
       border: `1px solid ${border}`,
       borderRadius: radiusCard,
-      boxShadow: 'none',
+      boxShadow: 'var(--sw-card-shadow)',
     });
   });
 });

@@ -20,7 +20,7 @@ type ConfirmationDecision = 'update' | 'unchanged'
   | 'ARRIVAL_CONFIRM_DATE_CHANGED'
   | 'ARRIVAL_CONFIRM_DATE_REASON_MISSING';
 
-export async function previewConfirmedArrivals(tx: UnitOfWorkStores, parsed: ConfirmedArrivalParsed): Promise<ConfirmedArrivalParsed> {
+export async function previewConfirmedArrivals(tx: Pick<UnitOfWorkStores, 'batches'>, parsed: ConfirmedArrivalParsed): Promise<ConfirmedArrivalParsed> {
   const rows = await Promise.all(parsed.rows.map(async (row) => {
     if (row.action !== 'update') return row;
     const confirmation = confirmationOf(row.payload);

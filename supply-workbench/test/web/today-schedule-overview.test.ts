@@ -55,7 +55,7 @@ it.each([true, false])('恢复本人受阻筛选，摘要、键盘与空结果�
     });
     await waitFor(() => document.querySelector('.today-schedule-list') !== null);
     expect(button('到期未完成2项').getAttribute('aria-pressed')).toBe('false');
-    expect(document.querySelector('.today-schedule-list .ant-card-head [aria-label="今日排期分组"]')).not.toBeNull();
+    expect(document.querySelector('.today-schedule-list > header [aria-label="今日排期分组"]')).not.toBeNull();
     if (hasBlockedTask) {
       expect(document.querySelectorAll('.today-task-row')).toHaveLength(1);
       expect(textOf('.today-task-row')).toContain('逾期核对回单');

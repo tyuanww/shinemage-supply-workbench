@@ -157,7 +157,7 @@ export const deliveryNotes = pgTable('delivery_notes', {
   voidedAt: at('voided_at'),
   voidedBy: text('voided_by'),
   voidReason: text('void_reason'),
-});
+}, (table) => [index('delivery_notes_active_file').on(table.fileId).where(sql`${table.voidedAt} IS NULL AND ${table.fileId} IS NOT NULL`)]);
 
 export const exceptions = pgTable('exceptions', {
   ...meta(),

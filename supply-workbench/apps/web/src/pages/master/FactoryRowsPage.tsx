@@ -3,6 +3,7 @@ import { Alert, Button, Pagination, Skeleton, Space } from 'antd';
 import { useEffect, useState, type ReactNode } from 'react';
 import { listResponseSchema, type ListResponse } from '@sw/contracts';
 import { apiGetWithSignal } from '../../shared/api/client.js';
+import { surfaceStyle } from '../../shared/ui/page.js';
 import { SectionGroup } from '../../shared/ui/section.js';
 import { space } from '../../theme/tokens.js';
 
@@ -23,11 +24,12 @@ type PageResponse<T> = {
   readonly value: PageValue<T>;
 };
 
-export function FactoryRowsPage<T>({ title, read, disabled = false, controls, children }: {
+export function FactoryRowsPage<T>({ title, read, disabled = false, controls, renderStatus, children }: {
   readonly title: string;
   readonly read: ReadFactoryRows<T>;
   readonly disabled?: boolean;
   readonly controls?: ReactNode;
+  readonly renderStatus?: (rows: readonly T[] | null) => ReactNode;
   readonly children: (rows: readonly T[]) => ReactNode;
 }) {
   const { current, paging, page, changePage } = useFactoryRows(read);
@@ -35,7 +37,8 @@ export function FactoryRowsPage<T>({ title, read, disabled = false, controls, ch
   return (
     <SectionGroup title={title} {...meta} action={<ProcurementCutoff />}>
       {controls}
-      <div aria-busy={current === null}>
+      <div aria-busy={current === null} style={{ ...surfaceStyle(), padding: space[2] }}>
+        {renderStatus?.(current?.kind === 'ready' ? current.data.items : null)}
         {renderRows({ current, title, children, retry: () => changePage(page) })}
       </div>
       {paging === null || paging.total <= paging.pageSize ? null : (

@@ -1,19 +1,20 @@
 import { createRequire } from 'node:module';
+import { Window } from 'happy-dom';
 import { NAV_ROUTES } from '../../apps/web/src/app/page-manifest.js';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Role } from '../../packages/domain/src/index.js';
 import { Shell } from '../../apps/web/src/app/Shell.js';
-import { ShellSider, ShellTop } from '../../apps/web/src/app/shell-frame.js';
+import { ShellSidebar, ShellTop } from '../../apps/web/src/app/shell-frame.js';
 import { shellView, type NavRow, type ShellView } from '../../apps/web/src/features/shell/index.js';
 import { initialFrame, shellChrome, type ShellChrome } from '../../apps/web/src/features/shell/model/chrome.js';
 import { shellQuery, useShellViewport } from '../../apps/web/src/features/shell/use-viewport.js';
 import { LineDetailPage } from '../../apps/web/src/pages/lines/detail/LineDetailPage.js';
+import { LineDetailNavigationProvider } from '../../apps/web/src/pages/lines/detail/desk-navigation.js';
 import { LineListPage } from '../../apps/web/src/pages/lines/list/LineListPage.js';
 import { LoginPage } from '../../apps/web/src/pages/login/LoginPage.js';
 import { ProgressPage } from '../../apps/web/src/pages/progress/ProgressPage.js';
 import { ReportPrintPage } from '../../apps/web/src/pages/reports/ReportPages.js';
 import { TodayPage } from '../../apps/web/src/pages/today/TodayPage.js';
-import { onBrand } from '../../apps/web/src/theme/tokens.js';
 
 const requireWeb = createRequire(new URL('../../apps/web/package.json', import.meta.url));
 const react = requireWeb('react');
@@ -42,31 +43,25 @@ describe('视口探针', () => {
 });
 
 describe('壳标记', () => {
-  it('1279 的壳让侧栏和分组菜单同时收起', () => {
+  it('1279 的壳保留主导航和展开侧栏按钮', () => {
     installMedia([shellQuery.max1279, shellQuery.atLeast768]);
     const html = inRouter(h(Shell, { view: buyerView() }));
-    expect(html).toContain('ant-layout-sider-collapsed');
-    expect(html).toContain('ant-menu-inline-collapsed');
+    expect(html).toMatch(/<nav[^>]*aria-label="主导航"/u);
+    expect(html).toContain('aria-label="展开侧栏"');
   });
 
-  it('收起的侧栏保留图标并隐藏计数角标', () => {
-    const html = inRouter(h(ShellSider, { chrome: sider(true), nav: rows, onToggle: () => undefined }));
-    expect(anchor(html, '/progress')).toContain('aria-label="管理店铺"');
-    expect(anchor(html, '/lines')).toContain('aria-label="跟进中心"');
-    expect(html).toContain('data-icon="field-time"');
-    expect(html).toContain('data-icon="profile"');
-    expect(anchor(html, '/lines')).not.toContain('>7<');
-    expect(anchor(html, '/lines')).not.toContain('ant-badge');
-    expect(html).toContain(onBrand.solid);
-    expect(html).not.toContain('«');
-    expect(html).not.toContain('»');
-    expect(html).not.toContain('#fff');
-    expect(html).toContain('ant-menu-inline-collapsed');
-    for (const row of rows) expect(html).toContain(`href="${row.to}"`);
+  it('收起的侧栏为图标链接提供名称', () => {
+    const html = inRouter(sidebar(true, rows));
+    const stores = anchor(html, '/progress');
+    const followUp = anchor(html, '/lines');
+    expect(stores).toContain('aria-label="管理店铺"');
+    expect(stores).toContain('<svg');
+    expect(followUp).toContain('aria-label="跟进中心"');
+    expect(followUp).toContain('<svg');
   });
 
   it('展开的侧栏在链接里写出名称', () => {
-    const html = inRouter(h(ShellSider, { chrome: sider(false), nav: rows, onToggle: () => undefined }));
+    const html = inRouter(sidebar(false, rows));
     expect(anchor(html, '/lines')).toContain('跟进中心');
     expect(anchor(html, '/progress')).toContain('管理店铺');
   });
@@ -81,16 +76,19 @@ describe('壳标记', () => {
     { pathname: '/progress/current?store=dafuyan&scope=mine', label: '当前进度', href: '/progress/current?store=dafuyan&amp;scope=mine' },
     { pathname: '/progress/schedule?planScope=development', label: '新品开发', href: '/progress/development' },
     { pathname: '/progress/development?planScope=all', label: '订单与任务排期', href: '/progress/schedule' },
-  ])('侧栏为 $pathname 展开分组并标记当前页签 $label', ({ pathname, label, href }) => {
-    const html = atPath({ pathname, pattern: '*', element: h(ShellSider, { chrome: sider(false), nav: buyerView().nav, onToggle: () => undefined }) });
-    const current = anchor(html, href);
-    expect(current).toContain(`aria-label="${label}"`);
-    expect(current).toContain('aria-current="page"');
+  ])('侧栏为 $pathname 下钻并标记当前页签 $label', ({ pathname, label, href }) => {
+    for (const isCollapsed of [false, true]) {
+      const html = atPath({ pathname, pattern: '*', element: sidebar(isCollapsed, buyerView().nav) });
+      const current = anchor(html, href);
+      expect(current).toContain(`aria-label="${label}"`);
+      expect(current).toContain('aria-current="page"');
+      expect(html).toContain('aria-label="返回主导航"');
+    }
   });
 
   it('侧栏从订单排期进入新品时保留店铺，采用新品默认周期', () => {
     const pathname = '/progress/schedule?store=dafuyan&scale=day&from=2026-11-27&planDisplay=list&scheduleLine=synthetic-order';
-    const html = atPath({ pathname, pattern: '*', element: h(ShellSider, { chrome: sider(false), nav: buyerView().nav, onToggle: () => undefined }) });
+    const html = atPath({ pathname, pattern: '*', element: sidebar(false, buyerView().nav) });
     const development = anchor(html, '/progress/development?store=dafuyan');
     expect(development).toContain('aria-label="新品开发"');
     expect(development).not.toContain('aria-current');
@@ -110,17 +108,23 @@ describe('壳标记', () => {
       procurementDate: null,
       navRoutes: NAV_ROUTES,
     }).nav;
-    const render = (isCollapsed: boolean) => inRouter(h(ShellSider, { chrome: sider(isCollapsed), nav, onToggle: () => undefined }));
-    const expanded = render(false);
-    const collapsed = render(true);
-    const badge = expanded.match(/<sup[^>]+class="[^"]*ant-badge-count[^>]*>(.*?)<\/sup>/)?.[1];
-    expect(badge?.replace(/<[^>]+>/g, '')).toBe(shown);
-    expect(expanded).toContain(`>${range}需关注</span>`);
-    for (const html of [expanded, collapsed]) {
-      expect(html).toContain(`hidden="">${range}需关注 ${count} 项</span>`);
-      expect(html).toContain('>今日事项<');
+    const window = new Window();
+    const document = window.document;
+    onTestFinished(() => window.happyDOM.close());
+    for (const isCollapsed of [false, true]) {
+      document.body.innerHTML = inRouter(sidebar(isCollapsed, nav));
+      const trigger = document.querySelector('button[aria-label="今日事项"]');
+      if (trigger === null) throw new Error('缺少今日事项按钮');
+      const description = document.getElementById(trigger.getAttribute('aria-describedby') ?? '');
+      if (description === null) throw new Error('缺少今日事项计数说明');
+      expect(description.textContent).toBe(`${range}需关注 ${count} 项`);
+      expect(description.hasAttribute('hidden')).toBe(true);
+      description.remove();
+      if (!isCollapsed) {
+        expect(trigger.textContent).toContain(shown);
+        expect(trigger.textContent).toContain(`${range}需关注`);
+      }
     }
-    expect(collapsed).not.toContain('ant-badge-count');
   });
 
   it.each([
@@ -130,7 +134,6 @@ describe('壳标记', () => {
     vi.stubGlobal('navigator', { platform });
     onTestFinished(() => { vi.unstubAllGlobals(); });
     const html = inRouter(h(ShellTop, {
-      account: { entries: [] },
       onSearch: () => undefined,
       contentInset: 24,
       menuButton: null,
@@ -143,7 +146,7 @@ describe('壳标记', () => {
     expect(html).not.toContain('开发登录');
     const searchButton = html.match(/<button\b[^>]*aria-label="搜索单号、品名、供应商"[^>]*>.*?<\/button>/)?.[0];
     expect(searchButton).toContain(`aria-keyshortcuts="${ariaKeys}"`);
-    expect(searchButton?.match(/<span aria-hidden="true"[^>]*>([^<]*)<\/span>/)?.[1]).toBe(shortcut);
+    expect(searchButton?.match(/<kbd[^>]*aria-hidden="true"[^>]*>([^<]*)<\/kbd>/)?.[1]).toBe(shortcut);
     expect(html).not.toContain('搜索 单号 / 品名 / 编码');
   });
 
@@ -160,7 +163,7 @@ describe('壳标记', () => {
     expect(html).toContain('44px');
     expect(html).toContain('grid-template-columns:auto minmax(0, 1fr) auto');
     expect(html).not.toContain('SHINEMAGE 供应链工作台');
-    expect(html).not.toContain('ant-layout-sider');
+    expect(html).not.toMatch(/<nav[^>]*aria-label="主导航"/u);
   });
 });
 
@@ -189,15 +192,18 @@ describe('页标题', () => {
     expect(printed).not.toContain('shell-page');
   });
 
-  it('手机顶栏只留菜单、搜索和账号，不塞新鲜度和产品名', () => {
+  it('手机顶栏保留菜单，品牌只显示图形', () => {
     const html = inRouter(h(ShellTop, {
-      account: { entries: [] },
       onSearch: () => undefined,
       contentInset: 16,
       startContent: null,
       menuButton: { toggleName: '打开菜单', hitPx: 44, isOpen: false, onToggle: () => undefined },
     }));
     expect(html).toContain('aria-label="打开菜单"');
+    expect(html).toContain('aria-label="颜色模式"');
+    expect(html).toContain('aria-label="SHINE MAGE Supply"');
+    expect(html).toContain('src="/brand-symbol.png"');
+    expect(html).not.toContain('src="/brand-wordmark.png"');
     expect(html).not.toContain('采购订单总表');
     expect(html).not.toContain('开发登录');
     expect(html).not.toContain('SHINEMAGE 供应链工作台');
@@ -205,7 +211,10 @@ describe('页标题', () => {
   });
 
   it('订单行详情加载时只有一个中性标题，不写路由 id', () => {
-    const html = atPath({ pathname: '/lines/internal-id', pattern: '/lines/:id', element: h(LineDetailPage, null) });
+    const html = atPath({
+      pathname: '/lines/internal-id', pattern: '/lines/:id',
+      element: h(LineDetailNavigationProvider, { children: h(LineDetailPage, null) }),
+    });
     expect(html).not.toContain('internal-id');
     expect(headingCount(html)).toBe(1);
     expect(html).toContain('>订单行<');
@@ -233,6 +242,11 @@ function buyerView(): ShellView {
     procurementDate: null,
     navRoutes: NAV_ROUTES,
   });
+}
+
+function sidebar(isCollapsed: boolean, nav: readonly NavRow[]): unknown {
+  return h(ShellSidebar, { chrome: sider(isCollapsed), nav, account: buyerView().account,
+    onToggle: () => undefined, onClose: () => undefined });
 }
 
 function sider(isCollapsed: boolean): Extract<ShellChrome, { readonly kind: 'sider' }> {

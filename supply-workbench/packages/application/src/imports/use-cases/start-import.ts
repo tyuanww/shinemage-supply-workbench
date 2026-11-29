@@ -3,7 +3,7 @@ import type { StartImport, StartImportDeps } from '../boundary.js';
 import type { StartImportInput } from '../views.js';
 import type { ImportFingerprint, ImportTemplate } from '../../ports/import-template.js';
 import type { ParsedImport } from '../../ports/parsed-rows.js';
-import type { UnitOfWorkStores } from '../../ports/unit-of-work.js';
+import type { StartImportStores } from '../stores.js';
 import { auditOf } from '../../shared/audit.js';
 import { authorize } from '../../shared/authorize.js';
 import { ImportFactoryRequiredError, ImportTemplateUnknownError, NotFoundError, ValidationFailedError } from '../../shared/errors.js';
@@ -77,7 +77,7 @@ type Started = {
   readonly at: string;
 };
 
-async function saveStarted(input: { readonly tx: UnitOfWorkStores; readonly deps: StartImportDeps; readonly input: StartImportInput; readonly actor: Parameters<StartImport>[1]; readonly batchId: EntityId; readonly started: Started }): Promise<void> {
+async function saveStarted(input: { readonly tx: StartImportStores; readonly deps: StartImportDeps; readonly input: StartImportInput; readonly actor: Parameters<StartImport>[1]; readonly batchId: EntityId; readonly started: Started }): Promise<void> {
   await rejectUsedAttestation(input.tx, input.started.coverage.attestationId);
   const started = input.started;
   const parsed = started.parsed.template === 'batch-confirmed-arrival-v1' ? await previewConfirmedArrivals(input.tx, started.parsed) : started.parsed;
@@ -87,7 +87,7 @@ async function saveStarted(input: { readonly tx: UnitOfWorkStores; readonly deps
   await input.tx.audit.record(auditOf({ action: 'import.start', subject: { id: input.batchId }, ctx: { actor: input.actor, at: started.at, entity: '导入批次' } }));
 }
 
-async function rejectUsedAttestation(tx: UnitOfWorkStores, attestationId: string | undefined): Promise<void> {
+async function rejectUsedAttestation(tx: StartImportStores, attestationId: string | undefined): Promise<void> {
   if (attestationId === undefined) return;
   if ((await tx.imports.list()).some((batch) => attestationIdOf(batch.fileMeta) === attestationId)) {
     throw new ValidationFailedError('导入覆盖声明已使用', { field: 'coverage' });
@@ -179,13 +179,13 @@ async function readContext(input: { readonly deps: StartImportDeps; readonly tem
   });
 }
 
-async function partyName(tx: UnitOfWorkStores, factoryPartyId: EntityId | undefined): Promise<string | null> {
+async function partyName(tx: StartImportStores, factoryPartyId: EntityId | undefined): Promise<string | null> {
   if (factoryPartyId === undefined) return null;
   const party = await tx.parties.find(factoryPartyId);
   return party === undefined ? null : party.displayName;
 }
 
-async function fingerprintsOf(input: { readonly tx: UnitOfWorkStores; readonly template: ImportTemplate; readonly input: StartImportInput }): Promise<readonly ImportFingerprint[]> {
+async function fingerprintsOf(input: { readonly tx: StartImportStores; readonly template: ImportTemplate; readonly input: StartImportInput }): Promise<readonly ImportFingerprint[]> {
   const records: ImportFingerprint[] = [];
   for (const batch of await input.tx.imports.list()) {
     if (batch.status !== 'committed' || batch.template !== input.template.id) continue;

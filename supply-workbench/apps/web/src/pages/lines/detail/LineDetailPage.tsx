@@ -6,8 +6,8 @@ import { apiErrorMessage, apiSend } from '../../../shared/api/client.js';
 import { failureText, read, readFailureOf } from '../../../shared/api/reads.js';
 import { adoptShipmentPrefill, batchLineText, canAddBatch, dateChangeNeedsReason, missingDeliveredText, openBatchActions, showsRecordEdits, useFollowUpSearch } from '../../../features/follow-up/index.js';
 import { useCan, useCanWrite } from '../../../shared/actor.js';
-import { PageHeader } from '../../../shared/ui/page.js';
-import { space } from '../../../theme/tokens.js';
+import { PageHeader, surfaceStyle } from '../../../shared/ui/page.js';
+import { fontSize, space } from '../../../theme/tokens.js';
 import { MissingValue, presentRaw } from '../../../shared/ui/widgets.js';
 import { LineRecordDrawer, openRecord } from './RecordSession.js';
 import { BuyerControls } from './buyer-controls.js';
@@ -21,18 +21,15 @@ import { orderScheduleAddress, readLineDetailBack, useLineDetailNavigation, useL
 import { LineImportMembership } from './import-detail-verification.js';
 import { RelatedOrderLoadError, RelatedOrderReturnRegion, useOrderEntryFocus } from './related-order-return.js';
 
-const MISSING_PO = '无单号';
-
 export function lineTitle(poRaw: string | null): string {
-  if (poRaw === null || poRaw === '') return MISSING_PO;
-  return poRaw;
+  return poRaw === null || poRaw === '' ? '无单号' : poRaw;
 }
 
 export function LineDetailPage() {
   const { id = '' } = useParams();
   const [params] = useFollowUpSearch();
   const store = ProcurementStoreSchema.safeParse(params.get('store')).data;
-  const { back, membership } = useLineDetailNavigation({ lineId: id, params });
+  const { back, membership } = useLineDetailNavigation();
   return <LineImportMembership.Provider value={membership}>
     <LineDetailContent key={JSON.stringify([id, store])} lineId={id} store={store} back={back} isCheckingImportSource={membership.isCheckingImportSource} />
   </LineImportMembership.Provider>;
@@ -45,13 +42,9 @@ function LineDetailContent({ lineId, store, back, isCheckingImportSource }: { re
   const [isFailed, setFailed] = useState(false);
   const load = () => { void reload({ lineId, store, setDetail, setEvents, setMessage, setFailed }); };
   useEffect(() => { if (lineId !== '') void reload({ lineId, store, setDetail, setEvents, setMessage, setFailed }); }, [lineId, store]);
-  const title = detail === null ? '订单行' : lineTitle(detail.po.poRaw);
-  const browserTitle = [title, detail?.line.nameRaw].filter(Boolean).join(' · ');
   return (
     <RelatedOrderReturnRegion isBusy={isCheckingImportSource}>
-      {back === null ? null : <Link to={back.to} state={back.state}>{back.label}</Link>}
-      <PageHeader title={title} browserTitle={browserTitle} showIdentity />
-      {detail === null ? null : <LineIdentity line={detail.line} />}
+      <LineDetailHeader detail={detail} back={back} />
       {detail === null && isFailed ? <RelatedOrderLoadError>
         <Result
           status="error"
@@ -78,11 +71,24 @@ function LineDetailContent({ lineId, store, back, isCheckingImportSource }: { re
   );
 }
 
+function LineDetailHeader({ detail, back }: {
+  readonly detail: OrderLineDetail | null;
+  readonly back: ReturnType<typeof readLineDetailBack>;
+}) {
+  const title = detail === null ? '订单行' : lineTitle(detail.po.poRaw);
+  const browserTitle = [title, detail?.line.nameRaw].filter(Boolean).join(' · ');
+  return <header style={{ ...surfaceStyle(), padding: space[3], marginBlockEnd: space[3] }}>
+    <PageHeader title={title} browserTitle={browserTitle} showIdentity
+      action={back === null ? null : <Link to={back.to} state={back.state}>{back.label}</Link>} />
+    {detail === null ? null : <LineIdentity line={detail.line} />}
+  </header>;
+}
+
 function LineIdentity({ line }: { readonly line: OrderLineDetail['line'] }) {
   const code = line.itemCodeRaw || line.barcodeRaw;
-  return <div style={{ marginBottom: space[3], overflowWrap: 'anywhere' }}>
+  return <div style={{ overflowWrap: 'anywhere' }}>
     <Typography.Text strong>{line.nameRaw || '品名未填写'}</Typography.Text>
-    <div><Typography.Text type="secondary">{[code ? `商品编码 ${code}` : '', `订单行 ${line.id}`].filter(Boolean).join(' · ')}</Typography.Text></div>
+    <div><Typography.Text type="secondary" style={{ fontSize: fontSize.meta }}>{[code ? `商品编码 ${code}` : '', `订单行 ${line.id}`].filter(Boolean).join(' · ')}</Typography.Text></div>
   </div>;
 }
 

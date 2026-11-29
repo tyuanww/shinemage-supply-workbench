@@ -26,7 +26,7 @@ export function ReportSections(input: { readonly data: WeeklyReport['data']; rea
 }
 
 function OverviewSection({ data }: { readonly data: WeeklyReport['data'] }) {
-  return <WorkbenchSectionGroup title="总览" meta={`应到 ${valueOrDash(data.overview.dueBatches.value)} · 逾期 ${valueOrDash(data.overview.overdue.value)}`}><Descriptions size="small" column={{ xs: 1, sm: 2, md: 3 }} items={[
+  return <WorkbenchSectionGroup title="总览"><Descriptions size="small" column={{ xs: 1, sm: 2, md: 3 }} items={[
     { key: 'due', label: '应到批次', children: valueOrDash(data.overview.dueBatches.value) },
     { key: 'on-time', label: '准时到货率', children: data.overview.onTime.value.rate === null ? '—' : `${Math.round(data.overview.onTime.value.rate * 100)}%` },
     { key: 'overdue', label: '当前逾期', children: valueOrDash(data.overview.overdue.value) },

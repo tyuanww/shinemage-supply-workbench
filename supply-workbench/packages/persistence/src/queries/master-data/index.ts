@@ -7,7 +7,7 @@ import type { AppDatabase } from '../../client.js';
 import { codeLinks, itemCodes, itemNames, items, parties, partyAliases } from '../../schema/platform.js';
 import { oneOf } from '../follow-up/guards.js';
 import { loadPartyKpi as supplierKpi } from './party-kpi.js';
-import { hydrateUnlinked, linkedReportView, listUnlinkedKeys } from './unlinked.js';
+import { linkedReportView, listUnlinkedPage } from './unlinked.js';
 
 const PAGE_MAX = 200;
 const PAGE_DEFAULT = 50;
@@ -35,10 +35,7 @@ export function masterDataQueries(db: AppDatabase, clock: Clock): MasterLookup {
     loadPartyKpi: (query) => supplierKpi({ db, today: clock.today(), partyId: query.partyId }),
     listItems: async (query) => pageOf((await db.select().from(items)).filter((row) => query.q === undefined || row.displayName.includes(query.q)).map(itemView), query),
     getItem: (itemId) => itemDetail(db, itemId),
-    listUnlinked: async (query) => {
-      const paged = slice(await listUnlinkedKeys(db, query), query);
-      return { items: await hydrateUnlinked(db, paged.items), page: paged.page };
-    },
+    listUnlinked: (query) => listUnlinkedPage(db, { ...query, ...pageBounds(query) }),
     listDemand: async (query) => pageOf([], query),
     listCustomerSupplied: async (query) => pageOf([], query),
     aliasById: (id) => aliasById(db, id),
@@ -181,10 +178,15 @@ function pageOf<T>(items: readonly T[], query: Page): ListResult<T> {
 }
 
 function slice<T>(items: readonly T[], query: Page): ListResult<T> {
+  const { page, pageSize } = pageBounds(query);
+  return { items: items.slice((page - 1) * pageSize, page * pageSize), page: { page, pageSize, total: items.length } };
+}
+
+function pageBounds(query: Page) {
   const page = query.page ?? 1;
   const pageSize = query.pageSize ?? PAGE_DEFAULT;
   if (!Number.isInteger(page) || page < 1 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > PAGE_MAX) {
     throw new ValidationFailedError('页码不合法', { field: 'page' });
   }
-  return { items: items.slice((page - 1) * pageSize, page * pageSize), page: { page, pageSize, total: items.length } };
+  return { page, pageSize };
 }

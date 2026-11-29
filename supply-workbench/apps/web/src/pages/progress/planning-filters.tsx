@@ -1,4 +1,4 @@
-import { CloseOutlined, SearchOutlined } from '@ant-design/icons';
+import { CloseOutlined, FilterOutlined, SearchOutlined } from '@ant-design/icons';
 import { Button, Form, Input, Select, Space, type InputRef } from 'antd';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { LocalDate } from '@sw/domain';
@@ -51,9 +51,9 @@ export function PlanningFilters(props: Filters): ReactNode {
     aria-label="搜索排期" aria-controls={search.id} aria-expanded={search.isOpen} onClick={search.toggle}>{isPhone ? '搜索' : '搜索排期'}</Button>;
   const reset = <FilterReset state={filters} clear={props.clear} hasStoreFilter={hasStoreFilter} keyword={keyword} />;
   const summary = <div className="planning-toolbar-summary">
-    {managementLink}
     <span className="planning-result-context">{isPhone ? null : <span>{storeLabel}</span>}
       <span className="planning-result-summary" role="status">{resultCount}</span></span>
+    {managementLink}
   </div>;
   const applied = <AppliedFilters state={filters} keyword={keyword} onClearSearch={() => { search.focus(); onSearch(''); }} />;
   return <div className="planning-toolbox" data-compact={isPhone} ref={filters.root}>
@@ -114,7 +114,8 @@ function DirectFilters({ storePicker, state, search }: { readonly storePicker: R
   return <div className="planning-direct-filters" role="group" aria-label="排期筛选">
     {storePicker}
     {isPhone ? search : <CommonFilters state={state} />}
-    {hasMore ? <Button ref={moreTrigger} aria-controls={moreId} aria-expanded={isMoreOpen} onClick={toggleMore}>
+    {hasMore ? <Button ref={moreTrigger} aria-controls={moreId} aria-expanded={isMoreOpen} onClick={toggleMore}
+      icon={isPhone ? undefined : <FilterOutlined aria-hidden />}>
       更多筛选{extraCount > 0 ? ` · ${extraCount}` : ''}
     </Button> : null}
   </div>;

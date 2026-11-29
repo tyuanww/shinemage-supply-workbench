@@ -2,11 +2,11 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
 import { entityId } from '../../packages/domain/src/index.js';
-import { makeCommitImport, makeStartImport } from '../../packages/application/src/imports/index.js';
+import { makeStartImport } from '../../packages/application/src/imports/index.js';
 import { templates } from '../../packages/importers/src/registry.js';
 import { workbookReader } from '../../packages/importers/src/workbook/index.js';
 import { aUser, createMemory, FixedClock, SequentialIds } from '../../packages/testkit/src/index.js';
-import './load-import-registry.js';
+import { makeCommitImport } from './commit-import-fixture.js';
 
 const at = '2026-11-10T00:00:00.000Z';
 const root = path.resolve(import.meta.dirname, '../..');

@@ -15,7 +15,6 @@ import type { ProgressOrderLinkProps } from './delivery-detail-link.js';
 export function progressMobileColumns(input: {
   readonly now: Date;
   readonly isNarrowPhone: boolean;
-  readonly showFullIdentity?: boolean;
   readonly lineLink: (lineId: string) => ProgressOrderLinkProps;
   readonly lineOf: (lineId: string) => OrderLineRow | undefined;
   readonly overdueLink: (row: ProgressRow) => ProgressOrderLinkProps | undefined;
@@ -24,7 +23,7 @@ export function progressMobileColumns(input: {
     ? { stage: 48, days: 42, arrival: 64 }
     : { stage: 58, days: 42, arrival: 70 };
   return [
-    { title: '单号 / 品名', key: 'identity', rowScope: 'row', render: (_value, row) => <MobileProduct row={row} line={input.lineOf(row.lineId)} link={input.lineLink(row.lineId)} showFullIdentity={input.showFullIdentity === true} /> },
+    { title: '单号 / 品名', key: 'identity', rowScope: 'row', render: (_value, row) => <MobileProduct row={row} line={input.lineOf(row.lineId)} link={input.lineLink(row.lineId)} /> },
     { title: '阶段', dataIndex: 'stageLabel', width: widths.stage, render: (_value, row) => <MobileStage row={row} /> },
     { title: <span style={{ whiteSpace: 'nowrap' }}>停留</span>, width: widths.days, align: 'right', render: (_value, row) => <span style={{ whiteSpace: 'nowrap' }}>{row.dayText}</span> },
     { title: '确认日', width: widths.arrival, render: (_value, row) => progressArrivalDate({ arrival: row.arrival, now: input.now, link: input.overdueLink(row), isPhone: true }) },
@@ -40,21 +39,17 @@ function MobileStage({ row }: { readonly row: ProgressRow }) {
   </>;
 }
 
-function MobileProduct({ row, line, link, showFullIdentity }: {
+function MobileProduct({ row, line, link }: {
   readonly row: ProgressRow;
   readonly line: OrderLineRow | undefined;
   readonly link: ProgressOrderLinkProps;
-  readonly showFullIdentity: boolean;
 }) {
   const barcode = comparableBarcode(line?.barcodeRaw ?? '');
   const base = barcodeBase(barcode);
   const suffix = barcode.slice(base.length);
   return (
     <Link {...link} aria-label={`${row.po} ${row.title}${suffix === '' ? '' : ` 渠道规格 ${suffix}`}`} style={{ display: 'block', minWidth: 0 }}>
-      {showFullIdentity ? <span style={{ display: 'block', overflowWrap: 'anywhere', fontVariantNumeric: 'tabular-nums' }}>{row.po}</span> : <span title={row.po} style={{ display: 'flex', fontVariantNumeric: 'tabular-nums' }}>
-        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.po.slice(0, -4)}</span>
-        <span style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>{row.po.slice(-4)}</span>
-      </span>}
+      <span style={{ display: 'block', overflowWrap: 'anywhere', fontVariantNumeric: 'tabular-nums' }}>{row.po}</span>
       <span style={{ display: 'flex', gap: space[0], alignItems: 'baseline', fontWeight: 400 }}>
         <span title={row.title} style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.title}</span>
         {suffix === '' ? null : <Typography.Text type="secondary" style={{ flexShrink: 0, fontSize: fontSize.meta }}>{suffix}</Typography.Text>}

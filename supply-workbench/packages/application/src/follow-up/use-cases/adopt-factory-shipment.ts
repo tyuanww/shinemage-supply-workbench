@@ -12,6 +12,7 @@ export const makeAdoptFactoryShipment =
     const at = deps.clock.now();
     const shipmentId = deps.ids.next();
     await deps.uow.run(async (tx) => {
+      await tx.batches.lockShipmentAdoption(input.rowId);
       const row = await tx.factoryReports.get(input.rowId);
       const facts = shipmentFacts({ kind: row.kind, qty: input.qty ?? row.shipment?.qty ?? null, shippedOn: input.shippedOn ?? row.shipment?.shipOrArriveOn ?? null }
       );

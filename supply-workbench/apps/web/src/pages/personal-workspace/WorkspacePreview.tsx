@@ -1,8 +1,7 @@
-import { Alert, App, Button, Flex, Skeleton } from 'antd';
+import { Alert, App, Button, Skeleton } from 'antd';
 import { useState } from 'react';
 import { Link, useOutletContext } from 'react-router';
 import { WorkbenchPage } from '../../shared/ui/page.js';
-import { space } from '../../theme/tokens.js';
 import { TaskPanel } from './TaskPanel.js';
 import { WorkspaceEditor } from './WorkspaceEditor.js';
 import { WorkspaceMetrics } from './WorkspaceMetrics.js';
@@ -48,11 +47,11 @@ function WorkspaceBody({ entries, today, onSave }: BodyProps) {
     }
   }
   return (
-    <Flex vertical gap={space[3]}>
-      <WorkspaceMetrics tasks={tasks} today={today} scope={scope} onScope={setScope} />
+    <>
       <TaskPanel tasks={tasks} events={events} today={today} scope={scope} onScope={setScope}
+        overview={<WorkspaceMetrics tasks={tasks} today={today} scope={scope} onScope={setScope} />}
         onOpen={openById} onOpenEvent={openById} />
       {editor === null ? null : <WorkspaceEditor key={editor.item.id} entry={editor} onSave={save} onClose={() => setEditor(null)} />}
-    </Flex>
+    </>
   );
 }

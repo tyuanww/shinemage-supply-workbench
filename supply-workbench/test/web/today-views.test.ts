@@ -74,7 +74,7 @@ describe('今日视图各自渲染', () => {
     expect(html.indexOf('2026-11-24')).toBeLessThan(html.indexOf('aria-label="查看详情'));
     expect(html).toMatch(/<h3[^>]*>样品<\/h3>/);
     if (group === 'priority') {
-      expect(html).toMatch(/class="(?=[^"]*\bant-card\b)(?=[^"]*\btoday-row\b)[^"]+"/);
+      expect(html).toMatch(/<article[^>]+aria-label="PO-1 · 样品 · 第 2 批"/);
       expect(html).not.toContain('待办组计数');
     } else {
       expect(html).toMatch(/<h2[^>]*>待办组标题<\/h2>/);

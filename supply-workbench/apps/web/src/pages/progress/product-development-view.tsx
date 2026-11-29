@@ -1,4 +1,4 @@
-import { ArrowLeftOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, ProjectOutlined } from '@ant-design/icons';
 import { Button, Card, Empty, Flex, Skeleton, Typography } from 'antd';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
@@ -110,7 +110,7 @@ function DevelopmentProjectWorkspace({ data, selected, open, navigation, hasFilt
   const { view, projectPath, write, clear, save, selectedRow } = navigation;
   return <>
     <Card size="small" className="development-project-banner">
-      <Flex wrap align="center" justify="space-between" gap={space[1]}>
+      <div className="development-project-banner-navigation">
         <ProjectBack to={projectPath(null)} />
         {project.canManage ? <Flex wrap gap={space[1]}>
           <DevelopmentEditModal key={`progress:${project.id}:${project.progressVersion ?? 0}`} title="编辑项目进度" onSaved={() => save({ projectId: project.id })}>
@@ -120,9 +120,14 @@ function DevelopmentProjectWorkspace({ data, selected, open, navigation, hasFilt
             {(saved) => <NodeForm project={project} users={data.users} businessDate={data.businessDate} saved={saved} />}
           </DevelopmentEditModal>
         </Flex> : null}
-      </Flex>
-      <Typography.Title level={2}>{project.title}</Typography.Title>
-      <Typography.Text type="secondary">{storeLabels[project.store]} · 项目负责人 {project.productLeadName ?? '待核对'}</Typography.Text>
+      </div>
+      <div className="development-project-banner-identity">
+        <span className="planning-heading-icon" aria-hidden="true"><ProjectOutlined /></span>
+        <div>
+          <Typography.Title level={2}>{project.title}</Typography.Title>
+          <Typography.Text type="secondary">{storeLabels[project.store]} · 项目负责人 {project.productLeadName ?? '待核对'}</Typography.Text>
+        </div>
+      </div>
     </Card>
     <DevelopmentProjectProgressCard project={project} today={data.businessDate} />
     <Card size="small" className="development-project-nodes" title="开发节点" extra={<ViewSwitch aria-label="项目节点视图" options={projectViews} value={view}

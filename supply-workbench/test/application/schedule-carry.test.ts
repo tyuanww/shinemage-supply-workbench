@@ -1,7 +1,6 @@
 import { entityId, orderLineId, type ImportBatch, type ImportRow } from '../../packages/domain/src/index.js';
 import { expect, it } from 'vitest';
-import { makeCommitImport } from '../../packages/application/src/imports/index.js';
-import './load-import-registry.js';
+import { makeCommitImport } from './commit-import-fixture.js';
 import { aUser, createMemory, FixedClock } from '../../packages/testkit/src/index.js';
 
 const AT = '2026-10-12T00:00:00.000Z';

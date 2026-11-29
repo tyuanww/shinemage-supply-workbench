@@ -12,3 +12,4 @@ export { makeGetImportTemplate } from './use-cases/get-import-template.js';
 export type * from './boundary.js';
 export type { ProcurementFact, ProcurementReviewReason, ProcurementPreviewSelection, ProcurementSource, ProcurementCellSource, ProcurementOaRef } from '../ports/procurement-preview.js';
 export type { ProcurementLineDetail } from '../ports/procurement-repository.js';
+export type { CommitImportStores } from './stores.js';

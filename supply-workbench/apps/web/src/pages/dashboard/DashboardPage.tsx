@@ -158,12 +158,12 @@ function SupplierBoard(props: { readonly loaded: DashboardLoad; readonly query: 
   const hasUnassigned = unassigned !== undefined && unassigned.dateChanges + unassigned.openExceptions > 0;
   if (rows.length === 0 && !hasUnassigned) return <Empty description="这段时间没有供应商数据，可调整周期或线别。" />;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: space[3] }}>
+    <Flex vertical gap={space[3]}>
       {hasUnassigned ? <Alert type="info" showIcon title={`未归属改期 ${unassigned.dateChanges} 条 · 未归属开放异常 ${unassigned.openExceptions} 条`} /> : null}
       <SupplierPanel rows={rows} from={props.query.from} to={props.query.to} lane={props.query.lane} />
       <SupplierRateChart inputs={props.loaded.suppliers} />
       <SupplierTrend key={JSON.stringify([props.query.from, props.query.to, props.query.lane])} suppliers={props.loaded.suppliers} lane={props.query.lane} />
-    </div>
+    </Flex>
   );
 }
 
@@ -171,9 +171,9 @@ function BuyerBoard(props: { readonly loaded: DashboardLoad }) {
   const rows = buyerView({ rows: props.loaded.buyers, lane: props.loaded.buyerLane });
   if (rows.length === 0 && (props.loaded.unassignedExceptions ?? 0) === 0) return <Empty description="这段时间没有采购负荷数据，可调整周期或线别。" />;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: space[3] }}>
+    <Flex vertical gap={space[3]}>
       <BuyerLoadSummary inputs={props.loaded.buyers} />
       <BuyerPanel rows={rows} unassignedExceptions={props.loaded.unassignedExceptions} lane={props.loaded.buyerLane} />
-    </div>
+    </Flex>
   );
 }

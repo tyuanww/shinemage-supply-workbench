@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath, URLSearchParams } from 'node:url';
 import type { Locator, Page, Route } from '../node_modules/.pnpm/node_modules/playwright/index.js';
-import { sidebarLink } from './sidebar.ts';
+import { sidebarLink, sidebarNavigation } from './sidebar.ts';
 
 const sample = new URL('../fixtures/demo/procurement-chase.sql', import.meta.url);
 const batch = 'hz09-batch-501';
@@ -166,10 +166,11 @@ export async function checkChaseToday({ page, origin, out }: {
   const tabs = page.getByRole('tablist', { name: '今日事项视图' });
   await page.getByRole('button', { name: '打开菜单', exact: true }).click();
   const navigation = page.getByRole('dialog', { name: '导航' });
-  const actionLink = await sidebarLink(navigation, '今日事项', '行动板');
-  const arrivalsLink = navigation.getByRole('link', { name: '在途待收', exact: true });
+  const sidebar = sidebarNavigation(navigation);
+  const actionLink = await sidebarLink(sidebar, '今日事项', '行动板');
+  const arrivalsLink = sidebar.getByRole('link', { name: '在途待收', exact: true });
   assert.equal(await actionLink.getAttribute('aria-current'), 'page');
-  await navigation.getByRole('link', { name: '今日排期', exact: true }).waitFor();
+  await sidebar.getByRole('link', { name: '今日排期', exact: true }).waitFor();
   await arrivalsLink.click();
   await navigation.waitFor({ state: 'hidden' });
   await tabs.getByRole('tab', { name: '在途待收', selected: true }).waitFor();
@@ -476,12 +477,12 @@ async function checkBatchProgressChart(page: Page, row: Locator, out: string): P
   await quantities.getByText('25,000 件', { exact: true }).waitFor();
   const canvas = drawer.locator('canvas');
   await canvas.waitFor();
-  await page.waitForFunction(() => {
-    const canvas = document.querySelector('.ant-drawer')?.querySelector('canvas');
-    const context = canvas?.getContext('2d');
-    return canvas != null && context != null && context.getImageData(0, 0, canvas.width, canvas.height).data
+  await page.waitForFunction((dialog) => {
+    const chart = dialog.querySelector('canvas');
+    const context = chart?.getContext('2d');
+    return chart != null && context != null && context.getImageData(0, 0, chart.width, chart.height).data
       .some((value, index) => index % 4 === 3 && value > 0);
-  });
+  }, await drawer.elementHandle());
   await page.screenshot({ path: join(out, 'procurement-today-batch-chart.png'), animations: 'disabled' });
   await page.keyboard.press('Escape');
   await drawer.waitFor({ state: 'hidden' });

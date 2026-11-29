@@ -8,7 +8,7 @@ export function WorkFilters({ owners, filter, onFilter, isSearchOpen, onSearchOp
   readonly owners: readonly OwnerLoad[]; readonly filter: WorkFilter; readonly onFilter: (filter: WorkFilter) => void;
   readonly isSearchOpen: boolean; readonly onSearchOpen: (open: boolean) => void;
 }) {
-  return <Flex className="director-filters" wrap align="center" justify="end" gap={space[0]}>
+  return <Flex className="director-filters" wrap align="center" justify="end" gap={space[1]}>
     <Select<View> aria-label="事项范围" value={filter.view} options={Object.entries(VIEWS).map(([value, label]) => ({ value, label }))}
       onChange={(view) => onFilter({ ...filter, view, signal: undefined })} />
     <Select aria-label="筛选采购负责人" placeholder="全部负责人" allowClear value={filter.owner}

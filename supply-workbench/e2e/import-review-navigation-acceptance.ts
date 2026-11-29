@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import type { Locator, Page, Route } from '../node_modules/.pnpm/node_modules/playwright/index.js';
-import { sidebarEntries, sidebarGroup, sidebarLink } from './sidebar.ts';
+import { sidebarBack, sidebarEntries, sidebarGroup, sidebarLink, sidebarNavigation, sidebarRoot } from './sidebar.ts';
 
 const GROUP_LABEL = '导入与审核';
 const IMPORT_LABEL = '导入中心';
@@ -46,28 +46,29 @@ export async function checkImportReviewNavigation({ admin, buyer, lead, manager,
   }
   return {
     buyerEntries: 5, adminEntries: ADMIN_NAV_ENTRIES, legacyBatch, historyFocus: true, keyboardFilePicker: true,
-    reviewPhoneWidth: 320, deniedRoles: ['manager', 'lead'],
+    reviewPhoneWidth: 320, reviewPhoneGroupFocusRestored: true, deniedRoles: ['manager', 'lead'],
     settings: { soleAdminLanding: '/settings', keyboardLink: true, phoneWidth: 320, deniedRoles: settingsDeniedRoles },
-    header: { alignmentWidths: [1440, 320], phoneTargetPx: 44, phoneSearchLabel: '搜索', roleTag: true, keyboardLogout: true },
+    account: { sidebarFooterWidths: [1440, 320], phoneTargetPx: 44, phoneSearchLabel: '搜索', identityRoleLine: true, keyboardLogout: true },
   };
 }
 
 async function checkAdminSettings(page: Page, origin: URL): Promise<void> {
   const settingsUrl = new URL('/settings', origin).href;
-  const trigger = page.getByRole('banner').getByRole('button', { name: '管理员', exact: true });
-  const settings = page.getByRole('link', { name: SETTINGS_LABEL, exact: true });
+  const desktop = page.locator('aside[data-collapsed]');
+  const trigger = desktop.getByRole('button', { name: '管理员', exact: true });
+  const settings = desktop.getByRole('menuitem', { name: SETTINGS_LABEL, exact: true });
   const heading = page.getByRole('heading', { name: '设置', exact: true });
   assert.equal(page.url(), settingsUrl);
   await heading.waitFor();
-  assert.equal(await page.locator('aside a[href="/settings"]').count(), 0);
+  const sidebar = sidebarNavigation(page);
+  assert.equal(await sidebar.locator('a[href="/settings"]').count(), 0);
 
-  await (await sidebarLink(page.getByRole('complementary'), '今日事项', '行动板')).click();
+  await (await sidebarLink(sidebar, '今日事项', '行动板')).click();
   await page.waitForURL(new URL('/today', origin).href);
   await trigger.press('Enter');
   await settings.waitFor();
   assert.equal(await settings.getAttribute('href'), '/settings');
-  await page.keyboard.press('Tab');
-  assert.equal(await settings.evaluate((link) => link === document.activeElement), true);
+  await settings.and(page.locator(':focus')).waitFor();
   await page.keyboard.press('Enter');
   await page.waitForURL(settingsUrl);
   await heading.waitFor();
@@ -79,43 +80,46 @@ async function checkAdminSettings(page: Page, origin: URL): Promise<void> {
   await page.getByRole('button', { name: '打开菜单', exact: true }).click();
   const drawer = page.getByRole('dialog', { name: '导航', exact: true });
   await drawer.waitFor();
-  const entries = sidebarEntries(drawer);
+  const mobileSidebar = sidebarNavigation(drawer);
+  await sidebarRoot(mobileSidebar);
+  const entries = sidebarEntries(mobileSidebar);
   assert.equal(await entries.count(), ADMIN_NAV_ENTRIES);
   await entries.first().getByRole('link', { name: '首页', exact: true }).waitFor();
-  assert.equal(await drawer.locator('a[href="/settings"]').count(), 0);
-  await (await sidebarLink(drawer, '今日事项', '行动板')).click();
+  assert.equal(await mobileSidebar.locator('a[href="/settings"]').count(), 0);
+  await (await sidebarLink(mobileSidebar, '今日事项', '行动板')).click();
   await drawer.waitFor({ state: 'hidden' });
-  await trigger.click();
-  await settings.click();
+  await page.getByRole('button', { name: '打开菜单', exact: true }).click();
+  await drawer.getByRole('button', { name: '管理员', exact: true }).click();
+  const mobileSettings = drawer.getByRole('menuitem', { name: SETTINGS_LABEL, exact: true });
+  await mobileSettings.click();
   await page.waitForURL(settingsUrl);
   await heading.waitFor();
-  await settings.waitFor({ state: 'hidden' });
+  await drawer.waitFor({ state: 'hidden' });
   await page.setViewportSize({ width: 1440, height: 900 });
   await checkAccountFocusExit(page, origin);
 }
 
 async function checkAccountFocusExit(page: Page, origin: URL) {
   const header = page.getByRole('banner');
-  const trigger = header.getByRole('button', { name: '管理员', exact: true });
   const search = header.getByRole('button', { name: SEARCH_LABEL, exact: true });
   const navigation = header.getByRole('button', { name: '打开菜单', exact: true });
-  const settings = header.getByRole('link', { name: SETTINGS_LABEL, exact: true });
-  const logout = header.getByRole('button', { name: '退出', exact: true });
-  const reportDate = page.getByLabel('周一', { exact: true });
+  const drawer = page.getByRole('dialog', { name: '导航', exact: true });
+  const focused = page.locator(':focus');
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(new URL('/reports', origin).href);
-    await reportDate.waitFor();
-    const [searchBox, accountBox] = await Promise.all([search.boundingBox(), trigger.boundingBox()]);
-    assert.ok(searchBox && accountBox, '顶栏应显示搜索和账户入口');
-    assert.ok(Math.abs((searchBox.y + searchBox.height / 2) - (accountBox.y + accountBox.height / 2)) <= 1, '搜索和账户入口应沿垂直中心对齐');
-    assert.equal(searchBox.height, accountBox.height, '搜索和账户入口应等高');
-    if (width === 320) {
+    await page.getByLabel('周一', { exact: true }).waitFor();
+    assert.equal(await header.getByRole('button', { name: '管理员', exact: true }).count(), 0);
+    const searchBox = await search.boundingBox();
+    assert.ok(searchBox, '顶栏应显示搜索');
+    const isPhone = width === 320;
+    if (isPhone) {
       const navBox = await navigation.boundingBox();
       assert.ok(navBox, '手机顶栏应显示菜单入口');
-      for (const box of [navBox, searchBox, accountBox]) {
+      for (const box of [navBox, searchBox]) {
         assert.ok(box.width >= 44 && box.height >= 44, '手机顶栏的点击区应至少为 44 × 44');
       }
+      await navigation.click();
     } else {
       const hint = search.getByText(/^(Ctrl\+K|⌘K)$/u);
       const hintBox = await hint.boundingBox();
@@ -123,44 +127,100 @@ async function checkAccountFocusExit(page: Page, origin: URL) {
       const hintInset = searchBox.x + searchBox.width - hintBox.x - hintBox.width;
       assert.ok(hintInset >= 0 && hintInset <= 24, '桌面快捷键提示应贴近搜索按钮右侧');
     }
+    const sidebar = isPhone ? drawer : page.locator('aside[data-collapsed]');
+    const trigger = sidebar.getByRole('button', { name: '管理员', exact: true });
+    const settings = sidebar.getByRole('menuitem', { name: SETTINGS_LABEL, exact: true });
+    const logout = sidebar.getByRole('menuitem', { name: '退出', exact: true });
+    const accountBox = await trigger.boundingBox();
+    const sidebarBox = await sidebar.boundingBox();
+    assert.ok(accountBox && sidebarBox, '侧栏应显示账户入口');
+    assert.ok(sidebarBox.y + sidebarBox.height - accountBox.y - accountBox.height <= 20, '账户入口应位于侧栏底部');
+    if (isPhone) assert.ok(accountBox.width >= 44 && accountBox.height >= 44);
     await trigger.press('Enter');
     await settings.waitFor();
     await logout.waitFor();
-    await header.locator('.ant-tag').filter({ hasText: /^管理员$/u }).waitFor();
+    const identity = sidebar.locator('.shell-account-identity');
+    const identityName = identity.locator('.shell-account-label').filter({ hasText: /^管理员$/u });
+    const identityRole = identity.locator('.shell-account-role-summary').filter({ hasText: /^管理员$/u });
+    await identityName.waitFor();
+    await identityRole.waitFor();
+    assert.equal(await identityName.evaluate((name) => getComputedStyle(name).fontSize), '14px');
+    assert.equal(await identityRole.evaluate((role) => getComputedStyle(role).fontSize), '12px');
+    const avatarSize = await identity.locator('.shell-account-avatar').evaluate((avatar) => {
+      const { width, height } = getComputedStyle(avatar);
+      return { width, height };
+    });
+    assert.deepEqual(avatarSize, { width: '32px', height: '32px' });
     const [settingsHeight, logoutHeight] = await Promise.all([
-      settings.evaluate((link) => 'offsetHeight' in link && link.offsetHeight),
-      logout.evaluate((button) => 'offsetHeight' in button && button.offsetHeight),
+      settings.evaluate((item) => 'offsetHeight' in item && item.offsetHeight),
+      logout.evaluate((item) => 'offsetHeight' in item && item.offsetHeight),
     ]);
     assert.ok(settingsHeight && logoutHeight, '账户菜单应显示系统设置和退出');
     assert.equal(settingsHeight, logoutHeight, '系统设置和退出应等高');
-    if (width === 320) assert.ok(logoutHeight >= 44, '手机账户菜单操作应至少 44 高');
-    for (const _step of [1, 2, 3]) await page.keyboard.press('Tab');
-    assert.equal(await reportDate.evaluate((input) => input === document.activeElement), true);
-    assert.equal(await trigger.getAttribute('aria-expanded'), 'false', '焦点移到页面时账户菜单应关闭');
-    await page.keyboard.press('Tab');
-    assert.ok(await page.evaluate(() => document.activeElement?.closest('main')), '继续 Tab 应留在页面内容');
+    if (isPhone) assert.ok(logoutHeight >= 44, '手机账户菜单操作应至少 44 高');
+    await settings.and(focused).waitFor();
+    await page.keyboard.press('ArrowDown');
+    await logout.and(focused).waitFor();
+    await page.keyboard.press('Escape');
+    await trigger.and(focused).waitFor();
+    await logout.waitFor({ state: 'hidden' });
+    assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+    await checkAccountTabOrder(page, trigger, logout, isPhone ? drawer.getByRole('button', { name: '关闭导航' }) : undefined);
+    if (isPhone) {
+      await page.keyboard.press('Escape');
+      await drawer.waitFor({ state: 'hidden' });
+      await navigation.and(focused).waitFor();
+    }
   }
   await page.setViewportSize({ width: 1440, height: 900 });
+}
+
+async function checkAccountTabOrder(page: Page, trigger: Locator, logout: Locator, drawerStart: Locator | undefined): Promise<void> {
+  for (const key of ['Tab', 'Shift+Tab']) {
+    await trigger.focus();
+    const firstInDrawer = key === 'Tab' ? drawerStart : undefined;
+    if (firstInDrawer === undefined) await page.keyboard.press(key);
+    const expected = firstInDrawer === undefined
+      ? await page.evaluateHandle(() => document.activeElement)
+      : await firstInDrawer.elementHandle();
+    try {
+      await trigger.press('Enter');
+      await page.keyboard.press('End');
+      await logout.and(page.locator(':focus')).waitFor();
+      await page.keyboard.press(key);
+      await logout.waitFor({ state: 'hidden' });
+      await page.waitForFunction((target) => document.activeElement === target, expected);
+    } finally {
+      await expected.dispose();
+    }
+  }
+  await trigger.focus();
 }
 
 async function checkWithoutSettingsAccess(page: Page, origin: URL, name: string): Promise<void> {
   await page.goto(new URL('/settings', origin).href);
   await page.getByRole('heading', { name: '这个角色看不到这页。', exact: true }).waitFor();
-  const trigger = page.getByRole('banner').getByRole('button', { name, exact: true });
-  const logout = page.getByRole('button', { name: '退出', exact: true });
+  const isPhone = (page.viewportSize()?.width ?? 1440) < 768;
+  const drawer = page.getByRole('dialog', { name: '导航', exact: true });
+  const opener = page.getByRole('button', { name: '打开菜单', exact: true });
+  if (isPhone) await opener.click();
+  const sidebar = isPhone ? drawer : page.locator('aside[data-collapsed]');
+  const trigger = sidebar.getByRole('button', { name, exact: true });
+  const logout = sidebar.getByRole('menuitem', { name: '退出', exact: true });
   const focused = page.locator(':focus');
   await trigger.press('Enter');
-  await logout.waitFor();
-  assert.equal(await page.getByRole('link', { name: SETTINGS_LABEL, exact: true }).count(), 0);
-  await page.keyboard.press('Tab');
-  await logout.and(focused).waitFor();
-  await page.keyboard.press('Shift+Tab');
-  await trigger.and(focused).waitFor();
-  await page.keyboard.press('Tab');
+  assert.equal(await sidebar.getByRole('menuitem', { name: SETTINGS_LABEL, exact: true }).count(), 0);
+  assert.equal(await sidebar.locator('a[href="/settings"]').count(), 0);
   await logout.and(focused).waitFor();
   await page.keyboard.press('Escape');
   assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
   await trigger.and(focused).waitFor();
+  await logout.waitFor({ state: 'hidden' });
+  if (isPhone) {
+    await page.keyboard.press('Escape');
+    await drawer.waitFor({ state: 'hidden' });
+    await opener.and(focused).waitFor();
+  }
 }
 
 export async function checkAccountLogout(page: Page, origin: URL, expectFailure: (path: string) => void) {
@@ -169,13 +229,12 @@ export async function checkAccountLogout(page: Page, origin: URL, expectFailure:
   const logoutUrl = new URL('/api/v1/auth/logout', origin);
   await page.setViewportSize({ width: 320, height: 780 });
   await page.goto(today.href);
-  const header = page.getByRole('banner');
-  const trigger = header.getByRole('button', { name: '采购甲', exact: true });
-  const logout = header.getByRole('button', { name: '退出', exact: true });
+  await page.getByRole('button', { name: '打开菜单', exact: true }).click();
+  const account = page.getByRole('dialog', { name: '导航', exact: true });
+  const trigger = account.getByRole('button', { name: '采购甲', exact: true });
+  const logout = account.getByRole('menuitem', { name: '退出', exact: true });
   const focused = page.locator(':focus');
   await trigger.press('Enter');
-  await logout.waitFor();
-  await page.keyboard.press('Tab');
   await logout.and(focused).waitFor();
 
   expectFailure(logoutUrl.pathname);
@@ -192,8 +251,6 @@ export async function checkAccountLogout(page: Page, origin: URL, expectFailure:
   assert.equal((await page.request.get(session)).status(), 200);
 
   await page.keyboard.press('Enter');
-  await logout.waitFor();
-  await page.keyboard.press('Tab');
   await logout.and(focused).waitFor();
   const retry = page.waitForResponse((response) => response.url() === logoutUrl.href && response.request().method() === 'POST');
   await page.keyboard.press('Enter');
@@ -207,7 +264,8 @@ export async function checkAccountLogout(page: Page, origin: URL, expectFailure:
 async function checkBuyerNavigation(page: Page, origin: URL): Promise<string> {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(new URL('/today', origin).href);
-  const sidebar = page.locator('aside');
+  const sidebar = sidebarNavigation(page);
+  await sidebarRoot(sidebar);
   await sidebar.getByRole('link', { name: IMPORT_LABEL, exact: true }).click();
   await page.waitForURL(new URL('/imports', origin).href);
   await page.getByRole('heading', { name: IMPORT_LABEL, exact: true }).waitFor();
@@ -244,10 +302,12 @@ async function checkKeyboardFilePicker(page: Page): Promise<void> {
 
 async function checkHistoryReturn(page: Page, origin: URL): Promise<void> {
   const link = page.getByRole('link', { name: WORKBOOK, exact: true });
-  for (const mode of ['link', 'browser']) {
+  for (const mode of ['link', 'breadcrumb', 'browser']) {
     await link.press('Enter');
     await page.getByText(/已提交 · 共 \d+ 行/).waitFor();
     if (mode === 'link') await page.getByRole('link', { name: '返回导入中心', exact: true }).press('Enter');
+    else if (mode === 'breadcrumb') await page.getByRole('navigation', { name: '当前位置' })
+      .getByRole('link', { name: IMPORT_LABEL, exact: true }).press('Enter');
     else await page.goBack();
     await page.waitForURL(new URL(HISTORY_PATH, origin).href);
     await link.and(page.locator(':focus')).waitFor();
@@ -294,34 +354,45 @@ export async function checkImportFactoryDetail(page: Page, origin: URL) {
 }
 
 async function checkReviewNavigation(page: Page, origin: URL, expectedEntries: number): Promise<void> {
-  const sidebar = page.locator('aside');
+  const sidebar = sidebarNavigation(page);
+  await sidebarRoot(sidebar);
+  assert.equal(await sidebarEntries(sidebar).count(), expectedEntries);
   const imports = await sidebarLink(sidebar, GROUP_LABEL, IMPORT_LABEL);
   const selected = sidebar.locator('[aria-current="page"]');
   await imports.click();
   await page.waitForURL(new URL('/imports', origin).href);
-  assert.equal(await sidebarEntries(sidebar).count(), expectedEntries);
-  const group = sidebarGroup(sidebar, GROUP_LABEL);
   const master = sidebar.getByRole('link', { name: MASTER_LABEL, exact: true });
   await imports.and(selected).waitFor();
-  assert.equal(await group.getAttribute('aria-expanded'), 'true');
+  assert.equal(await sidebarGroup(sidebar, GROUP_LABEL).count(), 0);
   await master.click();
   await page.waitForURL(new URL('/master', origin).href);
   await page.getByRole('heading', { name: MASTER_LABEL, exact: true, level: 1 }).waitFor();
   await master.and(selected).waitFor();
   assert.equal(await page.getByRole('main').getByRole('tab').count(), 0);
+  await page.reload();
+  await master.and(selected).waitFor();
   await imports.click();
   await page.waitForURL(new URL('/imports', origin).href);
 }
 
 async function checkReviewPhone(page: Page, origin: URL): Promise<void> {
   await page.setViewportSize({ width: 320, height: 780 });
-  await page.getByRole('button', { name: '打开菜单', exact: true }).click();
+  const opener = page.getByRole('button', { name: '打开菜单', exact: true });
+  await opener.click();
   const drawer = page.getByRole('dialog', { name: '导航', exact: true });
-  await drawer.getByRole('link', { name: MASTER_LABEL, exact: true }).click();
+  const sidebar = sidebarNavigation(drawer);
+  const focused = page.locator(':focus');
+  const back = sidebarBack(sidebar);
+  await back.press('Enter');
+  const group = sidebarGroup(sidebar, GROUP_LABEL);
+  await group.and(focused).waitFor();
+  await page.keyboard.press('Enter');
+  await back.and(focused).waitFor();
+  await sidebar.getByRole('link', { name: MASTER_LABEL, exact: true }).click();
   await page.waitForURL(new URL('/master', origin).href);
   await drawer.waitFor({ state: 'hidden' });
-  await page.getByRole('button', { name: '打开菜单', exact: true }).click();
-  await drawer.getByRole('link', { name: IMPORT_LABEL, exact: true }).click();
+  await opener.click();
+  await sidebar.getByRole('link', { name: IMPORT_LABEL, exact: true }).click();
   await page.waitForURL(new URL('/imports', origin).href);
   await drawer.waitFor({ state: 'hidden' });
 
@@ -349,14 +420,19 @@ async function checkLegacyBatch(page: Page, legacyBatch: string, origin: URL, si
   const back = page.getByRole('link', { name: '返回导入中心', exact: true });
   await page.getByText(/已提交 · 共 \d+ 行/).waitFor();
   assert.equal(await back.getAttribute('href'), HISTORY_PATH);
-  await page.locator('aside .ant-menu-item-selected').getByRole('link', { name: sidebarLabel, exact: true }).waitFor();
+  const sidebar = sidebarNavigation(page);
+  await sidebar.getByRole('link', { name: sidebarLabel, exact: true }).and(sidebar.locator('[aria-current="page"]')).waitFor();
 }
 
 async function checkWithoutImportAccess(page: Page, origin: URL, legacyBatch: string): Promise<void> {
   await page.setViewportSize({ width: 1440, height: 900 });
   await checkEmptySchedule(page, origin, false);
   await checkProcurementCutoff(page, page.getByText(/^\*数据截止/u), page.getByRole('tab', { name: '订单与任务排期', exact: true }));
-  assert.equal(await page.locator('aside a[href="/imports"], aside a[href="/master"]').count(), 0);
+  const sidebar = sidebarNavigation(page);
+  await sidebarRoot(sidebar);
+  assert.equal(await sidebarGroup(sidebar, GROUP_LABEL).count(), 0);
+  assert.equal(await sidebar.locator('a:is([href="/imports"], [href="/master"])').count(), 0);
+  assert.equal(await page.getByRole('navigation', { name: '当前位置' }).locator('a:is([href="/imports"], [href^="/imports?"])').count(), 0);
 
   const batchPath = new URL(legacyBatch, origin).pathname;
   for (const path of ['/imports', legacyBatch, '/master']) {
@@ -372,7 +448,7 @@ async function checkProcurementCutoff(page: Page, cutoff: Locator, anchor: Locat
   await cutoff.getByText(/^\d{4}-\d{2}-\d{2}$/u).waitFor();
   const banner = page.getByRole('banner');
   assert.equal(await banner.getByText(/采购订单总表|数据截止/u).count(), 0);
-  assert.equal(await banner.locator('a[href="/imports"]').count(), 0);
+  assert.equal(await banner.locator('a[href="/imports"]:not(.workspace-breadcrumb a)').count(), 0);
   const [date, control] = await Promise.all([cutoff.boundingBox(), anchor.boundingBox()]);
   assert.ok(date && control && date.x >= control.x + control.width);
   assert.ok(date.y < control.y + control.height && control.y < date.y + date.height, '截止日期与所在栏的控件在同一行');

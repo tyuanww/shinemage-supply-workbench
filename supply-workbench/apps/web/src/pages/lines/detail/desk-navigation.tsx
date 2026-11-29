@@ -1,6 +1,6 @@
 import { EntityIdSchema, ProcurementStoreSchema } from '@sw/contracts';
-import type { ReactNode } from 'react';
-import { Link, useInRouterContext, useLocation } from 'react-router';
+import { createContext, useContext, type ReactNode } from 'react';
+import { Link, useInRouterContext, useLocation, useMatch } from 'react-router';
 import { STUCK_BATCH_PARAM, STUCK_RETURN_PARAM, stuckOrderFocus, stuckReturnAddress } from '../../../features/performance/index.js';
 import { currentProgressPath, planningLabels, planningScope, planningSectionOf, schedulePath, scheduleWorkspaceBack } from '../../../features/progress/index.js';
 import { useCan } from '../../../shared/actor.js';
@@ -84,7 +84,27 @@ type BackSource = {
   readonly state: unknown; readonly lineId: string; readonly desk?: URLSearchParams | null; readonly todayBatch?: string | null; readonly focusBatch?: string | null; readonly today?: string | null;
 };
 
-export function useLineDetailNavigation({ lineId, params }: { readonly lineId: string; readonly params: URLSearchParams }) {
+const LineDetailNavigation = createContext<ReturnType<typeof useResolvedLineDetailNavigation> | null>(null);
+const noLineParams = new URLSearchParams();
+
+export function LineDetailNavigationProvider({ children }: { readonly children: ReactNode }) {
+  const lineId = useMatch('/lines/:id')?.params.id ?? '';
+  const [params] = useFollowUpSearch();
+  const navigation = useResolvedLineDetailNavigation({ lineId, params: lineId === '' ? noLineParams : params });
+  return <LineDetailNavigation value={lineId === '' ? null : navigation}>{children}</LineDetailNavigation>;
+}
+
+export function useOptionalLineDetailNavigation() {
+  return useContext(LineDetailNavigation);
+}
+
+export function useLineDetailNavigation() {
+  const navigation = useOptionalLineDetailNavigation();
+  if (navigation === null) throw new Error('订单详情需要导航上下文');
+  return navigation;
+}
+
+function useResolvedLineDetailNavigation({ lineId, params }: { readonly lineId: string; readonly params: URLSearchParams }) {
   const { state } = useLocation();
   const canReadImports = useCan('imports.read');
   const canReadDashboard = useCan('dashboard.read');

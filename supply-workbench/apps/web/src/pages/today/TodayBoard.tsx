@@ -151,7 +151,6 @@ function ActionPane(props: TodayScreenProps & { readonly receipts: ReadonlyMap<s
   const display = actionDisplay(props);
   const overview = actionOverview({ props, jump, receipts });
   return <>
-    {overview.metrics}
     <div role="status" style={pending.notice === '' ? { position: 'absolute' } : helpStyle()}>{pending.notice}</div>
     <ActionBoard {...props} {...navigation} page={page} receiptOf={(id) => receipts.get(id)}
       internalCards={[...planTaskCards({ tasks: summary.tasks, focus: props.focus, onOpen: props.onOpen }), ...pendingBatchCards(pending, props.focus)]}
@@ -159,6 +158,7 @@ function ActionPane(props: TodayScreenProps & { readonly receipts: ReadonlyMap<s
       scopeControls={<TodayLinks page={page}
       myPlan={props.myPlan} onRetryPlan={summary.onRetryPlan} inbox={inbox} onInbox={workspace?.onInbox ?? noop}
       onBusinessDay={workspace?.onBusinessDay} />}
+      summary={overview.metrics}
       shortcuts={overview.shortcuts}
       utilityLinks={actionDestinations({ inbox, pendingCount: pending.total, page, myPlan: props.myPlan, jump, hasPlanShortcut: overview.shortcuts !== undefined, hasPendingSummary: overview.metrics !== undefined })} />
   </>;

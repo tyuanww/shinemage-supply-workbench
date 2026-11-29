@@ -32,7 +32,7 @@ export function importRowsOf(input: { readonly batchId: EntityId; readonly parse
     sheetName: row.sheetName,
     rowNo: row.rowNo,
     raw: row.payload,
-    parsed: parsedWithFingerprint(row.payload, row.fingerprint),
+    parsed: parsedWithIdentity(row),
     issues: row.issues,
     action: row.action ?? 'create',
     targetId: null,
@@ -40,10 +40,13 @@ export function importRowsOf(input: { readonly batchId: EntityId; readonly parse
   }));
 }
 
-function parsedWithFingerprint(payload: unknown, fingerprint: string | undefined): unknown {
-  if (fingerprint === undefined) return payload;
-  if (!isRecord(payload)) return { fingerprint };
-  return { ...payload, fingerprint };
+function parsedWithIdentity(row: { readonly payload: unknown; readonly fingerprint?: string; readonly poMasterKey?: string | null }): unknown {
+  const identity = {
+    ...(row.fingerprint === undefined ? {} : { fingerprint: row.fingerprint }),
+    ...(row.poMasterKey === undefined ? {} : { poMasterKey: row.poMasterKey }),
+  };
+  if (row.fingerprint === undefined && row.poMasterKey === undefined) return row.payload;
+  return isRecord(row.payload) ? { ...row.payload, ...identity } : identity;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -67,7 +70,7 @@ export function aliasOf({ name, at, batchId = null }: { readonly name: string; r
   };
 }
 
-function rowsOf(parsed: ParsedImport): readonly { readonly sheetName: string; readonly rowNo: number; readonly payload: unknown; readonly fingerprint?: string; readonly issues: ImportRow['issues']; readonly action: ImportRow['action'] | null; readonly skipReason: string | null }[] {
+function rowsOf(parsed: ParsedImport): readonly { readonly sheetName: string; readonly rowNo: number; readonly payload: unknown; readonly fingerprint?: string; readonly poMasterKey?: string | null; readonly issues: ImportRow['issues']; readonly action: ImportRow['action'] | null; readonly skipReason: string | null }[] {
   if (parsed.template === 'factory-progress-v1') {
     return [...parsed.inTransit, ...parsed.shipments, ...parsed.stock, ...parsed.schedule, ...parsed.demand, ...parsed.packagingCombo, ...parsed.customerSupplied];
   }

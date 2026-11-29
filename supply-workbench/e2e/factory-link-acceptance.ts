@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import type { Page } from '../node_modules/.pnpm/node_modules/playwright/index.js';
+import { sidebarNavigation } from './sidebar.ts';
 
 const legacyPath = '/master?tab=unlinked';
 const current = '工厂待处理';
@@ -17,7 +18,8 @@ export async function checkFactoryLinkBoard({ reviewer, openAdmin, origin, out }
   readonly out: string;
 }) {
   seedFactoryRows();
-  const linkFor = (name: string) => reviewer.locator('aside').getByRole('link', { name, exact: true });
+  const sidebar = sidebarNavigation(reviewer);
+  const linkFor = (name: string) => sidebar.getByRole('link', { name, exact: true });
   const currentPanel = reviewer.getByRole('main');
   const currentPage1 = await readPage(reviewer, current, 1, async () => { await reviewer.goto(new URL(legacyPath, origin).href); });
   await currentPanel.getByText('共 22 条', { exact: true }).waitFor();

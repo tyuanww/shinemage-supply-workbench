@@ -1,7 +1,7 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { NotFoundError, OrderLineLockBusy, StateConflictError } from '@sw/application/errors';
 import { LANES, LINE_ORIGINS, LINE_STAGES, localDate, normalizeText, projectLatestImportPresence, type OrderLine, type OrderLineSnapshot } from '@sw/domain';
-import type { OrderLineRepository } from '../../../application/src/ports/order-line-repository.js';
+import type { ImportedOrderLinePatch, OrderLineRepository } from '../../../application/src/ports/order-line-repository.js';
 import type { AppDatabase } from '../client.js';
 import { numberOrNull, numberToDb } from '../mappers/number.js';
 import { instant, instantOrNull } from '../mappers/time.js';
@@ -16,6 +16,8 @@ export function orderLineRepository(db: AppDatabase): OrderLineRepository {
     lock: (id, options) => lockLine(db, { id, noWait: options?.noWait === true }),
     find: (id) => findLine(db, id),
     save: (entity) => saveLine(db, entity),
+    insertImported: (entity) => insertImported(db, entity),
+    updateImported: (id, patch) => updateImported(db, { id, patch }),
     saveConditional: (entity, expectedUpdatedAt) => saveLineConditional({ db, entity, expectedUpdatedAt }),
     listAll: async () => (await db.select().from(orderLines)).map(orderLineOfRow),
     listByPurchaseOrder: (purchaseOrderId) => listLines(db, purchaseOrderId),
@@ -85,6 +87,33 @@ async function saveLine(db: AppDatabase, entity: OrderLine): Promise<void> {
     if (isCandidateKeyConflict(error)) throw new StateConflictError('candidate_key');
     throw error;
   }
+}
+
+async function insertImported(db: AppDatabase, entity: OrderLine): Promise<void> {
+  const rows = await db.insert(orderLines).values(toLineRow(entity)).onConflictDoNothing().returning();
+  if (rows.length !== 1) throw new StateConflictError('candidate_key');
+}
+
+async function lockImportTarget(db: AppDatabase, id: string): Promise<void> {
+  try {
+    const rows = await db.select({ id: orderLines.id }).from(orderLines).where(eq(orderLines.id, id)).for('update', { noWait: true });
+    if (rows.length !== 1) throw new NotFoundError('订单行', id);
+  } catch (error) {
+    if (postgresErrorCode(error) === '55P03') throw new OrderLineLockBusy(id);
+    throw error;
+  }
+}
+
+async function updateImported(db: AppDatabase, { id, patch }: { readonly id: string; readonly patch: ImportedOrderLinePatch }): Promise<void> {
+  await lockImportTarget(db, id);
+  const { latestImportPresence, qtyOrdered, updatedAt, ...fields } = patch;
+  const saved = await db.update(orderLines).set({
+    ...fields,
+    updatedAt: sql`greatest(${orderLines.updatedAt}, ${updatedAt}::timestamptz)`,
+    ...(qtyOrdered === undefined ? {} : { qtyOrdered: numberToDb(qtyOrdered) }),
+    ...(latestImportPresence === undefined ? {} : { latestImportPresence, missingInLatestImport: latestImportPresence === 'missing' }),
+  }).where(eq(orderLines.id, id)).returning();
+  if (saved.length !== 1) throw new NotFoundError('订单行', id);
 }
 
 async function saveLineConditional(input: { readonly db: AppDatabase; readonly entity: OrderLine; readonly expectedUpdatedAt: string }): Promise<boolean> {

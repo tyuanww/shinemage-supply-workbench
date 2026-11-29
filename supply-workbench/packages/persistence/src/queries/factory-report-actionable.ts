@@ -1,12 +1,18 @@
-import { inArray, sql, type SQL } from 'drizzle-orm';
+import { and, inArray, sql, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { FactoryReportKind } from '@sw/domain';
+import { factoryReportTables } from './factory-links/report-tables.js';
 import { factoryScheduleCells } from '../schema/factory.js';
 
 export function actionableFactoryReport(kind: FactoryReportKind, linkStatus: AnyPgColumn): SQL {
   if (kind === 'customer_supplied') return sql`false`;
   const open = inArray(linkStatus, ['unlinked', 'ambiguous']);
   return kind === 'schedule' ? sql`(${open} and ${hasScheduleDay()})` : open;
+}
+
+export function activeActionableFactoryReport(kind: FactoryReportKind, activeIds: readonly string[]) {
+  const table = factoryReportTables[kind];
+  return and(actionableFactoryReport(kind, table.linkStatus), inArray(table.importBatchId, activeIds));
 }
 
 function hasScheduleDay(): SQL {

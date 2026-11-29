@@ -33,6 +33,8 @@ export interface DeliveryBatchRepository {
   listByOriginRef(ref: { readonly rowId: string; readonly slotIndex: number }): Promise<readonly DeliveryBatch[]>;
   /** 事务结束前持有锁。先锁全部来源行，再锁全部规范物料单号，之后才能匹配和锁定订单行。null 共用无单号物料单的锁。 */
   lockDemandGeneration(scope: { readonly rowIds: readonly string[] } | { readonly materialOrderNumbers: readonly (string | null)[] }): Promise<void>;
+  /** 在读已采纳发货前，按出货来源串行化整个采纳事务。 */
+  lockShipmentAdoption(factoryShipmentRowId: string): Promise<void>;
   /** 这条出货行已经采纳成哪条未作废发货。没有返回 undefined。 */
   findAdoptedShipment(factoryShipmentRowId: string): Promise<{ readonly shipmentId: string; readonly batchId: string } | undefined>;
   /** 发货、收货或送货单属于哪个批次。找不到返回 undefined。 */

@@ -32,7 +32,7 @@ const OrderLineParams = z.object({ id: OrderLineIdSchema }).strict();
 const BatchParams = z.object({ id: DeliveryBatchIdSchema }).strict();
 const EntityParams = z.object({ id: EntityIdSchema }).strict();
 const RowParams = z.object({ rowId: EntityIdSchema }).strict();
-const ReceiptAttemptHeaders = z.object({ 'idempotency-key': z.uuidv4().optional() });
+const RecordAttemptHeaders = z.object({ 'idempotency-key': z.uuidv4().optional() });
 
 export function orderLineIdOf(req: FastifyRequest) {
   return parse(OrderLineParams, req.params).id;
@@ -95,22 +95,24 @@ export async function batchReason({ api, command, req }: { readonly api: FollowU
 export async function createShipment(api: FollowUpApi, req: FastifyRequest): Promise<ShipmentView> {
   const actor = requireActor(req);
   const batchId = deliveryBatchIdOf(req);
-  const created = await api.recordShipment({ batchId, ...parse(CreateShipmentRequestSchema, req.body) }, actor);
+  const { 'idempotency-key': key } = parse(RecordAttemptHeaders, req.headers);
+  const attempt = key === undefined ? {} : { attemptShipmentId: recordAttemptId({ kind: 'shipment', actorId: actor.id, batchId, key }) };
+  const created = await api.recordShipment({ batchId, ...parse(CreateShipmentRequestSchema, req.body), ...attempt }, actor);
   return shipmentOf(await api.getBatch({ batchId }, actor), created.shipmentId);
 }
 
 export async function createReceipt(api: FollowUpApi, req: FastifyRequest): Promise<ReceiptView> {
   const actor = requireActor(req);
   const batchId = deliveryBatchIdOf(req);
-  const { 'idempotency-key': key } = parse(ReceiptAttemptHeaders, req.headers);
-  const attempt = key === undefined ? {} : { attemptReceiptId: receiptAttemptId({ actorId: actor.id, batchId, key }) };
+  const { 'idempotency-key': key } = parse(RecordAttemptHeaders, req.headers);
+  const attempt = key === undefined ? {} : { attemptReceiptId: recordAttemptId({ kind: 'receipt', actorId: actor.id, batchId, key }) };
   const created = await api.recordReceipt({ batchId, ...parse(CreateReceiptRequestSchema, req.body), ...attempt }, actor);
   return receiptOf(await api.getBatch({ batchId }, actor), created.receiptId);
 }
 
-function receiptAttemptId({ actorId, batchId, key }: { readonly actorId: string; readonly batchId: string; readonly key: string }) {
+function recordAttemptId({ kind, actorId, batchId, key }: { readonly kind: 'shipment' | 'receipt'; readonly actorId: string; readonly batchId: string; readonly key: string }) {
   const hash = createHash('sha256').update(JSON.stringify([actorId, batchId, key])).digest('hex');
-  return parse(EntityIdSchema, 'receipt-attempt:' + hash);
+  return parse(EntityIdSchema, `${kind}-attempt:${hash}`);
 }
 
 export async function voidRecord({ api, kind, req }: { readonly api: FollowUpApi; readonly kind: 'shipment' | 'receipt' | 'delivery_note'; readonly req: FastifyRequest }) {

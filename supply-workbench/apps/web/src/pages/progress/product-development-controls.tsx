@@ -28,7 +28,7 @@ export function DevelopmentPeriodControls({ period, write, isPhone, actions }: {
   const moveBy = (direction: -1 | 1) => moveTo(isMonth ? anchor.add(direction, 'month') : anchor.add(direction * DEVELOPMENT_WINDOW_DAYS, 'day'));
   const previous = isMonth ? '上一个月' : '上一个 14 天';
   const next = isMonth ? '下一个月' : '下一个 14 天';
-  const dates = <div className="development-period-navigation" title={`${period.from} 至 ${period.to}`}>
+  const dates = <div className="planning-period-navigation development-period-navigation" role="group" aria-label="新品项目日期" title={`${period.from} 至 ${period.to}`}>
     <Button icon={<LeftOutlined aria-hidden />} title={previous} aria-label={previous} onClick={() => moveBy(-1)} />
     <DatePicker className="development-period-picker" picker={isMonth ? 'month' : 'date'}
       aria-label={isMonth ? '选择月份' : '选择 14 天起始日'} value={anchor} inputReadOnly allowClear={false}

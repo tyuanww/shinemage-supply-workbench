@@ -1,8 +1,7 @@
-import '../application/load-import-registry.js';
+import { makeCommitImport } from '../application/commit-import-fixture.js';
 
 import { expect, it } from 'vitest';
 import { makeRelinkFactoryRows } from '../../packages/application/src/factory-links/index.js';
-import { makeCommitImport } from '../../packages/application/src/imports/index.js';
 import { linkIdOf, linkOf } from '../../packages/application/src/shared/factory-link.js';
 import { entityId, orderLineId, parsePoCell } from '../../packages/domain/src/index.js';
 import { REQUIRED_COLUMNS } from '../../packages/importers/src/templates/po-master-v1/columns.js';

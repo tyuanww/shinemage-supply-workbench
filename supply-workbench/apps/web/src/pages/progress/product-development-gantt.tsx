@@ -172,7 +172,7 @@ function DevelopmentGanttFigure({ groups, period, today, open, selectedRow, isCo
     <DevelopmentGanttCaption period={period} shouldShowDates={projectPath === undefined} shouldShowPan={!isList && groups.length > 0} />
     {groups.length === 0 ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} className="development-empty" description="所选周期暂无开发计划。" />
       : <PlanningTimeline groups={groups} window={period} today={today} scale={period.kind === 'month' ? 'month' : 'week'} isList={isList}
-        onOpen={open} selectedRow={selectedRow} ganttLabel="新品开发甘特图" legend={<DevelopmentGanttLegend />}
+        onOpen={open} selectedRow={selectedRow} ganttLabel="新品开发甘特图" recordLabel="项目 / 节点" legend={<DevelopmentGanttLegend />}
         renderRowFacts={isCoordinating && !isOverviewList ? ({ source }) => source.kind !== 'development' ? null
           : <DevelopmentCoordinationNodeFacts node={source.node} item={issues.get(source.node.id) ?? null} compact={projectPath !== undefined} /> : undefined}
         renderListContent={isOverviewList ? ({ source, status }) => source.kind !== 'development' ? null

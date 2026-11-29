@@ -3,6 +3,7 @@ import {
   SettingsSchema,
   UserViewSchema,
   type AuditEntryView,
+  type ListResponse,
   type Settings,
   type UserView,
 } from '@sw/contracts';
@@ -35,7 +36,7 @@ export type ThresholdPanelProps = {
 };
 
 export type AuditPanelProps = {
-  readonly audit: readonly AuditEntryView[];
+  readonly audit: ListResponse<AuditEntryView> | null;
   readonly openId: string | null;
   readonly setOpenId: (id: string | null) => void;
 };
@@ -48,9 +49,9 @@ type SettingsValues = {
 
 export function UsersPanel(input: UsersPanelProps) {
   return (
-    <Flex vertical gap={space[5]} style={{ width: '100%' }}>
+    <Flex vertical gap={space[3]} style={{ width: '100%' }}>
       <UserForm onDone={input.onRefresh} setMessage={input.setMessage} />
-      <SettingsGroup title="现有用户">
+      <SettingsGroup title="现有用户" meta={`${input.users.length} 人`}>
         <UserRows
           users={input.users}
           onRefresh={input.onRefresh}
@@ -143,10 +144,13 @@ export function ThresholdPanel(input: ThresholdPanelProps) {
 }
 
 export function AuditPanel(input: AuditPanelProps) {
+  const items = input.audit?.items ?? [];
+  const total = input.audit?.page.total;
+  const meta = total === undefined ? undefined : items.length === total ? `共 ${total} 条` : `显示 ${items.length} 条，共 ${total} 条`;
   return (
-    <SettingsGroup title="变更记录">
+    <SettingsGroup title="变更记录" {...(meta === undefined ? {} : { meta })}>
       <Flex vertical style={{ width: '100%' }}>
-        {input.audit.map((entry) => (
+        {items.map((entry) => (
           <Flex key={entry.id} vertical gap={space[1]} style={rowStyle()}>
             <Flex justify="space-between" align="center" gap={space[3]} wrap>
               <Typography.Text>

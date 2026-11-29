@@ -6,7 +6,7 @@ import { KPI_COPY } from '@sw/domain';
 import { type BuyerBarRow, type BuyerDrillSelection, type DashboardLane } from '../../features/performance/index.js';
 import { useShellViewport } from '../../features/shell/index.js';
 import { SectionGroup } from '../../shared/ui/section.js';
-import { statusColor, text } from '../../theme/tokens.js';
+import { space, statusColor, text } from '../../theme/tokens.js';
 import { BuyerDrillDrawer } from './BuyerDrillDrawer.js';
 
 type LoadFields = 'openLines' | 'dueToday' | 'missingDate' | 'openExceptions' | 'followUpsInPeriod';
@@ -31,8 +31,8 @@ export function BuyerPanel(props: {
   const columns = loadColumns(max, (row) => open({ kind: 'overdue', buyerId: row.buyerId, buyerName: row.name, lane: props.lane }));
   return (
     <SectionGroup title={KPI_COPY.k8.name} meta={`${props.rows.length} 位负责人`}>
-      <Flex vertical gap="small">
-        <Flex align="center" wrap gap="small">
+      <Flex vertical gap={space[1]}>
+        <Flex align="center" wrap gap={space[1]}>
           <BuyerUnassigned count={props.unassignedExceptions} onDrill={() => open({ kind: 'unassigned-exceptions' })} />
           <Tooltip title={KPI_COPY.k8.definition} trigger={['hover', 'focus']}>
             <Button type="text" size="small" icon={<InfoCircleOutlined />} aria-label="采购负荷统计口径" />

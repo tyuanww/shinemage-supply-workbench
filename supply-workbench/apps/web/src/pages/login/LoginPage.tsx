@@ -5,7 +5,8 @@ import { useLocation } from 'react-router';
 import { followUpFeishuReturn } from '../../features/follow-up/index.js';
 import { apiGet, apiSend } from '../../shared/api/client.js';
 import { usePageTitle } from '../../shared/ui/page.js';
-import { bg, brand, space } from '../../theme/tokens.js';
+import { space } from '../../theme/tokens.js';
+import './login-page.css';
 
 export function LoginPage() {
   const returnTo = loginDestination(useLocation().state);
@@ -15,17 +16,20 @@ export function LoginPage() {
     void apiGet('/api/v1/meta/auth', AuthModeSchema).then((value) => setMode(value.mode)).catch(() => setMode('error'));
   }, []);
   return (
-    <Flex align="center" justify="center" style={{ minHeight: '100vh', background: bg.page }}>
-      <Card style={{ width: 360 }}>
-        <Typography.Title level={1} style={{ color: brand[800], marginTop: 0 }}>
-          供应链工作台登录
-        </Typography.Title>
-        {mode === 'loading' ? <Skeleton active paragraph={{ rows: 4 }} /> : null}
-        {mode === 'error' ? <Result status="error" title="无法读取登录配置" subTitle="请联系管理员检查服务配置。" /> : null}
-        {mode === 'dev' ? <AccessCodeLoginForm returnTo={returnTo} /> : null}
-        {mode === 'feishu' ? <FeishuLogin returnTo={returnTo} /> : null}
+    <main className="login-page" aria-labelledby="login-title">
+      <Card className="login-card">
+        <Flex vertical gap={space[3]}>
+          <div className="login-identity">
+            <img src="/brand-symbol.png" alt="" width="40" height="32" />
+            <Typography.Title level={1} id="login-title" className="login-title">供应链工作台登录</Typography.Title>
+          </div>
+          {mode === 'loading' ? <Skeleton active paragraph={{ rows: 4 }} /> : null}
+          {mode === 'error' ? <Result status="error" title="无法读取登录配置" subTitle="请联系管理员检查服务配置。" /> : null}
+          {mode === 'dev' ? <AccessCodeLoginForm returnTo={returnTo} /> : null}
+          {mode === 'feishu' ? <FeishuLogin returnTo={returnTo} /> : null}
+        </Flex>
       </Card>
-    </Flex>
+    </main>
   );
 }
 
@@ -45,11 +49,11 @@ function FeishuLogin({ returnTo }: { readonly returnTo: string }) {
       }
       window.location.assign(href);
     }}>使用飞书登录</Button>;
-  return <>
-    <Typography.Paragraph type="secondary">使用企业飞书账号登录。</Typography.Paragraph>
+  return <Flex vertical gap={space[2]}>
+    <Typography.Text type="secondary">使用企业飞书账号登录。</Typography.Text>
     {hasStorageError ? <Alert type="error" title="浏览器无法在登录后恢复这组订单。请先允许当前站点使用会话存储。" /> : null}
     {login}
-  </>;
+  </Flex>;
 }
 
 function AccessCodeLoginForm({ returnTo }: { readonly returnTo: string }) {

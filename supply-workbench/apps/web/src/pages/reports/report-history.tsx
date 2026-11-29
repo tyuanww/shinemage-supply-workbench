@@ -16,9 +16,11 @@ export function ReportHistory({ items, onFocusWeek }: { readonly items: readonly
   const [week, setWeek] = useState<string | null>(null);
   const [version, setVersion] = useState<ReportVersion>('all');
   if (items.length === 0) return <SectionGroup title="已生成周报" action={<ProcurementCutoff />}>
-    <Empty description={onFocusWeek === undefined ? '还没有周报。' : '还没有周报。下一步：填写周一后生成。'}>
-      {onFocusWeek === undefined ? null : <Button onClick={onFocusWeek}>去填周一</Button>}
-    </Empty>
+    <Card size="small">
+      <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="还没有周报。">
+        {onFocusWeek === undefined ? null : <Button onClick={onFocusWeek}>去填周一</Button>}
+      </Empty>
+    </Card>
   </SectionGroup>;
   const weeks = [...new Map(items.map((item) => [item.weekStart, item.weekEnd])).entries()]
     .sort(([left], [right]) => right.localeCompare(left))

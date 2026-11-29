@@ -1,3 +1,4 @@
+import { ClockCircleOutlined, EyeOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import { Alert, Button, Col, Flex, Row, Skeleton } from 'antd';
 import { lineInScope } from './project-register.js';
 import type { LocalDate } from '@sw/domain';
@@ -7,7 +8,7 @@ import type { ShellView } from '../../features/shell/index.js';
 import { failureText, readFailureOf } from '../../shared/api/reads.js';
 import { MetricStrip, type MetricItem } from '../../shared/ui/analytics.js';
 import { navGlyph } from '../../shared/ui/nav-glyph.js';
-import { bg, border, brand, radiusCard, space } from '../../theme/tokens.js';
+import { space } from '../../theme/tokens.js';
 import { WorkDetails } from './WorkDetails.js';
 import { WorkRiskDrawer } from './WorkRiskDrawer.js';
 import { homeRiskStore, homeScopeLabel, homeWorkParams, type HomeWorkLocation } from './home-location.js';
@@ -33,13 +34,10 @@ function useWorkRegister(today: LocalDate) {
 function Shortcuts() {
   const { nav } = useOutletContext<ShellView>();
   const routes = nav.filter((row) => row.to !== '/home');
-  return <nav aria-label="可用功能" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 88px), 1fr))', gap: space[1] }}>
-    {routes.map((row) => <Link key={row.to} to={row.destinations?.[0]?.to ?? row.to}
-      style={{ background: bg.surface, border: `1px solid ${border}`, borderRadius: radiusCard, color: brand[800], paddingBlock: space[2] }}>
-      <Flex vertical align="center" justify="center" gap={space[1]}>
-        <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>{navGlyph(row.to)}</span>
-        <span>{row.label}</span>
-      </Flex>
+  return <nav aria-label="可用功能" className="director-shortcuts">
+    {routes.map((row) => <Link key={row.to} to={row.destinations?.[0]?.to ?? row.to}>
+      <span aria-hidden="true">{navGlyph(row.to)}</span>
+      {row.label}
     </Link>)}
   </nav>;
 }
@@ -100,9 +98,10 @@ function WorkMetrics({ rows, riskCount, view, riskAction, onSelect }: {
 }) {
   const keys: readonly View[] = ['all', 'risk', 'watch'];
   const hints = { all: '每条成品或物料订单行算一件', risk: '已逾期或确认到货晚于需求', watch: '交期、异常或负责人需要跟踪' };
-  const tones = { all: 'neutral', risk: 'danger', watch: 'warning' } as const;
-  return <MetricStrip ariaLabel="事项概览" items={keys.map((key) => ({
-    key, label: VIEWS[key], value: key === 'risk' ? riskCount : rows.filter((row) => inView(row, key)).length, unit: '件', hint: hints[key], tone: tones[key],
+  const icons = { all: <UnorderedListOutlined />, risk: <ClockCircleOutlined />, watch: <EyeOutlined /> };
+  return <div className="director-metrics"><MetricStrip ariaLabel="事项概览" items={keys.map((key) => ({
+    key, label: VIEWS[key], value: key === 'risk' ? riskCount : rows.filter((row) => inView(row, key)).length, unit: '件',
+    hint: hints[key], icon: icons[key],
     action: key === 'risk' ? riskAction : { isActive: key === view, select: () => onSelect(key) },
-  }))} />;
+  }))} /></div>;
 }
