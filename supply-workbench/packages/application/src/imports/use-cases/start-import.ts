@@ -29,6 +29,9 @@ export const makeStartImport =
     const images = await imagesOf({ deps, template, book });
     const facts = template.factsOf(parsed);
     const coverage = await trustedCoverage({ deps, input, parsedCoverage: parsed.coverage ?? 'full_snapshot', bytes, at });
+    if (input.template === 'factory-progress-v1' && coverage.coverage === 'partial') {
+      throw new ValidationFailedError('工厂周报目前只支持完整快照，请上传完整周报', { field: 'coverage' });
+    }
     const procurement = await procurementComparisonMetadata(parsed);
     const started = { procurement, fingerprints: template.identityOf(parsed), failure: bomIdentityFailure(parsed) ?? structuralFailure(parsed), images, facts, parsed, coverage, bytes, book, at };
     const batchId = deps.ids.next();

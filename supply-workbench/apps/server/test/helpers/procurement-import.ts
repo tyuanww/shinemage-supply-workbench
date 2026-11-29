@@ -16,7 +16,9 @@ import { registerMasterDataRoutes } from '../../src/http/master-data/routes.js';
 import { registerTodayRoutes } from '../../src/http/today/routes.js';
 import { loginAs } from './server.js';
 
-export async function openProcurementImport(options?: { readonly isLocal: boolean }) {
+export async function openProcurementImport(options?: {
+  readonly isLocal?: boolean; readonly coverageAttestation?: { readonly secret: string; readonly issuers: readonly string[] };
+}) {
   const testUrl = options?.isLocal === true ? undefined : process.env.CG03_TEST_DATABASE_URL;
   if (testUrl !== undefined) {
     const parsed = new URL(testUrl);
@@ -31,7 +33,10 @@ export async function openProcurementImport(options?: { readonly isLocal: boolea
   const app = await buildHttpApp({
     auth: devAuth({ directory: userDirectory(handle.db), accessCode: 'dev-code', secret: '0123456789abcdef0123456789abcdef' }),
     register: (server) => {
-      registerImportRoutes(server, composeImports(config));
+      const attestation = options?.coverageAttestation;
+      registerImportRoutes(server, composeImports(attestation === undefined ? config : {
+        ...config, coverageAttestationSecret: attestation.secret, coverageAttestationIssuers: attestation.issuers,
+      }));
       registerFollowUpRoutes({ app: server, api: composeFollowUp(config), attachmentMaxBytes: 1024 * 1024 });
       registerMasterDataRoutes(server, composeMasterData(config));
       registerTodayRoutes(server, composeToday(config));

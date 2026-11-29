@@ -3,6 +3,7 @@ import { saveFactoryCodeLinks } from '../commit/code-links.js';
 import type { CommitContext } from '../commit/context.js';
 import type { ImportBatchRepository } from '../../ports/import-batch-repository.js';
 import type { CommitImportStores } from '../stores.js';
+import { StateConflictError } from '../../shared/errors.js';
 import { revisionOf, saveImportRevision } from './revision.js';
 
 export type FactorySnapshotReplay = {
@@ -13,6 +14,7 @@ export class FactorySnapshotReplayChanged extends Error {}
 
 export async function prepareFactorySnapshot(ctx: CommitContext): Promise<FactorySnapshotReplay | undefined> {
   if (ctx.batch.template !== 'factory-progress-v1') return undefined;
+  if (ctx.batch.coverage === 'partial') throw new StateConflictError('factory_partial_publication_unsupported');
   const before = await findFactorySnapshotReplay(ctx);
   if (before === undefined) await saveFactoryCodeLinks(ctx);
   if (ctx.batch.factoryPartyId !== null) await ctx.tx.factoryReports.lockSnapshotSource(ctx.batch.factoryPartyId);
