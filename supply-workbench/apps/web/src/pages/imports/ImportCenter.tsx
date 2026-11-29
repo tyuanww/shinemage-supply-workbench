@@ -14,6 +14,8 @@ import { space } from '../../theme/tokens.js';
 import { ImportBatchHistory } from './ImportBatchHistory.js';
 import { ImportFileSection } from './import-file-section.js';
 import { ImportWorkflow } from './import-workflow.js';
+import { OWNER_MAP_IMPORT_VIEW, ownerMapReturn } from './owner-map-return.js';
+import { dedicatedImportOf, ownerMapImport, type DedicatedImport } from './dedicated-import.js';
 import './import-center.css';
 
 const uploadPanel = { ...surfaceStyle(), padding: space[3] };
@@ -34,17 +36,27 @@ export function ImportCenter() {
   const canImport = useCanWrite('imports.write');
   const { search } = useLocation();
   const view = new URLSearchParams(search).get('view');
-  const isBomOnly = view === 'bom';
+  if (view === OWNER_MAP_IMPORT_VIEW) return <OwnerMapImportPage />;
+  const dedicated = dedicatedImportOf(view);
   return (
-    <WorkbenchPage title={isBomOnly ? '导入 BOM' : '数据接入'}>
-      {canImport && view !== 'history' ? <ImportUploadForm key={isBomOnly ? 'bom' : 'all'} isBomOnly={isBomOnly} /> : null}
+    <WorkbenchPage title={dedicated?.title ?? '数据接入'}>
+      {canImport && view !== 'history' ? <ImportUploadForm key={dedicated?.template ?? 'all'} dedicated={dedicated} /> : null}
       <ImportBatchHistory />
     </WorkbenchPage>
   );
 }
 
+function OwnerMapImportPage() {
+  const canAssign = useCanWrite('lines.write');
+  const { state } = useLocation();
+  const back = ownerMapReturn(state);
+  return <WorkbenchPage title={ownerMapImport.title} action={<Link to={back.to} state={back.state}>{back.label}</Link>}>
+    {canAssign ? <ImportUploadForm dedicated={ownerMapImport} /> : <Alert type="info" title="请由采购或管理员导入负责人映射。" />}
+  </WorkbenchPage>;
+}
+
 // eslint-disable-next-line max-lines-per-function, complexity
-function ImportUploadForm({ isBomOnly }: { readonly isBomOnly: boolean }) {
+function ImportUploadForm({ dedicated }: { readonly dedicated: DedicatedImport | null }) {
   const navigate = useNavigate();
   const { search, state } = useLocation();
   const canWriteRecords = useCanWrite('records.write');
@@ -58,7 +70,7 @@ function ImportUploadForm({ isBomOnly }: { readonly isBomOnly: boolean }) {
   const generation = useRef(0);
   const detected = detectLoad.kind === 'ready' ? detectLoad.value : null;
   const candidates = detected?.candidates ?? [];
-  const choice: ImportTypeChoice = isBomOnly ? { kind: 'selected', template: 'bom-v1' }
+  const choice: ImportTypeChoice = dedicated !== null ? { kind: 'selected', template: dedicated.template }
     : manualChoice === null ? recommendedTemplate(candidates) : { kind: 'selected', template: manualChoice };
   const chosen = selectedTemplate(choice);
   const shouldAskFactory = chosen !== null && templateNeedsFactory(chosen);
@@ -66,7 +78,7 @@ function ImportUploadForm({ isBomOnly }: { readonly isBomOnly: boolean }) {
   const isOwnerMapBlocked = chosen === 'owner-map-v1' && !canWriteLines;
   const canStart = detected !== null && !isArrivalBlocked && !isOwnerMapBlocked && canSubmitImport({
     choice,
-    candidates: isBomOnly ? candidates.filter((candidate) => candidate.template === 'bom-v1' && candidate.score === 100) : candidates,
+    candidates: dedicated === null ? candidates : candidates.filter((candidate) => candidate.template === dedicated.template && candidate.score === 100),
     factoryPartyId: factoryPartyId === '' ? null : factoryPartyId,
   });
   useEffect(() => {
@@ -103,16 +115,16 @@ function ImportUploadForm({ isBomOnly }: { readonly isBomOnly: boolean }) {
       <ImportWorkflow stage={detectLoad.kind === 'idle' ? 'choose' : detectLoad.kind === 'failed' || error !== '' ? 'failed' : 'parse'} />
       <div className="import-upload-grid">
         <div id="import-file" tabIndex={-1} style={uploadPanel}>
-          {isBomOnly ? <Typography.Paragraph>一个 BOM 文件可以包含多个成品。解析后按成品核对明细。</Typography.Paragraph> : null}
-          <ImportFileSection showPilotTemplates={!isBomOnly} fileName={detectLoad.kind === 'idle' ? null : detectLoad.fileName} isStarting={isStarting} onFile={selectFile} />
+          {dedicated === null ? null : <Typography.Paragraph>{dedicated.hint}</Typography.Paragraph>}
+          <ImportFileSection showPilotTemplates={dedicated === null} fileName={detectLoad.kind === 'idle' ? null : detectLoad.fileName} isStarting={isStarting} onFile={selectFile} />
         </div>
         <div style={uploadPanel}>
           <SectionGroup title="解析设置">
             <Flex vertical align="start" gap={space[1]}>
               <DetectStatus load={detectLoad} />
-              {detected === null ? null : isBomOnly ? (
-                canStart ? <Typography.Text>已识别 BOM 表头</Typography.Text>
-                  : <Alert type="warning" title="请上传包含 BOM 表头的 CSV 或 XLSX。" />
+              {detected === null ? null : dedicated !== null ? (
+                canStart ? <Typography.Text>{dedicated.detected}</Typography.Text>
+                  : <Alert type="warning" title={dedicated.invalid} />
               ) : (
                 <DetectResult detected={detected} choice={choice} disabled={isStarting} onChoose={(template) => {
                   setManualChoice(template);
@@ -125,7 +137,7 @@ function ImportUploadForm({ isBomOnly }: { readonly isBomOnly: boolean }) {
                 if (detectLoad.kind !== 'ready' || detectLoad.generation !== generation.current || chosen === null || !canStart || isStarting) return;
                 setStarting(true);
                 setError('');
-                void start({ detected: detectLoad.value, template: chosen, factoryPartyId, navigate: (pathname) => { void navigate({ pathname, search }, isBomOnly ? { state } : undefined); }, setError })
+                void start({ detected: detectLoad.value, template: chosen, factoryPartyId, navigate: (pathname) => { void navigate({ pathname, search }, dedicated === null ? undefined : { state }); }, setError })
                   .finally(() => setStarting(false));
               }}>开始解析</Button>
               {error === '' ? null : <Alert type="error" showIcon title={error} />}

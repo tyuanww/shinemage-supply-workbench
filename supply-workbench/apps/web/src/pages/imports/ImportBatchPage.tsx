@@ -24,6 +24,7 @@ import { useImportBatch } from './use-import-batch.js';
 import { ImportWorkflow } from './import-workflow.js';
 import { ImportSourceButton, ImportSourceDrawer } from './ImportSourceDrawer.js';
 import { importBatchOrigin, importPreviewKeys, useImportSource } from './import-source.js';
+import { OWNER_MAP_IMPORT_VIEW, ownerMapReturn } from './owner-map-return.js';
 
 export function ImportBatchPage() {
   const { id = '' } = useParams();
@@ -34,7 +35,7 @@ function ImportBatchContent({ id }: { readonly id: string }) {
   const location = useLocation();
   const { state } = location;
   const [search, setParams] = useSearchParams();
-  const back = <Link {...importCenterReturn(location)}>返回数据接入</Link>;
+  const back = search.get('view') === OWNER_MAP_IMPORT_VIEW ? ownerMapReturn(importBatchOrigin(state)) : importCenterReturn(location);
   const { load, retry, setSummary } = useImportBatch(id);
   const [request, setRequest] = useState<CommitRequest>({ kind: 'idle' });
   const [reasons, setReasons] = useState<readonly string[]>([]);
@@ -43,7 +44,7 @@ function ImportBatchContent({ id }: { readonly id: string }) {
   const canWriteLines = useCanWrite('lines.write');
   const browserTitle = load.kind === 'ready' ? `导入批次 · ${load.summary.file.originalName}` : '导入批次';
   return (
-    <WorkbenchPage title="导入批次" browserTitle={browserTitle} action={back}>
+    <WorkbenchPage title="导入批次" browserTitle={browserTitle} action={<Link to={back.to} state={back.state}>{'label' in back ? back.label : '返回数据接入'}</Link>}>
       {load.kind === 'ready' ? <ImportBatchReady
         id={id}
         search={search.toString()}

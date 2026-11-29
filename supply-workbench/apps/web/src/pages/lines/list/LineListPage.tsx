@@ -5,11 +5,13 @@ import { importBatchOf, loadViews, orderLensOf, presetViews, readDesk, switchOrd
 import { importFollowUpCandidate, ImportReturnTemplateContext, useImportReturnTemplate, useImportReturnTemplateContext } from '../../../features/imports/index.js';
 import { useShellViewport } from '../../../features/shell/index.js';
 import { WorkbenchPage } from '../../../shared/ui/page.js';
+import { useDetailFocusLink, useDetailReturnFocus } from '../../../shared/hooks/detail-return-focus.js';
 import { ViewSwitch } from '../../../shared/ui/view-switch.js';
 import { DeliveryOrders } from '../../progress/DeliveryOrders.js';
 import { space, topBar } from '../../../theme/tokens.js';
 import { useCan } from '../../../shared/actor.js';
 import { importFollowUpReturn, readImportBatchOriginState } from '../../imports/import-source.js';
+import { OWNER_MAP_IMPORT_PATH, ownerMapDeparture, useOwnerMapReturnSelection } from '../../imports/owner-map-return.js';
 import { LineAlerts, LineBulkBar } from './actions.js';
 import { loadDeskOwners } from './owners.js';
 import { useDeskLoad } from './use-desk-load.js';
@@ -68,14 +70,15 @@ function OrderQuery() {
   const { density, hiddenKeys } = displayPrefs(search);
   const request = { query: desk.requestQuery, reload };
   const load = useDeskLoad(request);
-  const { picked, setPicked } = useDeskSelection(request);
+  const { picked, setPicked } = useDeskSelection(request, load);
   const refresh = () => setReload((value) => value + 1);
   const isTemplateSettled = useImportReturnTemplateContext() !== undefined;
   const { notice, onAfterPreviewClose } = useLineDeskReturnFocus({ results, preview, load, isTemplateSettled });
   return (
     <>
       <LineFilters search={search} desk={desk} setParams={setParams} isPhone={isPhone}
-        arrivalAction={<ArrivalDesk search={search} setParams={setParams} userId={userId} onMutated={refresh} />}
+        deskActions={<><ArrivalDesk search={search} setParams={setParams} userId={userId} onMutated={refresh} />
+          <OwnerMapImportLink picked={picked} /></>}
         onResults={() => results.current?.focus()}
       />
       <LineAlerts skips={skips} setSkips={setSkips} message={message} />
@@ -113,12 +116,24 @@ function useDeskOwners() {
   return { users, isOwnerVisible, userId };
 }
 
-function useDeskSelection(request: Parameters<typeof useDeskLoad>[0]) {
-  const [selection, setSelection] = useState<typeof request & { readonly picked: readonly string[] }>({ ...request, picked: [] });
+function OwnerMapImportLink({ picked }: { readonly picked: readonly string[] }) {
+  const canAssign = useCan('lines.write');
+  const here = useLocation();
+  const focus = useDetailFocusLink(OWNER_MAP_IMPORT_PATH);
+  useDetailReturnFocus(canAssign, { sourcePath: OWNER_MAP_IMPORT_PATH });
+  if (!canAssign) return null;
+  return <Link {...focus} to={OWNER_MAP_IMPORT_PATH} className="line-desk-secondary-action"
+    state={{ ...focus.state, ...ownerMapDeparture(here, picked) }}>导入负责人映射</Link>;
+}
+
+function useDeskSelection(request: Parameters<typeof useDeskLoad>[0], load: ReturnType<typeof useDeskLoad>) {
+  const restored = useOwnerMapReturnSelection();
+  const [selection, setSelection] = useState<typeof request & { readonly picked: readonly string[] }>(() => ({ ...request, picked: restored }));
   const isCurrent = selection.query === request.query && selection.reload === request.reload;
   if (!isCurrent) setSelection({ ...request, picked: [] });
+  const visible = load.kind === 'ready' ? new Set(load.rows.map(({ id }) => id)) : null;
   return {
-    picked: isCurrent ? selection.picked : [],
+    picked: isCurrent ? selection.picked.filter(id => visible === null || visible.has(id)) : [],
     setPicked: (picked: readonly string[]) => setSelection({ ...request, picked }),
   };
 }
