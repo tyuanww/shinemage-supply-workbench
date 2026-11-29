@@ -1,3 +1,5 @@
+/* global document, window, location, history, URLSearchParams, matchMedia, setTimeout, clearTimeout */
+
 const day = '2026-11-29';
 const buyer = { id: '0199f0a0-0000-7000-8000-000000000002', name: '采购甲' };
 const admin = { id: '0199f0a0-0000-7000-8000-000000000001', name: '管理员' };

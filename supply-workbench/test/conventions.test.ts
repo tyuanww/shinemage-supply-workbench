@@ -71,6 +71,8 @@ it('domain 里的 ?? 0 和 application 里的 Date.now 会被 eslint 拦住', ()
 it('名单外的 JavaScript 会被 check-conventions 拦住', () => {
   expect(bannedJavaScript('.agents/skills/example.js')).toBeUndefined();
   expect(bannedJavaScript('.agents/skills/example.jsx')).toBeUndefined();
+  expect(bannedJavaScript('supply-workbench/docs/follow-up-center/prototype/prototype.js')).toBeUndefined();
+  expect(bannedJavaScript('supply-workbench/docs/follow-up-center/other.js')).toContain('禁止 JavaScript');
   expect(bannedJavaScript('supply-workbench/dist/app.js')).toBeUndefined();
   expect(bannedJavaScript('node_modules/pkg/index.js')).toBeUndefined();
   expect(bannedJavaScript('supply-workbench/coverage/out.js')).toBeUndefined();

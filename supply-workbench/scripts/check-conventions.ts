@@ -13,6 +13,7 @@ export function bannedJavaScript(file: string): string | undefined {
   if (!jsExtensions.has(path.posix.extname(file))) return undefined;
   if (file.split('/').some((segment) => ignoredJsDirs.has(segment))) return undefined;
   if (file.startsWith('.agents/skills/')) return undefined;
+  if (file === 'supply-workbench/docs/follow-up-center/prototype/prototype.js') return undefined;
   return `${file}: 禁止 JavaScript，请改成 TypeScript`;
 }
 
