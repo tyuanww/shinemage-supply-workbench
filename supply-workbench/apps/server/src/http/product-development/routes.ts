@@ -8,7 +8,7 @@ import type { ProductDevelopmentApi } from '../../composition/product-developmen
 import { requireActor } from '../app.js';
 import { parse } from '../parse.js';
 import { wire } from '../wire.js';
-import { registerDevelopmentWorkbookPreview } from './workbook-preview.js';
+import { registerDevelopmentWorkbooks } from './workbook-preview.js';
 
 export function registerProductDevelopmentRoutes(app: FastifyInstance, api: ProductDevelopmentApi): void {
   const root = '/api/v1/product-development';
@@ -32,5 +32,5 @@ export function registerProductDevelopmentRoutes(app: FastifyInstance, api: Prod
     await api.reply(parse(ReplyToDevelopmentNodeSchema, req.body), requireActor(req))));
   app.post(`${root}/links`, async (req) => wire(DevelopmentResultSchema,
     await api.link(parse(LinkDevelopmentNodeSchema, req.body), requireActor(req))));
-  registerDevelopmentWorkbookPreview(app, `${root}/workbook/preview`);
+  registerDevelopmentWorkbooks(app, { root, workbooks: api.workbooks });
 }

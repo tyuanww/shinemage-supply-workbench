@@ -1,18 +1,21 @@
 import { makeProductDevelopment, makeProductDevelopmentRead } from '@sw/application';
-import { DEVELOPMENT_WORKBOOK_MAX_BYTES, previewDevelopmentWorkbook } from '@sw/importers';
 import { productDevelopmentQueries, productDevelopmentUnitOfWork, type AppDatabase } from '@sw/persistence';
 import { systemClock } from '../system/clock.js';
 import { systemIds } from '../system/ids.js';
+import { composeDevelopmentWorkbooks } from './development-workbooks.js';
 
-export type ProductDevelopmentApi = ReturnType<typeof makeProductDevelopment> & ReturnType<typeof makeProductDevelopmentRead>;
+export type ProductDevelopmentApi = ReturnType<typeof makeProductDevelopment> & ReturnType<typeof makeProductDevelopmentRead> & {
+  readonly workbooks: ReturnType<typeof composeDevelopmentWorkbooks>;
+};
 
-export const developmentWorkbookPreview = { maxBytes: DEVELOPMENT_WORKBOOK_MAX_BYTES, preview: previewDevelopmentWorkbook };
-
-export function composeProductDevelopment({ db, timeZone, clock = systemClock(timeZone) }: {
+export function composeProductDevelopment({ db, timeZone, uploadDir, workbookSecret, clock = systemClock(timeZone) }: {
   readonly db: AppDatabase; readonly timeZone: string; readonly clock?: ReturnType<typeof systemClock>;
+  readonly uploadDir: string; readonly workbookSecret: string;
 }): ProductDevelopmentApi {
+  const commands = makeProductDevelopment({ uow: productDevelopmentUnitOfWork(db), clock, ids: systemIds() });
   return {
     ...makeProductDevelopmentRead({ queries: productDevelopmentQueries(db), clock }),
-    ...makeProductDevelopment({ uow: productDevelopmentUnitOfWork(db), clock, ids: systemIds() }),
+    ...commands,
+    workbooks: composeDevelopmentWorkbooks({ db, uploadDir, workbookSecret, createProject: commands.createProject }),
   };
 }

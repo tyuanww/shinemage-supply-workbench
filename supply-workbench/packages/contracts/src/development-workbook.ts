@@ -4,9 +4,21 @@ import type {
 import { z } from 'zod';
 import { DevelopmentProjectStageSchema, ProductDevelopmentStoreSchema } from './product-development.js';
 import { nullable, optional, strictObject } from './shape.js';
-import { LocalDateSchema } from './values.js';
+import { EntityIdSchema, LocalDateSchema } from './values.js';
 
 export const DevelopmentWorkbookScopeSchema = strictObject({ store: ProductDevelopmentStoreSchema });
+const digest = z.string().regex(/^[a-f0-9]{64}$/u);
+const artifact = strictObject({ fileId: digest, proof: digest });
+const fileName = z.string().min(1).max(255).refine(value => !/[\\/\0]/u.test(value));
+
+export const ConfirmDevelopmentWorkbookSchema = artifact.extend({
+  store: ProductDevelopmentStoreSchema,
+  fileName,
+  candidateId: z.uuid().pipe(EntityIdSchema),
+  productLeadUserId: EntityIdSchema,
+  confirmedStage: nullable(DevelopmentProjectStageSchema),
+  acknowledgedConflicts: z.boolean(),
+});
 export const DevelopmentWorkbookEvidenceSchema = strictObject({
   sheet: z.string().min(1).max(31),
   row: z.number().int().positive(),
@@ -40,7 +52,8 @@ const candidate = sourceRow.extend({
 }) satisfies z.ZodType<Candidate>;
 
 export const DevelopmentWorkbookPreviewSchema = strictObject({
-  fileName: z.string().min(1).max(255),
+  fileName,
+  artifact: optional(artifact),
   sheets: z.array(strictObject({ name: z.string().min(1).max(31), headerRow: nullable(z.number().int().positive()), hidden: z.boolean() })),
   candidates: z.array(candidate),
   unidentifiedRows: z.array(sourceRow),

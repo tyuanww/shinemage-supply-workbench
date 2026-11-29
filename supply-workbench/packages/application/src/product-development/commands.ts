@@ -51,11 +51,15 @@ function sameProgress(current: DevelopmentProgressDraft | undefined, input: Deve
 
 function sameSource(a: DevelopmentProgressSource | undefined, b: DevelopmentProgressSource | undefined): boolean {
   if (a === undefined || b === undefined) return a === b;
-  return a.fileName === b.fileName && a.sheet === b.sheet && a.row === b.row && a.cells.length === b.cells.length &&
+  return sameWorkbook(a, b) && a.sheet === b.sheet && a.row === b.row && a.cells.length === b.cells.length &&
     a.cells.every(({ address, label, raw, display, formula }, i) => {
       const cell = b.cells[i];
       return cell?.address === address && cell.label === label && cell.raw === raw && cell.display === display && cell.formula === formula;
     });
+}
+
+function sameWorkbook(a: DevelopmentProgressSource, b: DevelopmentProgressSource): boolean {
+  return a.fileId === b.fileId && (a.fileId !== undefined || a.fileName === b.fileName);
 }
 
 async function updateProjectProgress(input: UpdateDevelopmentProjectProgress, { tx, actor, at }: Context) {

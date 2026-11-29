@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { DEVELOPMENT_DESTINATIONS, PRODUCT_DEVELOPMENT_STORES } from '@sw/domain';
 import type { DevelopmentProject, DevelopmentNode, DevelopmentUnitOfWork } from '@sw/application';
 import { NotFoundError } from '@sw/application/errors';
@@ -28,6 +28,12 @@ export function productDevelopmentUnitOfWork(db: AppDatabase): DevelopmentUnitOf
       users: userRepository(tx),
     };
   });
+}
+
+export async function developmentWorkbookSource(db: AppDatabase, { projectId, uploaderId }: { readonly projectId: string; readonly uploaderId: string }) {
+  const [project] = await db.select({ progress: productDevelopmentProjects.progress }).from(productDevelopmentProjects)
+    .where(and(eq(productDevelopmentProjects.id, projectId), eq(productDevelopmentProjects.createdBy, uploaderId))).limit(1);
+  return project?.progress?.source;
 }
 
 function developmentRepository(db: AppDatabase) {

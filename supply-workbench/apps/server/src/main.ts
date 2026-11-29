@@ -101,7 +101,7 @@ export async function assertDatabaseConnected(exec: SqlExec): Promise<void> {
   await exec('select 1');
 }
 
-function relationApis(input: { readonly db: AppDatabase; readonly timeZone: string }) {
+function relationApis(input: Parameters<typeof composeProductDevelopment>[0]) {
   return {
     plan: composePlan(input),
     productDevelopment: composeProductDevelopment(input),
@@ -134,7 +134,7 @@ async function httpApp({ config, db, api }: { readonly config: ReturnType<typeof
     ...(feishu === undefined ? {} : { feishu }),
   });
   const performance = composePerformance({ db, timeZone: config.TZ_BUSINESS });
-  const relations = relationApis({ db, timeZone: config.TZ_BUSINESS });
+  const relations = relationApis({ db, timeZone: config.TZ_BUSINESS, uploadDir: config.UPLOAD_DIR, workbookSecret: config.SESSION_SECRET });
   const search = composeSearch({ db });
   const directory = userDirectory(db);
   const auth = authFor({ config, db, directory });

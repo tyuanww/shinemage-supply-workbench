@@ -53,7 +53,7 @@ export { ownerAssignmentRepository } from './repositories/owner-assignments.js';
 export { lineFactoryLinkRepository } from './repositories/line-factory-links.js';
 export { bottleneckSummary } from './queries/performance/bottlenecks.js';
 export { arrivalRepository } from './repositories/arrivals.js';
-export { productDevelopmentUnitOfWork } from './repositories/product-development.js';
+export { developmentWorkbookSource, productDevelopmentUnitOfWork } from './repositories/product-development.js';
 export { productDevelopmentQueries } from './queries/product-development/index.js';
 export { managementMeetingRepository, type LoadManagementMeetingDevelopment } from './queries/reporting/management-meeting.js';
 export { productWorkbookRepository } from './repositories/product-workbook-imports.js';
