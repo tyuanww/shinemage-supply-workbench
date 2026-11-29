@@ -15,9 +15,9 @@
   font-weight: 500;
   color: var(--ant-color-text-secondary);
 }
-.issue-map .planning-axis-record { padding-inline: 0 8px; z-index: 1; }
+.issue-map .planning-axis-record { padding-inline: 0 8px; z-index: 2; }
 .issue-map .planning-axis-day { position: relative; flex-direction: row; overflow: visible; }
-.issue-map .planning-axis-date { display: none; white-space: nowrap; font-size: 12px; }
+.issue-map .planning-axis-date { display: none; white-space: nowrap; font-size: 12px; z-index: 1; }
 .issue-map .planning-axis-day[data-tick=true] .planning-axis-date,
 .issue-map .planning-axis-day[data-today=true] .planning-axis-date { display: inline; }
 .issue-map .planning-axis-weekday { display: none; }

@@ -188,6 +188,12 @@ async function checkNarrowMonthAxis(page: Page, origin: URL) {
     const end = gantt.locator('time[datetime="2026-11-30"] .planning-axis-date');
     await today.waitFor();
     await end.waitFor();
+    await gantt.evaluate((chart) => { chart.scrollLeft = chart.scrollWidth; });
+    await today.scrollIntoViewIfNeeded();
+    assert.equal(await today.evaluate((label) => {
+      const rect = label.getBoundingClientRect();
+      return document.elementFromPoint(rect.right - 1, rect.top + rect.height / 2) === label;
+    }), true, '今天标签不能被相邻日期列盖住');
     const todayBounds = await today.boundingBox();
     const endBounds = await end.boundingBox();
     assert.ok(todayBounds && endBounds && endBounds.y + endBounds.height <= todayBounds.y, '窄屏月底应同时看清日期和今天');
