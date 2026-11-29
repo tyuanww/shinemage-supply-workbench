@@ -1,4 +1,5 @@
 import { Button, Flex, Form, Input, Select, Slider, Tag, Typography } from 'antd';
+import { useId, useState } from 'react';
 import { Link } from 'react-router';
 import { z } from 'zod';
 import {
@@ -179,6 +180,8 @@ const FactoryLinkAudit = z.object({
 });
 
 function AuditDetail({ entry }: { readonly entry: AuditEntryView }) {
+  const rawId = useId();
+  const [isRawOpen, setRawOpen] = useState(false);
   const raw = <Typography.Text type="secondary">修改前 {textOf(entry.before)}，修改后 {textOf(entry.after)}</Typography.Text>;
   if (entry.action !== 'factory-row.link') return raw;
   const result = FactoryLinkAudit.safeParse(entry.after);
@@ -191,10 +194,11 @@ function AuditDetail({ entry }: { readonly entry: AuditEntryView }) {
       {' · '}
       <Link to={`/lines/${encodeURIComponent(change.linkedOrderLineId)}`}>查看目标订单行</Link>
     </Typography.Text>
-    <details>
-      <summary>查看原始变更</summary>
-      {raw}
-    </details>
+    <Button type="link" style={{ alignSelf: 'start', paddingInline: 0 }}
+      aria-expanded={isRawOpen} aria-controls={rawId} onClick={() => setRawOpen((value) => !value)}>
+      查看原始变更
+    </Button>
+    <div id={rawId} hidden={!isRawOpen}>{raw}</div>
   </>;
 }
 

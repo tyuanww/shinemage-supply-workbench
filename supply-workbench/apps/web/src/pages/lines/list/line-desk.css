@@ -181,21 +181,23 @@
   margin-inline-start: auto;
 }
 
-.line-desk-list-actions[open] {
+.line-desk-list-actions[data-open="true"] {
   flex-basis: 100%;
 }
 
-.line-desk-list-actions > summary {
+.line-desk-list-actions > .line-desk-secondary-action {
   min-block-size: 44px;
 }
 
-.line-desk-list-actions[open] > summary svg {
+.line-desk-list-actions > [aria-expanded="true"] svg {
   rotate: 180deg;
 }
 
 .line-desk-list-actions-content {
   margin-block-start: 8px;
 }
+
+.line-desk-list-actions-content[hidden] { display: none; }
 
 .line-desk-results-body {
   padding: 8px;

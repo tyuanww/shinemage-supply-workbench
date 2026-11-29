@@ -102,10 +102,12 @@ export async function checkFactoryLinkBoard({ reviewer, openAdmin, origin, out, 
   assert.equal(await admin.getByRole('link', { name: 'SC06 在途 · 第 121 行', exact: true }).getAttribute('href'), '/imports/sc06-active');
   assert.equal(await admin.getByRole('link', { name: '查看目标订单行', exact: true }).getAttribute('href'), '/lines/hz09-line-1');
   const raw = admin.getByText(/^修改前 /u);
+  const rawDisclosure = admin.getByRole('button', { name: '查看原始变更', exact: true });
   assert.equal(await raw.isVisible(), false);
-  await admin.getByText('查看原始变更', { exact: true }).press('Enter');
+  await rawDisclosure.press('Enter');
   await raw.waitFor();
-  await admin.getByText('查看原始变更', { exact: true }).press('Enter');
+  await rawDisclosure.press('Space');
+  await raw.waitFor({ state: 'hidden' });
   await admin.screenshot({ path: join(out, 'factory-link-reason-audit.png'), animations: 'disabled' });
   await admin.goBack();
   const adminPanel = admin.getByRole('main');

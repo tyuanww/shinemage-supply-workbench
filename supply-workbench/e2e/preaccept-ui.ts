@@ -642,6 +642,7 @@ async function checkLineColumns(page: Page) {
   const phaseHeader = page.getByRole('columnheader', { name: '阶段', exact: true }).first();
   const dueHeader = page.getByRole('columnheader', { name: '到货', exact: true });
   const display = page.getByRole('button', { name: '显示设置', exact: true });
+  const listActions = page.getByRole('button', { name: '清单操作', exact: true });
   const menu = page.getByRole('menu', { name: '显示设置', exact: true });
   const exportLink = page.getByRole('link', { name: '导出 Excel', exact: true });
   const mobile = [];
@@ -649,7 +650,8 @@ async function checkLineColumns(page: Page) {
     await page.setViewportSize({ width, height: 720 });
     await phaseHeader.waitFor();
     await dueHeader.waitFor({ state: width > 340 ? 'visible' : 'hidden' });
-    if (await display.isHidden()) await page.getByText('清单操作', { exact: true }).press('Enter');
+    await listActions.waitFor();
+    if (await listActions.getAttribute('aria-expanded') === 'false') await listActions.press('Enter');
     await display.click();
     await menu.getByRole('menuitemradio', { name: '舒适', exact: true }).waitFor();
     assert.equal(await menu.getByRole('menuitemcheckbox').count(), 0, `${width} 像素手机显示菜单使用固定列`);
@@ -662,6 +664,7 @@ async function checkLineColumns(page: Page) {
   }
 
   await page.setViewportSize({ width: 768, height: 720 });
+  await listActions.waitFor({ state: 'hidden' });
   await display.press('ArrowDown');
   const phase = menu.getByRole('menuitemcheckbox', { name: '阶段', exact: true });
   await phase.waitFor();

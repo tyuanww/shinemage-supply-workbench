@@ -2,7 +2,7 @@ import { IMPORT_RETURN_PARAM, importFollowUpCandidate } from '../../../features/
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Button, Tag } from 'antd';
 import { Check, ChevronDown, Download, SlidersHorizontal } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { LINE_DESK_PINNED_KEY } from '@sw/domain';
 import { clearOrderLensParams, DELIVERY_QUERY_PARAM, deskAddress, exportAddress, importBatchOf, lineTableLayout, readDesk, renderedLineColumns, type LineDeskView } from '../../../features/follow-up/index.js';
 import { useShellViewport } from '../../../features/shell/index.js';
@@ -163,11 +163,19 @@ export function LineViewBar(props: ViewBarProps): ReactNode {
   return <div className="line-desk-view-bar">
     {isPhone ? <>
       {props.summary}
-      <details className="line-desk-list-actions">
-        <summary className="line-desk-secondary-action">清单操作 <ChevronDown size={15} aria-hidden="true" /></summary>
-        <div className="line-desk-view-bar line-desk-list-actions-content">{views}{tools}</div>
-      </details>
+      <PhoneListActions>{views}{tools}</PhoneListActions>
     </> : <>{views}{props.summary}{tools}</>}
+  </div>;
+}
+
+function PhoneListActions({ children }: { readonly children: ReactNode }) {
+  const id = useId();
+  const [isOpen, setOpen] = useState(false);
+  return <div className="line-desk-list-actions" data-open={isOpen}>
+    <Button className="line-desk-secondary-action" aria-expanded={isOpen} aria-controls={id} onClick={() => setOpen((value) => !value)}>
+      清单操作 <ChevronDown size={15} aria-hidden="true" />
+    </Button>
+    <div id={id} className="line-desk-view-bar line-desk-list-actions-content" hidden={!isOpen}>{children}</div>
   </div>;
 }
 
