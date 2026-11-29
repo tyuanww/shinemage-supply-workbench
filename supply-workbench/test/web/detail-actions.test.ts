@@ -42,7 +42,7 @@ it('关闭或取消不再给出确认日和作废，已收货仍可以改确认�
   expect(voidableShipments('cancelled', [live])).toEqual([]);
   expect(voidableShipments('received', [live])).toEqual([live]);
   expect(actionsOf(boardItem('received')).map((action) => action.label)).toContain('改确认日');
-  const page = readFileSync(new URL('../../apps/web/src/pages/lines/detail/LineDetailPage.tsx', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../../apps/web/src/pages/lines/detail/batch-detail.tsx', import.meta.url), 'utf8');
   expect(page.includes('showsRecordEdits')).toBe(true);
   expect(page.includes('FulfillmentRecords')).toBe(true);
 });
@@ -82,10 +82,11 @@ it('有到仓凭据查看权限的采购，关闭批次后仍能追溯实收', (
   if (!isRecord(router) || !('MemoryRouter' in router) || !isCreator(react)) throw new Error('web 路由模块不齐');
   const render = (canViewArrival: boolean) => markup(router.MemoryRouter, {
     children: react.createElement(FulfillmentRecords, {
-      batch, canEdit: false, canViewArrival, onReload: () => undefined, onVerify: () => undefined,
+      batch, actorNames: new Map([['buyer', '采购甲']]), canEdit: false, canViewArrival, onReload: () => undefined, onVerify: () => undefined,
     }),
   });
   expect(render(true)).toContain('href="/lines?arrival=arrival-1"');
+  expect(render(true)).toContain('采购甲');
   expect(render(false)).not.toContain('查看到仓凭据');
 });
 

@@ -10,6 +10,7 @@ const WEB_ROOT = fileURLToPath(new URL('../../apps/web', import.meta.url));
 const requireWeb = createRequire(new URL('../../apps/web/package.json', import.meta.url));
 
 const adminKitNativeTags = new Map<string, readonly string[]>([
+  ['src/pages/lines/list/line-filters.tsx', ['form', 'input']],
   ['src/pages/products/ProductCreatePage.tsx', ['h1', 'h2', 'button', 'form', 'input']],
   ['src/pages/products/product-create-media.tsx', ['h2', 'button', 'input']],
   ['src/pages/products/product-packaging-gallery.tsx', ['button']],

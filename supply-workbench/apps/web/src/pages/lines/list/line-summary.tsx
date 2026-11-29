@@ -1,10 +1,10 @@
 import { DownOutlined } from '@ant-design/icons';
-import { Alert, Button, Flex, Typography } from 'antd';
+import { Alert, Button } from 'antd';
 import { lineStageText, type LineStage } from '@sw/domain';
 import type { LineSummary } from '@sw/contracts';
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { MetricStrip, StackedBarChart, type MetricTone } from '../../../shared/ui/analytics.js';
-import { fontSize, space } from '../../../theme/tokens.js';
+import { space } from '../../../theme/tokens.js';
 import { useLineSummary } from './use-line-summary.js';
 
 const STAGE_TONE: Record<LineStage, MetricTone> = {
@@ -17,10 +17,11 @@ const STAGE_TONE: Record<LineStage, MetricTone> = {
   cancelled: 'neutral',
 };
 
-export function LineResultSummary({ query, reload, total }: {
+export function LineResultSummary({ query, reload, total, children }: {
   readonly query: string;
   readonly reload: number;
   readonly total: number | null;
+  readonly children: (summary: ReactNode) => ReactNode;
 }) {
   const [openQuery, setOpenQuery] = useState<string | null>(null);
   if (openQuery !== null && openQuery !== query) setOpenQuery(null);
@@ -28,8 +29,8 @@ export function LineResultSummary({ query, reload, total }: {
   const summaryId = useId();
   return (
     <>
-      <Flex align="center" justify="space-between" wrap gap={space[1]} style={{ minHeight: 32, paddingInline: space[1] }}>
-        <Typography.Text type="secondary" role="status" style={{ fontSize: fontSize.meta }}>{total === null ? '' : `共 ${total} 行`}</Typography.Text>
+      {children(<div className="line-desk-summary-tools">
+        <span className="line-desk-result-count" role="status">{total === null ? '' : `共 ${total.toLocaleString('zh-CN')} 行`}</span>
         <Button
           type="text"
           size="small"
@@ -41,8 +42,8 @@ export function LineResultSummary({ query, reload, total }: {
         >
           筛选结果概览
         </Button>
-      </Flex>
-      <div id={summaryId} hidden={!isOpen}>
+      </div>)}
+      <div className="line-desk-summary" id={summaryId} hidden={!isOpen}>
         {isOpen ? <SummaryBody query={query} reload={reload} /> : null}
       </div>
     </>

@@ -8,6 +8,7 @@ import { deliveryRiskReasons } from '../../apps/web/src/features/follow-up/line-
 import { followUpAddress, followUpParams } from '../../apps/web/src/features/follow-up/line-list/follow-up-address.js';
 import { followUpFeishuReturn } from '../../apps/web/src/features/follow-up/line-list/follow-up-login.js';
 import { arrivalEvidenceLink, readLineDetailBack } from '../../apps/web/src/pages/lines/detail/desk-navigation.js';
+import { readLineDeskBackId } from '../../apps/web/src/pages/lines/list/desk-return-focus.js';
 import { clearFiltersAddress, saveAddress, viewAddress } from '../../apps/web/src/pages/lines/list/view-bar.js';
 
 describe('跟进中心订单查法', () => {
@@ -85,6 +86,19 @@ describe('跟进中心订单查法', () => {
     const back = readLineDetailBack({ lineId: 'manual', params: new URLSearchParams(),
       state: { lineDeskSearch: search }, canReadDashboard: false, canReadImports: true });
     expect(back).toEqual({ to: '/lines?' + new URLSearchParams(search), label: '返回跟进中心', state: { lineDeskFocus: 'manual' } });
+  });
+
+  it('浏览器后退只恢复当前历史项直接打开的订单行', () => {
+    const landed = { key: 'query-a', index: 3 };
+    const detail = { pathname: '/lines/manual', index: 4,
+      state: { lineDeskEntryKey: 'query-a', lineDeskOriginId: 'manual' } };
+    expect(readLineDeskBackId({ ...landed, departure: detail })).toBe('manual');
+    expect(readLineDeskBackId({ ...landed, departure: { ...detail, index: 2 } })).toBeNull();
+    expect(readLineDeskBackId({ ...landed, departure: { ...detail, index: 5 } })).toBeNull();
+    expect(readLineDeskBackId({ ...landed, key: 'query-b', departure: detail })).toBeNull();
+    expect(readLineDeskBackId({ ...landed, departure: { ...detail, pathname: '/products/manual' } })).toBeNull();
+    expect(readLineDeskBackId({ ...landed, departure: { ...detail, state: { lineDeskOriginId: 'manual' } } })).toBeNull();
+    expect(readLineDeskBackId({ ...landed, departure: undefined })).toBeNull();
   });
 
   it('明确的物料线、无效店铺及负责人筛选需要重新选择范围', () => {

@@ -1,11 +1,12 @@
 import { IMPORT_RETURN_PARAM, importFollowUpCandidate } from '../../../features/imports/index.js';
-import { Button, Checkbox, Popover, Tag } from 'antd';
-import type { CSSProperties, ReactNode } from 'react';
+import { CheckOutlined } from '@ant-design/icons';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import { Button, Popover, Tag } from 'antd';
+import type { ReactNode } from 'react';
 import { LINE_DESK_PINNED_KEY } from '@sw/domain';
 import { clearOrderLensParams, DELIVERY_QUERY_PARAM, deskAddress, exportAddress, importBatchOf, lineTableLayout, readDesk, renderedLineColumns, type LineDeskView } from '../../../features/follow-up/index.js';
 import { useShellViewport } from '../../../features/shell/index.js';
 import { ViewSwitch } from '../../../shared/ui/view-switch.js';
-import { bg, radiusCard, space } from '../../../theme/tokens.js';
 import { saveCurrent } from './actions.js';
 import { retainImportViewFilters } from './import-scope-query.js';
 import { SaveViewButton } from './SaveViewButton.js';
@@ -31,6 +32,7 @@ export type ViewBarProps = {
   readonly hiddenKeys: readonly string[];
   readonly setMessage: (message: string) => void;
   readonly setParams: SearchWriter;
+  readonly summary?: ReactNode;
 };
 
 const DENSITY_PARAM = 'density';
@@ -144,92 +146,42 @@ export function LineViewBar(props: ViewBarProps): ReactNode {
   const selected = selectedViewOf({ search: props.search, views: props.views });
   const isModified = isViewModified({ search: props.search, view: selected });
   const viewport = useShellViewport();
-  const shown = shownColumns(props, viewport);
-  const isPhone = viewport.band === 'phone';
-  const actions = <>
-    {selected === undefined || !isModified ? null : <ModifiedActions search={props.search} view={selected} setParams={props.setParams} />}
-    {selected === undefined ? null : <Button onClick={() => props.setParams(clearFiltersAddress(props.search))}>退出视图</Button>}
-    <SaveViewButton isDisabled={props.userId === ''} onSave={(label) => saveAsView(props, label)} />
-  </>;
-  if (isPhone) {
-    return (
-      <div style={phoneViewRowStyle()}>
-        <ViewPicker search={props.search} views={props.views} setParams={props.setParams} />
-        <div style={phoneActionsStyle()}>
-          <div role="group" aria-label="视图操作" style={viewClusterStyle()}>
-            {actions}
-          </div>
-          <DisplayControl shown={shown} density={props.density} query={props.query} search={props.search} setParams={props.setParams} />
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div style={viewRowStyle()}>
-      <div style={viewClusterStyle()}>
-        <ViewPicker search={props.search} views={props.views} setParams={props.setParams} />
-        {actions}
-      </div>
-      <div role="group" aria-label="列表工具" style={viewRightStyle()}>
-        <ColumnControl columns={props.columns} hiddenKeys={props.hiddenKeys} search={props.search} setParams={props.setParams} />
-        <DensityControl density={props.density} search={props.search} setParams={props.setParams} />
-        <Button href={exportAddress({ query: props.query, columns: shown })}>导出 Excel</Button>
-      </div>
-    </div>
-  );
-}
-
-function shownColumns(props: ViewBarProps, viewport: { readonly band: string; readonly isNarrow: boolean }) {
-  return renderedLineColumns({
+  const shown = renderedLineColumns({
     columns: props.columns,
     hiddenKeys: props.hiddenKeys,
     layout: lineTableLayout(viewport),
   });
+  const display = <>
+    <DensityControl density={props.density} search={props.search} setParams={props.setParams} />
+    <Button href={exportAddress({ query: props.query, columns: shown })}>导出 Excel</Button>
+  </>;
+  return <div className="line-desk-view-bar">
+    <ViewPicker search={props.search} views={props.views} setParams={props.setParams} />
+    <div className="line-desk-view-actions" role="group" aria-label="视图操作">
+      {selected === undefined || !isModified ? null : <ModifiedActions search={props.search} view={selected} setParams={props.setParams} />}
+      {selected === undefined ? null : <Button onClick={() => props.setParams(clearFiltersAddress(props.search))}>退出视图</Button>}
+      <SaveViewButton isDisabled={props.userId === ''} onSave={(label) => saveAsView(props, label)} />
+    </div>
+    {props.summary}
+    <div className="line-desk-view-tools" role="group" aria-label="列表工具">
+      {viewport.band === 'phone' ? <DisplayControl>{display}</DisplayControl> : <>
+        <ColumnControl columns={props.columns} hiddenKeys={props.hiddenKeys} search={props.search} setParams={props.setParams} />
+        {display}
+      </>}
+    </div>
+  </div>;
 }
 
-function DisplayControl(props: {
-  readonly shown: readonly ColumnView[];
-  readonly density: Density;
-  readonly query: string;
-  readonly search: string;
-  readonly setParams: SearchWriter;
-}): ReactNode {
+function DisplayControl({ children }: { readonly children: ReactNode }): ReactNode {
   return (
     <Popover
       trigger="click"
       placement="bottomRight"
-      content={<DisplayMenu {...props} />}
+      content={<div className="line-desk-display-panel">{children}</div>}
     >
       <Button>显示</Button>
     </Popover>
   );
-}
-
-function DisplayMenu(props: {
-  readonly shown: readonly ColumnView[];
-  readonly density: Density;
-  readonly query: string;
-  readonly search: string;
-  readonly setParams: SearchWriter;
-}): ReactNode {
-  return (
-    <div style={displayMenuStyle()}>
-      <DensityControl density={props.density} search={props.search} setParams={props.setParams} />
-      <Button href={exportAddress({ query: props.query, columns: props.shown })}>导出 Excel</Button>
-    </div>
-  );
-}
-
-function phoneViewRowStyle(): CSSProperties {
-  return { display: 'flex', flexDirection: 'column', gap: space[1], minHeight: 72 };
-}
-
-function phoneActionsStyle(): CSSProperties {
-  return { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: space[1] };
-}
-
-function displayMenuStyle(): CSSProperties {
-  return { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: space[2], padding: space[2], background: bg.surface, borderRadius: radiusCard };
 }
 
 function ViewPicker(props: {
@@ -239,7 +191,7 @@ function ViewPicker(props: {
 }): ReactNode {
   const selected = selectedViewOf({ search: props.search, views: props.views });
   return (
-    <div style={{ maxWidth: '100%', overflowX: 'auto' }}>
+    <div className="line-desk-view-picker">
       <ViewSwitch
         aria-label="常用视图"
         options={props.views.map((view) => ({ label: view.label, value: view.id }))}
@@ -275,31 +227,29 @@ function saveAsView(props: Pick<ViewBarProps, 'search' | 'userId' | 'setMessage'
 }
 
 function ColumnControl(props: { readonly columns: readonly ColumnView[]; readonly hiddenKeys: readonly string[]; readonly search: string; readonly setParams: SearchWriter }): ReactNode {
-  return (
-    <Popover
-      trigger="click"
-      placement="bottomRight"
-      content={<ColumnMenu columns={props.columns} hiddenKeys={props.hiddenKeys} search={props.search} setParams={props.setParams} />}
-    >
-      <Button>列</Button>
-    </Popover>
-  );
-}
-
-function ColumnMenu(props: { readonly columns: readonly ColumnView[]; readonly hiddenKeys: readonly string[]; readonly search: string; readonly setParams: SearchWriter }): ReactNode {
   const hidden = new Set(props.hiddenKeys);
   return (
-    <div style={columnMenuStyle()}>
-      {hideableColumns(props.columns).map((column) => (
-        <Checkbox
-          key={column.key}
-          checked={!hidden.has(column.key)}
-          onChange={() => props.setParams(toggleColumn({ search: props.search, hiddenKeys: props.hiddenKeys, key: column.key }))}
-        >
-          {column.title}
-        </Checkbox>
-      ))}
-    </div>
+    <DropdownMenu.Root modal={false}>
+      <DropdownMenu.Trigger asChild><Button>列</Button></DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content className="line-desk-column-menu" align="end" sideOffset={4} collisionPadding={8} loop>
+          {hideableColumns(props.columns).map((column) => (
+            <DropdownMenu.CheckboxItem
+              className="line-desk-column-menu-item"
+              key={column.key}
+              checked={!hidden.has(column.key)}
+              onSelect={(event) => event.preventDefault()}
+              onCheckedChange={() => props.setParams(toggleColumn({ search: props.search, hiddenKeys: props.hiddenKeys, key: column.key }))}
+            >
+              <span className="line-desk-column-menu-indicator" aria-hidden="true">
+                <DropdownMenu.ItemIndicator><CheckOutlined /></DropdownMenu.ItemIndicator>
+              </span>
+              {column.title}
+            </DropdownMenu.CheckboxItem>
+          ))}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   );
 }
 
@@ -318,20 +268,4 @@ function copyParam(input: { readonly from: URLSearchParams; readonly to: URLSear
   const value = input.from.get(input.key);
   if (value === null) input.to.delete(input.key);
   else input.to.set(input.key, value);
-}
-
-function viewRowStyle(): CSSProperties {
-  return { display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: space[1], minHeight: 40 };
-}
-
-function viewClusterStyle(): CSSProperties {
-  return { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: space[1], minWidth: 0 };
-}
-
-function viewRightStyle(): CSSProperties {
-  return { display: 'flex', alignItems: 'center', gap: space[1], marginLeft: 'auto' };
-}
-
-function columnMenuStyle(): CSSProperties {
-  return { display: 'flex', flexDirection: 'column', gap: space[1], padding: space[2], background: bg.surface, borderRadius: radiusCard };
 }

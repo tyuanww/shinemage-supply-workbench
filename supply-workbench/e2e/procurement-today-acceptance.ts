@@ -529,8 +529,7 @@ export async function checkKeyboardReceipt({ page, origin, out }: {
   const dialog = page.getByRole('dialog').filter({ hasText: 'HZ09-0501' });
   await dialog.getByText(/待收 18,000 件 · 实收 12,000 件/).waitFor();
   await dialog.getByRole('link', { name: '核对本批记录', exact: true }).click();
-  await page.getByText('未发 0 件 · 待收 18,000 件 · 实收 12,000 件', { exact: true }).waitFor();
-  await page.getByText(/实收登记.*12,000 件.*合成收货单 A/).waitFor();
+  await checkReceiptDetail(page, { inTransit: '18,000 件', received: '12,000 件', recordQuantity: '12,000 件', evidence: partial });
   await page.screenshot({ path: join(out, 'procurement-partial-receipt.png'), animations: 'disabled' });
   await page.getByRole('link', { name: '返回在途待收', exact: true }).click();
   await page.getByRole('tab', { name: '在途待收', selected: true }).waitFor();
@@ -546,9 +545,23 @@ export async function checkKeyboardReceipt({ page, origin, out }: {
   await page.getByRole('heading', { name: '待收批次', exact: true }).or(page.getByText('当前没有在途待收批次。', { exact: true })).waitFor();
   assert.equal(await batchButton.count(), 0);
   await page.goto(new URL('/lines/hz09-line-501?focusBatch=' + batch, origin).href);
-  await page.getByText('未发 0 件 · 待收 0 件 · 实收 30,000 件', { exact: true }).waitFor();
-  await page.getByText(/实收登记.*18,000 件.*合成收货单 B/).waitFor();
+  await checkReceiptDetail(page, { inTransit: '0 件', received: '30,000 件', recordQuantity: '18,000 件', evidence: remaining });
   return { po: 'HZ09-0501', keyboard: ['ArrowDown', 'r'], received: [12_000, 30_000], inTransit: [18_000, 0], evidence: [partial, remaining] };
+}
+
+async function checkReceiptDetail(page: Page, { inTransit, received, recordQuantity, evidence }: {
+  readonly inTransit: string;
+  readonly received: string;
+  readonly recordQuantity: string;
+  readonly evidence: string;
+}) {
+  const activeBatch = page.getByRole('region', { name: '批次', exact: true }).locator('li[tabindex="-1"]');
+  for (const [label, text] of [['未发', '0 件'], ['在途待收', inTransit], ['实收', received]] as const) {
+    await activeBatch.locator('dl > div').filter({ has: page.getByText(label, { exact: true }) }).getByText(text, { exact: true }).waitFor();
+  }
+  const record = activeBatch.locator('ol > li').filter({ has: page.getByText(evidence, { exact: true }) });
+  await record.getByText('实收登记', { exact: true }).waitFor();
+  await record.getByText(recordQuantity, { exact: true }).waitFor();
 }
 
 async function recordKeyboardReceipt(page: Page, { before, recv, evidence }: { readonly before: number; readonly recv: number; readonly evidence: string }) {
