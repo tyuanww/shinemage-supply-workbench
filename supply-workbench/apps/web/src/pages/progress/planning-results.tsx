@@ -5,6 +5,7 @@ import type { OrderLineDetail, OrderLineRow } from '@sw/contracts';
 import type { LocalDate } from '@sw/domain';
 import type { ScheduleQuery, ScheduleWindow } from '../../features/progress/index.js';
 import { workItemStatusLabel } from '../../features/today/index.js';
+import { PLANNER_SHEET_HISTORY } from '../../features/imports/index.js';
 import { useCan } from '../../shared/actor.js';
 import { ViewSwitch } from '../../shared/ui/view-switch.js';
 import { space } from '../../theme/tokens.js';
@@ -124,7 +125,7 @@ function PlanningEmpty({ keyword, lookup, clear, query, onClearStatus, weeklyBuc
     description = '没有找到匹配的排期。可检查关键词或日期。';
     action = clearFilters;
   } else if (canReadImports) {
-    action = <Button href="/imports">去导入排期里程碑</Button>;
+    action = <Button href={PLANNER_SHEET_HISTORY}>查看排产作业表来源</Button>;
   }
   return <Empty className="planning-empty" image={Empty.PRESENTED_IMAGE_SIMPLE} description={description}>{action}</Empty>;
 }

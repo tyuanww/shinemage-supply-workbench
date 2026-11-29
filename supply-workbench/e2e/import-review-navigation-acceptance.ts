@@ -17,7 +17,7 @@ const REVIEW_DESTINATIONS = [
 const HISTORY_PATH = '/imports?template=po-master-v1&status=committed';
 const EMPTY_SCHEDULE = '/progress?view=schedule&scale=month&from=2030-01-01';
 const SCHEDULE_EMPTY_TEXT = '当前店铺和日期内暂无排期。可切换店铺或日期。';
-const SCHEDULE_IMPORT_LINK = '去导入排期里程碑';
+const SCHEDULE_IMPORT_LINK = '查看排产作业表来源';
 const WORKBOOK = 'po-master-procurement.xlsx';
 const SETTINGS_LABEL = '系统设置';
 const SEARCH_LABEL = '搜索单号、品名、供应商';
@@ -505,7 +505,7 @@ async function checkEmptySchedule(page: Page, origin: URL, canReadImports: boole
   const link = results.getByRole('link', { name: SCHEDULE_IMPORT_LINK, exact: true });
   if (canReadImports) {
     await link.waitFor();
-    assert.equal(await link.getAttribute('href'), '/imports');
+    assert.equal(await link.getAttribute('href'), '/imports?view=history&template=planner-sheet-v1&status=committed');
   } else {
     assert.equal(await page.getByRole('link', { name: SCHEDULE_IMPORT_LINK, exact: true }).count(), 0);
   }

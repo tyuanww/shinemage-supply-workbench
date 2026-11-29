@@ -32,9 +32,11 @@ type DetectLoad =
 
 export function ImportCenter() {
   const canImport = useCanWrite('imports.write');
+  const { search } = useLocation();
+  const historyOnly = new URLSearchParams(search).get('view') === 'history';
   return (
     <WorkbenchPage title="数据接入">
-      {canImport ? <ImportUploadForm /> : null}
+      {canImport && !historyOnly ? <ImportUploadForm /> : null}
       <ImportBatchHistory />
     </WorkbenchPage>
   );
