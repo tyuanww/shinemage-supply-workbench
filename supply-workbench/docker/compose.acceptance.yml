@@ -20,6 +20,7 @@ services:
       UPLOAD_DIR: /data/uploads
       TZ_BUSINESS: Asia/Shanghai
       SERVE_WEB_DIR: /app/apps/web/dist/app
+      WORKBENCH_ACCEPTANCE_LABEL: enabled
   backup:
     environment:
       PGPASSWORD: "${SUPPLY_ACCEPTANCE_DB_PASSWORD:?Set the acceptance database password}"

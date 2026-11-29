@@ -153,6 +153,7 @@ async function httpApp({ config, db, api }: { readonly config: ReturnType<typeof
       registerSearchRoutes(server, search);
     },
     ...(config.SERVE_WEB_DIR === undefined ? {} : { serveWebDir: config.SERVE_WEB_DIR }),
+    acceptanceWebLabel: config.WORKBENCH_ACCEPTANCE_LABEL === 'enabled',
   });
 }
 

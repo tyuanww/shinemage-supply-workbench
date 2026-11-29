@@ -19,6 +19,12 @@ it('在配置边界拒绝非法业务时区', () => {
   expect(() => loadConfig(env({ TZ_BUSINESS: 'Mars/Phobos' }))).toThrow(/时区|time zone|timezone/i);
 });
 
+it('仅在显式启用时配置测试环境标识', () => {
+  expect(loadConfig(env()).WORKBENCH_ACCEPTANCE_LABEL).toBe('disabled');
+  expect(loadConfig(env({ WORKBENCH_ACCEPTANCE_LABEL: 'enabled' })).WORKBENCH_ACCEPTANCE_LABEL).toBe('enabled');
+  expect(() => loadConfig(env({ WORKBENCH_ACCEPTANCE_LABEL: 'true' }))).toThrow(/enabled|disabled/);
+});
+
 it('partial coverage 配置必须同时有长密钥和 issuer allowlist', () => {
   expect(() => loadConfig(env({ IMPORT_COVERAGE_HMAC_SECRET: 'short', IMPORT_COVERAGE_ALLOWED_ISSUERS: 'factory-sync' }))).toThrow(/HMAC|32/);
   expect(() => loadConfig(env({ IMPORT_COVERAGE_HMAC_SECRET: SECRET }))).toThrow(/issuer|allowlist/i);

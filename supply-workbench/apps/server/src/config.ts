@@ -26,6 +26,7 @@ const shared = {
   WEEKLY_REPORT_CRON: z.string().optional(),
   DEVELOPMENT_SCHEDULE_DIR: z.string().optional(),
   SERVE_WEB_DIR: z.string().optional(),
+  WORKBENCH_ACCEPTANCE_LABEL: z.enum(['enabled', 'disabled']).default('disabled'),
 };
 
 const base = z.object(shared);
