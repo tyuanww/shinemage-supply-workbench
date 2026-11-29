@@ -867,6 +867,7 @@ export async function checkOrderLineNote({ page, manager, origin, out }: Scenari
   assert.equal(await textbox.inputValue(), '', '切换到物料后不应带入成品订单行的草稿');
   await page.getByRole('link', { name: '返回原订单', exact: true }).click();
   await page.waitForURL(mobileOrder.href);
+  await material.and(page.locator('a:focus')).waitFor();
   await page.getByRole('link', { name: '返回按店铺交付', exact: true }).click();
   await page.waitForURL(mobileProgress);
   await mobileProduct.and(page.locator('a:focus')).waitFor();

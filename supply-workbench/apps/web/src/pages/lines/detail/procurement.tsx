@@ -84,12 +84,13 @@ function RelatedProcurementLines({ lines, section }: {
   const query = procurementDetailQuery(params);
   const scoped = procurementImportQuery({ query, params, batch });
   const returnState = procurementReturnState({ params, state: location.state, isImportMember });
+  const shouldReturnToOrder = batch !== undefined || params.has('backToDelivery') || params.has('backToProgress');
   return (
     <ul>{lines.map((line) => {
       const isMember = members.has(line.id);
       const href = followUpAddress(`/lines/${encodeURIComponent(line.id)}`, isMember ? scoped : query);
       const { id, state: focus } = detailFocusLink(source, relatedOrderFocusLink(line.id));
-      const originState = isMember ? undefined : relatedOrderState(location, batch === undefined ? undefined : focus);
+      const originState = isMember ? undefined : relatedOrderState(location, shouldReturnToOrder ? focus : undefined);
       const state = detailDepartureState(originState ?? returnState, focus.detailOrigin);
       return <li key={line.id}>
         <Link to={href} state={state} id={id}>{relatedLineLabel(line)}</Link>
