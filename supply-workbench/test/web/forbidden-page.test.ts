@@ -48,6 +48,29 @@ it.each([
   expect(html).not.toContain('aria-label="管理视图"');
 });
 
+it.each(['buyer', 'admin'] satisfies Role[])('%s 的产品档案为下钻按钮，只列出两个浏览入口', (role) => {
+  const root = mainNavigation(render('/lines', [role]));
+  expect(root).toMatch(/<button[^>]*aria-label="产品档案"/);
+  expect(root).not.toContain('href="/products?view=showcase"');
+  const group = mainNavigation(render('/products', [role]));
+  expect(group).toContain('aria-label="返回主导航"');
+  expect([...group.matchAll(/<a[^>]*aria-label="([^"]+)"/g)].map(([, label]) => label)).toEqual(['橱窗', '档案列表']);
+});
+
+it.each([
+  { path: '/products', current: '档案列表', search: 'view=table' },
+  { path: '/products?view=table', current: '档案列表', search: 'view=table' },
+  { path: '/products?view=showcase', current: '橱窗', search: 'view=showcase' },
+  { path: '/products/id?view=showcase&card=stock', current: '档案列表', search: 'view=table' },
+  { path: '/products/id?card=stock', state: { catalogSearch: '?view=showcase&q=abc&page=2' }, current: '橱窗', search: 'q=abc&amp;page=2&amp;view=showcase' },
+])('$path 的产品侧栏标记 $current，详情沿用来源筛选', ({ path, state, current, search }) => {
+  const nav = mainNavigation(render({ path, state }, ['buyer']));
+  const selected = nav.match(/<a[^>]*aria-current="page"[^>]*>/)?.[0];
+  expect(selected).toContain(`aria-label="${current}"`);
+  expect(selected).toContain(`href="/products?${search}"`);
+  expect(nav.match(/aria-current="page"/g)).toHaveLength(1);
+});
+
 it.each([
   ['/home', ['首页']],
   ['/today?view=arrivals', ['今日事项', '在途待收']],
@@ -59,7 +82,8 @@ it.each([
   ['/progress?view=development&lens=risk', ['计划与新品', '新品开发']],
   ['/lines', ['跟进中心']],
   ['/lines/id', ['跟进中心', '订单行详情']],
-  ['/products', ['产品档案']],
+  ['/products', ['产品档案', '档案列表']],
+  ['/products?view=showcase', ['产品档案', '橱窗']],
   ['/products/id?card=stock', ['产品档案', '产品详情', '库存']],
   ['/imports/id', ['导入与审核', '导入中心', '导入批次']],
   ['/master?tab=unlinked&scope=active', ['导入与审核', '当前关联诊断']],
@@ -105,8 +129,17 @@ it.each<{ path: string; role: Role; state?: unknown; current: string; links: rea
   { path: '/lines/id#follow-up?backToDelivery=store%3Ddafuyan%26page%3D2%26riskLine%3Did', role: 'buyer', current: '订单行详情', links: [
     ['跟进中心', '/lines?store=dafuyan&page=2&riskLine=id&lens=delivery'],
   ] },
+  { path: '/products?q=abc&page=2&view=table', role: 'buyer', current: '档案列表', links: [
+    ['产品档案', '/products?q=abc&page=2&view=showcase'],
+  ] },
+  { path: '/products/id?card=stock', state: { catalogSearch: '?view=showcase&q=abc&page=2' }, role: 'buyer', current: '库存', links: [
+    ['产品档案', '/products?view=showcase&q=abc&page=2'], ['产品详情', '/products/id'],
+  ] },
   { path: '/products/id?card=stock', state: { catalogSearch: '?q=abc&view=table' }, role: 'buyer', current: '库存', links: [
     ['产品档案', '/products?q=abc&view=table'], ['产品详情', '/products/id'],
+  ] },
+  { path: '/products/id?card=stock&view=showcase', role: 'buyer', current: '库存', links: [
+    ['产品档案', '/products'], ['产品详情', '/products/id?view=showcase'],
   ] },
   { path: '/imports/id?historyStatus=committed&finishedPage=3', role: 'buyer', current: '导入批次', links: [
     ['导入中心', '/imports?historyStatus=committed'],
@@ -160,6 +193,10 @@ function render(input: string | { readonly path: string; readonly state: unknown
   const html = server.renderToStaticMarkup(react.createElement(router.MemoryRouter, { initialEntries: [entry], children: page }));
   if (typeof html !== 'string') throw new Error('没有渲染成字符串');
   return html;
+}
+
+function mainNavigation(html: string): string {
+  return html.match(/<nav[^>]*aria-label="主导航"[^>]*>.*?<\/nav>/s)?.[0] ?? '';
 }
 
 function isCreator(value: unknown): value is { createElement: (type: unknown, props: unknown) => unknown } {

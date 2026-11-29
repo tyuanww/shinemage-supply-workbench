@@ -49,18 +49,48 @@ it('库存和组成物料摘要不清采购筛选，全部渠道采购摘要恢�
   showDetail('stage=awaiting_date&scope=exact');
   click(button('工厂库存›暂无匹配记录'));
   expect(textOf('output')).toBe('stage=awaiting_date&scope=exact&card=stock');
-  clickTab('档案');
+  expect(document.activeElement).toBe(document.querySelector('[role="tab"][aria-selected="true"]'));
+  clickTab('档案总览');
   click(button('组成物料›暂无BOM'));
   expect(textOf('output')).toBe('stage=awaiting_date&scope=exact&card=materials');
-  clickTab('档案');
+  clickTab('档案总览');
   click(button('采购订单›全部渠道·0行'));
   expect(textOf('output')).toBe('card=purchases');
 });
 
 it('包装图已被隐藏与原档未附图使用不同提示', () => {
   showDetail('', { images: [{ id: 'hidden', slot: 'outer', fileId: 'existing', source: 'import', hidden: true }] });
-  const messages = [...document.querySelectorAll('[aria-label="包装图片"] figure')].map(figure => figure.textContent);
-  expect(messages).toEqual(['内包装原档未附图', '外包装暂无可见图片']);
+  expect(textOf('.dossier-gallery-display')).toBe('暂无包装图片');
+  expect(button('外包装暂无可见图片').disabled).toBe(true);
+  expect(button('内包装原档未附图').disabled).toBe(true);
+  expect(document.querySelector('img[src="/files/existing"]')).toBeNull();
+});
+
+it('默认显示外包装，可切换同槽照片并在槽位之间切换', () => {
+  showDetail('', { images: [
+    { id: 'inner', slot: 'inner', fileId: 'inner-photo', source: 'import', hidden: false },
+    { id: 'outer', slot: 'outer', fileId: 'outer-photo', source: 'import', hidden: false },
+    { id: 'outer2', slot: 'outer', fileId: 'outer-photo-2', source: 'import', hidden: false },
+  ] });
+  expect(button('外包装').getAttribute('aria-pressed')).toBe('true');
+  expect(document.querySelector('.dossier-gallery-display img')?.getAttribute('src')).toBe('/files/outer-photo');
+  const alternate = document.querySelector<HTMLButtonElement>('button[aria-label="外包装第 2 张"]');
+  if (alternate === null) throw new Error('没有备用外包装图');
+  click(alternate);
+  expect(document.querySelector('.dossier-gallery-display img')?.getAttribute('src')).toBe('/files/outer-photo-2');
+  const inner = button('内包装');
+  inner.focus();
+  click(inner);
+  expect(document.activeElement).toBe(inner);
+  expect(inner.getAttribute('aria-pressed')).toBe('true');
+  expect(document.querySelector('.dossier-gallery-display img')?.getAttribute('alt')).toBe('合成样品 · 内包装');
+});
+
+it('缺外包装时默认显示可见的内包装', () => {
+  showDetail('', { images: [{ id: 'inner', slot: 'inner', fileId: 'inner-photo', source: 'import', hidden: false }] });
+  expect(button('外包装原档未附图').disabled).toBe(true);
+  expect(button('内包装').getAttribute('aria-pressed')).toBe('true');
+  expect(document.querySelector('.dossier-gallery-display img')?.getAttribute('src')).toBe('/files/inner-photo');
 });
 
 it('缺子件编码先指引维护 BOM，保存期间保持编辑框并在成功后回读负责人', async () => {
@@ -115,7 +145,7 @@ function DetailHarness({ value }: { readonly value: ProductOverview }) {
   const [search, setParams] = useHostSearch();
   return element('div', { children: [
     element('output', { key: 'url', children: search.toString() }),
-    element(ProductDetailBody, { key: 'detail', id: 'a', overview: value, search,
+    element(ProductDetailBody, { key: 'detail', id: 'a', overview: value, search, onVersionRestored: () => {},
       patch: (params: Record<string, string | null>) => setParams(new URLSearchParams(writeUrlState(search.toString(), params))) }),
   ] });
 }

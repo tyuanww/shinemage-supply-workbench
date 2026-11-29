@@ -12,3 +12,5 @@ export type { PurchaseLine } from './purchases.js';
 export { spuGroupName, spuKey, UNFILED_FILING_NAME } from './spu.js';
 export { resolveFactoryStock } from './stock.js';
 export type { FactoryStock, StockRow } from './stock.js';
+export { PRODUCT_VERSION_SOURCES } from './version.js';
+export type { ProductVersionDetail, ProductVersionImage, ProductVersionList, ProductVersionSnapshot, ProductVersionSource, ProductVersionSummary, StoredProductVersionSnapshot } from './version.js';

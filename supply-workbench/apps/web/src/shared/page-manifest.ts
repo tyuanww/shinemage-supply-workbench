@@ -1,4 +1,4 @@
-export type PageGate = 'always' | 'oversight' | 'imports' | 'review' | 'admin';
+export type PageGate = 'always' | 'oversight' | 'imports' | 'review' | 'admin' | 'product-maintenance';
 
 export const SETTINGS_PATH = '/settings';
 

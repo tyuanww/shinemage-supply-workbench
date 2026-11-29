@@ -1,6 +1,6 @@
 import { productSection, productSectionLabels } from './product-section.js';
-import { Alert, Button, Descriptions, Empty, Flex, Image, Modal, Result, Select, Skeleton, Table, Typography, type RefSelectProps } from 'antd';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Alert, Button, Empty, Flex, Modal, Result, Select, Skeleton, Table, Typography, type RefSelectProps } from 'antd';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ProductDrillLink } from './product-journey.js';
 import {
   ProductMaterialsSchema,
@@ -11,7 +11,7 @@ import {
   type ProductPurchases,
   type ProductStock,
 } from '@sw/contracts';
-import { channelMatchLabel, imageSlotLabel, lineStageText } from '@sw/domain';
+import { channelMatchLabel, lineStageText } from '@sw/domain';
 import { useCan } from '../../shared/actor.js';
 import { apiGetWithSignal } from '../../shared/api/client.js';
 import { failureText, readFailureOf } from '../../shared/api/reads.js';
@@ -22,6 +22,8 @@ import { space } from '../../theme/tokens.js';
 import { ProductPurchaseDrawer, ProductPurchaseTrigger, useProductPurchaseSelection } from './ProductPurchaseDrawer.js';
 import { purchaseRecordParam } from './product-edit-url.js';
 import { OwnerNameForm } from './product-owner-editor.js';
+import { ProductPackagingGallery } from './product-packaging-gallery.js';
+import { ProductVersionHistory } from './ProductVersionHistory.js';
 
 type ProductPanelLoad<T> =
   | { readonly kind: 'loading' }
@@ -33,14 +35,23 @@ type ProductDetailInput = {
   readonly overview: ProductOverview;
   readonly search: URLSearchParams;
   readonly archiveRevision?: number;
+  readonly onVersionRestored: () => void;
   readonly patch: (params: Record<string, string | null>) => void;
 };
 
-export function ProductDetailBody({ id, overview, search, archiveRevision, patch }: ProductDetailInput) {
+export function ProductDetailBody({ id, overview, search, archiveRevision, onVersionRestored, patch }: ProductDetailInput) {
   const path = `/api/v1/products/${encodeURIComponent(id)}`;
+  const activeKey = productSection(search);
+  const tabs = useRef<HTMLDivElement>(null);
+  const focusSection = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusSection.current) return;
+    focusSection.current = false;
+    tabs.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+  }, [activeKey]);
   const openSection: ProductDetailInput['patch'] = params => {
+    focusSection.current = params.card !== activeKey;
     patch(params);
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('.dossier-detail [role="tab"][aria-selected="true"]')?.focus());
   };
   const items = [
     { key: 'archive', label: productSectionLabels.archive, children: <ArchivePanel overview={overview} patch={openSection} /> },
@@ -51,60 +62,70 @@ export function ProductDetailBody({ id, overview, search, archiveRevision, patch
     { key: 'materials', label: productSectionLabels.materials, children: <ProductPanel key={archiveRevision} path={`${path}/materials?owners=1`} schema={ProductMaterialsSchema}>
       {(materials) => <MaterialsPanel productId={id} materials={materials} />}
     </ProductPanel> },
+    { key: 'history', label: productSectionLabels.history, children: <ProductVersionHistory path={`${path}/versions`}
+      stock={overview.cards.stock} onShowStock={() => openSection({ card: 'stock' })} onRestored={onVersionRestored} /> },
   ];
-  const activeKey = productSection(search);
-  return <ContentTabs tabBarGutter={space[3]} aria-label="产品详情内容" destroyOnHidden items={items} activeKey={activeKey}
-    onChange={(key) => patch({ card: key === 'archive' ? null : key })} />;
+  return <div ref={tabs} className="dossier-detail-tabs">
+    <ContentTabs tabBarGutter={space[3]} aria-label="产品详情内容" destroyOnHidden items={items} activeKey={activeKey}
+      classNames={{ item: 'dossier-detail-tab', indicator: 'dossier-detail-tab-indicator' }}
+      onChange={(key) => patch({ card: key === 'archive' ? null : key })} />
+  </div>;
 }
 
 function ArchivePanel({ overview, patch }: Pick<ProductDetailInput, 'overview' | 'patch'>) {
-  const { purchases, stock, materials } = overview.cards;
+  return <div className="dossier-archive-overview">
+    <div className="dossier-archive-layout">
+      <ProductPackagingGallery overview={overview} />
+      <ProductArchiveInformation overview={overview} />
+    </div>
+    <ProductArchiveLinks cards={overview.cards} patch={patch} />
+  </div>;
+}
+
+function ProductArchiveLinks({ cards, patch }: { readonly cards: ProductOverview['cards']; readonly patch: ProductDetailInput['patch'] }) {
+  const { purchases, stock, materials } = cards;
   const total = Object.values(purchases.byStage).reduce((sum, n) => sum + n, 0);
   const entries = [
     { key: 'purchases', title: '采购订单', value: `全部渠道 · ${total} 行` },
     { key: 'stock', title: '工厂库存', value: stock.kind === 'linked' ? `${stock.rowCount} 行来源记录` : '暂无匹配记录' },
     { key: 'materials', title: '组成物料', value: materials.kind === 'no_bom' ? '暂无 BOM' : `${materials.partCount} 行子件` },
   ];
-  const product = overview.product;
-  const fields = [
-    { key: 'filingName', label: '备案名称', children: product.filingName.value ?? '待补充' },
-    { key: 'filingNo', label: '备案编号', children: product.filingNo.value ?? '待补充' },
-    { key: 'line', label: '产品线', children: product.productLine.value ?? '待补充' },
-    { key: 'size', label: '外包装尺寸（mm）', children: product.outerSize.value ?? '待补充' },
-  ];
-  return <>
-    <div className="dossier-archive-layout">
-      <PackagingImages overview={overview} />
-      <section aria-label="备案与包装">
-        <Typography.Title level={2}>备案与包装</Typography.Title>
-        <Descriptions size="small" column={1} items={fields} />
-      </section>
-    </div>
+  return <section aria-label="关联记录">
+    <Typography.Title level={2}>关联记录</Typography.Title>
     <div className="dossier-summary">{entries.map(item => <Button key={item.key} className="dossier-summary-link"
       onClick={() => patch(item.key === 'purchases' ? { card: item.key, scope: null, stage: null } : { card: item.key })}>
       <b>{item.title} ›</b><span>{item.value}</span>
     </Button>)}</div>
-  </>;
+  </section>;
 }
 
-function PackagingImages({ overview }: Pick<ProductDetailInput, 'overview'>) {
-  const visible = overview.images.filter((image) => !image.hidden);
-  return <section aria-label="包装图片">
-        <Typography.Title level={2}>包装图片</Typography.Title>
-        <div className="dossier-gallery">
-          {(['inner', 'outer'] as const).map(slot => {
-            const label = imageSlotLabel(slot);
-            const pictures = visible.filter(image => image.slot === slot);
-            const emptyText = overview.images.some(image => image.slot === slot && image.hidden) ? '暂无可见图片' : '原档未附图';
-            return <figure key={slot}>
-              <figcaption>{label}</figcaption>
-              {pictures.length === 0 ? <span className="dossier-note">{emptyText}</span> : pictures.map(image =>
-                <Image key={image.id} src={`/files/${image.fileId}`} alt={`${overview.product.skuName.value ?? '产品'} · ${label}`}
-                  width="100%" styles={{ image: { objectFit: 'contain' } }} />)}
-            </figure>;
-          })}
-        </div>
-      </section>;
+function ProductArchiveInformation({ overview }: { readonly overview: ProductOverview }) {
+  const { product, ownerName } = overview;
+  return <div className="dossier-archive-info">
+    <ProductFactGroup heading="备案资料" fields={[
+      { label: '备案名称', value: product.filingName.value },
+      { label: '备案编号', value: product.filingNo.value },
+      { label: '产品线', value: product.productLine.value },
+      { label: '项目推荐人', value: ownerName ?? null, missing: '未指定' },
+    ]} />
+    <ProductFactGroup heading="包装规格" fields={[
+      { label: '净含量', value: product.netContent.value },
+      { label: '箱规', value: product.casePack.value },
+      { label: '外包装尺寸（mm）', value: product.outerSize.value },
+    ]} />
+  </div>;
+}
+
+function ProductFactGroup({ heading, fields }: {
+  readonly heading: string;
+  readonly fields: readonly { readonly label: string; readonly value: string | null; readonly missing?: string }[];
+}) {
+  return <section aria-label={heading}>
+    <Typography.Title level={2}>{heading}</Typography.Title>
+    <dl>{fields.map(({ label, value, missing }) => <div key={label}>
+      <dt>{label}</dt><dd className={value === null ? 'dossier-note' : undefined}>{value ?? missing ?? '待补充'}</dd>
+    </div>)}</dl>
+  </section>;
 }
 
 export function productHeading(overview: ProductOverview | null): string {

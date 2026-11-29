@@ -6,6 +6,7 @@ import type { ProductQueries } from '../ports/product-queries.js';
 import type { UnitOfWork, UnitOfWorkStores } from '../ports/unit-of-work.js';
 import type {
   AddProductImageInput,
+  CreateProductInput,
   HideProductImageInput,
   ProductIdInput,
   ProductList,
@@ -35,6 +36,11 @@ export type GetProductStockDeps = Read;
 export type GetProductStock = (input: ProductIdInput, actor: Actor) => Promise<ProductStock>;
 export type GetProductMaterialsDeps = Read;
 export type GetProductMaterials = (input: ProductIdInput, actor: Actor) => Promise<ProductMaterials>;
+export type CreateProductDeps = Maintain & {
+  readonly files: FileStore;
+  readonly imageMime: (bytes: Uint8Array) => string | null;
+};
+export type CreateProduct = (input: CreateProductInput, actor: Actor) => Promise<{ readonly id: string }>;
 export type UpdateProductDeps = Maintain;
 export type UpdateProduct = (input: UpdateProductInput, actor: Actor) => Promise<{ readonly productId: string }>;
 export type AddProductImageDeps = Maintain & { readonly files: FileStore };

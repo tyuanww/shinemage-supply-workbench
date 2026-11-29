@@ -4,7 +4,7 @@ import { isScheduleRiskAddress } from '../features/progress/index.js';
 import { routeAccess, type NavRow } from '../features/shell/index.js';
 import { importCenterReturn } from '../pages/imports/ImportBatchPage.js';
 import { useOptionalLineDetailNavigation } from '../pages/lines/detail/desk-navigation.js';
-import { productCatalogReturn } from '../pages/products/ProductPages.js';
+import { productCatalogReturn, showcaseCatalogHref } from '../pages/products/product-catalog-url.js';
 import { purchaseRecordParam } from '../pages/products/product-edit-url.js';
 import { productSection } from '../pages/products/product-section.js';
 import { settingsSection } from '../pages/settings/settings-section.js';
@@ -125,7 +125,8 @@ function openPage(location: Pick<Location, 'pathname' | 'search'>, { roles, canS
 
 function parentTarget({ page, location, line }: TrailContext, fallback: string): Target | null {
   if (page.path === '/lines/:id' && fallback === '/lines') return lineParentTarget(line);
-  if (page.path === '/products/:id' && fallback === '/products') return productParentTarget(location);
+  if (page.path === '/products' && fallback === '/products') return { to: showcaseCatalogHref(location.search) };
+  if ((page.path === '/products/:id' || page.path === '/products/new') && fallback === '/products') return productParentTarget(location);
   if (page.path === '/imports/:id' && fallback === '/imports') return importParentTarget(location);
   return { to: fallback };
 }

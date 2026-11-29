@@ -1,9 +1,11 @@
 import { reportingContractExportNames } from './reporting-contract-exports.js';
 import { importContractExportNames } from './import-contract-exports.js';
+import { productVersionExportNames } from './product-version-export-names.js';
 
 export const contractExportNames = [
   ...importContractExportNames,
   ...reportingContractExportNames,
+  ...productVersionExportNames,
   'AuthMode',
   'AuthModeSchema',
   'AdoptShipmentRequest',
@@ -56,6 +58,10 @@ export const contractExportNames = [
   'CreateLineRequestSchema',
   'CreatePartyRequest',
   'CreatePartyRequestSchema',
+  'CreateProductRequest',
+  'CreateProductRequestSchema',
+  'CreateProductResponse',
+  'CreateProductResponseSchema',
   'CreateReceiptRequest',
   'CreateReceiptRequestSchema',
   'CreateShipmentRequest',

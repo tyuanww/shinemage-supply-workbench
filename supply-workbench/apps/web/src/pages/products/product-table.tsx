@@ -21,14 +21,14 @@ export const MAX_COLUMN_WIDTH = 480;
 export const KEYBOARD_RESIZE_STEP = space[3];
 
 export const PRODUCT_COLUMN_SPECS: readonly ProductColumnSpec[] = [
-  { key: 'skuName', title: '品名', width: 240, minWidth: 160, isPhoneHidden: false, cell: (item) => <ProductNamePreview item={item} /> },
-  { key: 'barcodeRaw', title: '条码', width: 160, minWidth: 120, isPhoneHidden: false, cell: (item, exactBarcode) => <ProductBarcode item={item} exactBarcode={exactBarcode} /> },
-  { key: 'filingName', title: '备案名', width: 200, minWidth: 120, isPhoneHidden: true, cell: (item) => filingText(item.filingName) },
-  { key: 'filingNo', title: '备案编号', width: 168, minWidth: 112, isPhoneHidden: true, cell: (item) => filingText(item.filingNo) },
-  { key: 'netContent', title: '净含量', width: 100, minWidth: 80, isPhoneHidden: true, cell: (item) => item.netContent ?? '—' },
-  { key: 'casePack', title: '箱规', width: 100, minWidth: 80, isPhoneHidden: true, cell: (item) => item.casePack ?? '—' },
-  { key: 'ownerName', title: '负责人', width: 128, minWidth: MIN_COLUMN_WIDTH, isPhoneHidden: true, cell: (item) => item.ownerName ?? '未指定' },
-  { key: 'spec', title: '规格', width: 96, minWidth: MIN_COLUMN_WIDTH, isPhoneHidden: true, cell: (item) => <ProductVariantTag isChannelVariant={item.isChannelVariant} /> },
+  { key: 'skuName', title: 'SKU 名称', width: 220, minWidth: 160, isPhoneHidden: false, cell: (item) => <ProductNamePreview item={item} /> },
+  { key: 'barcodeRaw', title: '条码', width: 152, minWidth: 120, isPhoneHidden: false, cell: (item, exactBarcode) => <ProductBarcode item={item} exactBarcode={exactBarcode} /> },
+  { key: 'filingName', title: '备案名', width: 160, minWidth: 120, isPhoneHidden: true, cell: (item) => filingText(item.filingName) },
+  { key: 'filingNo', title: '备案编号', width: 132, minWidth: 112, isPhoneHidden: true, cell: (item) => filingText(item.filingNo) },
+  { key: 'netContent', title: '净含量', width: 88, minWidth: 80, isPhoneHidden: true, cell: (item) => item.netContent ?? '—' },
+  { key: 'casePack', title: '箱规', width: 88, minWidth: 80, isPhoneHidden: true, cell: (item) => item.casePack ?? '—' },
+  { key: 'ownerName', title: '负责人', width: 108, minWidth: MIN_COLUMN_WIDTH, isPhoneHidden: true, cell: (item) => item.ownerName ?? '未指定' },
+  { key: 'spec', title: '规格', width: MIN_COLUMN_WIDTH, minWidth: MIN_COLUMN_WIDTH, isPhoneHidden: true, cell: (item) => <ProductVariantTag isChannelVariant={item.isChannelVariant} /> },
 ];
 
 export function initialColumnWidths(): Readonly<Record<string, number>> {
@@ -100,16 +100,20 @@ export function ProductTable({ items, exactBarcode = '' }: { readonly items: rea
   const isPhone = useShellViewport().band === 'phone';
   const resize = useColumnResize();
   return <ProductTablePreviews narrow={isPhone}>
-    <Table<ProductCard>
-      rowKey="id"
-      size="small"
-      tableLayout="fixed"
-      dataSource={[...items]}
-      pagination={false}
-      styles={{ body: { cell: { overflowWrap: 'anywhere' } } }}
-      {...(isPhone ? { expandable: { columnWidth: 44, expandedRowRender: productMobileDetails } } : { scroll: { x: tableScrollWidth(resize.widths) } })}
-      columns={columnDefs({ isPhone, resize, exactBarcode })}
-    />
+    <section className="dossier-table-scroll" aria-label="产品档案列表" tabIndex={isPhone ? undefined : 0}>
+      <div style={isPhone ? undefined : { minWidth: tableScrollWidth(resize.widths) }}>
+        <Table<ProductCard>
+          rowKey="id"
+          size="small"
+          tableLayout="fixed"
+          dataSource={[...items]}
+          pagination={false}
+          styles={{ body: { cell: { overflowWrap: 'anywhere' } } }}
+          {...(isPhone ? { expandable: { columnWidth: 44, expandedRowRender: productMobileDetails } } : {})}
+          columns={columnDefs({ isPhone, resize, exactBarcode })}
+        />
+      </div>
+    </section>
   </ProductTablePreviews>;
 }
 
@@ -118,6 +122,7 @@ function columnDefs(input: { readonly isPhone: boolean; readonly resize: ColumnR
   return specs.map((spec) => ({
     key: spec.key,
     title: input.isPhone ? spec.title : <HeaderTitle spec={spec} resize={input.resize} />,
+    ...(spec.key === 'skuName' ? { rowScope: 'row' } : {}),
     ...(input.isPhone ? (spec.key === 'barcodeRaw' ? { width: 138 } : {}) : { width: widthOf(input.resize.widths, spec) }),
     render: (_value: unknown, item: ProductCard) => {
       const cell = spec.cell(item, input.exactBarcode);

@@ -16,6 +16,9 @@ import { nullable, optional, strictObject } from './shape.js';
 import { MissingReasonSchema } from './enums.js';
 import { provenancedSchema } from './values.js';
 
+export const CreateProductResponseSchema = strictObject({ id: z.string().min(1) });
+export type CreateProductResponse = z.output<typeof CreateProductResponseSchema>;
+
 const textProvenance = provenancedSchema(z.string());
 const numberProvenance = provenancedSchema(z.number());
 

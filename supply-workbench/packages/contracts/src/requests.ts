@@ -250,6 +250,20 @@ export const UpdateProductRequestSchema = strictObject({
 });
 export type UpdateProductRequest = z.output<typeof UpdateProductRequestSchema>;
 
+const productText = z.string().trim().refine((text) => !text.includes('\0'), '不能包含空字符');
+const requiredProductText = z.string().trim().min(1).pipe(productText);
+export const CreateProductRequestSchema = strictObject({
+  skuName: requiredProductText,
+  barcodeRaw: requiredProductText,
+  filingName: optional(productText),
+  filingNo: optional(productText),
+  netContent: optional(productText),
+  casePack: optional(productText),
+  outerSize: optional(productText),
+  productLine: optional(productText),
+});
+export type CreateProductRequest = z.output<typeof CreateProductRequestSchema>;
+
 export const SetProductContactsRequestSchema = strictObject({
   role: ProductContactRoleSchema,
   people: z.array(strictObject({
