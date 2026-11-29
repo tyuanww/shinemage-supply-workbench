@@ -6,7 +6,7 @@
   min-inline-size: 0;
   padding: .625rem .875rem;
   border: 1px solid var(--sw-color-border);
-  border-radius: .625rem;
+  border-radius: .5rem;
   background: var(--sw-color-background-surface);
 }
 

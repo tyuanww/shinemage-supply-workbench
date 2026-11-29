@@ -15,14 +15,14 @@
 .stuck-metrics {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: .625rem;
+  gap: .75rem;
 }
 
 .stuck-surface,
 .stuck-metric {
   min-inline-size: 0;
   border: 1px solid var(--sw-color-border);
-  border-radius: .625rem;
+  border-radius: .5rem;
   background: var(--sw-color-background-surface);
   color: var(--sw-color-text-primary);
 }
