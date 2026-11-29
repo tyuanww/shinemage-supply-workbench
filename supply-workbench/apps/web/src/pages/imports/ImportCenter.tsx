@@ -33,19 +33,20 @@ type DetectLoad =
 export function ImportCenter() {
   const canImport = useCanWrite('imports.write');
   const { search } = useLocation();
-  const historyOnly = new URLSearchParams(search).get('view') === 'history';
+  const view = new URLSearchParams(search).get('view');
+  const isBomOnly = view === 'bom';
   return (
-    <WorkbenchPage title="数据接入">
-      {canImport && !historyOnly ? <ImportUploadForm /> : null}
+    <WorkbenchPage title={isBomOnly ? '导入 BOM' : '数据接入'}>
+      {canImport && view !== 'history' ? <ImportUploadForm key={isBomOnly ? 'bom' : 'all'} isBomOnly={isBomOnly} /> : null}
       <ImportBatchHistory />
     </WorkbenchPage>
   );
 }
 
 // eslint-disable-next-line max-lines-per-function, complexity
-function ImportUploadForm() {
+function ImportUploadForm({ isBomOnly }: { readonly isBomOnly: boolean }) {
   const navigate = useNavigate();
-  const { search } = useLocation();
+  const { search, state } = useLocation();
   const canWriteRecords = useCanWrite('records.write');
   const [detectLoad, setDetectLoad] = useState<DetectLoad>({ kind: 'idle' });
   const [manualChoice, setManualChoice] = useState<TemplateId | null>(null);
@@ -55,15 +56,15 @@ function ImportUploadForm() {
   const [isStarting, setStarting] = useState(false);
   const generation = useRef(0);
   const detected = detectLoad.kind === 'ready' ? detectLoad.value : null;
-  const choice: ImportTypeChoice = manualChoice === null
-    ? recommendedTemplate(detected?.candidates ?? [])
-    : { kind: 'selected', template: manualChoice };
+  const candidates = detected?.candidates ?? [];
+  const choice: ImportTypeChoice = isBomOnly ? { kind: 'selected', template: 'bom-v1' }
+    : manualChoice === null ? recommendedTemplate(candidates) : { kind: 'selected', template: manualChoice };
   const chosen = selectedTemplate(choice);
   const shouldAskFactory = chosen !== null && templateNeedsFactory(chosen);
   const isArrivalBlocked = chosen === 'batch-confirmed-arrival-v1' && !canWriteRecords;
   const canStart = detected !== null && !isArrivalBlocked && canSubmitImport({
     choice,
-    candidates: detected.candidates,
+    candidates: isBomOnly ? candidates.filter((candidate) => candidate.template === 'bom-v1' && candidate.score === 100) : candidates,
     factoryPartyId: factoryPartyId === '' ? null : factoryPartyId,
   });
   useEffect(() => {
@@ -100,13 +101,17 @@ function ImportUploadForm() {
       <ImportWorkflow stage={detectLoad.kind === 'idle' ? 'choose' : detectLoad.kind === 'failed' || error !== '' ? 'failed' : 'parse'} />
       <div className="import-upload-grid">
         <div id="import-file" tabIndex={-1} style={uploadPanel}>
-          <ImportFileSection fileName={detectLoad.kind === 'idle' ? null : detectLoad.fileName} isStarting={isStarting} onFile={selectFile} />
+          {isBomOnly ? <Typography.Paragraph>一个 BOM 文件可以包含多个成品。解析后按成品核对明细。</Typography.Paragraph> : null}
+          <ImportFileSection showPilotTemplates={!isBomOnly} fileName={detectLoad.kind === 'idle' ? null : detectLoad.fileName} isStarting={isStarting} onFile={selectFile} />
         </div>
         <div style={uploadPanel}>
           <SectionGroup title="解析设置">
             <Flex vertical align="start" gap={space[1]}>
               <DetectStatus load={detectLoad} />
-              {detected === null ? null : (
+              {detected === null ? null : isBomOnly ? (
+                canStart ? <Typography.Text>已识别 BOM 表头</Typography.Text>
+                  : <Alert type="warning" title="请上传包含 BOM 表头的 CSV 或 XLSX。" />
+              ) : (
                 <DetectResult detected={detected} choice={choice} disabled={isStarting} onChoose={(template) => {
                   setManualChoice(template);
                   setFactoryPartyId('');
@@ -117,7 +122,7 @@ function ImportUploadForm() {
                 if (detectLoad.kind !== 'ready' || detectLoad.generation !== generation.current || chosen === null || !canStart || isStarting) return;
                 setStarting(true);
                 setError('');
-                void start({ detected: detectLoad.value, template: chosen, factoryPartyId, navigate: (pathname) => { void navigate({ pathname, search }); }, setError })
+                void start({ detected: detectLoad.value, template: chosen, factoryPartyId, navigate: (pathname) => { void navigate({ pathname, search }, isBomOnly ? { state } : undefined); }, setError })
                   .finally(() => setStarting(false));
               }}>开始解析</Button>
               {error === '' ? null : <Alert type="error" showIcon title={error} />}

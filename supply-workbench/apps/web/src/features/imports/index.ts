@@ -8,3 +8,4 @@ export { BATCH_IMPORT_SOURCE, IMPORT_RETURN_PARAM, IMPORT_SOURCE_DRAWER, PROCURE
 export { fetchImportBatchSummary, ImportReturnTemplateContext, useImportReturnTemplate, useImportReturnTemplateContext } from './model/use-follow-up-return.js';
 
 export const PLANNER_SHEET_HISTORY = '/imports?view=history&template=planner-sheet-v1&status=committed';
+export const BOM_IMPORT_PATH = '/imports?view=bom&template=bom-v1';
