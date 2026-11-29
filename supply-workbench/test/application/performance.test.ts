@@ -118,6 +118,22 @@ async function expectStuck(performance: PerformanceReadModel): Promise<void> {
   expect(overdue).toMatchObject({ poRaw: 'PO1', nameRaw: '面膜', buyer: { id: 'buyer-1', name: null } });
 }
 
+it('供应商当前逾期数量下钻到同一供应商的开放批次', async () => {
+  const other = batch({
+    id: entityId('other-overdue'), status: 'confirmed', supplierPartyId: entityId('other'),
+    firstConfirmedDate: day('2026-10-03'), dateBuyerConfirmed: day('2026-10-03'),
+  });
+  const performance = readModel(facts({ ...changes, batches: [...changes.batches, other] }));
+  const suppliers = await makeGetSupplierPerformance({ performance })(query({ lane: 'finished' }), actor);
+  const stuck = makeGetStuckBatches({ performance });
+  const all = await stuck(query({ lane: 'finished', card: 'overdue' }), actor);
+  const scoped = await stuck(query({ lane: 'finished', card: 'overdue', supplierPartyId: 'supplier' }), actor);
+  expect(all.items.map(({ batchId }) => batchId)).toContain('other-overdue');
+  expect(scoped.items.map(({ batchId }) => batchId)).toEqual(['overdue', 'first-set']);
+  expect(scoped.total).toBe(scoped.kpis.overdue);
+  expect(scoped.total).toBe(suppliers.rows.find(({ partyId }) => partyId === 'supplier')?.overdueNow.numerator);
+});
+
 async function expectSuppliers(performance: PerformanceReadModel): Promise<void> {
   const suppliers = await makeGetSupplierPerformance({ performance })(query(), actor);
   const row = suppliers.rows[0];

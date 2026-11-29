@@ -34,6 +34,9 @@ it('D04 手算样例写进库后，三个看板接口与期望一致', async () 
   expect(stuck.json().distribution.find((row: { stage: string }) => row.stage === 'confirmed').buckets).toMatchObject({ '8-14': 1, '15+': 1 });
   expect(suppliers.json().rows[0]).toMatchObject({ displayName: '宜侬', dueBatches: { numerator: 10 }, onTime: { numerator: 2, denominator: 8 } });
   const supplier = suppliers.json().rows[0];
+  const supplierOverdue = await readStuck(app, { cookie, filters: `&card=overdue&supplierPartyId=${supplier.partyId}` });
+  expect(supplierOverdue.total).toBe(supplier.overdueNow.numerator);
+  expect((await readStuck(app, { cookie, filters: '&card=overdue&supplierPartyId=unmatched' })).total).toBe(0);
   const week = '2026-10-05';
   const detailQuery = new URLSearchParams({ from: week, to: '2026-10-11', lane: 'finished', partyId: supplier.partyId });
   const detail = await app.inject({ url: `/api/v1/dashboard/suppliers?${detailQuery}`, headers: { cookie } });

@@ -28,6 +28,7 @@ export const StuckQuerySchema: z.ZodType<StuckQuery> = strictObject({
   bucket: optional(z.enum(STUCK_BUCKETS)),
   cause: optional(stuckCause),
   card: optional(z.literal('overdue')),
+  supplierPartyId: optional(z.string().min(1)),
   page: optional(z.string().regex(/^[1-9][0-9]*$/).transform(Number).pipe(page)),
 });
 
