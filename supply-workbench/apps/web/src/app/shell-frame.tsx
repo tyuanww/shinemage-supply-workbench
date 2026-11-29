@@ -208,7 +208,7 @@ function HeaderStart(input: {
   }
   return <div style={{ display: 'flex', minWidth: 0, gap: space[2], alignItems: 'center' }}>
     <AcceptanceLabel />
-    <div style={{ minWidth: 0, overflow: 'hidden' }}>{input.startContent}</div>
+    <div style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>{input.startContent}</div>
   </div>;
 }
 
