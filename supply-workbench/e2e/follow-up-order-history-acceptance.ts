@@ -3,7 +3,7 @@ import type { Page } from '../node_modules/.pnpm/node_modules/playwright/index.j
 
 type OrderSource = { readonly page: Page; readonly po: string; readonly orderPath: string };
 
-export async function checkOrderQueryHistory({ page, po, orderPath }: OrderSource) {
+export async function checkOrderQueryHistory({ page, po, orderPath, batchId }: OrderSource & { readonly batchId: string }) {
   const listAddress = page.url();
   const order = page.getByRole('link', { name: po, exact: true });
   await order.press('Enter');
@@ -27,7 +27,8 @@ export async function checkOrderQueryHistory({ page, po, orderPath }: OrderSourc
   await batch.waitFor();
   const previewAddress = page.url();
   await batch.press('Enter');
-  await page.waitForURL((url) => url.pathname === orderPath && url.searchParams.has('focusBatch'));
+  const orderRoute = decodeURIComponent(orderPath);
+  await page.waitForURL((url) => decodeURIComponent(url.pathname) === orderRoute && url.searchParams.get('focusBatch') === batchId);
   await page.goBack();
   await page.waitForURL(previewAddress);
   await batch.waitFor();

@@ -71,7 +71,7 @@ export async function checkFollowUpOrderQuery({ page, origin, out, po, materialC
     await page.waitForURL((url) => url.pathname === '/lines' && url.searchParams.get('q') === materialCode);
     await page.waitForFunction((text) => document.activeElement?.textContent === text, po);
     assert.equal(await search.inputValue(), materialCode);
-    await checkOrderQueryHistory(historySource);
+    await checkOrderQueryHistory({ ...historySource, batchId: second.id });
   }
 
   await checkMissingOrderReturn(historySource);
