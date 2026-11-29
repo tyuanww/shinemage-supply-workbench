@@ -63,6 +63,7 @@ export function FollowUpPreviewDrawer(props: FollowUpPreviewDrawerProps) {
       size={`min(${drawerWide}px, 100vw)`}
       open={props.isOpen}
       destroyOnHidden
+      classNames={{ body: 'follow-up-preview-body' }}
       focusable={{ trap: true, focusTriggerAfterClose: false }}
       onClose={props.onClose}
       afterOpenChange={(open) => { if (open) focusDrawer(); else props.onAfterClose?.(); }}
@@ -100,15 +101,15 @@ export function FollowUpPreviewFields(props: { readonly detail: OrderLineDetail;
         <Typography.Title level={2}>{detail.line.nameRaw?.trim() || '品名未填写'}</Typography.Title>
         <span className="line-fact-status">{laneLabel(detail.line.lane)} · {lineStageLabel(detail.line.stage)}</span>
       </div>
+      <PreviewLineFacts line={detail.line} />
       <section className="follow-up-preview-next">
         <h3>订单行下一到货</h3>
         <NextArrival detail={detail} search={search} isVerifiedImport={isVerifiedImport} isCheckingImportMembership={isCheckingImportMembership} />
       </section>
-      <section>
+      <section className="follow-up-preview-batch-list">
         <h3>各批次交期与数量</h3>
         <BatchSection detail={detail} search={search} isVerifiedImport={isVerifiedImport} isCheckingImportMembership={isCheckingImportMembership} />
       </section>
-      <PreviewLineFacts line={detail.line} />
       <DetailTimeline events={timeline.events} batches={detail.batches} compact />
       <section className="follow-up-preview-meta">
         <h3>跟进记录</h3>
@@ -133,13 +134,12 @@ function PreviewLineFacts({ line }: { readonly line: OrderLineDetail['line'] }) 
 
 function NextArrival({ detail, search, isVerifiedImport, isCheckingImportMembership }: { readonly detail: OrderLineDetail } & PreviewDetailScope) {
   const due = detail.line.nextDue;
-  if (due === null || due.dateBuyerConfirmed === null) {
-    return <p className="line-fact-muted">{nextArrivalMissing(detail)}</p>;
-  }
+  if (due === null) return <p className="line-fact-muted">{nextArrivalMissing(detail)}</p>;
   const batch = detail.batches.find(({ id }) => id === due.batchId);
   const batchLink = batch === undefined ? null : <LineDetailLink href={batchPreviewHref(batch)} search={search} isVerifiedImport={isVerifiedImport} isCheckingImportMembership={isCheckingImportMembership}>第 {batch.seq} 批</LineDetailLink>;
   return <dl className="line-facts follow-up-preview-next-facts">
-    <LineFact label="开放批次最早的采购确认到货日"><LineDate date={due.dateBuyerConfirmed} /></LineFact>
+    <LineFact label="开放批次最早的采购确认到货日"><LineDate date={due.dateBuyerConfirmed} missing="待确认" /></LineFact>
+    <LineFact label="对应代工厂需求日"><LineDate date={due.dateFactoryRequired} /></LineFact>
     {batchLink === null ? null : <LineFact label="对应批次">{batchLink}</LineFact>}
     {due.overdueDays === null || due.overdueDays <= 0 ? null : <LineFact label="逾期天数">
       <span className="line-fact-warning">{due.overdueDays} 天</span>
@@ -170,7 +170,7 @@ function BatchSection({ detail, search, isVerifiedImport, isCheckingImportMember
           <span className="line-fact-status">{batchStatusLabel(batch.status)}</span>
           <LineDetailLink href={batchPreviewHref(batch)} search={search} isVerifiedImport={isVerifiedImport} isCheckingImportMembership={isCheckingImportMembership}>查看第 {batch.seq} 批</LineDetailLink>
         </div>
-        <BatchDeliveryDates batch={batch} />
+        <BatchDeliveryDates batch={batch} shouldShowFirstConfirmation={batch.firstConfirmedDate !== null && batch.firstConfirmedDate !== batch.dateBuyerConfirmed} />
         <BatchDeliveryQuantities batch={batch} />
       </li>;
     })}

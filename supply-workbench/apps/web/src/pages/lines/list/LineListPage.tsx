@@ -4,7 +4,7 @@ import { Button, Result, Skeleton } from 'antd';
 import { importBatchOf, loadViews, orderLensOf, presetViews, readDesk, switchOrderLens, useFollowUpSearch, type OrderLens } from '../../../features/follow-up/index.js';
 import { importFollowUpCandidate, ImportReturnTemplateContext, useImportReturnTemplate, useImportReturnTemplateContext } from '../../../features/imports/index.js';
 import { useShellViewport } from '../../../features/shell/index.js';
-import { surfaceStyle, WorkbenchPage } from '../../../shared/ui/page.js';
+import { WorkbenchPage } from '../../../shared/ui/page.js';
 import { ViewSwitch } from '../../../shared/ui/view-switch.js';
 import { DeliveryOrders } from '../../progress/DeliveryOrders.js';
 import { space, topBar } from '../../../theme/tokens.js';
@@ -164,7 +164,8 @@ function DeskResults({ results, reload, children, notice, ...body }: Parameters<
   readonly notice: string | undefined;
 }) {
   return <div ref={results} id="line-search-results" role="region" aria-label="订单查询结果" tabIndex={-1}
-    className="line-desk-results" style={{ ...surfaceStyle(), scrollMarginTop: topBar + space[1] }}>
+    className="line-desk-surface line-desk-results" style={{ scrollMarginTop: topBar + space[1] }}>
+    <h2 className="line-desk-result-heading">订单清单</h2>
     <LineResultSummary query={body.desk.requestQuery} reload={reload} total={body.load.kind === 'ready' ? body.load.total : null}>
       {children}
     </LineResultSummary>
