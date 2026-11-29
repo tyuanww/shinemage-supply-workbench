@@ -1,3 +1,4 @@
+import type { FirstRoundExcelTemplate } from '@sw/domain';
 import type { Actor } from '../shared/actor.js';
 import type { NoInput } from '../shared/refs.js';
 import type { Clock } from '../ports/clock.js';
@@ -13,6 +14,8 @@ import type {
   AuditEntryView,
   AuditQuery,
   CreateUserInput,
+  DataSourcePublication,
+  DataSourcesResponse,
   FreshnessResponse,
   Settings,
   UpdateSettingsInput,
@@ -45,6 +48,11 @@ export type UpdateSettings = (input: UpdateSettingsInput, actor: Actor) => Promi
 
 export type ListAuditEntriesDeps = { readonly audit: AuditQueries };
 export type ListAuditEntries = (input: AuditQuery, actor: Actor) => Promise<ListResult<AuditEntryView>>;
+
+export type ListDataSourcesDeps = {
+  readonly latestPublications: (templates: readonly FirstRoundExcelTemplate[]) => Promise<ReadonlyMap<string, DataSourcePublication>>;
+};
+export type ListDataSources = (input: NoInput, actor: Actor) => Promise<DataSourcesResponse>;
 
 export type GetFreshnessDeps = { readonly freshness: FreshnessQueries };
 export type GetFreshness = (input: NoInput, actor: Actor) => Promise<FreshnessResponse>;

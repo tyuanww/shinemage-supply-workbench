@@ -1,4 +1,7 @@
-import type { ImportStatus } from './vocabulary/imports.js';
+import type { ImportStatus, TemplateId } from './vocabulary/imports.js';
+
+export const FIRST_ROUND_EXCEL_TEMPLATES = ['po-master-v1', 'factory-progress-v1', 'batch-confirmed-arrival-v1'] as const satisfies readonly TemplateId[];
+export type FirstRoundExcelTemplate = (typeof FIRST_ROUND_EXCEL_TEMPLATES)[number];
 
 export const FACTORY_SOURCE_POLICIES = {
   shipment: 'snapshot',

@@ -29,6 +29,7 @@ const DRAFT_RULES: readonly DraftRule[] = [
   { prefix: '/api/v1/me', access: { kind: 'capability', capability: 'platform', action: 'session.read' } },
   { prefix: '/api/v1/meta/session', access: { kind: 'capability', capability: 'platform', action: 'session.read' } },
   { prefix: '/api/v1/meta/freshness', access: { kind: 'capability', capability: 'platform', action: 'data.read' } },
+  { prefix: '/api/v1/settings/data-sources', access: { kind: 'capability', capability: 'platform', action: 'admin' } },
   { prefix: '/api/v1/settings', access: { kind: 'capability', capability: 'platform', action: 'data.read' } },
   { prefix: '/api/v1/users', access: { kind: 'capability', capability: 'platform', action: 'admin' } },
   { prefix: '/api/v1/audit', access: { kind: 'capability', capability: 'platform', action: 'admin' } },

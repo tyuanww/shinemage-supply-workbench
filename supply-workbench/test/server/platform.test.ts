@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { localDate } from '../../packages/domain/src/index.js';
-import { makeCreateUser, makeGetFreshness, makeGetSettings, makeListAuditEntries, makeListUsers, makeUpdateSettings, makeUpdateUser } from '../../packages/application/src/platform/index.js';
+import { makeCreateUser, makeGetFreshness, makeGetSettings, makeListAuditEntries, makeListDataSources, makeListUsers, makeUpdateSettings, makeUpdateUser } from '../../packages/application/src/platform/index.js';
 import { devAuth } from '../../packages/auth/src/index.js';
 import { aUser, createMemory, FixedClock, SequentialIds } from '../../packages/testkit/src/index.js';
 import { loadConfig } from '../../apps/server/src/config.js';
@@ -29,6 +29,7 @@ function memoryApi() {
     createUser: makeCreateUser(write),
     updateUser: makeUpdateUser(write),
     listAudit: makeListAuditEntries({ audit: { list: async () => ({ items: [], page: { page: 1, pageSize: 50, total: 0 } }) } }),
+    listDataSources: makeListDataSources({ latestPublications: async () => new Map() }),
     getFreshness: makeGetFreshness({ freshness: { load: async () => ({ sources: [] }) } }),
     files: memory.files,
   };

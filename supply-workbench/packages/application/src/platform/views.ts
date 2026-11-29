@@ -1,4 +1,4 @@
-import type { LocalDate, Role, Settings, TemplateId } from '@sw/domain';
+import type { FirstRoundExcelTemplate, ImportCoverage, LocalDate, Role, Settings, TemplateId } from '@sw/domain';
 import type { PageQuery } from '../shared/page.js';
 import type { UserRef } from '../shared/refs.js';
 
@@ -33,6 +33,20 @@ export type FreshnessResponse = {
   readonly sources: readonly FreshnessSource[];
   readonly procurementUploadedAt?: string | undefined;
 };
+
+export type DataSourcePublication = {
+  readonly batchId: string;
+  readonly committedAt: string;
+  readonly coverage: ImportCoverage;
+  readonly factoryName: string | null;
+};
+
+export type DataSourceView = {
+  readonly template: FirstRoundExcelTemplate;
+  readonly lastPublication: DataSourcePublication | null;
+};
+
+export type DataSourcesResponse = { readonly sources: readonly DataSourceView[] };
 
 export type CreateUserInput = { readonly name: string; readonly roles: readonly Role[] };
 export type UpdateUserInput = { readonly userId: string; readonly name?: string; readonly roles?: readonly Role[]; readonly active?: boolean };

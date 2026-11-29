@@ -5,6 +5,7 @@ import {
   makeGetFreshness,
   makeGetSettings,
   makeListAuditEntries,
+  makeListDataSources,
   makeListUsers,
   makeReadStoredFile,
   makeUpdateSettings,
@@ -23,6 +24,7 @@ import {
   hasActiveDeliveryNoteFile,
   hasVisibleProductImageFile,
   hasWeeklyReportFile,
+  latestDataSourcePublications,
   orderLineRepository,
   placeholderStores,
   requireDatabase,
@@ -62,6 +64,7 @@ export function composePlatform(input: { readonly db: AppDatabase; readonly time
       updateUser: makeUpdateUser(write),
       listAudit: makeListAuditEntries({ audit: auditQueries(input.db) }),
       getFreshness: makeGetFreshness({ freshness }),
+      listDataSources: makeListDataSources({ latestPublications: latestDataSourcePublications(input.db) }),
       files: { read: makeReadStoredFile({
         files: input.files,
         hasProductImage: (id) => hasVisibleProductImageFile(input.db, id),

@@ -35,6 +35,7 @@ export { fileStore } from './files/local-disk.js';
 export { fileStoreWithProductWorkbookImages, hasVisibleProductImageFile, productWorkbookImageStore } from './files/product-workbook.js';
 export { hasActiveDeliveryNoteFile } from './queries/platform/downloads.js';
 export { rememberStoredFile } from './repositories/stored-files.js';
+export { latestDataSourcePublications } from './queries/platform/data-sources.js';
 export { auditQueries, freshnessQueries } from './queries/platform/index.js';
 export { importQueries } from './queries/imports/index.js';
 export { readUnassignedBuyerExceptions } from './queries/performance/buyer-exceptions.js';
