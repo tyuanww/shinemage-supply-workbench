@@ -1,16 +1,15 @@
 import { createHmac, hash, timingSafeEqual } from 'node:crypto';
-import { can, type makeProductDevelopment } from '@sw/application';
+import { can, type makeProductDevelopment, type StartImportDeps } from '@sw/application';
 import { ForbiddenError, NotFoundError, StateConflictError, ValidationFailedError } from '@sw/application/errors';
 import { CreateDevelopmentProjectSchema, type ConfirmDevelopmentWorkbookSchema, type DevelopmentWorkbookCandidate, type DevelopmentWorkbookEvidence, type DevelopmentWorkbookPreview } from '@sw/contracts';
-import { DEVELOPMENT_WORKBOOK_MAX_BYTES, previewDevelopmentWorkbook } from '@sw/importers';
-import { developmentWorkbookSource, fileStore, type AppDatabase } from '@sw/persistence';
 import type { output } from 'zod';
 
 type Confirmation = output<typeof ConfirmDevelopmentWorkbookSchema>;
-type WorkbookUpload = Parameters<typeof previewDevelopmentWorkbook>[0];
+type WorkbookUpload = Pick<Confirmation, 'store' | 'fileName'> & { readonly bytes: Uint8Array };
 type ProofInput = Pick<Confirmation, 'store' | 'fileName' | 'fileId'>;
 type CreateProject = ReturnType<typeof makeProductDevelopment>['createProject'];
 type Actor = Parameters<CreateProject>[1];
+type WorkbookSource = { readonly fileName: string; readonly fileId?: string | undefined };
 type DevelopmentWorkbooks = {
   preview(input: WorkbookUpload, actor: Actor): Promise<DevelopmentWorkbookPreview>;
   confirm(input: Confirmation, actor: Actor): ReturnType<CreateProject>;
@@ -18,22 +17,21 @@ type DevelopmentWorkbooks = {
 };
 
 export const developmentWorkbookMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-export const developmentWorkbookMaxBytes = DEVELOPMENT_WORKBOOK_MAX_BYTES;
 
-export function composeDevelopmentWorkbooks({ db, uploadDir, workbookSecret, createProject }: {
-  readonly db: AppDatabase;
-  readonly uploadDir: string;
+export function makeDevelopmentWorkbooks({ files, parseWorkbook, findSource, workbookSecret, createProject }: {
+  readonly files: StartImportDeps['files'];
+  readonly parseWorkbook: (input: WorkbookUpload) => DevelopmentWorkbookPreview;
+  readonly findSource: (input: { readonly projectId: string; readonly uploaderId: string }) => Promise<WorkbookSource | undefined>;
   readonly workbookSecret: string;
   readonly createProject: CreateProject;
 }): DevelopmentWorkbooks {
-  const files = fileStore(uploadDir);
   const proofFor = ({ store, fileName, fileId }: ProofInput, actor: Actor) => createHmac('sha256', workbookSecret)
     .update(JSON.stringify(['development-workbook-v1', actor.id, store, fileName, fileId])).digest('hex');
 
   return {
     async preview(input: WorkbookUpload, actor: Actor) {
       requireWorkbookPermission(actor);
-      const preview = previewDevelopmentWorkbook(input);
+      const preview = parseWorkbook(input);
       const { sha256: fileId } = await files.put({ bytes: input.bytes, originalName: input.fileName, mime: developmentWorkbookMime });
       return { ...preview, artifact: { fileId, proof: proofFor({ ...input, fileId }, actor) } };
     },
@@ -44,7 +42,7 @@ export function composeDevelopmentWorkbooks({ db, uploadDir, workbookSecret, cre
       }
       const bytes = await files.read(input.fileId);
       if (bytes === undefined || hash('sha256', bytes, 'hex') !== input.fileId) throw new StateConflictError('development_workbook_original_missing');
-      const { candidates } = previewDevelopmentWorkbook({ store: input.store, fileName: input.fileName, bytes });
+      const { candidates } = parseWorkbook({ store: input.store, fileName: input.fileName, bytes });
       const candidate = candidates.find(({ id }) => id === input.candidateId);
       if (candidate === undefined) throw new ValidationFailedError('请在原工作簿中选择一行');
       if (candidate.conflicts.length > 0 && !input.acknowledgedConflicts) throw new ValidationFailedError('请先核对原表冲突');
@@ -52,7 +50,7 @@ export function composeDevelopmentWorkbooks({ db, uploadDir, workbookSecret, cre
     },
     async original(projectId: string, actor: Actor) {
       requireWorkbookPermission(actor);
-      const source = await developmentWorkbookSource(db, { projectId, uploaderId: actor.id });
+      const source = await findSource({ projectId, uploaderId: actor.id });
       if (source?.fileId === undefined) throw new NotFoundError('新品工作簿原件');
       const bytes = await files.read(source.fileId);
       if (bytes === undefined || hash('sha256', bytes, 'hex') !== source.fileId) throw new NotFoundError('新品工作簿原件');

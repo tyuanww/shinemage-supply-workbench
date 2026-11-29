@@ -1,11 +1,14 @@
 import { makeProductDevelopment, makeProductDevelopmentRead } from '@sw/application';
-import { productDevelopmentQueries, productDevelopmentUnitOfWork, type AppDatabase } from '@sw/persistence';
+import { DEVELOPMENT_WORKBOOK_MAX_BYTES, previewDevelopmentWorkbook } from '@sw/importers';
+import { developmentWorkbookSource, fileStore, productDevelopmentQueries, productDevelopmentUnitOfWork, type AppDatabase } from '@sw/persistence';
+import { makeDevelopmentWorkbooks } from '../development-workbooks.js';
 import { systemClock } from '../system/clock.js';
 import { systemIds } from '../system/ids.js';
-import { composeDevelopmentWorkbooks } from './development-workbooks.js';
+
+export const developmentWorkbookMaxBytes = DEVELOPMENT_WORKBOOK_MAX_BYTES;
 
 export type ProductDevelopmentApi = ReturnType<typeof makeProductDevelopment> & ReturnType<typeof makeProductDevelopmentRead> & {
-  readonly workbooks: ReturnType<typeof composeDevelopmentWorkbooks>;
+  readonly workbooks: ReturnType<typeof makeDevelopmentWorkbooks>;
 };
 
 export function composeProductDevelopment({ db, timeZone, uploadDir, workbookSecret, clock = systemClock(timeZone) }: {
@@ -16,6 +19,12 @@ export function composeProductDevelopment({ db, timeZone, uploadDir, workbookSec
   return {
     ...makeProductDevelopmentRead({ queries: productDevelopmentQueries(db), clock }),
     ...commands,
-    workbooks: composeDevelopmentWorkbooks({ db, uploadDir, workbookSecret, createProject: commands.createProject }),
+    workbooks: makeDevelopmentWorkbooks({
+      files: fileStore(uploadDir),
+      parseWorkbook: previewDevelopmentWorkbook,
+      findSource: (input) => developmentWorkbookSource(db, input),
+      workbookSecret,
+      createProject: commands.createProject,
+    }),
   };
 }
