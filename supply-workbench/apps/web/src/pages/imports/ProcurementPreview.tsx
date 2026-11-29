@@ -37,7 +37,11 @@ export function ProcurementPreview({ summary }: { readonly summary: ImportBatchS
       {oa === null && source.sourceKey === null ? null : <Button onClick={() => source.update(importPreviewKeys, true)}>重置采购预览</Button>}
     </Flex>} />
   </Card>;
-  return <Card title={load.preview.submission === undefined ? '采购事项关联预览' : '采购事项关联'}>
+  const submission = load.preview.submission;
+  return <Card title={submission === undefined ? '采购事项关联预览' : '采购事项关联'}>
+    {summary.procurementReplayOf === undefined && submission !== undefined && submission.originalBatchId !== id
+      ? <Alert title={<Link to={`/imports/${encodeURIComponent(submission.originalBatchId)}`}>这份文件已提交，查看原导入批次</Link>} type="info" />
+      : null}
     <ProcurementSelection summary={summary} preview={load.preview} source={source} />
   </Card>;
 }
@@ -58,9 +62,6 @@ function ProcurementSelection({ summary, preview, source }: {
   }, [patch, source]);
   return (
     <Flex vertical gap="middle">
-        {preview.submission !== undefined && preview.submission.originalBatchId !== id
-          ? <Alert title={<Link to={`/imports/${encodeURIComponent(preview.submission.originalBatchId)}`}>这份文件已提交，查看原导入批次</Link>} type="info" />
-          : null}
         <Flex gap="middle" align="center" wrap>
           <Select<string>
             aria-label="OA 需求编号"

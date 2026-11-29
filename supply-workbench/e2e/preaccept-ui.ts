@@ -142,6 +142,7 @@ async function procurementAcceptance(): Promise<void> {
   result.checks.productArchiveImportLink = { buyer: true, manager: false };
   await checkImportRecovery(buyer);
   const importPath = await checkProcurementImport(buyer);
+  result.checks.procurementReplayReceipt = await checkProcurementReplayReceipt(buyer, importPath);
   result.checks.sharedImportScope = await checkSharedImportScope(manager, importPath);
   await checkMobileOrders(buyer);
   await checkLineColumns(buyer);
@@ -999,6 +1000,32 @@ async function checkProcurementImport(page: Page): Promise<string> {
     widths: [1440, 320], sourceRequests: requestedLines, sourceRetry: true, unmatchedStaysLocal: true, completedSourceKeepsAssociation: true,
     candidateDeepLinkFocus: true, oaReturns: { implicit: implicitOaReturn, explicit: explicitOaReturn } };
   return importPath;
+}
+
+async function checkProcurementReplayReceipt(page: Page, originalPath: string) {
+  const filters = 'template=po-master-v1&status=committed';
+  await page.goto(new URL(`/imports?${filters}`, origin).href);
+  await page.locator('input[type="file"]').setInputFiles({
+    name: '采购总表-原样重传.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: await readFile(workbook),
+  });
+  await page.getByRole('combobox', { name: '导入类型', exact: true }).click();
+  await page.getByRole('listbox').getByRole('option', { name: /^采购订单总表/ }).click();
+  await page.getByRole('button', { name: '开始解析', exact: true }).click();
+  await page.waitForURL((url) => /^\/imports\/[^/]+$/.test(url.pathname) && url.pathname !== originalPath);
+  const replayPath = new URL(page.url()).pathname;
+  await page.getByRole('button', { name: '确认导入', exact: true }).click();
+  const replayStatus = page.getByRole('status').filter({ hasText: '已复用原批次的发布结果' });
+  await replayStatus.waitFor();
+  await page.reload();
+  await replayStatus.waitFor();
+  const link = page.getByRole('link', { name: '查看原导入批次', exact: true });
+  await link.press('Enter');
+  await page.waitForURL((url) => url.pathname === originalPath && url.searchParams.get('template') === 'po-master-v1'
+    && url.searchParams.get('status') === 'committed');
+  await page.getByText(/已提交 · 共 \d+ 行/).waitFor();
+  return { originalPath, replayPath, persistedStatus: true, originalReachedByKeyboard: true, historyFiltersPreserved: true };
 }
 
 async function checkDefaultProcurementSource({ page, rowSource, sourceDrawer, importPath }: {

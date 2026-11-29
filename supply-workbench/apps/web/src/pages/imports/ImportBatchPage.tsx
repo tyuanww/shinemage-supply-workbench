@@ -106,6 +106,8 @@ function ImportBatchReady(props: ImportBatchReadyProps) {
 }
 
 function BatchOverview({ summary }: { readonly summary: ImportBatchSummary }) {
+  const { search, state } = useLocation();
+  const replayOf = summary.procurementReplayOf;
   return (
     <div style={{ ...surfaceStyle(), padding: space[3] }}>
       <Descriptions size="small" column={1} styles={{ content: { overflowWrap: 'anywhere' } }}
@@ -115,6 +117,10 @@ function BatchOverview({ summary }: { readonly summary: ImportBatchSummary }) {
         ]} />
       <ImportBatchBanner template={summary.template} createdAt={summary.createdAt} committedAt={summary.committedAt} coverage={summary.coverage ?? 'full_snapshot'} />
       <BatchResult summary={summary} />
+      {replayOf === undefined ? null : (
+        <Link to={{ pathname: `/imports/${encodeURIComponent(replayOf)}`, search: writeUrlState(search, importPreviewKeys) }}
+          state={state}>查看原导入批次</Link>
+      )}
       {summary.status === 'failed' ? <Alert type="error" showIcon title="解析失败" description={summary.error || undefined} /> : null}
     </div>
   );
@@ -162,7 +168,9 @@ function BatchResult({ summary }: { readonly summary: ImportBatchSummary }) {
     .map((action) => `${importActionLabel(action)} ${summary.stats.byAction[action]} 行`);
   return (
     <Typography.Paragraph role="status" style={{ marginBlockEnd: 0 }}>
-      <ImportStatusTag status={summary.status} /> · 共 {summary.stats.rows} 行{actions.length === 0 ? '' : ` · ${actions.join(' · ')}`}
+      {summary.procurementReplayOf === undefined ? <>
+        <ImportStatusTag status={summary.status} /> · 共 {summary.stats.rows} 行{actions.length === 0 ? '' : ` · ${actions.join(' · ')}`}
+      </> : '已复用原批次的发布结果'}
     </Typography.Paragraph>
   );
 }
