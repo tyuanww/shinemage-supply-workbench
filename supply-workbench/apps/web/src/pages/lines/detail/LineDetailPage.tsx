@@ -9,7 +9,7 @@ import { useCan, useCanWrite } from '../../../shared/actor.js';
 import { PageHeader, surfaceStyle } from '../../../shared/ui/page.js';
 import { fontSize, space } from '../../../theme/tokens.js';
 import { MissingValue, presentRaw } from '../../../shared/ui/widgets.js';
-import { LineRecordDrawer, openRecord } from './RecordSession.js';
+import { LineRecordDrawer, openRecord, recordAnchorId, recordTriggerProps } from './RecordSession.js';
 import { BuyerControls } from './buyer-controls.js';
 import { BatchUnitCorrection, OrderLineNote, ProcurementFollowUp, ProcurementSection } from './procurement.js';
 import { FulfillmentRecords, FulfillmentSummary } from './fulfillment.js';
@@ -40,7 +40,7 @@ function LineDetailContent({ lineId, store, back, isCheckingImportSource }: { re
   const [events, setEvents] = useState<readonly TimelineEvent[]>([]);
   const [message, setMessage] = useState('');
   const [isFailed, setFailed] = useState(false);
-  const load = () => { void reload({ lineId, store, setDetail, setEvents, setMessage, setFailed }); };
+  const load = () => reload({ lineId, store, setDetail, setEvents, setMessage, setFailed });
   useEffect(() => { if (lineId !== '') void reload({ lineId, store, setDetail, setEvents, setMessage, setFailed }); }, [lineId, store]);
   return (
     <RelatedOrderReturnRegion isBusy={isCheckingImportSource}>
@@ -95,7 +95,7 @@ function LineIdentity({ line }: { readonly line: OrderLineDetail['line'] }) {
 type Reload = {
   readonly lineId: string;
   readonly setMessage: (message: string) => void;
-  readonly onReload: () => void;
+  readonly onReload: () => Promise<void>;
 };
 
 function LineBody({ detail, events, lineId, setMessage, onReload }: { readonly detail: OrderLineDetail; readonly events: readonly TimelineEvent[] } & Reload) {
@@ -124,10 +124,10 @@ function BatchSection({ detail, canRecord, ...reload }: Reload & { readonly deta
   const search = params.toString();
   const focusedBatch = params.get('focus') === 'buyer' ? null : params.get('focusBatch');
   return (
-    <section aria-label="批次">
+    <section aria-label="批次" id={recordAnchorId(detail.line.id)} tabIndex={-1}>
       <Flex align="center" justify="space-between" gap={space[2]} wrap style={{ marginBlock: space[2] }}>
         <Typography.Title level={2} style={{ margin: 0 }}>批次</Typography.Title>
-        {canRecord && canAddBatch(detail.line) ? <Button onClick={() => openRecord({ search, setParams, drawer: 'create', batchId: '' })}>新增批次</Button> : null}
+        {canRecord && canAddBatch(detail.line) ? <Button {...recordTriggerProps({ drawer: 'create', subjectId: detail.line.id })} onClick={() => openRecord({ search, setParams, drawer: 'create', batchId: '' })}>新增批次</Button> : null}
       </Flex>
       {detail.batches.length === 0 ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无批次" /> : (
         <Flex component="ul" role="list" vertical gap={space[2]} style={{ margin: 0, padding: 0, listStyle: 'none' }}>
@@ -166,7 +166,7 @@ function BatchDetail({ batch, detail, focused, canRecord, hasProcurementSchedule
   const confirmedKey = [batch.id, batch.dateBuyerConfirmed, batch.firstConfirmedDate].join(':');
   const row = useOrderEntryFocus<HTMLLIElement>(focused, 'center');
   return (
-    <li ref={row} tabIndex={-1} style={{ minWidth: 0 }}>
+    <li id={recordAnchorId(batch.id)} ref={row} tabIndex={-1} style={{ minWidth: 0 }}>
       <Card size="small" title={batchLineText(batch)}>
         <Flex vertical gap={space[2]}>
           {batch.fulfillment === undefined ? null : <FulfillmentSummary facts={batch.fulfillment} />}
@@ -175,7 +175,7 @@ function BatchDetail({ batch, detail, focused, canRecord, hasProcurementSchedule
           {hasProcurementSchedule ? <ProcurementBatchDates batch={batch} /> : <BatchPromise batch={batch} />}
           {canEdit ? <ProcurementFollowUp lineId={lineId} batchId={batch.id} onReload={onReload} /> : null}
           {canEdit ? <BatchDate key={confirmedKey} batch={batch} onReload={onReload} setMessage={setMessage} /> : null}
-          {canRecord ? <BatchActions status={batch.status} onOpen={onOpen} /> : null}
+          {canRecord ? <BatchActions batch={batch} onOpen={onOpen} /> : null}
           <FulfillmentRecords batch={batch} canEdit={canEdit} canViewArrival={canRecord} onReload={onReload} onVerify={(reportId) => onOpen('ship', reportId)} />
         </Flex>
       </Card>
@@ -183,14 +183,14 @@ function BatchDetail({ batch, detail, focused, canRecord, hasProcurementSchedule
   );
 }
 
-function BatchActions({ status, onOpen }: {
-  readonly status: OrderLineDetail['batches'][number]['status'];
+function BatchActions({ batch, onOpen }: {
+  readonly batch: OrderLineDetail['batches'][number];
   readonly onOpen: (drawer: 'ship' | 'receipt') => void;
 }) {
-  const actions = openBatchActions(status);
+  const actions = openBatchActions(batch.status);
   if (actions.length === 0) return null;
   return <Flex gap={space[1]} wrap>
-    {actions.map(({ kind, label }) => <Button key={kind} onClick={() => onOpen(kind)}>{label}</Button>)}
+    {actions.map(({ kind, label }) => <Button key={kind} {...recordTriggerProps({ drawer: kind, subjectId: batch.id })} onClick={() => onOpen(kind)}>{label}</Button>)}
   </Flex>;
 }
 
