@@ -3,7 +3,7 @@ export { createDb } from './client.js';
 export { requireDatabase } from './require-database.js';
 export type { AppDatabase, AppHandle, SqlExec } from './client.js';
 export { migrate, currentMigration } from './migrate.js';
-export { databaseHealth } from './health.js';
+export { assertDatabaseReady, databaseHealth } from './health.js';
 export { claimCommand, completeCommand, importCommandUnitOfWork, lockCommand, releaseCommand, type DurableMutationClaim, type DurableMutationResult } from './repositories/idempotency.js';
 export { seed } from './seed.js';
 export { createUnitOfWork } from './unit-of-work.js';

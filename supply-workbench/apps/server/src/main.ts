@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { createDb, fileStore, fileStoreWithProductWorkbookImages, oauthStateRepository, userDirectory } from '@sw/persistence';
+import { assertDatabaseReady, createDb, fileStore, fileStoreWithProductWorkbookImages, oauthStateRepository, userDirectory } from '@sw/persistence';
 import { workbookReader } from '@sw/importers';
 import { feishuOAuthClient } from '@sw/auth';
 import { authConfig, feishuApp, loadConfig } from './config.js';
@@ -35,7 +35,7 @@ import { registerSearchRoutes } from './http/search/routes.js';
 import { registerTodayRoutes } from './http/today/routes.js';
 import { startBoss } from './jobs/boss.js';
 import { registerJobs } from './jobs/runner.js';
-import type { AppDatabase, SqlExec } from '@sw/persistence';
+import type { AppDatabase } from '@sw/persistence';
 import type { PlatformApi } from './http/platform-api.js';
 
 export async function main(): Promise<void> {
@@ -56,7 +56,7 @@ export async function main(): Promise<void> {
 async function start(config: ReturnType<typeof loadConfig>, shutdown: ReturnType<typeof createShutdown>): Promise<void> {
   const handle = await createDb({ driver: 'pg', url: config.DATABASE_URL });
   shutdown.defer(() => handle.close());
-  await assertDatabaseConnected(handle.exec);
+  await assertDatabaseReady(handle.exec);
   const composed = composePlatform({
     db: handle.db,
     timeZone: config.TZ_BUSINESS,
@@ -95,10 +95,6 @@ function bindShutdownSignals(stop: () => Promise<void>): () => void {
   process.on('SIGTERM', onSignal);
   process.on('SIGINT', onSignal);
   return unbind;
-}
-
-export async function assertDatabaseConnected(exec: SqlExec): Promise<void> {
-  await exec('select 1');
 }
 
 function relationApis(input: Parameters<typeof composeProductDevelopment>[0]) {

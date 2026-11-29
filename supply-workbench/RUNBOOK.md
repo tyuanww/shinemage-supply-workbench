@@ -14,6 +14,8 @@ curl -fsS http://127.0.0.1:8080/api/v1/health
 
 服务就绪后，健康响应包含 `"ok":true` 和 `"db":"up"`。
 
+应用启动前读取数据库迁移记录。记录与镜像内的迁移文件完整匹配后，应用才启动调度和 HTTP 服务。启动报错时先核对 `DATABASE_URL` 指向的数据库、应用账号对迁移表的读取权限，以及运行迁移所用的镜像。数据库迁移在应用和调度停止时单独执行。
+
 ## 导入示例采购表
 
 按[导入一份样本](../README.md#导入一份样本)登录、导入并查看采购事项。
@@ -95,6 +97,27 @@ PGDATABASE=restored_supply bash docker/restore-workbench-db-roles.sh \
 脚本面向仅有 `public` 与 `pgboss` 的工作台归档。它分别将业务表恢复到迁移账号、将调度表和任务恢复到应用账号，并应用相应备份授权。额外的报表 schema 和权限按对应实例清单另行恢复。业务与调度分段恢复。任一阶段失败时保留输出并隔离该目标，在新空库重试。连接和密钥均使用目标实例的受控配置。
 
 将同一份备份的上传目录解包到独立卷，执行 [上传文件核对](#核对恢复后的上传文件)。先用原应用版本和新应用账号核对历史采购回执、原件、待执行任务和调度，再使用迁移账号执行待发布的数据库迁移，最终以候选应用复核来源及权限。验证新备份账号能再次转储数据库。测试期间只使用获准的测试通知，避免两个调度同时对同一批业务生效。正式开放写入前检查旧调度已停。若需恢复原入口，在新环境写入发生后先保全并核对新增业务数据与任务状态，再按获批恢复窗口操作。
+
+#### 启动回退镜像前核对数据库
+
+从版本记录取回原应用镜像，使用同一时点的数据库与上传卷。在绑定入口和启动旧调度前，先用原镜像的数据库检查核对恢复库。设置 `RECOVERY_NETWORK` 为恢复库所在的隔离 Docker 网络，`RECOVERY_ENV` 为受控的恢复库连接文件，`ROLLBACK_IMAGE` 为原镜像。连接文件中的 `DATABASE_URL` 使用目标应用账号。
+
+```sh
+docker run --pull never --rm --network "$RECOVERY_NETWORK" --env-file "$RECOVERY_ENV" \
+  "$ROLLBACK_IMAGE" node --input-type=module -e '
+    import { createDb, databaseHealth } from "./packages/persistence/dist/index.js";
+    const handle = await createDb({ driver: "pg", url: process.env.DATABASE_URL });
+    try {
+      const health = await databaseHealth(handle.exec);
+      console.log(JSON.stringify(health));
+      if (!health.ok) process.exitCode = 1;
+    } finally {
+      await handle.close();
+    }
+  '
+```
+
+命令必须返回 0 且输出 `"ok":true`。若检查失败，保留目标隔离状态，核对是否使用了已升级的数据库或不完整的备份。检查通过后，在隔离环境启动应用并复核采购来源、原文件和待执行任务，再接回入口。
 
 ### 验证周报只读账号
 
