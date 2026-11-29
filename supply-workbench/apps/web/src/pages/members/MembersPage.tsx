@@ -34,12 +34,12 @@ export function MembersPage() {
         <div className="member-demo-tools">
           <label className="member-demo-search"><Search size={16} aria-hidden="true" />
             <input type="search" aria-label="搜索成员" placeholder="搜索成员姓名" value={filter} onChange={(event) => {
-              setParams(memberParam(params, 'q', event.target.value), { replace: true, preventScrollReset: true });
+              setParams(memberParams(params, { q: event.target.value }), { replace: true, preventScrollReset: true });
             }} />
           </label>
           <div className="member-demo-switch" role="group" aria-label="成员视图">
-            <button type="button" aria-pressed={view !== 'cards'} onClick={() => setParams(memberParam(params, 'view', 'list'), { preventScrollReset: true })}><List size={16} aria-hidden="true" />列表</button>
-            <button type="button" aria-pressed={view === 'cards'} onClick={() => setParams(memberParam(params, 'view', 'cards'), { preventScrollReset: true })}><LayoutGrid size={16} aria-hidden="true" />卡片</button>
+            <button type="button" aria-pressed={view !== 'cards'} onClick={() => setParams(memberParams(params, { view: 'list' }), { preventScrollReset: true })}><List size={16} aria-hidden="true" />列表</button>
+            <button type="button" aria-pressed={view === 'cards'} onClick={() => setParams(memberParams(params, { view: 'cards' }), { preventScrollReset: true })}><LayoutGrid size={16} aria-hidden="true" />卡片</button>
           </div>
         </div>
       </div>
@@ -63,13 +63,23 @@ function MemberResults({ data, matches, params, selected, cards, period, onRetry
       <span role="status">{data.unavailable.join('、')}暂时没有读出来。</span>
       <button className="member-demo-button" type="button" onClick={onRetry}>重新读取</button>
     </div>}
-    {selected !== undefined ? <MemberDetail row={selected} params={params} period={period} /> : null}
-    {selected === undefined && params.has('member') && data.unavailable.length === 0 ? <p className="workbench-surface member-demo-notice" role="status">当前范围内没有此成员的已归属事项。</p> : null}
+    <MemberSelection row={selected} params={params} period={period} isComplete={data.unavailable.length === 0} />
     {matches.length === 0 && data.unavailable.length < 2 ? <p className="workbench-surface member-demo-notice" role="status">
       {data.rows.length === 0 ? '当前没有已归属给成员的采购或排期事项。' : '没有匹配的成员。'}
     </p> : null}
     {matches.length === 0 ? null : cards ? <MemberCards rows={matches} params={params} /> : <MemberTable rows={matches} params={params} />}
   </>;
+}
+
+function MemberSelection({ row, params, period, isComplete }: {
+  readonly row: MemberDemoRow | undefined;
+  readonly params: URLSearchParams;
+  readonly period: DashboardQuery;
+  readonly isComplete: boolean;
+}) {
+  if (row !== undefined) return <MemberDetail row={row} params={params} period={period} />;
+  if (!isComplete || !params.has('member')) return null;
+  return <p className="workbench-surface member-demo-notice" role="status">当前范围内没有此成员的已归属事项。</p>;
 }
 
 function MemberTable({ rows, params }: { readonly rows: readonly MemberDemoRow[]; readonly params: URLSearchParams }) {
@@ -100,7 +110,7 @@ function MemberCards({ rows, params }: { readonly rows: readonly MemberDemoRow[]
 }
 
 function MemberIdentity({ row, params }: { readonly row: MemberDemoRow; readonly params: URLSearchParams }) {
-  return <Link className="member-demo-person" to={memberPath(memberParam(params, 'member', row.id))}>
+  return <Link className="member-demo-person" to={memberPath(memberParams(params, { member: row.id }))}>
     <AvatarPrimitive.Root className="member-demo-avatar" aria-hidden="true">
       <AvatarPrimitive.Fallback>{Array.from(row.name).slice(0, 2).join('')}</AvatarPrimitive.Fallback>
     </AvatarPrimitive.Root>
@@ -126,7 +136,7 @@ function MemberDetail({ row, params, period }: {
   return <section className="workbench-surface member-demo-detail" aria-labelledby="member-demo-detail">
     <header>
       <h2 id="member-demo-detail" ref={heading} tabIndex={-1}>{row.name}的事项</h2>
-      <Link to={memberPath(memberParam(params, 'member', ''))}>返回成员目录</Link>
+      <Link to={memberPath(memberParams(params, { member: '' }))}>返回成员目录</Link>
     </header>
     <MemberRoles row={row} />
     <dl><MemberNumber label="开放批次" value={row.buyer?.openBatches} /><MemberNumber label="逾期批次" value={row.buyer?.overdue} />
@@ -147,10 +157,12 @@ function quantity(value: number | undefined) {
   return value === undefined ? '—' : formatQuantity(value);
 }
 
-function memberParam(current: URLSearchParams, key: string, value: string) {
+function memberParams(current: URLSearchParams, patch: Partial<Record<'q' | 'view' | 'member', string>>) {
   const params = new URLSearchParams(current);
-  if (value === '') params.delete(key);
-  else params.set(key, value);
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === '') params.delete(key);
+    else params.set(key, value);
+  }
   return params;
 }
 
