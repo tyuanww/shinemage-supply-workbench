@@ -2,16 +2,18 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { URLSearchParams } from 'node:url';
 import type { Locator, Page } from '../node_modules/.pnpm/node_modules/playwright/index.js';
-import { sidebarBack, sidebarEntries, sidebarGroup, sidebarNavigation } from './sidebar.ts';
+import { sidebarBack, sidebarEntries, sidebarGroup, sidebarNavigation, sidebarRoot } from './sidebar.ts';
 import { checkProductPurchaseEntry } from './product-purchase-acceptance.ts';
+import { checkProductCreation } from './product-create-acceptance.ts';
+import { checkProductVersionHistory } from './product-version-acceptance.ts';
 
 const cleanser = '/products/ui-demo-cleanser';
 const cream = '/products/ui-demo-cream';
 const todayWidths = [320, 390, 768, 1280, 1440, 1920] as const;
 const calendarMonthInput = 'input[aria-label="选择日历月份"]';
 
-export async function checkFrontendCloseout({ page, manager, origin, out }: {
-  readonly page: Page; readonly manager: Page; readonly origin: URL; readonly out: string;
+export async function checkFrontendCloseout({ page, buyer, manager, origin, out }: {
+  readonly page: Page; readonly buyer: Page; readonly manager: Page; readonly origin: URL; readonly out: string;
 }) {
   await page.route('**/api/v1/today?scope=all', async (route) => {
     const response = await route.fetch();
@@ -40,14 +42,26 @@ export async function checkFrontendCloseout({ page, manager, origin, out }: {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.screenshot({ path: join(out, 'closeout-daily-schedule.png'), animations: 'disabled' });
 
+  const archive = await checkProductArchiveAcceptance({ page, buyer, manager, origin, out });
+  return { collapsedIcons, actionBoard: ['催货', '缺确认日期', '待建批次'], arrivals: ['待收批次'], dailySchedule: ['今日', '逾期', '前置阻塞'],
+    archive, savedFollowUpView: true };
+}
+
+export async function checkProductArchiveAcceptance({ page, buyer, manager, origin, out }: {
+  readonly page: Page; readonly buyer: Page; readonly manager: Page; readonly origin: URL; readonly out: string;
+}) {
   await page.goto(new URL('/products', origin).href);
   await checkProductArchive(page, out);
   await checkProductSearch(page, origin);
+  await checkProductShowcaseSwitch({ page, origin, out });
   await checkProductPackagingReturn(page, origin);
   const purchaseEntry = await checkProductPurchaseEntry({ page, manager, origin, out });
-  return { collapsedIcons, actionBoard: ['催货', '缺确认日期', '待建批次'], arrivals: ['待收批次'], dailySchedule: ['今日', '逾期', '前置阻塞'],
-    archive: { products: 3, exactPurchases: 2, allChannelPurchases: 4, stock: 320, bomParts: 2, noBom: true, searchRestored: true, packagingReturn: ['card', 'table'], purchaseEntry },
-    savedFollowUpView: true };
+  const creation = await checkProductCreation({ page, buyer, manager, origin, out });
+  await checkShowcasePackaging({ page, origin, out, detailPath: creation.manual });
+  const showcaseHero = await checkShowcaseHero({ page, origin, out, detailPath: creation.manual });
+  const versions = await checkProductVersionHistory({ page, buyer, origin, out, detailPath: creation.manual });
+  return { products: 3, exactPurchases: 2, allChannelPurchases: 4, stock: 320, bomParts: 2, noBom: true, searchRestored: true,
+    catalogReturnWidths: [1440, 390], showcase: true, showcaseHero, purchaseEntry, creation, versions };
 }
 
 async function checkSaveFollowUpView(page: Page): Promise<void> {
@@ -433,7 +447,6 @@ async function checkDailySchedule(page: Page): Promise<void> {
 async function checkProductArchive(page: Page, out: string): Promise<void> {
   const product = page.locator(`a[href="${cleanser}"]`);
   await product.waitFor();
-  await page.getByText('表格', { exact: true }).click();
   const table = page.getByRole('table');
   for (const barcode of ['2099000000101', '2099000000101-1', '2099000000200']) {
     await table.getByText(barcode, { exact: true }).waitFor();
@@ -450,7 +463,7 @@ async function checkProductArchive(page: Page, out: string): Promise<void> {
   assert.ok(await exact.isChecked() && await exact.evaluate((node) => node === document.activeElement));
   await tabs.getByRole('tab', { name: '库存', exact: true }).click();
   await page.reload();
-  const stockPanel = page.getByRole('tabpanel', { name: '库存', exact: true });
+  const stockPanel = page.getByRole('tabpanel', { name: /库存$/u });
   await stockPanel.waitFor();
   const breadcrumb = page.getByRole('banner').getByRole('navigation', { name: '当前位置' });
   assert.deepEqual(await breadcrumb.getByRole('link').allTextContents(), ['产品档案', '产品详情', '库存']);
@@ -463,6 +476,12 @@ async function checkProductArchive(page: Page, out: string): Promise<void> {
   assert.equal((await stock.json()).factory.total.value, 320);
   const source = await page.request.get(new URL('/api/v1/imports/ui-demo-stock-batch', page.url()).href);
   assert.equal(source.status(), 200);
+  await tabs.getByRole('tab', { name: '版本历史', exact: true }).click();
+  const stockSummary = page.getByRole('complementary', { name: '代工厂库存', exact: true });
+  await stockSummary.getByText('320', { exact: true }).waitFor();
+  await page.screenshot({ path: join(out, 'product-history-stock.png'), animations: 'disabled' });
+  await stockSummary.getByRole('button', { name: '查看库存明细', exact: true }).click();
+  await stockPanel.waitFor();
   await tabs.getByRole('tab', { name: '组成物料', exact: true }).click();
   await page.getByRole('heading', { name: '组成物料 · 2 行子件', exact: true }).waitFor();
   await page.goto(new URL(cream, page.url()).href);
@@ -499,16 +518,19 @@ async function checkProductSearch(page: Page, origin: URL): Promise<void> {
 
 async function checkProductPackagingReturn(page: Page, origin: URL): Promise<void> {
   const barcode = '2099000000101';
-  for (const { width, view } of [{ width: 1440, view: 'card' }, { width: 390, view: 'table' }]) {
+  for (const { width, view } of [{ width: 1440, view: 'table' }, { width: 390, view: 'card' }]) {
     await page.setViewportSize({ width, height: 900 });
     const source = new URL(`/products?q=${barcode}&view=${view}`, origin);
+    if (view === 'card') source.searchParams.set('page', '1');
     await page.goto(source.href);
     const results = page.getByRole('region', { name: '产品查询结果', exact: true });
     const channel = results.locator(`a[href="${cleanser}-channel"]`);
     await results.getByText('普通装', { exact: true }).waitFor();
     await results.getByText('渠道装', { exact: true }).waitFor();
-    await results.getByText(/24 件\/箱/).waitFor();
-    await results.getByText(/12 件\/箱/).waitFor();
+    if (view === 'table') {
+      await results.getByText(/24 件\/箱/).waitFor();
+      await results.getByText(/12 件\/箱/).waitFor();
+    }
     await channel.press('Enter');
     await page.waitForURL((url) => url.pathname === `${cleanser}-channel`);
     await page.getByRole('heading', { name: '演示净润洁面乳渠道装', exact: true, level: 1 }).waitFor();
@@ -516,7 +538,7 @@ async function checkProductPackagingReturn(page: Page, origin: URL): Promise<voi
       await page.getByText(text, { exact: true }).waitFor();
     }
     await page.reload();
-    if (view === 'card') {
+    if (view === 'table') {
       await page.getByRole('tab', { name: '采购', exact: true }).press('Enter');
       await page.getByRole('link', { name: '返回产品档案', exact: true }).press('Enter');
     } else {
@@ -526,8 +548,180 @@ async function checkProductPackagingReturn(page: Page, origin: URL): Promise<voi
     await channel.and(page.locator(':focus')).waitFor();
     const search = page.getByLabel('品名或条码', { exact: true });
     assert.equal(await search.inputValue(), barcode);
-    assert.ok(await page.getByRole('radio', { name: view === 'card' ? '卡片' : '表格', exact: true }).isChecked());
+    if (view === 'card') await results.getByRole('list', { name: '产品橱窗', exact: true }).waitFor();
+    assert.equal(await results.getByRole('table').count(), view === 'table' ? 1 : 0);
     assert.ok(await page.evaluate((viewportWidth) => document.documentElement.scrollWidth <= viewportWidth, width));
   }
   await page.setViewportSize({ width: 1440, height: 900 });
+}
+
+async function checkProductShowcaseSwitch({ page, origin, out }: { readonly page: Page; readonly origin: URL; readonly out: string }) {
+  await page.goto(new URL('/products?view=table&q=2099000000101', origin).href);
+  const tabs = page.getByRole('tablist', { name: '产品档案视图' });
+  const showcase = tabs.getByRole('tab', { name: '橱窗', exact: true });
+  const table = tabs.getByRole('tab', { name: '档案列表', exact: true });
+  await showcase.click();
+  const shelf = page.getByRole('list', { name: '产品橱窗' });
+  const sameProduct = shelf.locator(`a[href="${cleanser}"]`);
+  await sameProduct.waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('q'), '2099000000101');
+  const breadcrumb = page.getByRole('navigation', { name: '当前位置' });
+  await breadcrumb.getByRole('link', { name: '橱窗', exact: true }).waitFor();
+  await page.screenshot({ path: join(out, 'product-showcase-desktop.png'), animations: 'disabled' });
+  await table.click();
+  await page.getByRole('table').locator(`a[href="${cleanser}"]`).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('q'), '2099000000101');
+  const sidebar = sidebarNavigation(page);
+  await sidebarRoot(sidebar);
+  const group = sidebarGroup(sidebar, '产品档案');
+  await group.press('Enter');
+  const toShowcase = sidebar.getByRole('link', { name: '橱窗', exact: true });
+  await toShowcase.waitFor();
+  await sidebar.getByRole('link', { name: '档案列表', exact: true }).waitFor();
+  await sidebarBack(sidebar).press('Enter');
+  await group.and(page.locator(':focus')).waitFor();
+  await group.press('Enter');
+  await toShowcase.press('Enter');
+  await page.waitForURL(url => url.searchParams.get('view') === 'showcase');
+  await sameProduct.waitFor();
+}
+
+async function checkShowcasePackaging({ page, origin, out, detailPath }: {
+  readonly page: Page; readonly origin: URL; readonly out: string; readonly detailPath: string;
+}) {
+  await page.goto(new URL('/products?view=showcase&q=0299900000123-2', origin).href);
+  const card = page.getByRole('list', { name: '产品橱窗' }).locator(`a[href="${detailPath}"]`);
+  const cover = card.getByRole('img', { name: '外包装', exact: true });
+  await cover.waitFor();
+  assert.ok(await cover.evaluate(async node => {
+    if (!(node instanceof window.HTMLImageElement)) return false;
+    await node.decode();
+    return node.naturalWidth > 0;
+  }));
+  await page.screenshot({ path: join(out, 'product-showcase-with-packaging.png'), animations: 'disabled' });
+}
+
+async function checkShowcaseHero({ page, origin, out, detailPath }: {
+  readonly page: Page; readonly origin: URL; readonly out: string; readonly detailPath: string;
+}) {
+  const source = new URL('/products?view=showcase', origin);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(source.href);
+    const banner = page.getByRole('region', { name: '浏览产品档案', exact: true });
+    await banner.getByRole('heading', { name: '按包装找产品' }).waitFor();
+    await banner.locator('img.dossier-hero-studio').evaluate(studio => {
+      if (!('decode' in studio) || typeof studio.decode !== 'function') throw new Error('Missing studio image');
+      return studio.decode();
+    });
+    const rail = page.getByRole('region', { name: '产品速览', exact: true });
+    const featured = banner.locator(`a[href="${detailPath}"]`);
+    await featured.waitFor();
+    assert.ok(await rail.evaluate(node => Math.abs((node.parentElement?.getBoundingClientRect().right ?? 0) - node.getBoundingClientRect().right) < 2));
+    const track = rail.locator('.dossier-hero-track');
+    const axis = width === 1440 ? 'scrollTop' : 'scrollLeft';
+    const browse = banner.getByRole('button', { name: '浏览全部产品', exact: true });
+    const next = rail.getByRole('button', { name: '下一款产品', exact: true });
+    assert.equal(await rail.getByRole('button', { name: /自动轮播/u }).count(), 0);
+    await browse.focus();
+    await page.mouse.move(0, 0);
+    await track.scrollIntoViewIfNeeded();
+    await waitForRailMotion(page, track, axis);
+    await next.focus();
+    await next.and(page.locator(':focus')).waitFor();
+    await assertRailStill(track, axis);
+    await browse.focus();
+    await track.scrollIntoViewIfNeeded();
+    await waitForRailMotion(page, track, axis);
+    await next.focus();
+    await waitForRailMotion(page, track, axis, next);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+    await page.evaluate(() => {
+      if (document.activeElement instanceof window.HTMLElement) document.activeElement.blur();
+      window.scrollTo(0, 0);
+    });
+    const scene = width === 390 ? page.locator('.dossier-hero') : page;
+    await scene.screenshot({ path: join(out, `product-showcase-hero-${width}.png`), animations: 'disabled' });
+    await checkShowcaseScrollReveal(page, rail);
+    const preview = rail.locator(`a[href="${detailPath}"]`);
+    await preview.press('Enter');
+    await page.waitForURL(new URL(detailPath, origin).href);
+    await page.getByRole('link', { name: '返回产品档案', exact: true }).press('Enter');
+    await page.waitForURL(source.href);
+    await preview.and(page.locator(':focus')).waitFor();
+    await featured.press('Enter');
+    await page.waitForURL(new URL(detailPath, origin).href);
+    await page.getByRole('link', { name: '返回产品档案', exact: true }).press('Enter');
+    await page.waitForURL(source.href);
+    await featured.and(page.locator(':focus')).waitFor();
+    await browse.press('Enter');
+    await page.getByRole('region', { name: '产品查询结果' }).and(page.locator(':focus')).waitFor();
+    if (width === 390) await checkMobileProductMenu(page);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  try {
+    await page.goto(source.href);
+    const rail = page.getByRole('region', { name: '产品速览', exact: true });
+    const track = rail.locator('.dossier-hero-track');
+    const next = rail.getByRole('button', { name: '下一款产品', exact: true });
+    await next.waitFor();
+    await assertRailStill(track, 'scrollTop');
+    await waitForRailMotion(page, track, 'scrollTop', next);
+    const lastCard = page.getByRole('list', { name: '产品橱窗', exact: true }).getByRole('link').last();
+    assert.equal(await lastCard.evaluate(node => window.getComputedStyle(node).opacity), '1');
+  } finally {
+    await page.emulateMedia({ reducedMotion: null });
+  }
+  return { widths: [1440, 390], autoplay: true, interactionPause: true, scrollReveal: true, sharedSurface: true, reducedMotion: true, archiveNavigation: true, resultsFocus: true };
+}
+
+async function checkShowcaseScrollReveal(page: Page, rail: Locator) {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const cards = page.getByRole('list', { name: '产品橱窗', exact: true }).getByRole('link');
+  const last = cards.last();
+  await last.waitFor({ state: 'attached' });
+  const colorOf = (locator: Locator) => locator.evaluate(node => window.getComputedStyle(node).backgroundColor);
+  const catalogColor = await colorOf(last.getByRole('article'));
+  assert.equal(await colorOf(rail), catalogColor);
+  assert.equal(await colorOf(rail.getByRole('link').first()), catalogColor);
+  assert.equal(await last.evaluate(node => window.getComputedStyle(node).opacity), '0');
+  await last.scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => {
+    const card = document.querySelector('.dossier-showcase-grid > li:last-child > a');
+    return card !== null && window.getComputedStyle(card).opacity === '1';
+  });
+}
+
+type RailAxis = 'scrollTop' | 'scrollLeft';
+
+async function waitForRailMotion(page: Page, track: Locator, axis: RailAxis, button?: Locator) {
+  const from = await track.evaluate((node, field) => node[field], axis);
+  await button?.press('Enter');
+  await page.waitForFunction(([field, start]) => {
+    const liveTrack = document.querySelector('.dossier-hero-track');
+    return liveTrack !== null && Math.abs(liveTrack[field] - start) > 3;
+  }, [axis, from] as const);
+}
+
+async function assertRailStill(track: Locator, axis: RailAxis) {
+  const movement = await track.evaluate(async (node, field) => {
+    await new Promise<void>(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve())));
+    const start = node[field];
+    await new Promise<void>(resolve => window.setTimeout(resolve, 360));
+    return Math.abs(node[field] - start);
+  }, axis);
+  assert.ok(movement <= 1, 'Paused carousel should hold its position');
+}
+
+async function checkMobileProductMenu(page: Page) {
+  const open = page.getByRole('button', { name: '打开菜单', exact: true });
+  await open.click();
+  const sidebar = sidebarNavigation(page);
+  await sidebarRoot(sidebar);
+  await sidebarGroup(sidebar, '产品档案').click();
+  await sidebar.getByRole('link', { name: '橱窗', exact: true }).waitFor();
+  await sidebar.getByRole('link', { name: '档案列表', exact: true }).waitFor();
+  await page.getByRole('button', { name: '关闭导航', exact: true }).click();
+  await open.waitFor();
 }

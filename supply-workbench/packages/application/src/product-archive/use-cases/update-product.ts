@@ -11,6 +11,7 @@ export const makeUpdateProduct =
     rejectBarcode(input);
     const at = deps.clock.now();
     await deps.uow.run(async (tx) => {
+      await tx.products.stampVersionChange?.({ source: 'manual', actor, at });
       const before = await tx.products.get(input.productId);
       const after = applyProductEdit({ current: before, patch: patchOf(input), editor: { by: actor.id, at } });
       await tx.products.save(after);

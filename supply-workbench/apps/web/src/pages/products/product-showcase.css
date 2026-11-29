@@ -1,0 +1,92 @@
+.dossier-showcase-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(17rem, calc((100% - 32px) / 3))), 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dossier-showcase-link {
+  display: block;
+  height: 100%;
+  border-radius: var(--ant-border-radius-lg);
+  color: var(--ant-color-text);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dossier-showcase-grid > li[data-reveal="pending"]:not(:focus-within) > .dossier-showcase-link {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  .dossier-showcase-grid > li[data-reveal="entered"]:not(:focus-within) > .dossier-showcase-link {
+    transition:
+      opacity 260ms ease-out var(--dossier-reveal-delay),
+      transform 260ms ease-out var(--dossier-reveal-delay);
+  }
+}
+
+.dossier-showcase-link:hover { color: var(--ant-color-text); }
+.dossier-showcase-link:hover .dossier-showcase-card { border-color: var(--ant-color-primary); }
+.dossier-showcase-link:hover .dossier-showcase-name.ant-typography { color: var(--ant-color-link-hover); }
+
+.dossier-showcase-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  padding: 12px;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: inherit;
+  background: var(--ant-color-bg-container);
+  overflow-wrap: anywhere;
+}
+
+.dossier-showcase-cover,
+.dossier-showcase-placeholder {
+  inline-size: 100%;
+  aspect-ratio: 16 / 10;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--ant-border-radius);
+  background: var(--ant-color-bg-layout);
+}
+
+.dossier-showcase-cover { display: block; padding: 12px; object-fit: contain; }
+
+.dossier-showcase-placeholder {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+}
+
+.dossier-showcase-identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 8px;
+}
+
+.dossier-showcase-identity .dossier-showcase-name.ant-typography { margin: 0; font-size: 15px; line-height: 1.45; }
+.dossier-showcase-arrow { grid-column: 2; grid-row: 1; align-self: center; color: var(--ant-color-text-secondary); }
+.dossier-showcase-barcode { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+
+.dossier-showcase-spec {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: auto 0 0;
+}
+
+.dossier-showcase-spec dd { margin: 2px 0 0; font-weight: 600; }
+.dossier-showcase-spec dt,
+.dossier-showcase-owner span { color: var(--ant-color-text-secondary); font-size: 12px; }
+
+.dossier-showcase-owner {
+  margin: 0;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--ant-color-border-secondary);
+  font-size: 13px;
+}

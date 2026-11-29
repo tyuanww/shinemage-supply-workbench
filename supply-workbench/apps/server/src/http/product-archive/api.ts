@@ -1,4 +1,4 @@
-import type { makeProductWorkbookImports, AddProductImage, GetProductMaterials, GetProductOverview, GetProductPurchases, GetProductStock, HideProductImage, ListProducts, SetProductContacts, SetProductOwner, UpdateProduct } from '@sw/application';
+import type { makeProductArchiveVersions, makeProductWorkbookImports, AddProductImage, CreateProduct, GetProductMaterials, GetProductOverview, GetProductPurchases, GetProductStock, HideProductImage, ListProducts, SetProductContacts, SetProductOwner, UpdateProduct } from '@sw/application';
 
 export type ProductApi = {
   list: ListProducts;
@@ -6,6 +6,7 @@ export type ProductApi = {
   purchases: GetProductPurchases;
   stock: GetProductStock;
   materials: GetProductMaterials;
+  create: CreateProduct;
   update: UpdateProduct;
   addImage: AddProductImage;
   hideImage: HideProductImage;
@@ -14,4 +15,5 @@ export type ProductApi = {
   setOwner: SetProductOwner;
   workbookMaxBytes: number;
   workbooks: ReturnType<typeof makeProductWorkbookImports>;
+  versions: ReturnType<typeof makeProductArchiveVersions>;
 };

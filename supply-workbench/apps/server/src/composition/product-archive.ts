@@ -2,12 +2,14 @@ import { hash } from 'node:crypto';
 import { generateProductWorkbookTemplate, parseProductWorkbook, productWorkbookImageMime, workbookReader } from '@sw/importers';
 import {
   makeAddProductImage,
+  makeCreateProduct,
   makeGetProductMaterials,
   makeGetProductOverview,
   makeGetProductPurchases,
   makeGetProductStock,
   makeHideProductImage,
   makeListProducts,
+  makeProductArchiveVersions,
   makeProductWorkbookImports,
   makeUnhideProductImage,
   makeSetProductContacts,
@@ -29,6 +31,7 @@ import {
   productImageRepository,
   productQueries,
   productRepository,
+  productVersionRepository,
   requireDatabase,
   userRepository,
   type AppDatabase,
@@ -51,6 +54,7 @@ export function composeProductArchive(input: { readonly db: AppDatabase; readonl
   const clock = input.clock ?? systemClock(input.timeZone);
   const ids = systemIds();
   const files = fileStore(input.uploadDir);
+  const previewFiles = productWorkbookImageStore(input.uploadDir);
   const uow = createUnitOfWork(input.db, (tx) => stores(tx));
   const write = { uow, clock, ids, files };
   const products = productQueries(input.db, clock);
@@ -61,6 +65,7 @@ export function composeProductArchive(input: { readonly db: AppDatabase; readonl
     purchases: makeGetProductPurchases(reads),
     stock: makeGetProductStock(reads),
     materials: makeGetProductMaterials(reads),
+    create: makeCreateProduct({ ...write, imageMime: productWorkbookImageMime }),
     update: makeUpdateProduct(write),
     addImage: makeAddProductImage(write),
     hideImage: makeHideProductImage(write),
@@ -68,9 +73,14 @@ export function composeProductArchive(input: { readonly db: AppDatabase; readonl
     contacts: makeSetProductContacts(write),
     setOwner: makeSetProductOwner(write),
     workbookMaxBytes: IMPORT_FILE_MAX_BYTES,
+    versions: makeProductArchiveVersions({
+      uow, clock, versions: productVersionRepository(input.db), imageMime: productWorkbookImageMime,
+      productImages: productImageRepository(input.db),
+      readImage: async (id) => await files.read(id) ?? previewFiles.read(id),
+    }),
     workbooks: makeProductWorkbookImports({
       ...write,
-      previewFiles: productWorkbookImageStore(input.uploadDir),
+      previewFiles,
       workbooks: workbookReader(),
       parse: parseProductWorkbook,
       generateTemplate: generateProductWorkbookTemplate,
@@ -86,6 +96,7 @@ function stores(tx: unknown) {
     ...placeholderStores(),
     users: userRepository(db),
     products: productRepository(db),
+    productVersions: productVersionRepository(db),
     productImages: productImageRepository(db),
     productContacts: productContactRepository(db),
     productOwners: productArchiveOwnerRepository(db),

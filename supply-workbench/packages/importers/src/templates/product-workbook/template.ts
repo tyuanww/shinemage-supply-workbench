@@ -17,10 +17,7 @@ function addTemplateSheet(workbook: XLSX.WorkBook, { name, columns }: { readonly
   sheet['!cols'] = columns.map((label) => ({ wch: Math.max(20, label.length * 2 + 2) }));
   const barcodeColumns = new Set<number>();
   for (const [index, label] of columns.entries()) {
-    if (label !== BARCODE && label !== PART_BARCODE) continue;
-    const header = sheet[XLSX.utils.encode_cell({ r: 0, c: index })];
-    header.z = '@';
-    barcodeColumns.add(index + 1);
+    if (label === BARCODE || label === PART_BARCODE) barcodeColumns.add(index + 1);
   }
   XLSX.utils.book_append_sheet(workbook, sheet, name);
   return barcodeColumns;
@@ -28,10 +25,15 @@ function addTemplateSheet(workbook: XLSX.WorkBook, { name, columns }: { readonly
 
 function formatBarcodeColumns(bytes: Uint8Array, columnsBySheet: readonly ReadonlySet<number>[]): Uint8Array {
   const files = unzipSync(bytes);
-  const styles = files['xl/styles.xml'];
-  const cellStyles = styles === undefined ? '' : /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/u.exec(strFromU8(styles))?.[1] ?? '';
-  const textStyle = [...cellStyles.matchAll(/<xf\b[^>]*>/gu)].findIndex(([tag]) => tag.includes('numFmtId="49"'));
-  if (textStyle < 0) throw new Error('工作簿没有生成条码文本格式');
+  const stylesPath = 'xl/styles.xml';
+  const styles = files[stylesPath] === undefined ? '' : strFromU8(files[stylesPath]);
+  const cellStyles = /<cellXfs count="(\d+)">([\s\S]*?)<\/cellXfs>/u.exec(styles);
+  if (cellStyles === null) throw new Error('工作簿没有生成单元格样式');
+  const [original, count, entries] = cellStyles;
+  const textStyle = Number(count);
+  // Use Excel's built-in text format independently of SheetJS's shared format table.
+  const textFormat = '<xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>';
+  files[stylesPath] = strToU8(styles.replace(original, `<cellXfs count="${textStyle + 1}">${entries}${textFormat}</cellXfs>`));
   for (const [index, columns] of columnsBySheet.entries()) {
     const path = `xl/worksheets/sheet${index + 1}.xml`;
     const xml = files[path];

@@ -1,0 +1,18 @@
+export const productVersionExportNames = [
+  'ProductVersionDetail',
+  'ProductVersionDetailSchema',
+  'ProductVersionImage',
+  'ProductVersionList',
+  'ProductVersionListSchema',
+  'ProductVersionNumberSchema',
+  'ProductVersionSnapshot',
+  'ProductVersionSnapshotSchema',
+  'ProductVersionSource',
+  'ProductVersionSourceSchema',
+  'ProductVersionSummary',
+  'ProductVersionSummarySchema',
+  'RestoreProductVersionRequest',
+  'RestoreProductVersionRequestSchema',
+  'RestoreProductVersionResponse',
+  'RestoreProductVersionResponseSchema',
+] as const;

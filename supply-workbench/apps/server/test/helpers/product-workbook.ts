@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { devAuth } from '@sw/auth';
 import { ProductWorkbookPreviewSchema } from '@sw/contracts';
-import { createDb, fileStoreWithProductWorkbookImages, migrate, seed, userDirectory, type SqlExec } from '@sw/persistence';
+import { createDb, fileStoreWithProductWorkbookImages, migrate, seed, userDirectory, type AppHandle, type SqlExec } from '@sw/persistence';
 import { expect } from 'vitest';
 import { composeProductArchive, productAttachmentMaxBytes } from '../../src/composition/product-archive.js';
 import { composePlatform, platformHealth } from '../../src/composition/platform.js';
@@ -48,9 +48,9 @@ function embed(bytes: Buffer, replacement: boolean): Buffer {
   return Buffer.from(zipSync(files));
 }
 
-export async function open() {
-  const handle = await createDb({ driver: 'pglite' });
-  await migrate(handle.exec);
+export async function open(database?: AppHandle) {
+  const handle = database ?? await createDb({ driver: 'pglite' });
+  await migrate(handle);
   await seed(handle.exec);
   await seedWorkbookProducts(handle.exec);
   const uploadDir = await mkdtemp(path.join(tmpdir(), 'sw-product-workbook-'));
@@ -76,7 +76,7 @@ export async function open() {
   });
   const commitResponse = (id: string, cookie = buyer) => app.inject({ method: 'POST', url: `${ROUTE}/${id}/commit`, headers: { cookie } });
   return {
-    app, handle, files, buyer, manager, reviewer, uploadResponse, commitResponse,
+    app, handle, files, buyer, manager, reviewer, uploadDir, uploadResponse, commitResponse,
     upload: async (bytes: Buffer) => result(await uploadResponse(bytes)),
     commit: async (id: string) => result(await commitResponse(id)),
     get: async (id: string) => result(await app.inject({ url: `${ROUTE}/${id}`, headers: { cookie: buyer } })),

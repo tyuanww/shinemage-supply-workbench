@@ -3,6 +3,8 @@ export { makeGetProductOverview } from './use-cases/get-product-overview.js';
 export { makeGetProductPurchases } from './use-cases/get-product-purchases.js';
 export { makeGetProductStock } from './use-cases/get-product-stock.js';
 export { makeGetProductMaterials } from './use-cases/get-product-materials.js';
+export { makeProductArchiveVersions } from './use-cases/product-versions.js';
+export { makeCreateProduct } from './use-cases/create-product.js';
 export { makeUpdateProduct } from './use-cases/update-product.js';
 export { makeAddProductImage } from './use-cases/add-product-image.js';
 export { makeHideProductImage } from './use-cases/hide-product-image.js';

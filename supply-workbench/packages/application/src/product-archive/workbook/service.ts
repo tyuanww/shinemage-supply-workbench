@@ -8,6 +8,7 @@ import type { Actor } from '../../shared/actor.js';
 import { auditOf } from '../../shared/audit.js';
 import { authorize } from '../../shared/authorize.js';
 import { FileTooLargeError, FileTypeNotAllowedError, NotFoundError, StateConflictError, WorkbookUnreadableError } from '../../shared/errors.js';
+import { legacyRasterMime } from '../use-cases/legacy-raster-mime.js';
 import type { ParsedProductWorkbook, ProductWorkbookPreview, ProductWorkbookStores, WorkbookSession } from './model.js';
 import { planProductWorkbook, workbookBarcodes, type WorkbookScope } from './plan.js';
 
@@ -121,6 +122,7 @@ async function inspect(deps: Deps, { input, actor, commit }: ActorInput<Location
       });
     }
     if (!commit || view.status === 'unchanged') return view;
+    await tx.products.stampVersionChange?.({ source: 'excel', actor, at: stamp.at });
     await applyPlan(deps, { tx, plan });
     const products = plan.plans.map((item) => ({ ...item.view, id: item.id }));
     const affected = products.filter((product) => product.changes.length > 0).map(({ id }) => id);
@@ -168,13 +170,6 @@ async function previewImage(deps: Deps, { input, actor }: ActorInput<ImageLocati
   const mime = bytes === undefined ? null : deps.imageMime(bytes) ?? (hasPrevious ? legacyRasterMime(bytes) : null);
   if (bytes === undefined || mime === null) throw new NotFoundError('预览图片');
   return { bytes, mime };
-}
-
-function legacyRasterMime(bytes: Uint8Array): string | null {
-  const header = new TextDecoder().decode(bytes.subarray(0, 'GIF89a'.length));
-  if (header === 'GIF87a' || header === 'GIF89a') return 'image/gif';
-  if (header.startsWith('BM')) return 'image/bmp';
-  return null;
 }
 
 async function ensureAnchor(tx: ProductWorkbookStores, id: ProductId | null): Promise<string | null> {
