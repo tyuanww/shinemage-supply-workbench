@@ -89,8 +89,8 @@ it.each([
   ['/products', ['产品档案', '档案列表']],
   ['/products?view=showcase', ['产品档案', '橱窗']],
   ['/products/id?card=stock', ['产品档案', '产品详情', '库存']],
-  ['/imports/id', ['导入与审核', '导入中心', '导入批次']],
-  ['/master?tab=unlinked&scope=active', ['导入与审核', '当前关联诊断']],
+  ['/imports/id', ['数据接入', '导入批次']],
+  ['/master?tab=unlinked&scope=active', ['关联待处理', '当前关联诊断']],
   ['/reports/id', ['周报详情']],
   ['/parties/id', ['主体详情']],
   ['/settings?entity=orders', ['系统设置', '审计']],
@@ -153,10 +153,10 @@ it.each<{ path: string; role: Role; state?: unknown; current: string; links: rea
     ['产品档案', '/products'], ['产品详情', '/products/id?view=showcase'],
   ] },
   { path: '/imports/id?historyStatus=committed&finishedPage=3', role: 'buyer', current: '导入批次', links: [
-    ['导入中心', '/imports?historyStatus=committed'],
+    ['数据接入', '/imports?historyStatus=committed'],
   ] },
   { path: '/imports/id?historyStatus=committed&finishedPage=3', role: 'admin', current: '导入批次', links: [
-    ['导入与审核', '/imports?historyStatus=committed'], ['导入中心', '/imports?historyStatus=committed'],
+    ['数据接入', '/imports?historyStatus=committed'],
   ] },
   { path: '/reports/id', role: 'lead', current: '周报详情', links: [] },
   { path: '/settings?entity=orders', role: 'admin', current: '审计', links: [['系统设置', '/settings']] },

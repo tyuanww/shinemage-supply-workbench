@@ -391,7 +391,7 @@ async function checkFactorySourceRoundTrip(page: Page, origin: URL) {
   await page.keyboard.press('Escape');
   await drawer.waitFor({ state: 'hidden' });
   await trigger.and(page.locator(':focus')).waitFor();
-  await page.getByRole('link', { name: '返回导入中心', exact: true }).press('Enter');
+  await page.getByRole('link', { name: '返回数据接入', exact: true }).press('Enter');
   await page.waitForURL(history.href);
   await batch.and(page.locator(':focus')).waitFor();
   return shared;

@@ -31,7 +31,7 @@ function ImportBatchContent({ id }: { readonly id: string }) {
   const location = useLocation();
   const { state } = location;
   const [search, setParams] = useSearchParams();
-  const back = <Link {...importCenterReturn(location)}>返回导入中心</Link>;
+  const back = <Link {...importCenterReturn(location)}>返回数据接入</Link>;
   const { load, retry, setSummary } = useImportBatch(id);
   const [request, setRequest] = useState<CommitRequest>({ kind: 'idle' });
   const [reasons, setReasons] = useState<readonly string[]>([]);

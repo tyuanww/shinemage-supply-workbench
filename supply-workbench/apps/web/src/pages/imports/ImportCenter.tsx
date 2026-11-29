@@ -33,7 +33,7 @@ type DetectLoad =
 export function ImportCenter() {
   const canImport = useCanWrite('imports.write');
   return (
-    <WorkbenchPage title="导入中心">
+    <WorkbenchPage title="数据接入">
       {canImport ? <ImportUploadForm /> : null}
       <ImportBatchHistory />
     </WorkbenchPage>
@@ -167,7 +167,7 @@ function FactoryGuidance() {
     <>
       {canReview ? (
         <p>有待审核的工厂名称时，可在别名审核中关联或新建代工厂。<Link to="/master">去主数据审核别名</Link></p>
-      ) : <p>请把代工厂全名和文件名提供给主数据审核人，处理完成后再回到导入中心选择。</p>}
+      ) : <p>请把代工厂全名和文件名提供给主数据审核人，处理完成后再回到数据接入选择。</p>}
       <a href="#import-file">返回选择文件</a>
     </>
   );

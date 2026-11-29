@@ -149,8 +149,7 @@ function navRow(input: {
   readonly queue: QueueFacts;
   readonly today: TodayFacts;
 }): NavRow {
-  const { to, matchPaths } = input.entry;
-  const label = to === '/imports' && !can({ roles: input.roles }, 'master.review') ? '导入中心' : input.entry.label;
+  const { to, matchPaths, label } = input.entry;
   const destinations = input.entry.destinations?.filter((destination) => allows({ gate: destination.gate ?? input.entry.gate, roles: input.roles }));
   const badge = badgeOf(input) ?? NO_BADGE;
   const todayBadge = to === '/today' && badge.kind === 'count' ? todayBadgeText(todayScope(input), badge.value) : undefined;
@@ -182,7 +181,7 @@ function badgeOf(input: {
   readonly today: TodayFacts;
 }): BadgeMark | undefined {
   if (input.entry.to === '/today') return todayMark(input.today);
-  if (input.entry.to === '/imports') return reviewMark({ roles: input.roles, queue: input.queue });
+  if (input.entry.to === '/master') return reviewMark({ roles: input.roles, queue: input.queue });
   return undefined;
 }
 

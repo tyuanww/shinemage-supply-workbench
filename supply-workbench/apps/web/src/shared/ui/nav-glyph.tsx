@@ -6,6 +6,7 @@ import {
   HomeOutlined,
   ImportOutlined,
   ProfileOutlined,
+  TagsOutlined,
 } from '@ant-design/icons';
 import type { ReactNode } from 'react';
 import { UsersRound } from 'lucide-react';
@@ -29,6 +30,8 @@ export function navGlyph(path: NavPath): ReactNode {
       return <AppstoreOutlined />;
     case '/imports':
       return <ImportOutlined />;
+    case '/master':
+      return <TagsOutlined />;
     default:
       return missed(path);
   }

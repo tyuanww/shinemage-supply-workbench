@@ -16,7 +16,9 @@ import { checkFollowUpOrderQuery } from './follow-up-order-query-acceptance.ts';
 import { checkCrossPageFulfillment } from './cross-page-fulfillment-acceptance.ts';
 import { checkFactoryImportScope } from './factory-import-scope-acceptance.ts';
 import { checkFrontendCloseout } from './frontend-closeout-acceptance.ts';
-import { checkAccountLogout, checkEmptyProductArchive, checkImportFactoryDetail, checkImportReviewNavigation } from './import-review-navigation-acceptance.ts';
+import {
+  checkAccountLogout, checkEmptyProductArchive, checkImportFactoryDetail, checkImportReviewNavigation, IMPORT_LABEL, REVIEW_GROUP_LABEL,
+} from './import-review-navigation-acceptance.ts';
 import { checkPersonalWorkspace } from './personal-workspace-acceptance.ts';
 import { checkDirectorHome, checkManagementMeeting, checkOrderLineNote, checkProductDevelopment, checkStoreSchedule } from './procurement-mainline-acceptance.ts';
 import { checkPoMasterTemplate } from './po-master-template-acceptance.ts';
@@ -182,17 +184,20 @@ async function procurementAcceptance(): Promise<void> {
   result.checks.pageStories = await checkPageStories({ buyer, manager });
   const reviewerMenu = sidebarNavigation(reviewer);
   await sidebarRoot(reviewerMenu);
-  const badge = sidebarGroup(reviewerMenu, '导入与审核').getByText(/^[1-9]\d*\+?$/u);
+  const badge = sidebarGroup(reviewerMenu, REVIEW_GROUP_LABEL).getByText(/^[1-9]\d*\+?$/u);
   await badge.waitFor();
   const visibleCount = (await badge.innerText()).trim();
   assert.match(visibleCount, /^[1-9]\d*\+?$/);
   await devtools.send('Accessibility.enable');
   const { nodes } = await devtools.send('Accessibility.getFullAXTree');
-  const reviewGroup = nodes.find((node) => node.role?.value === 'button' && node.name?.value === '导入与审核');
+  const reviewGroup = nodes.find((node) => node.role?.value === 'button' && node.name?.value === REVIEW_GROUP_LABEL);
   assert.equal(reviewGroup?.description?.value, `${visibleCount} 项待办`);
+  const importEntry = nodes.find((node) => node.role?.value === 'link' && node.name?.value === IMPORT_LABEL);
+  assert.ok(importEntry);
+  assert.equal(importEntry.description?.value, undefined);
   const queueReads = result.network.filter((row) => row.path === queuePath);
   assert.ok(queueReads.length > 0 && queueReads.every(({ role, status }) => role === 'reviewer' && status === 200));
-  result.checks.reviewQueue = { home: '/master', accessibleName: '导入与审核', describedCount: visibleCount, reads: queueReads.length };
+  result.checks.reviewQueue = { home: '/master', accessibleName: REVIEW_GROUP_LABEL, describedCount: visibleCount, reads: queueReads.length };
   const { page: admin } = await open('admin', '/', '/settings');
   result.checks.importReviewNavigation = await checkImportReviewNavigation({ admin, buyer, lead, manager, reviewer, origin });
   result.checks.poMasterTemplate = await checkPoMasterTemplate({ page: buyer, origin, out, xlsx });
@@ -1302,7 +1307,7 @@ async function checkScopedImportNavigation({ page, importPath, importBatchId }: 
   await sourceLink.and(page.locator(':focus')).waitFor();
   await page.keyboard.press('Escape');
   await sourceTrigger.and(page.locator(':focus')).waitFor();
-  await page.getByRole('link', { name: '返回导入中心', exact: true }).press('Enter');
+  await page.getByRole('link', { name: '返回数据接入', exact: true }).press('Enter');
   await page.waitForURL(historyUrl);
   await historyLink.and(page.locator(':focus')).waitFor();
   await checkImportScopeRouteForms({ page, importPath, importBatchId, savedView });
@@ -1486,7 +1491,7 @@ async function checkImportedArrivalEvidence(page: Page, importPath: string) {
   await source.and(page.locator(':focus')).waitFor();
   await page.keyboard.press('Escape');
   await trigger.and(page.locator(':focus')).waitFor();
-  await page.getByRole('link', { name: '返回导入中心', exact: true }).press('Enter');
+  await page.getByRole('link', { name: '返回数据接入', exact: true }).press('Enter');
   await page.waitForURL(history);
   await historyLink.and(page.locator(':focus')).waitFor();
   const copied = await page.context().newPage();

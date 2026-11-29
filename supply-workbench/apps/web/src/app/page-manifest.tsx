@@ -68,9 +68,9 @@ export const PAGE_MANIFEST: readonly PageManifestEntry[] = [
   { path: '/products', nav: { label: '产品档案' }, gate: 'always', breadcrumb: (params) => [catalogViewOf(params.get('view')).label], element: <ProductListPage /> },
   { path: '/products/new', nav: null, gate: 'product-maintenance', menuParent: '/products', breadcrumb: '新建产品', element: <ProductCreatePage /> },
   { path: '/products/:id', nav: null, breadcrumb: (params) => ['产品详情', productSectionLabels[productSection(params)]], element: <ProductDetailPage /> },
-  { path: '/imports', nav: { label: '导入与审核' }, gate: 'imports', element: <ProductOriginReturn><ImportCenter /></ProductOriginReturn> },
+  { path: '/imports', nav: { label: '数据接入' }, gate: 'imports', element: <ProductOriginReturn><ImportCenter /></ProductOriginReturn> },
   { path: '/imports/:id', nav: null, breadcrumb: '导入批次', gate: 'imports', menuParent: '/imports', element: <ProductOriginReturn><ImportBatchPage /></ProductOriginReturn> },
-  { path: '/master', nav: null, gate: 'review', menuParent: '/imports', element: <ProductOriginReturn><MasterPage /></ProductOriginReturn> },
+  { path: '/master', nav: { label: '关联待处理' }, gate: 'review', element: <ProductOriginReturn><MasterPage /></ProductOriginReturn> },
   { path: SETTINGS_PATH, nav: null, breadcrumb: (params) => ['系统设置', settingsSectionLabels[settingsSection(params).activeKey]], gate: 'admin', element: <SettingsPage /> },
 ];
 
