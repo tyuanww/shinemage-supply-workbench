@@ -1,0 +1,27 @@
+name: shinemage-synthetic-acceptance
+
+services:
+  db:
+    environment:
+      POSTGRES_USER: sw_acceptance
+      POSTGRES_PASSWORD: "${SUPPLY_ACCEPTANCE_DB_PASSWORD:?Set the acceptance database password}"
+      POSTGRES_DB: sw_acceptance
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sw_acceptance -d sw_acceptance"]
+  app:
+    ports: !override
+      - "127.0.0.1:${SUPPLY_ACCEPTANCE_PORT:-18080}:8080"
+    environment: !override
+      DATABASE_URL: "postgresql://sw_acceptance:${SUPPLY_ACCEPTANCE_DB_PASSWORD:?Set the acceptance database password}@db:5432/sw_acceptance"
+      AUTH_MODE: dev
+      ALLOW_DEV_LOGIN: enabled
+      DEV_ACCESS_CODE: "${SUPPLY_ACCEPTANCE_LOGIN_CODE:?Set the acceptance login code}"
+      SESSION_SECRET: "${SUPPLY_ACCEPTANCE_SESSION_SECRET:?Set the acceptance session secret}"
+      UPLOAD_DIR: /data/uploads
+      TZ_BUSINESS: Asia/Shanghai
+      SERVE_WEB_DIR: /app/apps/web/dist/app
+  backup:
+    environment:
+      PGPASSWORD: "${SUPPLY_ACCEPTANCE_DB_PASSWORD:?Set the acceptance database password}"
+      PGUSER: sw_acceptance
+      PGDATABASE: sw_acceptance

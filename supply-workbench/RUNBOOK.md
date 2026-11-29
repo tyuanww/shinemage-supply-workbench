@@ -26,6 +26,29 @@ curl -fsS http://127.0.0.1:8080/api/v1/health
 
 同一台机器同时运行多套环境时，为每套环境指定自己的 `-p` 项目名和端口。项目名不同的环境使用各自的数据库和上传卷。
 
+### 合成数据验收环境
+
+用 `docker/compose.acceptance.yml` 覆盖试用配置。默认项目名为 `shinemage-synthetic-acceptance`，应用监听 `127.0.0.1:18080`。项目拥有自己的数据库、上传卷和备份卷。
+
+在仓库外准备权限为 `0600` 的环境文件。给 `SUPPLY_ACCEPTANCE_DB_PASSWORD`、`SUPPLY_ACCEPTANCE_LOGIN_CODE` 和 `SUPPLY_ACCEPTANCE_SESSION_SECRET` 分别生成独立值，例如各运行一次 `openssl rand -hex 24`。需要并行运行时，为各环境分别设置端口、项目名及环境文件。
+
+```sh
+acceptance_compose() {
+  docker compose --env-file /path/to/acceptance.env \
+    -f docker/compose.yml -f docker/compose.acceptance.yml "$@"
+}
+acceptance_compose config --quiet
+acceptance_compose build app
+acceptance_compose up -d --wait db
+acceptance_compose run --rm --no-deps -T --entrypoint node app --experimental-strip-types scripts/db-lifecycle.ts migrate
+acceptance_compose run --rm --no-deps -T --entrypoint node app --experimental-strip-types scripts/db-lifecycle.ts seed
+acceptance_compose up -d app
+curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:18080/api/v1/health
+acceptance_compose up -d backup
+```
+
+合成环境由验收人员通过本机端口使用。登录码可以选择任一合成角色，适合执行采购与审核权限用例。杭州多人验收使用另行分配的测试身份和获准的访问入口，按治理清单验证与正式环境的双向隔离。
+
 ### 总监首页的新品排期来源
 
 服务端可用 `DEVELOPMENT_SCHEDULE_DIR` 指定受控的只读目录。每个品牌放一份以品牌名命名的工作簿，保留飞书导出的「开发中产品」工作表及首行字段。也可放该工作表的 UTF-8 CSV，同一品牌只放一个文件。容器运行时，把该目录只读挂载到配置的容器内路径。更新时在同一目录用完整文件原子替换，重新打开首页即可读到新排期。测试样表在 [合成新品排期](fixtures/synthetic/director-schedule/)。
