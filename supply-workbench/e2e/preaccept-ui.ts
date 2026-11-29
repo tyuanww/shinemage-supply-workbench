@@ -646,7 +646,7 @@ async function checkLineColumns(page: Page) {
   assert.equal(await phase.getAttribute('aria-checked'), 'true');
   await page.keyboard.press('Escape');
   await phase.waitFor({ state: 'hidden' });
-  assert.equal(await columns.evaluate((trigger) => trigger === document.activeElement), true);
+  await columns.and(page.locator(':focus')).waitFor();
   const shown = await downloadLineHeaders(page, exportLink);
   assert.ok(shown.includes('阶段'));
   await columns.click();
