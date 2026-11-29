@@ -1,7 +1,7 @@
 import { ProcurementCutoff } from '../../shared/ui/procurement-cutoff.js';
-import { Card, DatePicker, Flex, Select, Typography } from 'antd';
+import { DatePicker } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { useId, type CSSProperties } from 'react';
+import { useId } from 'react';
 import { useShellViewport } from '../shell/index.js';
 import {
   DASHBOARD_LANES,
@@ -11,8 +11,7 @@ import {
   type DashboardPreset,
   type DashboardQuery,
 } from './model/query.js';
-import { ViewSwitch } from '../../shared/ui/view-switch.js';
-import { space } from '../../theme/tokens.js';
+import './dashboard-filters.css';
 
 type SearchHandler = (patch: DashboardPatch) => void;
 
@@ -37,61 +36,61 @@ export function DashboardChrome(props: {
 }) {
   const { query, onSearch } = props;
   return (
-    <Card size="small">
-      <Flex wrap gap={space[2]} align="center">
-        {query.view === 'stuck' ? null : <>
-          <Typography.Text strong>统计期间</Typography.Text>
-          <PeriodChips query={query} onSearch={onSearch} />
-          <PeriodPicker query={query} onSearch={onSearch} />
-        </>}
-        {query.view === 'project' ? null : <>
-          <Typography.Text strong>线别</Typography.Text>
-          <LaneChips lane={query.lane} onSearch={onSearch} />
-        </>}
-        <ProcurementCutoff />
-      </Flex>
-    </Card>
+    <search className="dashboard-filters" aria-label="看板筛选">
+      {query.view === 'stuck' ? null : <>
+        <PeriodChips query={query} onSearch={onSearch} />
+        <PeriodPicker query={query} onSearch={onSearch} />
+      </>}
+      {query.view === 'project' ? null : <FilterChoices label="线别" value={query.lane}
+        options={DASHBOARD_LANES.map((value) => ({ value, label: LANE_LABEL[value] }))}
+        onChange={(lane) => onSearch({ lane })} />}
+      <ProcurementCutoff />
+    </search>
   );
 }
 
 function PeriodChips({ query, onSearch }: { readonly query: DashboardQuery; readonly onSearch: SearchHandler }) {
+  const id = useId();
   const isPhone = useShellViewport().band === 'phone';
   const named = namedPresetOptions();
   const options = query.preset === 'custom' ? [...named, { value: 'custom', label: PRESET_LABEL.custom }] : named;
   if (isPhone) {
-    return <Select<DashboardPreset>
-      aria-label="期间"
-      value={query.preset}
-      options={options}
-      onChange={(value) => choosePreset(value, onSearch)}
-      style={{ minWidth: 120 }}
-    />;
+    return <div className="dashboard-filters__field">
+      <label htmlFor={id}>期间</label>
+      <select id={id} value={query.preset} onChange={(event) => choosePreset(event.currentTarget.value, onSearch)}>
+        {options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+      </select>
+    </div>;
   }
-  return <ViewSwitch aria-label="期间" value={query.preset} options={options} onChange={(value) => choosePreset(value, onSearch)} />;
+  return <FilterChoices label="期间" value={query.preset} options={options} onChange={(value) => choosePreset(value, onSearch)} />;
 }
 
-function LaneChips(props: { readonly lane: DashboardLane; readonly onSearch: SearchHandler }) {
-  return (
-    <ViewSwitch
-      aria-label="线别"
-      value={props.lane}
-      options={DASHBOARD_LANES.map((lane) => ({ label: LANE_LABEL[lane], value: lane }))}
-      onChange={(lane) => props.onSearch({ lane })}
-    />
-  );
+function FilterChoices<Value extends string>({ label, value, options, onChange }: {
+  readonly label: string;
+  readonly value: Value;
+  readonly options: readonly { readonly label: string; readonly value: Value }[];
+  readonly onChange: (value: Value) => void;
+}) {
+  const name = useId();
+  return <fieldset className="dashboard-filters__choices">
+    <legend>{label}</legend>
+    <div className="dashboard-filters__segments" role="radiogroup" aria-label={label}>
+      {options.map((option) => <label key={option.value}>
+        <input type="radio" name={name} value={option.value} checked={value === option.value} onChange={() => onChange(option.value)} />
+        <span>{option.label}</span>
+      </label>)}
+    </div>
+  </fieldset>;
 }
-
-const hiddenLabel: CSSProperties = {
-  position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)',
-};
 
 function PeriodPicker(props: { readonly query: DashboardQuery; readonly onSearch: SearchHandler }) {
   const start = useId();
   const end = useId();
   return (
-    <Flex role="group" aria-label="统计起止日期" style={{ maxWidth: '100%' }}>
-      <label htmlFor={start} style={hiddenLabel}>开始日期</label>
-      <label htmlFor={end} style={hiddenLabel}>结束日期</label>
+    <div className="dashboard-filters__field" role="group" aria-label="统计起止日期">
+      <span>起止日期</span>
+      <label htmlFor={start} className="dashboard-filters__visually-hidden">开始日期</label>
+      <label htmlFor={end} className="dashboard-filters__visually-hidden">结束日期</label>
       <DatePicker.RangePicker
         format="YYYY-MM-DD"
         placeholder={['开始日期', '结束日期']}
@@ -101,7 +100,7 @@ function PeriodPicker(props: { readonly query: DashboardQuery; readonly onSearch
         onChange={(_dates, dateStrings) => commitRange(dateStrings, props.onSearch)}
         style={{ maxWidth: '100%' }}
       />
-    </Flex>
+    </div>
   );
 }
 

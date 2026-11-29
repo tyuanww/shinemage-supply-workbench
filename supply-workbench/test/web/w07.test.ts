@@ -154,14 +154,14 @@ describe('供应商排序和准时率', () => {
     ]);
   });
 
-  it('准时率带上样本数，改期缺失是破折号', () => {
+  it('准时率保留分子与分母，改期缺失是破折号', () => {
     expect(onTimeOf(table)).toEqual([
-      '—（n=5）',
-      '80%（n=5）',
-      '20%（n=5）',
-      '50%（n=10）',
-      '样本少（n=2）',
-      '样本少（n=4）',
+      '—（5 批）',
+      '80%（4/5 批）',
+      '20%（1/5 批）',
+      '50%（5/10 批）',
+      '样本少（1/2 批）',
+      '样本少（1/4 批）',
     ]);
     expect(cellText(table, 'dateChanges')).toEqual(['—', '—', '—', '—', '—', '—']);
   });
@@ -181,7 +181,14 @@ describe('供应商排序和准时率', () => {
       ],
     });
     expect(rows.map((row) => row.partyId)).toEqual(['n', 'm']);
-    expect(onTimeOf(rows)).toEqual(['33.3%（n=5）', '20%（n=5）']);
+    expect(onTimeOf(rows)).toEqual(['33.3%（1/3 批）', '20%（1/5 批）']);
+  });
+
+  it('有效样本为零时标为无样本', () => {
+    const rows = supplierView({ rows: [
+      supplierRow({ partyId: 'empty', name: '空样本主体', n: 0, numerator: 0, denominator: 0, overdue: 1 }),
+    ] });
+    expect(onTimeOf(rows)).toEqual(['无样本']);
   });
 
   it('近八周用同一套百分数，缺失是破折号', () => {

@@ -22,7 +22,7 @@ it('采购打开看板是 403，页面请求没有发出', () => {
   }
 });
 
-it.each(['/reports', '/reports/r1', '/reports/r1/print', '/REPORTS/r1/print'])('采购和审核人直接打开 %s 时被拒', (path) => {
+it.each(['/dashboard?view=meeting', '/reports', '/reports/r1', '/reports/r1/print', '/REPORTS/r1/print'])('采购和审核人直接打开 %s 时被拒', (path) => {
   for (const role of ['buyer', 'reviewer'] satisfies Role[]) {
     const html = render(path, [role]);
     expect(html).toContain('这个角色看不到这页。');
@@ -35,9 +35,7 @@ it.each([
   { path: '/dashboard', title: '卡点', label: '卡点' },
   { path: '/dashboard/', title: '卡点', label: '卡点' },
   { path: '/dashboard?view=suppliers', title: '供应商表现', label: '供应商表现' },
-  { path: '/reports', title: '周报', label: '周报（待开发）' },
-  { path: '/reports/', title: '周报', label: '周报（待开发）' },
-  { path: '/reports/r1', title: '周报详情', label: '周报（待开发）' },
+  { path: '/dashboard?view=buyers', title: '采购负荷', label: '采购负荷' },
 ])('$path 用面包屑标出当前管理视图', ({ path, title, label }) => {
   const html = render(path, ['lead']);
   expect(html).toContain(`>${title}</h1>`);
@@ -63,7 +61,7 @@ it.each([
   ['/products/id?card=stock', ['产品档案', '产品详情', '库存']],
   ['/imports/id', ['导入与审核', '导入中心', '导入批次']],
   ['/master?tab=unlinked&scope=active', ['导入与审核', '当前关联诊断']],
-  ['/reports/id', ['管理看板', '周报（待开发）', '周报详情']],
+  ['/reports/id', ['周报详情']],
   ['/parties/id', ['主体详情']],
   ['/settings?entity=orders', ['系统设置', '审计']],
   ['/settings?entity=orders&section=settings', ['系统设置', '阈值']],
@@ -114,7 +112,7 @@ it.each<{ path: string; role: Role; state?: unknown; current: string; links: rea
   { path: '/imports/id?historyStatus=committed&finishedPage=3', role: 'admin', current: '导入批次', links: [
     ['导入与审核', '/imports?historyStatus=committed'], ['导入中心', '/imports?historyStatus=committed'],
   ] },
-  { path: '/reports/id', role: 'lead', current: '周报详情', links: [['管理看板', '/dashboard'], ['周报（待开发）', '/reports']] },
+  { path: '/reports/id', role: 'lead', current: '周报详情', links: [] },
   { path: '/settings?entity=orders', role: 'admin', current: '审计', links: [['系统设置', '/settings']] },
   { path: '/parties/id', role: 'buyer', current: '主体详情', links: [] },
 ])('%s 的每级面包屑可点击并保留适用筛选', ({ path, role, state, current, links }) => {
@@ -135,12 +133,9 @@ it('导入范围尚未核实时，订单详情不把跟进中心指向未筛选�
   expect(breadcrumb).not.toMatch(/<a[^>]*>跟进中心<\/a>/);
 });
 
-it('负责人可查看和打印周报，管理层可生成周报但无设置权限', () => {
+it('负责人可直接查看和打印历史周报，管理层无设置权限', () => {
   expect(render('/settings', ['manager'])).toContain('这个角色看不到这页。');
-  const leadList = render('/reports', ['lead']);
-  expect(leadList).toContain('已生成周报');
-  expect(leadList).not.toContain('id="report-week-start"');
-  expect(render('/reports?weekStart=2026-10-19', ['manager'])).toMatch(/<input[^>]*id="report-week-start"[^>]*value="2026-10-19"/);
+  expect(render('/reports/r1', ['lead'])).toContain('>周报详情</h1>');
   const printed = render('/reports/r1/print', ['lead']);
   expect(printed).toContain('class="report-print"');
   expect(printed).not.toContain('aria-label="管理视图"');

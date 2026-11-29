@@ -18,8 +18,6 @@ export const destinations: Partial<Record<NavPath, readonly NavDestination[]>> =
     { to: '/dashboard?view=suppliers', label: '供应商表现' },
     { to: '/dashboard?view=buyers', label: '采购负荷' },
     { to: `${schedulePath}?lens=risk`, label: scheduleRiskLabel, aliases: ['/dashboard?view=project'] },
-    { to: '/dashboard?view=meeting', label: '管理周会' },
-    { to: '/reports', label: '周报（待开发）' },
   ],
   '/imports': [
     { to: '/imports', label: '导入中心' },

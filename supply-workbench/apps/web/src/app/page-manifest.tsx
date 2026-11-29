@@ -2,6 +2,7 @@ import { ProductOriginReturn } from '../pages/products/product-journey.js';
 import { settingsSection, settingsSectionLabels } from '../pages/settings/settings-section.js';
 import { productSection, productSectionLabels } from '../pages/products/product-section.js';
 import type { ReactNode } from 'react';
+import { Navigate, useSearchParams } from 'react-router';
 import { currentProgressPath, isScheduleRiskAddress, planningLabels, planningScope, planningSectionOf, progressViewOf, type PlanningEntry } from '../features/progress/index.js';
 import { SETTINGS_PATH, type NavPath, type NavRoute, type PageGate } from '../shared/page-manifest.js';
 import { DashboardPage } from '../pages/dashboard/DashboardPage.js';
@@ -13,7 +14,7 @@ import { LineListPage } from '../pages/lines/list/LineListPage.js';
 import { MasterPage, PartyPage } from '../pages/master/MasterPage.js';
 import { ProductDetailPage, ProductListPage } from '../pages/products/ProductPages.js';
 import { ProgressPage } from '../pages/progress/ProgressPage.js';
-import { ReportDetailPage, ReportListPage, ReportPrintPage } from '../pages/reports/ReportPages.js';
+import { ReportDetailPage, ReportPrintPage } from '../pages/reports/ReportPages.js';
 import { SettingsPage } from '../pages/settings/SettingsPage.js';
 import { TodayPage } from '../pages/today/TodayPage.js';
 import { PersonalWorkspacePage } from '../pages/personal-workspace/PersonalWorkspacePage.js';
@@ -53,8 +54,8 @@ export const PAGE_MANIFEST: readonly PageManifestEntry[] = [
   { path: '/progress/development', nav: null, gate: 'always', menuParent: '/progress', breadcrumb: (params) => [planningBreadcrumb(params, 'development')], element: <ProgressPage view="development" /> },
   { path: '/lines', nav: { label: '跟进中心' }, gate: 'always', element: <LineListPage /> },
   { path: '/lines/:id', nav: null, breadcrumb: '订单行详情', element: <ProductOriginReturn><LineDetailPage /></ProductOriginReturn> },
-  { path: '/dashboard', nav: { label: '管理看板' }, gate: 'oversight', element: <DashboardPage /> },
-  { path: '/reports', nav: null, gate: 'oversight', menuParent: '/dashboard', element: <ReportListPage /> },
+  { path: '/dashboard', nav: { label: '管理看板' }, gate: 'oversight', element: <DashboardEntry /> },
+  { path: '/reports', nav: null, gate: 'oversight', element: <Navigate to="/dashboard" replace /> },
   { path: '/reports/:id', nav: null, breadcrumb: '周报详情', gate: 'oversight', element: <ReportDetailPage /> },
   { path: '/reports/:id/print', nav: null, gate: 'oversight', standalone: true, element: <ReportPrintPage /> },
   { path: '/parties/:id', nav: null, breadcrumb: '主体详情', element: <PartyPage /> },
@@ -65,6 +66,12 @@ export const PAGE_MANIFEST: readonly PageManifestEntry[] = [
   { path: '/master', nav: null, gate: 'review', menuParent: '/imports', element: <ProductOriginReturn><MasterPage /></ProductOriginReturn> },
   { path: SETTINGS_PATH, nav: null, breadcrumb: (params) => ['系统设置', settingsSectionLabels[settingsSection(params).activeKey]], gate: 'admin', element: <SettingsPage /> },
 ];
+
+function DashboardEntry() {
+  const [params] = useSearchParams();
+  if (params.get('view') === 'meeting') return <Navigate to="/dashboard" replace />;
+  return <DashboardPage />;
+}
 
 function progressBreadcrumb(params: URLSearchParams): readonly string[] {
   const view = progressViewOf(params.get('view'));

@@ -130,7 +130,7 @@ async function procurementAcceptance(): Promise<void> {
   result.checks.todayDrawer = await checkTodayDrawer(buyer, origin);
   result.checks.procurementChase = await checkChaseToday({ page: buyer, origin, out });
   result.checks.receipt = await checkKeyboardReceipt({ page: buyer, origin, out });
-  const { page: manager } = await open('manager', '/', '/home');
+  const { page: manager, retiredReportRequests: managerRetiredRequests } = await open('manager', '/', '/home');
   await manager.getByRole('region', { name: '新品开发进度', exact: true }).waitFor();
   const directorMenu = sidebarNavigation(manager);
   const home = await directorMenu.getByRole('link', { name: '首页', exact: true }).boundingBox();
@@ -172,11 +172,13 @@ async function procurementAcceptance(): Promise<void> {
   await checkImportReviewLink(reviewer, importPath);
   result.checks.storeSchedule = await checkStoreSchedule({ page: buyer, manager, origin, out });
   result.checks.productDevelopment = await checkProductDevelopment({ buyer, reviewer, buyerId: users.buyer, reviewerId: users.reviewer, origin, out });
+  const { page: lead, retiredReportRequests: leadRetiredRequests } = await open('lead', '/', '/dashboard');
+  result.checks.managementNavigation = await checkManagementNavigation({ manager, lead, buyer, reviewer });
+  assert.deepEqual([...managerRetiredRequests, ...leadRetiredRequests], [], '日常入口不应读取周会或周报');
   const meeting = await checkManagementMeeting({ page: manager, origin, out, materialPo: componentPo });
   result.checks.managementMeeting = meeting;
+  result.checks.historicalReport = await checkHistoricalReport({ lead, buyer, reviewer, reportPath: meeting.frozenReport });
   result.checks.pageStories = await checkPageStories({ buyer, manager });
-  const { page: lead } = await open('lead', '/', '/reports');
-  result.checks.managementNavigation = await checkManagementNavigation({ manager, lead, buyer, reviewer, reportPath: meeting.frozenReport });
   const reviewerMenu = sidebarNavigation(reviewer);
   await sidebarRoot(reviewerMenu);
   const badge = sidebarGroup(reviewerMenu, '导入与审核').getByText(/^[1-9]\d*\+?$/u);
@@ -262,7 +264,7 @@ async function checkPageStories({ buyer, manager }: { readonly buyer: Page; read
   assert.equal(new URL(manager.url()).searchParams.get('lane'), 'finished');
   const supplier = manager.getByRole('button', { name: '合成催货甲厂', exact: true });
   await supplier.click();
-  const supplierDetails = manager.getByRole('dialog', { name: '合成催货甲厂 · 2025-01-01 至 2025-02-28', exact: true });
+  const supplierDetails = manager.getByRole('dialog', { name: '合成催货甲厂 · 期间样本', exact: true });
   await supplierDetails.getByRole('columnheader', { name: '最后实收日', exact: true }).waitFor();
   assert.equal(new URL(manager.url()).searchParams.get('view'), 'suppliers');
   await manager.keyboard.press('Escape');
@@ -347,9 +349,12 @@ async function open(role: Role, path: string, landing = path) {
   let signedIn = false;
   const session = ++nextSession;
   const signedInTodayReads = new Set<string>();
+  const retiredReportRequests: string[] = [];
   devtools.on('Network.requestWillBeSent', ({ requestId, request }) => {
     const url = new URL(request.url);
-    if (signedIn && url.origin === origin.origin && url.pathname === todayPath && request.method === 'GET') signedInTodayReads.add(requestId);
+    if (url.origin !== origin.origin) return;
+    if (signedIn && url.pathname === todayPath && request.method === 'GET') signedInTodayReads.add(requestId);
+    if (/^\/api\/v1\/(?:dashboard\/management-meeting|reports)(?:\/|$)/u.test(url.pathname)) retiredReportRequests.push(url.pathname);
   });
   devtools.on('Network.loadingFailed', ({ requestId }) => { signedInTodayReads.delete(requestId); });
   devtools.on('Network.responseReceived', ({ requestId, response }) => {
@@ -387,44 +392,59 @@ async function open(role: Role, path: string, landing = path) {
   assert.equal(login.status(), 200);
   await page.waitForURL(new URL(landing, origin).href);
   if (queue) assert.equal(queue.status(), 200);
-  return { page, entry, devtools };
+  return { page, entry, devtools, retiredReportRequests };
 }
 
-async function checkManagementNavigation({ manager, lead, buyer, reviewer, reportPath }: {
+async function checkManagementNavigation({ manager, lead, buyer, reviewer }: {
   readonly manager: Page;
+  readonly lead: Page;
+  readonly buyer: Page;
+  readonly reviewer: Page;
+}) {
+  const dashboard = new URL('/dashboard', origin).href;
+  const retired = ['/dashboard?view=meeting&store=dafuyan&weekStart=2026-11-23#previous', '/reports?weekStart=2026-11-23#history'] as const;
+  const modules = ['卡点', '供应商表现', '采购负荷', '排期任务进度'];
+  await lead.getByRole('heading', { name: '卡点', exact: true }).waitFor();
+  for (const path of retired) {
+    await manager.goto(new URL(path, origin).href);
+    await manager.waitForURL(dashboard);
+    await manager.getByRole('heading', { name: '卡点', exact: true }).waitFor();
+    const sidebar = sidebarNavigation(manager);
+    await sidebar.getByRole('link', { name: '卡点', exact: true }).and(sidebar.locator('[aria-current="page"]')).waitFor();
+    assert.deepEqual(await sidebar.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('aria-label'))), modules);
+  }
+  await lead.setViewportSize({ width: 320, height: 780 });
+  await lead.getByRole('button', { name: '打开菜单', exact: true }).click();
+  const menu = sidebarNavigation(lead.getByRole('dialog', { name: '导航', exact: true }));
+  await menu.getByRole('link', { name: '卡点', exact: true }).and(menu.locator('[aria-current="page"]')).waitFor();
+  assert.deepEqual(await menu.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('aria-label'))), modules);
+  await lead.keyboard.press('Escape');
+
+  for (const [page, path] of [[buyer, retired[0]], [reviewer, retired[1]]] as const) {
+    const denied = new URL(path, origin).href;
+    await page.goto(denied);
+    await page.getByRole('heading', { name: '这个角色看不到这页。', exact: true }).waitFor();
+    assert.equal(page.url(), denied);
+  }
+  return { manager: ['/home', '/dashboard'], leadHome: '/dashboard', modules, retired, phoneWidth: 320 };
+}
+
+async function checkHistoricalReport({ lead, buyer, reviewer, reportPath }: {
   readonly lead: Page;
   readonly buyer: Page;
   readonly reviewer: Page;
   readonly reportPath: string;
 }) {
-  await manager.goto(new URL(reportPath, origin).href);
-  const sidebar = sidebarNavigation(manager);
-  const current = sidebar.locator('[aria-current="page"]');
-  const bottlenecks = await sidebarLink(sidebar, '管理看板', '卡点');
-  await bottlenecks.click();
-  await manager.waitForURL(new URL('/dashboard', origin).href);
-  await bottlenecks.and(current).waitFor();
-  const weekly = sidebar.getByRole('link', { name: '周报（待开发）', exact: true });
-  await weekly.click();
-  await manager.waitForURL(new URL('/reports', origin).href);
-  await weekly.and(current).waitFor();
-  assert.equal(await manager.getByRole('main').getByRole('tab').count(), 0);
-  await manager.getByRole('button', { name: '生成全店周报', exact: true }).waitFor();
-
-  await lead.locator(`a[href="${reportPath}"]`).waitFor();
-  assert.equal(await lead.getByRole('button', { name: '生成全店周报', exact: true }).count(), 0);
   await lead.goto(new URL(reportPath, origin).href);
+  await lead.getByRole('heading', { name: '周报详情', exact: true }).waitFor();
+  const breadcrumb = lead.getByRole('navigation', { name: '当前位置' });
+  assert.deepEqual(await breadcrumb.getByRole('link').allTextContents(), ['周报详情']);
   const download = lead.waitForEvent('download');
   await lead.getByRole('button', { name: '导出 Excel', exact: true }).click();
   assert.match((await download).suggestedFilename(), /\.xlsx$/);
-  await lead.setViewportSize({ width: 320, height: 780 });
-  await lead.getByRole('button', { name: '打开菜单', exact: true }).click();
-  const menu = lead.getByRole('dialog', { name: '导航', exact: true });
-  const phoneReport = menu.getByRole('link', { name: '周报（待开发）', exact: true }).and(menu.locator('[aria-current="page"]'));
-  await phoneReport.waitFor();
   await lead.goto(new URL(reportPath + '/print', origin).href);
   await lead.getByRole('heading', { name: '管理周会 · 达肤妍', exact: true }).waitFor();
-  assert.equal(await lead.getByRole('navigation', { name: '管理视图' }).count(), 0);
+  assert.equal(await sidebarNavigation(lead).count(), 0);
   await checkReportPaper(lead);
 
   const forbidden = { name: '这个角色看不到这页。', exact: true };
@@ -433,7 +453,7 @@ async function checkManagementNavigation({ manager, lead, buyer, reviewer, repor
   await reviewer.goto(new URL(reportPath, origin).href);
   await reviewer.getByRole('heading', forbidden).waitFor();
   await reviewer.goto(new URL('/progress', origin).href);
-  return { manager: ['/dashboard', '/reports', reportPath], leadHome: '/reports', phoneWidth: 320, deniedRoles: ['buyer', 'reviewer'] };
+  return { reportPath, export: 'xlsx', printed: true, deniedRoles: ['buyer', 'reviewer'] };
 }
 
 async function checkReportPaper(page: Page) {

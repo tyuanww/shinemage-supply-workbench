@@ -107,8 +107,8 @@ async function checkAccountFocusExit(page: Page, origin: URL) {
   const focused = page.locator(':focus');
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(new URL('/reports', origin).href);
-    await page.getByLabel('周一', { exact: true }).waitFor();
+    await page.goto(new URL('/dashboard', origin).href);
+    await page.getByRole('heading', { name: '卡点', exact: true }).waitFor();
     assert.equal(await header.getByRole('button', { name: '管理员', exact: true }).count(), 0);
     const searchBox = await search.boundingBox();
     assert.ok(searchBox, '顶栏应显示搜索');

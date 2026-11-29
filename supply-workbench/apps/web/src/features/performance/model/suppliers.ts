@@ -114,7 +114,7 @@ function compareParty(left: SupplierInput, right: SupplierInput): number {
 function toSupplierRow(row: SupplierInput): SupplierTableRow {
   return {
     partyId: row.partyId,
-    name: row.displayName ?? EM_DASH,
+    name: row.displayName ?? '未命名主体',
     href: partyHref(row.partyId),
     sample: isFew(row) ? 'few' : 'enough',
     cells: supplierCells(row),
@@ -155,12 +155,14 @@ function averaged<Key extends SupplierColumnKey>(
 }
 
 function onTimeCell(figure: FigureInput): SupplierCell & { readonly key: 'onTime' } {
-  if (figure.n < LOW_SAMPLE_THRESHOLD)
-    return { key: 'onTime', text: `样本少（n=${figure.n}）`, tone: 'sample' };
+  if (figure.n === 0) return { key: 'onTime', text: '无样本', tone: 'missing' };
+  const { numerator, denominator } = figure;
+  const sample = numerator === null || denominator === null ? `${figure.n} 批` : `${numerator}/${denominator} 批`;
+  if (figure.n < LOW_SAMPLE_THRESHOLD) return { key: 'onTime', text: `样本少（${sample}）`, tone: 'sample' };
   const rate = rateText(figure);
   if (rate === EM_DASH)
-    return { key: 'onTime', text: `${EM_DASH}（n=${figure.n}）`, tone: 'missing' };
-  return { key: 'onTime', text: `${rate}（n=${figure.n}）`, tone: 'value' };
+    return { key: 'onTime', text: `${EM_DASH}（${figure.n} 批）`, tone: 'missing' };
+  return { key: 'onTime', text: `${rate}（${sample}）`, tone: 'value' };
 }
 
 function textTone(text: string): 'value' | 'missing' {

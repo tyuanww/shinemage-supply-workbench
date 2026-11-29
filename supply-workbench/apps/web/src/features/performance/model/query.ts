@@ -22,7 +22,7 @@ import {
 export { DASHBOARD_PRESETS, STUCK_BUCKETS, STUCK_CAUSES as BOTTLENECK_CAUSES };
 export type { DashboardPreset, StuckBucket, StuckCause as BottleneckCause };
 
-export const DASHBOARD_VIEWS = ['stuck', 'suppliers', 'buyers', 'project', 'meeting'] as const;
+export const DASHBOARD_VIEWS = ['stuck', 'suppliers', 'buyers', 'project'] as const;
 export type DashboardView = (typeof DASHBOARD_VIEWS)[number];
 
 export const DASHBOARD_LANES = ['all', 'finished', 'material'] as const;
