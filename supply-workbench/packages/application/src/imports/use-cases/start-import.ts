@@ -19,6 +19,7 @@ export const makeStartImport =
   async (input, actor) => {
     authorize(actor, 'imports.write');
     if (input.template === 'batch-confirmed-arrival-v1') authorize(actor, 'records.write');
+    if (input.template === 'owner-map-v1') authorize(actor, 'lines.write');
     const template = requireTemplate(deps, input);
     const at = deps.clock.now();
     const bytes = await readBytes(deps, input.fileId);

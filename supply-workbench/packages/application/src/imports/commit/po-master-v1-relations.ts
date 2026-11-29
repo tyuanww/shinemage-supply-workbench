@@ -2,7 +2,7 @@ import { entityId } from '@sw/domain';
 import type { PoMasterPayload } from '../../ports/parsed-rows.js';
 import type { CommitContext } from './context.js';
 import { lineFactoryLinksOf, linkIdOf, linkOf } from '../../shared/factory-link.js';
-import { applyOwnerAssignment, ownerAssignmentsOf } from '../../shared/owner-assignment.js';
+import { applyOwnerAssignment, canAssignOwner, ownerAssignmentsOf } from '../../shared/owner-assignment.js';
 
 /**
  * PO 总表可选列“采购负责人/工厂”落到当前行。
@@ -39,8 +39,8 @@ export async function applyPoFactories(ctx: CommitContext, relations: readonly P
 
 export async function applyPoOwner(input: { readonly ctx: CommitContext; readonly lineId: string; readonly name: string; readonly lookupName?: string }): Promise<void> {
   const line = await input.ctx.tx.orderLines.lock(input.lineId, { noWait: true });
-  if (line.cancelledAt !== null) return;
-  const matches = await ownerAssignmentsOf(input.ctx.tx).findUsersByName(input.lookupName ?? input.name);
+  if (line.cancelledAt !== null || !canAssignOwner(input.ctx.actor, line)) return;
+  const matches = await ownerAssignmentsOf(input.ctx.tx).findOwnerAccountsByName(input.lookupName ?? input.name);
   const desired = matches.length === 1 && matches[0] !== undefined
     ? { status: 'assigned' as const, ownerUserId: matches[0].id, ownerNameRaw: input.name, source: 'po_master' as const, sourceRef: input.ctx.batch.id }
     : { status: 'pending' as const, ownerUserId: null, ownerNameRaw: input.name, source: 'po_master' as const, sourceRef: input.ctx.batch.id };

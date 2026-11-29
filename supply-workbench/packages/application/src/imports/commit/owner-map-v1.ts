@@ -1,15 +1,17 @@
 import { entityId, parsePoCell } from '@sw/domain';
 import type { ImportRow, OrderLine } from '@sw/domain';
 import type { OwnerMapPayload } from '../../ports/parsed-rows.js';
-import { applyOwnerAssignment, ownerAssignmentsOf, type DesiredOwner } from '../../shared/owner-assignment.js';
+import { applyOwnerAssignment, assertCanAssignOwner, ownerAssignmentsOf, type DesiredOwner } from '../../shared/owner-assignment.js';
+import { authorize } from '../../shared/authorize.js';
 import type { CommitContext, CommitResult } from './context.js';
 
 /**
- * 负责人映射导入：按采购订单号找订单行，按负责人姓名精确匹配在职用户。
+ * 负责人映射导入：按采购订单号找订单行，按姓名精确匹配具备分派资格的账号。
  * 匹配到唯一用户才写 assigned 并同步 buyer_user_id；零个或多个都进 pending，绝不写假负责人。
  * applyOwnerAssignment 保证手工归属优先、pending 不降级 assigned，重复提交是幂等的。
  */
 export async function commitOwnerMap(ctx: CommitContext): Promise<CommitResult> {
+  authorize(ctx.actor, 'lines.write');
   const affected: string[] = [];
   for (const row of ctx.rows) {
     const payload = payloadOf(row);
@@ -54,6 +56,7 @@ async function assignLines(input: {
   const desired = await desiredOf({ ctx: input.ctx, ownerNameRaw: input.ownerNameRaw });
   for (const previous of input.lines) {
     const line = await input.ctx.tx.orderLines.lock(previous.id, { noWait: true });
+    assertCanAssignOwner(input.ctx.actor, line);
     await applyOwnerAssignment({ tx: input.ctx.tx, nextId: () => assignmentIdOf(input.ctx, line), at: input.ctx.at, line, desired });
     ids.push(line.id);
   }
@@ -61,7 +64,7 @@ async function assignLines(input: {
 }
 
 async function desiredOf(input: { readonly ctx: CommitContext; readonly ownerNameRaw: string }): Promise<DesiredOwner> {
-  const users = await ownerAssignmentsOf(input.ctx.tx).findUsersByName(input.ownerNameRaw);
+  const users = await ownerAssignmentsOf(input.ctx.tx).findOwnerAccountsByName(input.ownerNameRaw);
   const user = users[0];
   if (users.length === 1 && user !== undefined) {
     return { status: 'assigned', ownerUserId: user.id, ownerNameRaw: user.name, source: 'mapping_import', sourceRef: input.ctx.batch.id };

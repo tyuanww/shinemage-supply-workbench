@@ -11,8 +11,8 @@ export interface OwnerAssignmentRepository {
   findCurrent(subjectId: string): Promise<OwnerAssignment | undefined>;
   /** 当前待审核队列，按 created_at 升序。 */
   listPending(): Promise<readonly OwnerAssignment[]>;
-  /** users.name 精确匹配（去首尾空白），只在职用户。 */
-  findUsersByName(name: string): Promise<readonly OwnerRef[]>;
+  /** users.name 精确匹配（去首尾空白），只返回可担任采购负责人的账号。 */
+  findOwnerAccountsByName(name: string): Promise<readonly OwnerRef[]>;
   /** 插入或按 id 覆盖。事务由 UnitOfWork.run 负责。 */
   save(entity: OwnerAssignment): Promise<void>;
 }

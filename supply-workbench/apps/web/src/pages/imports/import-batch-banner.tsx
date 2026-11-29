@@ -1,5 +1,6 @@
 import { Tag, Typography } from 'antd';
-import { importStatusLabel, templateIdLabel, type ImportStatus, type TemplateId } from '@sw/domain';
+import type { ImportBatchSummary } from '@sw/contracts';
+import { IMPORT_ACTIONS, importActionLabel, importStatusLabel, templateIdLabel, type ImportStatus, type TemplateId } from '@sw/domain';
 import { formatDateTime } from '../../shared/ui/format.js';
 import { fontSize, space, statusColor } from '../../theme/tokens.js';
 
@@ -33,4 +34,18 @@ export function ImportBatchBanner(props: {
 
 function coverageLabel(coverage: 'full_snapshot' | 'partial'): string {
   return coverage === 'partial' ? '部分导入，缺失状态未知' : '完整快照';
+}
+
+export function BatchResult({ summary }: { readonly summary: ImportBatchSummary }) {
+  const actions = IMPORT_ACTIONS.filter((action) =>
+    summary.stats.byAction[action] > 0 && (summary.bomPreview === undefined || action === 'skip'),
+  )
+    .map((action) => `${importActionLabel(action)} ${summary.stats.byAction[action]} 行`);
+  return (
+    <Typography.Paragraph role="status" style={{ marginBlockEnd: 0 }}>
+      {summary.procurementReplayOf === undefined ? <>
+        <ImportStatusTag status={summary.status} /> · 共 {summary.stats.rows} 行{actions.length === 0 ? '' : ` · ${actions.join(' · ')}`}
+      </> : '已复用原批次的发布结果'}
+    </Typography.Paragraph>
+  );
 }

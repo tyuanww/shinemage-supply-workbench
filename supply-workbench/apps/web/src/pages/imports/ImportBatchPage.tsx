@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { Alert, Button, Descriptions, Flex, Typography } from 'antd';
 import { ImportBatchSummarySchema, ProcurementStoreSchema, type ImportBatchSummary } from '@sw/contracts';
-import { IMPORT_ACTIONS, importActionLabel, importStatusLabel, templateIdLabel } from '@sw/domain';
+import { importStatusLabel, templateIdLabel } from '@sw/domain';
 import { ApiError, apiErrorMessage, apiSend } from '../../shared/api/client.js';
 import { useCanWrite } from '../../shared/actor.js';
 import { detailReturnState } from '../../shared/hooks/detail-return-focus.js';
@@ -11,7 +11,7 @@ import { BATCH_IMPORT_SOURCE, decisionsWithDateDecision, issueGroupText, PROCURE
 import { surfaceStyle, WorkbenchPage } from '../../shared/ui/page.js';
 import { SectionGroup } from '../../shared/ui/section.js';
 import { space } from '../../theme/tokens.js';
-import { ImportBatchBanner, ImportStatusTag } from './import-batch-banner.js';
+import { BatchResult, ImportBatchBanner } from './import-batch-banner.js';
 import { ImportConflictPortal } from './ImportConflictPortal.js';
 import { commitSummary, ImportCommitPanel, type CommitRequest } from './import-commit-panel.js';
 import { readImportConflictDrawer, writeImportConflictDrawer } from './import-conflict-drawer-url.js';
@@ -38,6 +38,7 @@ function ImportBatchContent({ id }: { readonly id: string }) {
   const [reasons, setReasons] = useState<readonly string[]>([]);
   const canImport = useCanWrite('imports.write');
   const canWriteRecords = useCanWrite('records.write');
+  const canWriteLines = useCanWrite('lines.write');
   const browserTitle = load.kind === 'ready' ? `导入批次 · ${load.summary.file.originalName}` : '导入批次';
   return (
     <WorkbenchPage title="导入批次" browserTitle={browserTitle} action={back}>
@@ -51,7 +52,8 @@ function ImportBatchContent({ id }: { readonly id: string }) {
         setRequest={setRequest}
         reasons={reasons}
         setReasons={setReasons}
-        canImport={canImport && (load.summary.template !== 'batch-confirmed-arrival-v1' || canWriteRecords)}
+        canImport={canImport && (load.summary.template !== 'batch-confirmed-arrival-v1' || canWriteRecords)
+          && (load.summary.template !== 'owner-map-v1' || canWriteLines)}
       /> : load.kind === 'loading' ? <p role="status">正在读取导入批次</p> : (
         <Alert type="error" title={load.message} action={<Button onClick={retry}>重试</Button>} />
       )}
@@ -166,20 +168,6 @@ function CommittedImportSource({ summary }: { readonly summary: ImportBatchSumma
       result: { kind: 'scope', importId: summary.id, ...(store === undefined ? {} : { store }) },
     } : null} />
   </>;
-}
-
-function BatchResult({ summary }: { readonly summary: ImportBatchSummary }) {
-  const actions = IMPORT_ACTIONS.filter((action) =>
-    summary.stats.byAction[action] > 0 && (summary.bomPreview === undefined || action === 'skip'),
-  )
-    .map((action) => `${importActionLabel(action)} ${summary.stats.byAction[action]} 行`);
-  return (
-    <Typography.Paragraph role="status" style={{ marginBlockEnd: 0 }}>
-      {summary.procurementReplayOf === undefined ? <>
-        <ImportStatusTag status={summary.status} /> · 共 {summary.stats.rows} 行{actions.length === 0 ? '' : ` · ${actions.join(' · ')}`}
-      </> : '已复用原批次的发布结果'}
-    </Typography.Paragraph>
-  );
 }
 
 function ImportBatchReview({ canEdit, canReviewAliases, summary, ...props }: ImportBatchReadyProps & {

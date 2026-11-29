@@ -42,12 +42,14 @@ it('未知负责人和重名进 pending，离职用户不算匹配，不写假�
     await commitMapping({ fixture, batchId: 'batch-1', lines: [
       ['PO20261012000002', '查无此人'],
       ['PO20261012000003', '重名采购'],
+      ['PO20261012000004', '审核甲'],
       ['PO20261012000006', '离职采购'],
     ] });
     const pending = await rowsOf(fixture.handle.exec("select subject_id, owner_user_id, owner_name_raw, source from owner_assignments where status = 'pending' order by subject_id"));
     expect(pending).toEqual([
       { subject_id: 'line-c', owner_user_id: null, owner_name_raw: '查无此人', source: 'mapping_import' },
       { subject_id: 'line-d', owner_user_id: null, owner_name_raw: '重名采购', source: 'mapping_import' },
+      { subject_id: 'line-e', owner_user_id: null, owner_name_raw: '审核甲', source: 'mapping_import' },
       { subject_id: 'line-g', owner_user_id: null, owner_name_raw: '离职采购', source: 'mapping_import' },
     ]);
     expect(await buyerOf(fixture, 'line-d')).toBeNull();
@@ -89,6 +91,28 @@ it('同一映射重复提交幂等：不新增记录，不重复写 buyer_user_i
     expect(await rowsOf(fixture.handle.exec("select id from owner_assignments where subject_id = 'line-d'"))).toHaveLength(1);
     expect(await rowsOf(fixture.handle.exec('select id from owner_assignments where superseded_at is not null'))).toHaveLength(0);
     expect(await buyerOf(fixture, 'line-a')).toBe('user-a');
+  } finally {
+    await fixture.handle.close();
+  }
+});
+
+it('采购映射遇到他人订单时整批回滚，审核员不能提交归属', async () => {
+  const fixture = await createPgFixture();
+  try {
+    await seed(fixture);
+    await fixture.uow.run(async (tx) => {
+      const line = await tx.orderLines.get(orderLineId('line-c'));
+      await tx.orderLines.save({ ...line, buyerUserId: entityId('user-b') });
+    });
+    const run = (actor: Actor) => fixture.uow.run((tx) => commitOwnerMap({
+      tx, batch: batchOf('batch-scope'), at: AT, actor,
+      rows: parsedRows([['PO20261012000001', '采购甲'], ['PO20261012000002', '采购甲']]),
+    }));
+    await expect(run({ id: entityId('user-a'), name: '采购甲', roles: ['buyer'] })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(run({ id: entityId('user-reviewer-only'), name: '审核甲', roles: ['reviewer'] })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(await buyerOf(fixture, 'line-a')).toBeNull();
+    expect(await buyerOf(fixture, 'line-c')).toBe('user-b');
+    expect(await rowsOf(fixture.handle.exec('select id from owner_assignments'))).toHaveLength(0);
   } finally {
     await fixture.handle.close();
   }
@@ -152,6 +176,8 @@ async function seed(fixture: PgFixture): Promise<void> {
     await tx.users.save(aUser({ id: entityId('user-b'), name: '采购乙', roles: ['buyer'] }));
     await tx.users.save(aUser({ id: entityId('user-dup-1'), name: '重名采购', roles: ['buyer'] }));
     await tx.users.save(aUser({ id: entityId('user-dup-2'), name: '重名采购', roles: ['buyer'] }));
+    await tx.users.save(aUser({ id: entityId('user-reviewer-only'), name: '审核甲', roles: ['reviewer'] }));
+    await tx.users.save(aUser({ id: entityId('user-reviewer-same-name'), name: '采购甲', roles: ['reviewer'] }));
     await tx.users.save(aUser({ id: entityId('user-gone'), name: '离职采购', roles: ['buyer'], active: false }));
     for (let index = 1; index <= 6; index += 1) {
       const poNorm = `PO2026101200000${index}`;

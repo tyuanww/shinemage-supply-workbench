@@ -13,9 +13,12 @@ export function ownerAssignmentsOf(tx: Pick<UnitOfWorkStores, 'ownerAssignments'
 }
 
 /** buyer 只能改自己负责的行；无负责人的行可以认领。 */
+export function canAssignOwner(actor: Actor, line: OrderLine): boolean {
+  return can(actor, 'lines.write') && (line.buyerUserId === null || line.buyerUserId === actor.id || actor.roles.includes('admin'));
+}
+
 export function assertCanAssignOwner(actor: Actor, line: OrderLine): void {
-  if (line.buyerUserId === null || line.buyerUserId === actor.id || actor.roles.includes('admin')) return;
-  throw new ForbiddenError('lines.write');
+  if (!canAssignOwner(actor, line)) throw new ForbiddenError('lines.write');
 }
 
 export function isOwnerAccount(user: User): boolean {

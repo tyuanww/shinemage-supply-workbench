@@ -48,6 +48,7 @@ function ImportUploadForm({ isBomOnly }: { readonly isBomOnly: boolean }) {
   const navigate = useNavigate();
   const { search, state } = useLocation();
   const canWriteRecords = useCanWrite('records.write');
+  const canWriteLines = useCanWrite('lines.write');
   const [detectLoad, setDetectLoad] = useState<DetectLoad>({ kind: 'idle' });
   const [manualChoice, setManualChoice] = useState<TemplateId | null>(null);
   const [factoryPartyId, setFactoryPartyId] = useState('');
@@ -62,7 +63,8 @@ function ImportUploadForm({ isBomOnly }: { readonly isBomOnly: boolean }) {
   const chosen = selectedTemplate(choice);
   const shouldAskFactory = chosen !== null && templateNeedsFactory(chosen);
   const isArrivalBlocked = chosen === 'batch-confirmed-arrival-v1' && !canWriteRecords;
-  const canStart = detected !== null && !isArrivalBlocked && canSubmitImport({
+  const isOwnerMapBlocked = chosen === 'owner-map-v1' && !canWriteLines;
+  const canStart = detected !== null && !isArrivalBlocked && !isOwnerMapBlocked && canSubmitImport({
     choice,
     candidates: isBomOnly ? candidates.filter((candidate) => candidate.template === 'bom-v1' && candidate.score === 100) : candidates,
     factoryPartyId: factoryPartyId === '' ? null : factoryPartyId,
@@ -118,6 +120,7 @@ function ImportUploadForm({ isBomOnly }: { readonly isBomOnly: boolean }) {
                 }} factoryPartyId={factoryPartyId} factories={factories} onFactory={setFactoryPartyId} />
               )}
               {isArrivalBlocked ? <Alert type="info" title="请由采购或管理员导入采购确认到货日。" /> : null}
+              {isOwnerMapBlocked ? <Alert type="info" title="请由采购或管理员导入负责人映射。" /> : null}
               <Button type="primary" loading={isStarting} disabled={!canStart || isStarting} onClick={() => {
                 if (detectLoad.kind !== 'ready' || detectLoad.generation !== generation.current || chosen === null || !canStart || isStarting) return;
                 setStarting(true);
