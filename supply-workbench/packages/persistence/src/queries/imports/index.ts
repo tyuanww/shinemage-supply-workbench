@@ -1,3 +1,5 @@
+import { bomBaseline, storedBomBaseline } from '../../../../application/src/imports/bom-baseline.js';
+import type { BomPreviewGroup } from '../../../../application/src/ports/bom-preview.js';
 import { NotFoundError } from '@sw/application/errors';
 import type { ImportQueries } from '../../../../application/src/ports/import-queries.js';
 import type { ProcurementPreview } from '../../../../application/src/ports/procurement-preview.js';
@@ -8,13 +10,14 @@ import { and, asc, count, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import { procurementSubmission } from './procurement.js';
 import { toSummary } from './summary.js';
 import { rowFilter, rowView } from './rows.js';
+import { bomLineRepository } from '../../repositories/products.js';
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_PAGE_SIZE = 50;
 const { fileMeta, ...batchFields } = getTableColumns(importBatches);
 const batchColumns = {
   ...batchFields,
-  fileMeta: sql`case when jsonb_typeof(${fileMeta}) = 'object' then ${fileMeta} - 'procurement' - 'procurementComparison' else ${fileMeta} end`,
+  fileMeta: sql`case when jsonb_typeof(${fileMeta}) = 'object' then ${fileMeta} - 'procurement' - 'procurementComparison' - 'bomPreview' else ${fileMeta} end`,
 };
 
 export function importQueries(db: AppDatabase): ImportQueries {
@@ -22,7 +25,10 @@ export function importQueries(db: AppDatabase): ImportQueries {
     getBatch: async (input) => {
       const batch = await oneBatch(db, input.importBatchId);
       const rows = await db.select().from(importRows).where(eq(importRows.importBatchId, batch.id));
-      return toSummary({ batch, rows, names: await lookup(db), hasProcurementPreview: batch.hasProcurementPreview });
+      const summary = toSummary({ batch, rows, names: await lookup(db), hasProcurementPreview: batch.hasProcurementPreview });
+      if (batch.bomGroups === null) return summary;
+      const isStale = batch.status === 'parsed' && await hasChangedBom(db, { groups: batch.bomGroups, expected: storedBomBaseline(batch.fileMeta) });
+      return { ...summary, bomPreview: { groups: batch.bomGroups, stale: isStale } };
     },
     async getProcurementPreview(importBatchId) {
       const row = (await db.select({ procurement: sql<ProcurementPreview | null>`case when ${importBatches.template} = 'po-master-v1' then ${fileMeta} -> 'procurement' end` })
@@ -57,10 +63,16 @@ export function importQueries(db: AppDatabase): ImportQueries {
 async function oneBatch(db: AppDatabase, id: string) {
   const row = (await db.select({
     ...batchColumns,
+    bomGroups: sql<readonly BomPreviewGroup[] | null>`case when ${importBatches.template} = 'bom-v1' then ${fileMeta} -> 'bomPreview' end`,
     hasProcurementPreview: sql<boolean>`coalesce(${importBatches.template} = 'po-master-v1' and jsonb_typeof(${fileMeta} -> 'procurement') = 'object', false)`,
   }).from(importBatches).where(eq(importBatches.id, id)))[0];
   if (row === undefined) throw new NotFoundError('导入批次', id);
   return row;
+}
+
+async function hasChangedBom(db: AppDatabase, { groups, expected }: { readonly groups: readonly BomPreviewGroup[]; readonly expected: string | undefined }): Promise<boolean> {
+  const current = await bomLineRepository(db).listCurrentParts(groups.map(({ barcode }) => barcode));
+  return await bomBaseline(current) !== expected;
 }
 
 async function lookup(db: AppDatabase) {

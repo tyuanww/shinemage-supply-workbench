@@ -1,9 +1,11 @@
 import type { BomLine, ImportRow } from '@sw/domain';
+import { StateConflictError } from '../../shared/errors.js';
+import { bomBaseline, storedBomBaseline } from '../bom-baseline.js';
 import type { CommitContext, CommitResult } from './context.js';
 
 export async function commitBom(ctx: CommitContext): Promise<CommitResult> {
   const grouped = new Map<string, { readonly lines: BomLine[]; hasChanges: boolean }>();
-  for (const row of ctx.rows) {
+  for (const row of [...ctx.rows].sort((left, right) => left.rowNo - right.rowNo)) {
     const line = bomLine(ctx, row);
     if (line === null) continue;
     const group = grouped.get(line.productBarcodeRaw) ?? { lines: [], hasChanges: false };
@@ -11,7 +13,12 @@ export async function commitBom(ctx: CommitContext): Promise<CommitResult> {
     group.hasChanges ||= row.action !== 'unchanged';
     grouped.set(line.productBarcodeRaw, group);
   }
-  for (const barcode of [...grouped.keys()].sort()) {
+  const barcodes = [...grouped.keys()].sort();
+  const expected = storedBomBaseline(ctx.batch.fileMeta);
+  if (expected === undefined) throw new StateConflictError('BOM_PREVIEW_REQUIRED');
+  const current = await ctx.tx.bomLines.listCurrentParts(barcodes, { lock: true });
+  if (await bomBaseline(current) !== expected) throw new StateConflictError('BOM_PREVIEW_CHANGED');
+  for (const barcode of barcodes) {
     const group = grouped.get(barcode);
     if (group?.hasChanges) await ctx.tx.bomLines.replace(barcode, group.lines);
   }

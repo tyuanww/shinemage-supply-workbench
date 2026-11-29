@@ -11,6 +11,7 @@ import { importRowsOf, parseChosen } from './parse-batch.js';
 import { latestPoMaster } from './po-existing.js';
 import { procurementComparisonMetadata } from '../po-master-comparison.js';
 import { sha256Hex } from '../sha256.js';
+import { bomBaseline } from '../bom-baseline.js';
 import { previewConfirmedArrivals } from '../confirmed-arrival.js';
 
 export const makeStartImport =
@@ -27,7 +28,7 @@ export const makeStartImport =
     const facts = template.factsOf(parsed);
     const coverage = await trustedCoverage({ deps, input, parsedCoverage: parsed.coverage ?? 'full_snapshot', bytes, at });
     const procurement = await procurementComparisonMetadata(parsed);
-    const started = { procurement, fingerprints: template.identityOf(parsed), failure: structuralFailure(parsed), images, facts, parsed, coverage, bytes, book, at };
+    const started = { procurement, fingerprints: template.identityOf(parsed), failure: bomIdentityFailure(parsed) ?? structuralFailure(parsed), images, facts, parsed, coverage, bytes, book, at };
     const batchId = deps.ids.next();
     await deps.uow.run((tx) => saveStarted({ tx, deps, input, actor, batchId, started }));
     return { importBatchId: batchId };
@@ -56,9 +57,11 @@ async function parsedOf(input: {
   if (input.template.id === 'bom-v1') {
     const parsed = input.template.parse(input.book, { uploadedAt: input.at, factoryPartyId: null });
     if (parsed.template !== 'bom-v1') throw new ImportTemplateUnknownError();
-    const barcodes = new Set(parsed.rows.filter((row) => row.skipReason === null).map((row) => row.payload.productBarcodeRaw));
-    const bomKeys = await input.deps.uow.run((tx) => tx.bomLines.listCurrentParts([...barcodes]));
-    return input.template.diff(parsed, { ...input.template.existingFrom([]), bomKeys });
+    const barcodes = [...new Set(parsed.rows.filter((row) => row.skipReason === null).map((row) => row.payload.productBarcodeRaw))];
+    const bomKeys = await input.deps.uow.run((tx) => tx.bomLines.listCurrentParts(barcodes));
+    const diffed = input.template.diff(parsed, { ...input.template.existingFrom([]), bomKeys });
+    if (diffed.template !== 'bom-v1') throw new ImportTemplateUnknownError();
+    return { ...diffed, bomBaseline: await bomBaseline(bomKeys) };
   }
   const context = await readContext(input);
   return parseChosen({
@@ -96,7 +99,7 @@ async function saveStarted(input: { readonly tx: StartImportStores; readonly dep
   const parsed = started.parsed.template === 'batch-confirmed-arrival-v1' ? await previewConfirmedArrivals(input.tx, started.parsed) : started.parsed;
   const batch = batchOf({ id: input.batchId, fileId: input.input.fileId, template: input.input.template, factoryPartyId: input.input.factoryPartyId ?? null, coverage: started.coverage.coverage, ...(started.coverage.attestationId === undefined ? {} : { coverageAttestationId: started.coverage.attestationId }), ...(started.parsed.candidateKeyVersion === undefined ? {} : { candidateKeyVersion: started.parsed.candidateKeyVersion }), at: started.at, actorId: input.actor.id, bytes: started.bytes.byteLength, sheets: started.book.sheets.map((sheet) => ({ name: sheet.name, hidden: sheet.hidden })), modifiedAt: started.book.source.modifiedAt ?? null, ignoredSheets: started.facts.ignoredSheets, pendingLinks: started.facts.codeLinks.length, codeLinks: started.facts.codeLinks, fingerprints: started.fingerprints, images: started.images, failure: started.failure });
   const factoryValidation = 'requiredSheetIssues' in parsed && started.failure === null ? { factoryRequiredSheetsValidated: true } : {};
-  await input.tx.imports.save({ ...batch, fileMeta: { ...batch.fileMeta, ...started.procurement, ...factoryValidation } });
+  await input.tx.imports.save({ ...batch, fileMeta: { ...batch.fileMeta, ...started.procurement, ...factoryValidation, ...bomReviewOf(parsed, started.failure) } });
   for (const row of importRowsOf({ batchId: input.batchId, parsed, ids: input.deps.ids })) await input.tx.imports.saveRow(row);
   await input.tx.audit.record(auditOf({ action: 'import.start', subject: { id: input.batchId }, ctx: { actor: input.actor, at: started.at, entity: '导入批次' } }));
 }
@@ -106,6 +109,18 @@ async function rejectUsedAttestation(tx: StartImportStores, attestationId: strin
   if ((await tx.imports.list()).some((batch) => attestationIdOf(batch.fileMeta) === attestationId)) {
     throw new ValidationFailedError('导入覆盖声明已使用', { field: 'coverage' });
   }
+}
+
+function bomReviewOf(parsed: ParsedImport, failure: string | null) {
+  return parsed.template === 'bom-v1' && failure === null ? { bomPreview: parsed.bomPreview, bomBaseline: parsed.bomBaseline } : {};
+}
+
+function bomIdentityFailure(parsed: ParsedImport): string | null {
+  if (parsed.template !== 'bom-v1') return null;
+  const missing = parsed.rows.find(({ payload, skipReason }) =>
+    skipReason === null && (payload.productBarcodeRaw === '' || payload.partCodeRaw === ''),
+  );
+  return missing === undefined ? null : `工作表「${missing.sheetName}」第 ${missing.rowNo} 行缺少成品条码或子件条码，请补齐后重新上传。`;
 }
 
 function structuralFailure(parsed: ParsedImport): string | null {

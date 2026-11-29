@@ -1,4 +1,5 @@
 import type { BomLine, ImportAction, ImportCoverage, ImportIssue, LocalDate, PoFormat, TemplateId } from '@sw/domain';
+import type { BomPreviewGroup } from './bom-preview.js';
 import type { ProcurementPreview, ProcurementProjectDate } from './procurement-preview.js';
 export type { ProcurementCellSource, ProcurementOaRef, ProcurementPreview, ProcurementSource } from './procurement-preview.js';
 
@@ -256,6 +257,8 @@ export type BomParsed = {
   readonly coverage?: ImportCoverage;
   readonly candidateKeyVersion?: string;
   readonly rows: readonly ParsedRow<BomPayload>[];
+  readonly bomPreview?: readonly BomPreviewGroup[];
+  readonly bomBaseline?: string;
 };
 
 type DedicatedTemplate =

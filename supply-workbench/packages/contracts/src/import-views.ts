@@ -1,4 +1,5 @@
 import type { DetectResponse, FreshnessResponse, ImportBatchListItem, ImportBatchSummary, ImportRowView } from '@sw/application';
+import type { BomImportPreview } from '../../application/src/ports/bom-preview.js';
 import type { ConfirmedArrivalPayload } from '../../application/src/ports/parsed-rows.js';
 import { z } from 'zod';
 import { ImportActionSchema, ImportCoverageSchema, ImportStatusSchema, IssueCodeSchema, IssueSeveritySchema, TemplateIdSchema } from './enums.js';
@@ -19,6 +20,33 @@ export const ConfirmedArrivalPayloadSchema: z.ZodType<ConfirmedArrivalPayload> =
   exportedLineId: nullable(z.string()),
   date: parsedDate,
   reason: nullable(z.string()),
+});
+
+const bomQuantities = {
+  reorderCount: nullable(z.number()),
+  cumulativeQty: nullable(z.number()),
+};
+const bomValues = strictObject({
+  productName: z.string(),
+  partName: z.string(),
+  mergedFill: z.boolean(),
+  ...bomQuantities,
+});
+const bomPartCode = { partCode: z.string() };
+const bomPart = z.discriminatedUnion('kind', [
+  strictObject({ ...bomPartCode, kind: z.literal('added'), rowNo: z.number(), before: z.null(), after: bomValues }),
+  strictObject({ ...bomPartCode, kind: z.enum(['changed', 'retained']), rowNo: z.number(), before: bomValues, after: bomValues }),
+  strictObject({ ...bomPartCode, kind: z.literal('removed'), rowNo: z.null(), before: bomValues, after: z.null() }),
+]);
+const bomPreview: z.ZodType<BomImportPreview> = strictObject({
+  stale: z.boolean(),
+  groups: z.array(strictObject({
+    barcode: z.string(),
+    productName: z.string(),
+    sheetName: z.string(),
+    quantities: nullable(strictObject({ before: strictObject(bomQuantities), after: strictObject(bomQuantities) })),
+    parts: z.array(bomPart),
+  })),
 });
 
 const actionCounts = strictObject({
@@ -79,6 +107,7 @@ export const ImportBatchSummarySchema: z.ZodType<ImportBatchSummary> = strictObj
     coreXmlModifiedAt: nullable(z.string()),
   }),
   hasProcurementPreview: optional(z.boolean()),
+  bomPreview: optional(bomPreview),
   procurementReplayOf: optional(z.string()),
   stats: strictObject({
     rows: z.number(),

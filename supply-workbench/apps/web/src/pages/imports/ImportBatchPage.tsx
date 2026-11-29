@@ -17,6 +17,7 @@ import { commitSummary, ImportCommitPanel, type CommitRequest } from './import-c
 import { readImportConflictDrawer, writeImportConflictDrawer } from './import-conflict-drawer-url.js';
 import { ProcurementPreview } from './ProcurementPreview.js';
 import { ConfirmedArrivalPreview } from './ConfirmedArrivalPreview.js';
+import { BomImportPreview, bomCommitFailureText, canCommitBom } from './BomImportPreview.js';
 import { useImportBatch } from './use-import-batch.js';
 import { ImportWorkflow } from './import-workflow.js';
 import { ImportSourceButton, ImportSourceDrawer } from './ImportSourceDrawer.js';
@@ -84,25 +85,29 @@ type ImportBatchReadyProps = {
 function ImportBatchReady(props: ImportBatchReadyProps) {
   const { id, summary } = props;
   const canReviewAliases = useCanWrite('master.review');
-  const isArrival = summary.template === 'batch-confirmed-arrival-v1';
   const isReplay = summary.procurementReplayOf !== undefined;
-  const canEdit = props.canImport && summary.status === 'parsed' && !isReplay;
+  const canEdit = props.canImport && summary.status === 'parsed' && !isReplay && canCommitBom(summary);
   return (
     <>
       <ImportWorkflow stage={summary.status} />
       <Flex vertical gap={space[3]}>
         <BatchOverview summary={summary} />
         {summary.hasProcurementPreview === true ? <ProcurementPreview key={id} summary={summary} /> : null}
-        {isArrival ? <ConfirmedArrivalPreview key={id} summary={summary} /> : null}
+        <TemplatePreview key={id} summary={summary} />
         <ImportBatchReview {...props} canEdit={canEdit} canReviewAliases={canReviewAliases} />
         {summary.status === 'parsed' || isReplay ? null :
           <ImportBatchReceipt summary={summary} request={props.request} canReviewAliases={canReviewAliases} />}
       </Flex>
-      {canEdit && !isArrival ? <ImportConflictPortal id={id} summary={summary} setSummary={props.setSummary}
+      {canEdit && summary.template !== 'batch-confirmed-arrival-v1' ? <ImportConflictPortal id={id} summary={summary} setSummary={props.setSummary}
         isOpen={readImportConflictDrawer(props.search)}
         onClose={() => props.setSearch(writeImportConflictDrawer({ search: props.search, isOpen: false }))} /> : null}
     </>
   );
+}
+
+function TemplatePreview({ summary }: { readonly summary: ImportBatchSummary }) {
+  if (summary.template === 'batch-confirmed-arrival-v1') return <ConfirmedArrivalPreview summary={summary} />;
+  return summary.template === 'bom-v1' ? <BomImportPreview summary={summary} /> : null;
 }
 
 function BatchOverview({ summary }: { readonly summary: ImportBatchSummary }) {
@@ -164,7 +169,9 @@ function CommittedImportSource({ summary }: { readonly summary: ImportBatchSumma
 }
 
 function BatchResult({ summary }: { readonly summary: ImportBatchSummary }) {
-  const actions = IMPORT_ACTIONS.filter((action) => summary.stats.byAction[action] > 0)
+  const actions = IMPORT_ACTIONS.filter((action) =>
+    summary.stats.byAction[action] > 0 && (summary.bomPreview === undefined || action === 'skip'),
+  )
     .map((action) => `${importActionLabel(action)} ${summary.stats.byAction[action]} 行`);
   return (
     <Typography.Paragraph role="status" style={{ marginBlockEnd: 0 }}>
@@ -255,30 +262,25 @@ async function decide(input: {
   }
 }
 
+const arrivalConflictText = new Map([
+  ['ARRIVAL_CONFIRM_DATE_CHANGED', '工作台确认日已变更。请重新导出并核对后再提交。'],
+  ['ARRIVAL_BATCH_RECEIVER_CHANGED', '该批次的收货方已变更。请重新导出并核对后再提交。'],
+  ['ARRIVAL_BATCH_IDENTITY_CHANGED', '批次 ID 与订单行或批次序号不符。请重新导出并核对后再提交。'],
+  ['ARRIVAL_BATCH_NOT_EDITABLE', '该批次已关闭或取消。请重新导出并核对。'],
+  ['ARRIVAL_BATCH_NOT_FOUND', '要货批次已不存在。请重新导出并核对。'],
+]);
+
 export function commitFailureText(error: unknown): string | undefined {
   const state = error instanceof ApiError ? detailState(error.details) : undefined;
-  if (state === 'ARRIVAL_CONFIRM_DATE_CHANGED') {
-    return '工作台确认日已变更。请重新导出并核对后再提交。';
-  }
-  if (state === 'ARRIVAL_BATCH_RECEIVER_CHANGED') {
-    return '该批次的收货方已变更。请重新导出并核对后再提交。';
-  }
-  if (state === 'ARRIVAL_BATCH_IDENTITY_CHANGED') {
-    return '批次 ID 与订单行或批次序号不符。请重新导出并核对后再提交。';
-  }
-  if (state === 'ARRIVAL_BATCH_NOT_EDITABLE') {
-    return '该批次已关闭或取消。请重新导出并核对。';
-  }
-  if (state === 'ARRIVAL_BATCH_NOT_FOUND') {
-    return '要货批次已不存在。请重新导出并核对。';
-  }
+  const arrival = state === undefined ? undefined : arrivalConflictText.get(state);
+  if (arrival !== undefined) return arrival;
   if (state === 'po_master_preview') {
     return '成品来源已被另一批更新。请重新上传文件并核对后再提交。';
   }
   if (state === 'candidate_key') {
     return '候选键已被另一批提交占用。请重新比对后再提交。';
   }
-  return apiErrorMessage(error);
+  return bomCommitFailureText(state) ?? apiErrorMessage(error);
 }
 
 function detailState(details: unknown): string | undefined {

@@ -23,6 +23,7 @@ const partA = '9900000001';
 const partB = '9900000002';
 const partC = '9900000003';
 const partD = '9900000004';
+const partE = '9900000005';
 const owner = '合成子件负责人';
 const productRoute = '/api/v1/products/ir09-product';
 const importsRoute = '/api/v1/imports';
@@ -43,6 +44,10 @@ it('BOM 正常上传保留 A、新增 B，支持同键更新并保护未变组�
     const updateRows = [retained, added, BOM_COLUMNS, other];
     const update = await opened.upload('add-b.xlsx', updateRows);
     expect(await opened.actions(update.id)).toEqual(['unchanged', 'create', 'skip', 'unchanged']);
+    expect(previewParts(update)).toEqual([
+      { barcode: product, parts: [{ partCode: partA, kind: 'retained' }, { partCode: partB, kind: 'added' }] },
+      { barcode: unrelated, parts: [{ partCode: partC, kind: 'retained' }] },
+    ]);
     expect(await opened.materials()).toMatchObject({ parts: [{ partCodeRaw: partA, ownerName: owner }] });
     expect(await opened.sources()).toEqual([{ barcode: product, part: partA, batch: original.id, row: 2 }, originalOther]);
 
@@ -57,6 +62,7 @@ it('BOM 正常上传保留 A、新增 B，支持同键更新并保护未变组�
     const replay = await opened.upload('add-b-renamed.xlsx', updateRows);
     expect(replay.file.sha256).toBe(update.file.sha256);
     expect(await opened.actions(replay.id)).toEqual(['unchanged', 'unchanged', 'skip', 'unchanged']);
+    expect(replay.bomPreview?.groups.flatMap(({ parts }) => parts.map(({ kind }) => kind))).toEqual(['retained', 'retained', 'retained']);
     expect((await opened.commit(replay)).statusCode).toBe(200);
     expect(await opened.sources()).toEqual(firstUpdateSources);
 
@@ -64,6 +70,14 @@ it('BOM 正常上传保留 A、新增 B，支持同键更新并保护未变组�
     expect(await opened.materials()).toMatchObject({ parts: [{ partCodeRaw: partA, ownerName: owner }, { partCodeRaw: partB, ownerName: '合成乙子件负责人' }] });
     const removal = await opened.upload('complete-list-a.xlsx', [retained]);
     expect(await opened.actions(removal.id)).toEqual(['update']);
+    expect(previewParts(removal)).toEqual([
+      { barcode: product, parts: [{ partCode: partB, kind: 'removed' }, { partCode: partA, kind: 'retained' }] },
+    ]);
+    expect(removal.bomPreview?.groups[0]?.parts[0]).toMatchObject({
+      partCode: partB, rowNo: null, before: { partName: '合成子件' }, after: null,
+    });
+    expect(await opened.managerStatus(removal.id)).toEqual({ get: 403, commit: 403 });
+    expect((await opened.trySkip(removal.id)).statusCode).toBe(400);
     expect((await opened.commit(removal)).statusCode).toBe(200);
     expect(await opened.materials()).toMatchObject({ parts: [{ partCodeRaw: partA, ownerName: owner }] });
     expect(await opened.sources()).toEqual([{ barcode: product, part: partA, batch: removal.id, row: 2 }, originalOther]);
@@ -92,6 +106,15 @@ it('BOM 正常上传保留 A、新增 B，支持同键更新并保护未变组�
     const revisedA = row(product, { part: partA, reorderCount: 3, cumulativeQty: 123.4567, partName: '合成修订子件' });
     const revised = await opened.upload('revised-same-parts.xlsx', [revisedA, added, row(product, { part: partD })]);
     expect(await opened.actions(revised.id)).toEqual(['update', 'unchanged', 'unchanged']);
+    expect(revised.bomPreview?.groups[0]).toMatchObject({
+      barcode: product,
+      quantities: { before: { cumulativeQty: 100 }, after: { cumulativeQty: 123.4567 } },
+      parts: [
+        { kind: 'changed', partCode: partA, rowNo: 2, before: { partName: '合成子件' }, after: { partName: '合成修订子件' } },
+        { kind: 'retained', partCode: partB },
+        { kind: 'retained', partCode: partD },
+      ],
+    });
     expect((await opened.commit(revised)).statusCode).toBe(200);
     expect(await opened.overview()).toMatchObject({ bomHeader: { reorderCount: 3, cumulativeQty: 123.4567 } });
     expect(await opened.materials()).toMatchObject({ parts: [
@@ -115,10 +138,41 @@ it('BOM 正常上传保留 A、新增 B，支持同键更新并保护未变组�
     expect(await opened.actions(deduplicated.id)).toEqual(['update', 'unchanged', 'unchanged']);
     expect((await opened.commit(deduplicated)).statusCode).toBe(200);
     expect(await opened.materials()).toMatchObject({ parts: [{ partCodeRaw: partB }, { partCodeRaw: partA }, { partCodeRaw: partD }] });
+
+    const stale = await opened.upload('stale-removal.xlsx', [revisedA, row(product, { part: partD })]);
+    const competing = await opened.upload('add-e.xlsx', [...existingRows, row(product, { part: partE })]);
+    expect((await opened.commit(competing)).statusCode).toBe(200);
+    const current = await opened.sources();
+    expect(await opened.batch(stale.id)).toMatchObject({ revision: 0, bomPreview: { stale: true } });
+    expect((await opened.batch(competing.id)).bomPreview?.stale).toBe(false);
+    const rejected = await opened.commit(stale);
+    expect(rejected.statusCode).toBe(409);
+    expect(rejected.json()).toMatchObject({ error: { details: { state: 'BOM_PREVIEW_CHANGED' } } });
+    expect(await opened.sources()).toEqual(current);
+
+    const incomplete = await opened.upload('missing-part.xlsx', [revisedA, row(product, { part: '' })]);
+    expect(incomplete).toMatchObject({ status: 'failed', error: expect.stringContaining('第 3 行缺少') });
+    expect((await opened.commit(incomplete)).statusCode).toBe(409);
+    expect(await opened.sources()).toEqual(current);
+
+    await opened.simulateLegacy(competing.id);
+    expect(await opened.batch(competing.id)).toMatchObject({ status: 'committed' });
+    expect((await opened.batch(competing.id)).bomPreview).toBeUndefined();
+    await opened.simulateLegacy(stale.id);
+    expect(await opened.batch(stale.id)).toMatchObject({ status: 'parsed' });
+    expect((await opened.batch(stale.id)).bomPreview).toBeUndefined();
+    const rejectedLegacy = await opened.commit(stale);
+    expect(rejectedLegacy.statusCode).toBe(409);
+    expect(rejectedLegacy.json()).toMatchObject({ error: { details: { state: 'BOM_PREVIEW_REQUIRED' } } });
+    expect(await opened.sources()).toEqual(current);
   } finally {
     await opened.close();
   }
 });
+
+function previewParts(batch: ReturnType<typeof ImportBatchSummarySchema.parse>) {
+  return batch.bomPreview?.groups.map(({ barcode, parts }) => ({ barcode, parts: parts.map(({ partCode, kind }) => ({ partCode, kind })) }));
+}
 
 function row(barcode: string, { part, reorderCount = 1, cumulativeQty = 100, partName = '合成子件' }: {
   readonly part: string;
@@ -154,6 +208,7 @@ async function open() {
   });
   const buyer = await loginAs(app, 'buyer');
   const reviewer = await loginAs(app, 'reviewer');
+  const manager = await loginAs(app, 'manager');
   const headers = { cookie: buyer };
   return {
     async upload(name: string, rows: readonly BomInputRow[]) {
@@ -169,6 +224,26 @@ async function open() {
       const response = await app.inject({ url: `${importsRoute}/${id}/rows`, headers });
       expect(response.statusCode, response.body).toBe(200);
       return listResponseSchema(ImportRowViewSchema).parse(response.json()).items.map(({ action }) => action);
+    },
+    async managerStatus(id: string) {
+      const headers = { cookie: manager };
+      const [get, commit] = await Promise.all([
+        app.inject({ url: `${importsRoute}/${id}`, headers }),
+        app.inject({ method: 'POST', url: `${importsRoute}/${id}/commit`, headers, payload: { expectedRevision: 0 } }),
+      ]);
+      return { get: get.statusCode, commit: commit.statusCode };
+    },
+    async trySkip(id: string) {
+      const response = await app.inject({ url: `${importsRoute}/${id}/rows`, headers });
+      const first = listResponseSchema(ImportRowViewSchema).parse(response.json()).items[0];
+      if (first === undefined) throw new Error('缺少待跳过的合成 BOM 行');
+      return app.inject({ method: 'PUT', url: `${importsRoute}/${id}/decisions`, headers, payload: {
+        issueDecisions: {}, rowSkips: [{ rowId: first.id, reason: '合成跳行' }], conflictResolutions: [], expectedRevision: 0,
+      } });
+    },
+    async simulateLegacy(id: string) {
+      if (!/^[0-9a-f-]+$/iu.test(id)) throw new Error('测试批次 ID 不合法');
+      await handle.exec(`UPDATE import_batches SET file_meta = file_meta - 'bomPreview' - 'bomBaseline' WHERE id = '${id}'`);
     },
     async batch(id: string) {
       const response = await app.inject({ url: `${importsRoute}/${id}`, headers });

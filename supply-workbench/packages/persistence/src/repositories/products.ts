@@ -40,15 +40,17 @@ export function productRepository(db: AppDatabase): ProductRepository {
 
 export function bomLineRepository(db: AppDatabase): BomLineRepository {
   return {
-    async listCurrentParts(productBarcodes) {
+    async listCurrentParts(productBarcodes, options) {
       if (productBarcodes.length === 0) return [];
+      if (options?.lock === true) await lockProductBarcodes(db, productBarcodes);
       const current = await db.select({
         productBarcodeRaw: bomLines.productBarcodeRaw, productName: bomLines.productName,
         partCodeRaw: bomLines.partCodeRaw, partName: bomLines.partName,
         reorderCount: bomLines.reorderCount, cumulativeQty: bomLines.cumulativeQty, mergedFill: bomLines.mergedFill,
+        importBatchId: bomLines.importBatchId, rowNo: bomLines.rowNo,
       }).from(bomLines).where(sql`${bomLines.productBarcodeRaw} = any(${sql.param([...productBarcodes])}::text[])`)
         .orderBy(bomLines.productBarcodeRaw, bomLines.rowNo, bomLines.partCodeRaw);
-      return current.map((row) => ({ ...row, cumulativeQty: numberOrNull(row.cumulativeQty) }));
+      return current.map((row) => ({ ...row, importBatchId: entityId(row.importBatchId), cumulativeQty: numberOrNull(row.cumulativeQty) }));
     },
     async replace(productBarcodeRaw, lines) {
       await replaceBomLines({ db, productBarcodeRaw, lines: lines.map(bomInsert) });
