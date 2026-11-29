@@ -80,7 +80,7 @@ function useLinkReason({ id, busy, onAction }: { readonly id: string; readonly b
   const input = useRef<InputRef>(null);
   const error = `${id}-error`;
   const field = <Form.Item label="挂接原因" htmlFor={id} required colon={false} style={{ margin: 0 }}
-    validateStatus={isInvalid ? 'error' : undefined} help={isInvalid ? <span id={error} role="alert">请输入挂接原因。</span> : null}>
+    validateStatus={isInvalid ? 'error' : ''} help={isInvalid ? <span id={error} role="alert">请输入挂接原因。</span> : null}>
     <Input ref={input} id={id} name="reason" value={value} required disabled={busy}
       aria-invalid={isInvalid || undefined} aria-describedby={isInvalid ? error : undefined}
       onChange={(event) => { setValue(event.target.value); setInvalid(false); }} />

@@ -59,17 +59,24 @@ export async function checkFactoryLinkBoard({ reviewer, openAdmin, origin, out }
   await reviewer.setViewportSize({ width: 390, height: 820 });
   const decisionReason = '同一采购单的工厂回传品号已核对';
   const reason = currentPanel.getByLabel('挂接原因', { exact: true });
+  const linkRoute = `${reportPath}/in-transit/sc06-active-121/link`;
+  let linkWrites = 0;
+  reviewer.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === linkRoute) linkWrites += 1;
+  });
   await link.click();
   await currentPanel.getByText('请输入挂接原因。', { exact: true }).waitFor();
   await reason.and(reviewer.locator(':focus')).waitFor();
+  assert.equal(linkWrites, 0);
   await reason.fill(decisionReason);
   await reviewer.screenshot({ path: join(out, 'factory-link-reason-mobile.png'), animations: 'disabled' });
   const [linked] = await Promise.all([
-    post(reviewer, `${reportPath}/in-transit/sc06-active-121/link`, () => link.click()),
+    post(reviewer, linkRoute, () => link.click()),
     readPage(reviewer, current, 1),
   ]);
   assert.equal(linked.linkStatus, 'manual');
   assert.equal(linked.linkedOrderLineId, 'hz09-line-1');
+  assert.equal(linkWrites, 1);
   assert.equal(await reason.inputValue(), '');
   if (viewport !== null) await reviewer.setViewportSize(viewport);
   await currentPanel.getByText('共 21 条', { exact: true }).waitFor();
@@ -83,6 +90,11 @@ export async function checkFactoryLinkBoard({ reviewer, openAdmin, origin, out }
   const [audit] = (await auditResult.json()).items;
   assert.equal(audit.action, 'factory-row.link');
   assert.equal(audit.after.reason, decisionReason);
+  await admin.goto(new URL('/settings?section=audit&entity=' + encodeURIComponent('上报行'), origin).href);
+  await admin.getByRole('button', { name: '展开审计', exact: true }).first().click();
+  await admin.getByText(decisionReason, { exact: false }).waitFor();
+  await admin.screenshot({ path: join(out, 'factory-link-reason-audit.png'), animations: 'disabled' });
+  await admin.goBack();
   const adminPanel = admin.getByRole('main');
   await adminPanel.getByText('共 21 条', { exact: true }).waitFor();
   await adminPanel.getByLabel('筛选本页表名或行号', { exact: true }).fill('120');
