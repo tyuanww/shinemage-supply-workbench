@@ -315,3 +315,19 @@
     min-inline-size: 2.75rem;
   }
 }
+
+@container stuck-board (max-width: 23rem) {
+  .stuck-board__results[data-has-overview="true"] .stuck-batch-filters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .stuck-board__results[data-has-overview="true"] .stuck-batch-filters button {
+    flex-direction: column;
+    justify-content: center;
+    gap: .125rem;
+    padding-inline: .125rem;
+    font-size: .75rem;
+    text-align: center;
+  }
+}
