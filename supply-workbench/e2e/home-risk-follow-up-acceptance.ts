@@ -80,11 +80,10 @@ export async function checkHomeRiskFollowUp({ page, origin, out, material, finis
     await batch.press('Enter');
     await page.waitForURL((url) => decodeURIComponent(url.pathname) === '/lines/' + finished.id
       && url.searchParams.get('focusBatch') === finished.batch.id);
-    await page.waitForFunction(({ seq, arrivalDate }) => (
-      document.activeElement?.matches('li[tabindex="-1"]') === true
-        && document.activeElement.textContent?.includes(`${seq} ·`) === true
-        && document.activeElement.textContent.includes(arrivalDate)
-    ), { seq: finished.batch.seq, arrivalDate: finished.arrivalDate });
+    const focusedBatch = page.getByRole('region', { name: '批次', exact: true }).locator('li[tabindex="-1"]:focus');
+    await focusedBatch.getByRole('heading', { name: `第 ${finished.batch.seq} 批`, exact: true }).waitFor();
+    const confirmation = focusedBatch.locator('dl > div').filter({ has: page.getByText('采购确认到货日', { exact: true }) });
+    await confirmation.getByText(finished.arrivalDate, { exact: true }).waitFor();
     await page.goBack();
     await checkOrigin({ page, homeUrl, shop, search, sort, link: batch });
 
