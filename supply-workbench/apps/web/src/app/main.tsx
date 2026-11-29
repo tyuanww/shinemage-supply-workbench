@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router';
 import { App as AntApp, Button, ConfigProvider, Result, Skeleton } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import 'antd/dist/reset.css';
+import '../theme/cards.css';
 import '../pages/products/dossier-review.css';
 import { antdThemes, themePatchCss } from '../theme/antd.js';
 import { ColorModeProvider, useColorMode } from '../theme/color-mode.js';

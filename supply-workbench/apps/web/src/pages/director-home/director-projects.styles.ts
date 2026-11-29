@@ -6,12 +6,9 @@ export const projectStyles = `
   --director-card-inset: ${space[3]}px;
   --director-card-block-inset: var(--director-card-inset);
   --director-card-divider-gap: ${space[2]}px;
-  --director-card-shadow: 0 1px 3px rgb(38 28 54 / 0.08);
 }
-[data-color-mode="dark"] .director-board { --director-card-shadow: none; }
 .director-card.ant-card,
-.director-shortcuts > a,
-.director-metrics .ant-btn { box-shadow: var(--director-card-shadow); }
+.director-shortcuts > a { box-shadow: var(--sw-card-shadow); }
 .director-card.ant-card { border-radius: ${radiusCard}px; background: ${bg.surface}; border-color: ${border}; }
 .director-card.ant-card > .ant-card-head {
   min-block-size: 0; padding: var(--director-card-block-inset) var(--director-card-inset) 0; border-block-end: 0;

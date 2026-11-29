@@ -6,13 +6,13 @@ export function surfaceStyle(): {
   readonly background: string;
   readonly border: string;
   readonly borderRadius: 8;
-  readonly boxShadow: 'none';
+  readonly boxShadow: string;
 } {
   return {
     background: bg.surface,
     border: `1px solid ${border}`,
     borderRadius: radiusCard,
-    boxShadow: 'none',
+    boxShadow: 'var(--sw-card-shadow)',
   };
 }
 

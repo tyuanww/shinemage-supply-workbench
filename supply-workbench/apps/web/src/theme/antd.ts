@@ -1,6 +1,6 @@
 import { theme, type ThemeConfig } from 'antd';
 import { paletteCss, resolvedPalette, type ColorMode, type ColorPalette } from './palette.js';
-import { brand, controlBorder, focusRing, fontFamily, fontSize, radius, radiusCard, text } from './tokens.js';
+import { brand, controlBorder, focusRing, fontFamily, fontSize, radius, radiusCard, space, text } from './tokens.js';
 
 function actionTokens(palette: ColorPalette) {
   const { brand, focusRing, primaryHover, statusColor } = palette;
@@ -104,6 +104,7 @@ function themeComponents(palette: ColorPalette): NonNullable<ThemeConfig['compon
       cellPaddingBlockMD: 12,
       cellPaddingInlineMD: 12,
     },
+    Card: { bodyPadding: space[3], headerPadding: space[3], headerFontSizeSM: fontSize.section },
     Statistic: { contentFontSize: fontSize.metric, titleFontSize: fontSize.meta },
     Button: { primaryShadow: 'none', defaultShadow: 'none', dangerShadow: 'none' },
     Checkbox: { colorWhite: onBrand.solid },

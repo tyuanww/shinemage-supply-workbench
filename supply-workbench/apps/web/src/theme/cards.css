@@ -1,0 +1,41 @@
+:root {
+  --sw-card-background: var(--sw-color-background-surface, #fff);
+  --sw-card-border: var(--sw-color-border, #cec9d9);
+  --sw-card-radius: 8px;
+  --sw-card-inset: 16px;
+}
+
+:root,
+[data-color-mode="light"] {
+  --sw-card-shadow: 0 1px 3px rgb(38 28 54 / 0.08);
+}
+
+[data-color-mode="dark"] {
+  --sw-card-shadow: none;
+}
+
+.workbench-surface {
+  min-inline-size: 0;
+  border: 1px solid var(--sw-card-border);
+  border-radius: var(--sw-card-radius);
+  background: var(--sw-card-background);
+  color: var(--sw-color-text-primary);
+  box-shadow: var(--sw-card-shadow);
+}
+
+.ant-card.ant-card-bordered {
+  border-color: var(--sw-card-border);
+  border-radius: var(--sw-card-radius);
+  background: var(--sw-card-background);
+  box-shadow: var(--sw-card-shadow);
+}
+
+.ant-card > .ant-card-head .ant-card-head-title {
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+  :root { --sw-card-inset: 12px; }
+}

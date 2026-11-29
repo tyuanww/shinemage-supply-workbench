@@ -203,12 +203,12 @@ describe('层、圆角和菜单对比', () => {
     expect(calls).toBe(4);
   });
 
-  it('卡片无阴影', () => {
+  it('独立内容区继承卡片的主题表面和阴影', () => {
     expect(surfaceStyle()).toEqual({
       background: bg.surface,
       border: `1px solid ${border}`,
       borderRadius: radiusCard,
-      boxShadow: 'none',
+      boxShadow: 'var(--sw-card-shadow)',
     });
   });
 });
