@@ -1,9 +1,16 @@
 import { and, eq, sql, type SQLWrapper } from 'drizzle-orm';
-import { importBatches } from '../../schema/archive.js';
+import { importBatches, importRows } from '../../schema/archive.js';
 import { procurementImportFiles } from '../../schema/procurement.js';
 
 export function isAppliedImportBatch() {
   return and(eq(importBatches.status, 'committed'), isOriginalImportBatch(importBatches));
+}
+
+export function isPublishedImportBatch() {
+  return and(isAppliedImportBatch(), sql`(${importBatches.template} <> 'po-master-v1' or exists (
+    select 1 from ${importRows} where ${importRows.importBatchId} = ${importBatches.id}
+      and ${importRows.targetId} is not null and ${importRows.action} not in ('skip', 'conflict')
+  ))`);
 }
 
 export function isOriginalImportBatch({ id, fileId, template }: { readonly id: SQLWrapper; readonly fileId: SQLWrapper; readonly template: SQLWrapper }) {

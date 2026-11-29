@@ -92,7 +92,7 @@ async function applyImport({ tx, batch, rows, at, actor, executors }: {
   const previous = batch.sourceKey == null ? undefined : active[0];
   const result = await executor.run({ tx, batch, rows, at, actor, ...(previous === undefined ? {} : { previousFactorySnapshotId: previous.id }) });
   await retireFactorySnapshot({ tx, batch, at, active });
-  if (batch.template === 'po-master-v1') {
+  if (batch.template === 'po-master-v1' && result.presentLineIds.length > 0) {
     await refreshLatestImportPresence({ batch, imports: tx.imports, orderLines: tx.orderLines, present: new Set(result.presentLineIds), at });
   }
   if (result.affectedLineIds.length > 0) {

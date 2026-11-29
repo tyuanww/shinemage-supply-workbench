@@ -5,7 +5,7 @@ import type { AppDatabase } from '../../client.js';
 import { instant } from '../../mappers/time.js';
 import { importBatches } from '../../schema/archive.js';
 import { parties } from '../../schema/platform.js';
-import { isAppliedImportBatch } from '../imports/applied-source.js';
+import { isPublishedImportBatch } from '../imports/applied-source.js';
 
 export function latestDataSourcePublications(db: AppDatabase): ListDataSourcesDeps['latestPublications'] {
   return async (templates) => {
@@ -17,7 +17,7 @@ export function latestDataSourcePublications(db: AppDatabase): ListDataSourcesDe
       factoryName: parties.displayName,
     }).from(importBatches)
       .leftJoin(parties, eq(importBatches.factoryPartyId, parties.id))
-      .where(and(inArray(importBatches.template, templates), isAppliedImportBatch(), isNotNull(importBatches.committedAt)))
+      .where(and(inArray(importBatches.template, templates), isPublishedImportBatch(), isNotNull(importBatches.committedAt)))
       .orderBy(importBatches.template, desc(importBatches.committedAt), desc(importBatches.id));
     const latest = new Map<string, DataSourcePublication>();
     for (const { template, batchId, committedAt, coverage, factoryName } of rows) {

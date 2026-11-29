@@ -6,7 +6,7 @@ import type { AuditEntryView, FreshnessResponse, FreshnessSource } from '../../.
 import type { AppDatabase } from '../../client.js';
 import { instant, instantOrNull } from '../../mappers/time.js';
 import { importBatches } from '../../schema/archive.js';
-import { isAppliedImportBatch } from '../imports/applied-source.js';
+import { isPublishedImportBatch } from '../imports/applied-source.js';
 import { auditLog, storedFiles } from '../../schema/platform.js';
 
 const DEFAULT_PAGE = 1;
@@ -29,7 +29,7 @@ export function freshnessQueries(db: AppDatabase): FreshnessQueries {
   return {
     async load() {
       const rows = await db.select({ batch: importBatches, uploadedAt: storedFiles.createdAt }).from(importBatches)
-        .leftJoin(storedFiles, eq(storedFiles.id, importBatches.fileId)).where(isAppliedImportBatch());
+        .leftJoin(storedFiles, eq(storedFiles.id, importBatches.fileId)).where(isPublishedImportBatch());
       return latest(rows);
     },
   };

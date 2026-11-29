@@ -77,3 +77,23 @@ it('全量导入中被人工跳过的既有行仍算作已出现', async () => {
   expect((await memory.stores.orderLines.find('skip-source-r1:line'))?.latestImportPresence).toBe('present');
   expect((await memory.stores.orderLines.find('skip-source-r1:line'))?.missingInLatestImport).toBe(false);
 });
+
+it('没有一条匹配成品的采购回执可留档，但不会把现有订单标记为未出现', async () => {
+  const memory = createMemory();
+  const commit = makeCommitImport(deps(memory));
+  await memory.stores.imports.save(batch('valid-snapshot'));
+  await memory.stores.imports.saveRow(poRow('valid-snapshot-row', 'valid-snapshot'));
+  await commit({ importBatchId: 'valid-snapshot' }, buyer());
+
+  await memory.stores.imports.save(batch('skipped-only'));
+  await memory.stores.imports.saveRow({
+    ...namedRow({ id: 'skipped-only-row', batchId: 'skipped-only', po: 'PO-UNMATCHED', name: '未匹配品' }),
+    action: 'skip', skipReason: '人工跳过',
+  });
+  await commit({ importBatchId: 'skipped-only' }, buyer());
+
+  expect((await memory.stores.imports.get('skipped-only')).status).toBe('committed');
+  expect(await memory.stores.orderLines.find('valid-snapshot-row:line')).toMatchObject({
+    latestImportPresence: 'present', missingInLatestImport: false,
+  });
+});
