@@ -1,12 +1,14 @@
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ImportBatchSummarySchema, ImportRowViewSchema, listResponseSchema, OrderLineRowSchema } from '@sw/contracts';
 import { importBatchRepository } from '@sw/persistence';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { PO_MASTER_SHEET_NAME, REQUIRED_COLUMNS } from '../../../packages/importers/src/templates/po-master-v1/columns.js';
 import { write } from '../../../packages/report-renderers/src/xlsx/writer.js';
@@ -76,6 +78,50 @@ it('同范围同期采购对账在限流和超时后接续，重复页数据只�
     }
   });
 });
+
+it('采购拉取进程中断后从已保留的游标恢复，另一个来源不能复用原始页', async () => {
+  await withPublishedWorkbook(async ({ reference, journal }) => {
+    const endpoint = await serve([
+      supply({ rows: [firstRow, secondRow], nextCursor: 'next' }),
+      { cursor: 'next', reply: { kind: 'timeout' } },
+      supply({ cursor: 'next', rows: [secondRow, thirdRow], nextCursor: null }),
+    ]);
+    const request = { endpoint: endpoint.url, journal, expected: window };
+    const otherEndpoint = { ...request, endpoint: new URL('/other-orders', endpoint.url) };
+    try {
+      const interrupted = startPullWorker(request);
+      let saved: Awaited<ReturnType<typeof readProofJournal>>;
+      try {
+        await vi.waitFor(() => expect(endpoint.requested).toEqual([null, 'next']), { timeout: 5_000 });
+        saved = await readProofJournal(journal);
+        expect(saved.map(({ cursor }) => cursor)).toEqual([null]);
+      } finally {
+        interrupted.worker.kill('SIGKILL');
+        expect(await interrupted.exited).toEqual([null, 'SIGKILL']);
+      }
+      await expect(pullProofPages(otherEndpoint)).rejects.toThrow('STAGE_SOURCE_MISMATCH');
+      expect(endpoint.requested).toEqual([null, 'next']);
+      expect(await startPullWorker(request).exited).toEqual([0, null]);
+      const recovered = await readProofJournal(journal);
+      expect(recovered).toHaveLength(2);
+      expect(recovered[0]).toEqual(saved[0]);
+      expect(compareProofRows(withSyntheticUnit(reference), { staged: recovered, expected: window })).toMatchObject({
+        aligned: true, distinctApiRows: 3, replayedApiRows: 1, apiTotalsByUnit: { 个: 100 },
+      });
+      await expect(pullProofPages(otherEndpoint)).rejects.toThrow('STAGE_SOURCE_MISMATCH');
+      expect(await pullProofPages(request)).toEqual(recovered);
+      expect(endpoint.requested).toEqual([null, 'next', 'next']);
+    } finally {
+      await endpoint.close();
+    }
+  });
+});
+
+function startPullWorker({ endpoint, journal, expected }: Parameters<typeof pullProofPages>[0]) {
+  const entry = fileURLToPath(new URL('./helpers/procurement-api-proof-worker.mjs', import.meta.url));
+  const worker = spawn(process.execPath, [entry, endpoint.href, journal, JSON.stringify(expected)], { stdio: 'inherit' });
+  return { worker, exited: once(worker, 'close') };
+}
 
 it('同范围同期即使总量对上，漏行、额外行、改量、单位和撤销状态仍进入差异', async () => {
   await withPublishedWorkbook(async ({ reference, journal }) => {

@@ -16,7 +16,7 @@ const page = period.extend({
 const stagedPage = z.strictObject({
   cursor: z.string().min(1).nullable(), raw: z.string(), sha256: z.string().regex(/^[0-9a-f]{64}$/u),
 });
-const journalSchema = z.array(stagedPage);
+const journalSchema = z.strictObject({ source: z.string(), records: z.array(stagedPage) });
 
 export type ProofPeriod = z.infer<typeof period>;
 export type ProofRow = z.infer<typeof businessFields>;
@@ -32,7 +32,8 @@ export async function pullProofPages(input: {
   readonly timeoutMs?: number;
 }): Promise<readonly StagedPage[]> {
   checkLoopback(input.endpoint);
-  const records = await readProofJournal(input.journal);
+  const source = input.endpoint.href;
+  const records = await readProofJournal(input.journal, source);
   let { snapshot, cursor } = checkpoint(records, input.expected);
   if (records.length > 0 && cursor === null) return records;
 
@@ -43,7 +44,7 @@ export async function pullProofPages(input: {
     requested.add(cursor);
     if (decoded.nextCursor !== null && requested.has(decoded.nextCursor)) throw new Error('PAGINATION_CYCLE');
     const record = { cursor, raw, sha256: sha256(raw) };
-    await saveJournal(input.journal, [...records, record]);
+    await saveJournal(input.journal, { source, records: [...records, record] });
     records.push(record);
     snapshot = decoded.snapshot;
     cursor = decoded.nextCursor;
@@ -98,18 +99,21 @@ function parsePage(raw: string, { expected, snapshot }: PageContext): SourcePage
   return decoded;
 }
 
-export async function readProofJournal(path: string): Promise<StagedPage[]> {
-  try { return journalSchema.parse(JSON.parse(await readFile(path, 'utf8'))); }
+export async function readProofJournal(path: string, expectedSource?: string): Promise<StagedPage[]> {
+  let journal: z.infer<typeof journalSchema>;
+  try { journal = journalSchema.parse(JSON.parse(await readFile(path, 'utf8'))); }
   catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return [];
     throw error;
   }
+  if (expectedSource !== undefined && journal.source !== expectedSource) throw new Error('STAGE_SOURCE_MISMATCH');
+  return journal.records;
 }
 
-async function saveJournal(path: string, records: readonly StagedPage[]): Promise<void> {
+async function saveJournal(path: string, journal: z.infer<typeof journalSchema>): Promise<void> {
   const temporary = path + '.' + randomUUID();
   try {
-    await writeFile(temporary, JSON.stringify(records), { flag: 'wx', mode: 0o600 });
+    await writeFile(temporary, JSON.stringify(journal), { flag: 'wx', mode: 0o600 });
     await rename(temporary, path);
   } finally {
     await rm(temporary, { force: true });
