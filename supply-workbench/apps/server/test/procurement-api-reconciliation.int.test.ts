@@ -118,7 +118,7 @@ it('采购拉取进程中断后从已保留的游标恢复，另一个来源不�
 });
 
 function startPullWorker({ endpoint, journal, expected }: Parameters<typeof pullProofPages>[0]) {
-  const entry = fileURLToPath(new URL('./helpers/procurement-api-proof-worker.mjs', import.meta.url));
+  const entry = fileURLToPath(new URL('./helpers/procurement-api-proof-worker.ts', import.meta.url));
   const worker = spawn(process.execPath, [entry, endpoint.href, journal, JSON.stringify(expected)], { stdio: 'inherit' });
   return { worker, exited: once(worker, 'close') };
 }

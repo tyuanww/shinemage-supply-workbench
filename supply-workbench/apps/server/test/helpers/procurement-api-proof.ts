@@ -7,8 +7,8 @@ const businessFields = z.strictObject({
   quantity: z.number().nonnegative(), unit: z.string().min(1).nullable(), status: z.string().min(1),
 });
 const sourceRow = businessFields.extend({ externalId: z.string().min(1), version: z.string().min(1) });
-const period = z.strictObject({ scope: z.string().min(1), from: z.iso.date(), through: z.iso.date() });
-const page = period.extend({
+export const ProofPeriodSchema = z.strictObject({ scope: z.string().min(1), from: z.iso.date(), through: z.iso.date() });
+const page = ProofPeriodSchema.extend({
   snapshot: z.string().min(1),
   nextCursor: z.string().min(1).nullable(),
   rows: z.array(sourceRow),
@@ -18,7 +18,7 @@ const stagedPage = z.strictObject({
 });
 const journalSchema = z.strictObject({ source: z.string(), records: z.array(stagedPage) });
 
-export type ProofPeriod = z.infer<typeof period>;
+export type ProofPeriod = z.infer<typeof ProofPeriodSchema>;
 export type ProofRow = z.infer<typeof businessFields>;
 export type ProofSourceRow = z.infer<typeof sourceRow>;
 type SourcePage = z.infer<typeof page>;
