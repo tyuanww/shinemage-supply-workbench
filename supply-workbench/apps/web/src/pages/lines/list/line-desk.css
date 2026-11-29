@@ -176,6 +176,27 @@
   margin-inline-start: auto;
 }
 
+.line-desk-list-actions {
+  min-inline-size: 0;
+  margin-inline-start: auto;
+}
+
+.line-desk-list-actions[open] {
+  flex-basis: 100%;
+}
+
+.line-desk-list-actions > summary {
+  min-block-size: 44px;
+}
+
+.line-desk-list-actions[open] > summary svg {
+  rotate: 180deg;
+}
+
+.line-desk-list-actions-content {
+  margin-block-start: 8px;
+}
+
 .line-desk-results-body {
   padding: 8px;
 }

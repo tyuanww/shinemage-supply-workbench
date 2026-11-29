@@ -646,6 +646,7 @@ async function checkLineColumns(page: Page) {
     await page.setViewportSize({ width, height: 720 });
     await phaseHeader.waitFor();
     await dueHeader.waitFor({ state: width > 340 ? 'visible' : 'hidden' });
+    if (await display.isHidden()) await page.getByText('清单操作', { exact: true }).press('Enter');
     await display.click();
     await menu.getByRole('menuitemradio', { name: '舒适', exact: true }).waitFor();
     assert.equal(await menu.getByRole('menuitemcheckbox').count(), 0, `${width} 像素手机显示菜单使用固定列`);

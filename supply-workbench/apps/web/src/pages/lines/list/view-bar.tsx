@@ -1,7 +1,7 @@
 import { IMPORT_RETURN_PARAM, importFollowUpCandidate } from '../../../features/imports/index.js';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Button, Tag } from 'antd';
-import { Check, Download, SlidersHorizontal } from 'lucide-react';
+import { Check, ChevronDown, Download, SlidersHorizontal } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { LINE_DESK_PINNED_KEY } from '@sw/domain';
 import { clearOrderLensParams, DELIVERY_QUERY_PARAM, deskAddress, exportAddress, importBatchOf, lineTableLayout, readDesk, renderedLineColumns, type LineDeskView } from '../../../features/follow-up/index.js';
@@ -143,28 +143,41 @@ export function visibleColumns<T extends ColumnView>(input: { readonly columns: 
 }
 
 export function LineViewBar(props: ViewBarProps): ReactNode {
-  const selected = selectedViewOf({ search: props.search, views: props.views });
-  const isModified = isViewModified({ search: props.search, view: selected });
   const viewport = useShellViewport();
+  const isPhone = viewport.band === 'phone';
   const shown = renderedLineColumns({
     columns: props.columns,
     hiddenKeys: props.hiddenKeys,
     layout: lineTableLayout(viewport),
   });
-  return <div className="line-desk-view-bar">
+  const views = <>
     <ViewPicker search={props.search} views={props.views} setParams={props.setParams} />
-    <div className="line-desk-view-actions" role="group" aria-label="视图操作">
-      {selected === undefined || !isModified ? null : <ModifiedActions search={props.search} view={selected} setParams={props.setParams} />}
-      {selected === undefined ? null : <Button onClick={() => props.setParams(clearFiltersAddress(props.search))}>退出视图</Button>}
-      <SaveViewButton isDisabled={props.userId === ''} onSave={(label) => saveAsView(props, label)} />
-    </div>
-    {props.summary}
-    <div className="line-desk-view-tools" role="group" aria-label="列表工具">
-      <DisplayOptions {...props} showColumns={viewport.band !== 'phone'} />
-      <a className="line-desk-secondary-action" href={exportAddress({ query: props.query, columns: shown })}>
-        <Download size={16} aria-hidden="true" />导出 Excel
-      </a>
-    </div>
+    <SavedViewActions {...props} />
+  </>;
+  const tools = <div className="line-desk-view-tools" role="group" aria-label="列表工具">
+    <DisplayOptions {...props} showColumns={!isPhone} />
+    <a className="line-desk-secondary-action" href={exportAddress({ query: props.query, columns: shown })}>
+      <Download size={16} aria-hidden="true" />导出 Excel
+    </a>
+  </div>;
+  return <div className="line-desk-view-bar">
+    {isPhone ? <>
+      {props.summary}
+      <details className="line-desk-list-actions">
+        <summary className="line-desk-secondary-action">清单操作 <ChevronDown size={15} aria-hidden="true" /></summary>
+        <div className="line-desk-view-bar line-desk-list-actions-content">{views}{tools}</div>
+      </details>
+    </> : <>{views}{props.summary}{tools}</>}
+  </div>;
+}
+
+function SavedViewActions(props: ViewBarProps) {
+  const selected = selectedViewOf({ search: props.search, views: props.views });
+  const isModified = isViewModified({ search: props.search, view: selected });
+  return <div className="line-desk-view-actions" role="group" aria-label="视图操作">
+    {selected === undefined || !isModified ? null : <ModifiedActions search={props.search} view={selected} setParams={props.setParams} />}
+    {selected === undefined ? null : <Button onClick={() => props.setParams(clearFiltersAddress(props.search))}>退出视图</Button>}
+    <SaveViewButton isDisabled={props.userId === ''} onSave={(label) => saveAsView(props, label)} />
   </div>;
 }
 

@@ -108,9 +108,12 @@ async function checkLinePreviewFocus(page: Page, origin: URL): Promise<void> {
   await page.goto(new URL('/lines?q=UI-DEMO-001', origin).href);
   const row = page.getByRole('row').filter({ has: order(page, 'UI-DEMO-001') });
   await row.waitFor();
-  const position = await row.boundingBox();
-  assert.ok(position !== null && position.y >= 0 && position.y < 640, '320px 宽度的首屏应看到搜索结果');
   const trigger = row.getByRole('button', { name: /^预\s*览$/ }).first();
+  for (const target of [order(page, 'UI-DEMO-001'), trigger]) {
+    const position = await target.boundingBox();
+    assert.ok(position !== null && position.y >= 0 && position.y + position.height <= 640,
+      `320×640 首屏应直接看到订单号和预览操作 ${JSON.stringify(position)}`);
+  }
   await trigger.press('Enter');
   const dialog = page.getByRole('dialog');
   await dialog.waitFor();
