@@ -1,5 +1,5 @@
 import { Alert, Button, Flex, Typography } from 'antd';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import type { ImportBatchSummary } from '@sw/contracts';
 import { continuationOf, type ImportContinuation, type ImportContinuationInput, type NextStep } from '../../features/imports/index.js';
 import { space } from '../../theme/tokens.js';
@@ -64,11 +64,12 @@ function ConfirmGate(props: {
 }
 
 function StepList({ steps }: { readonly steps: readonly NextStep[] }) {
+  const { search, state } = useLocation();
   if (steps.length === 0) return null;
   return (
     <ul style={{ margin: 0, paddingInlineStart: space[3] }}>
       {steps.map((step) => (
-        <li key={step.label}><Link to={step.to}>{step.label}</Link></li>
+        <li key={step.label}><Link to={step.to} state={step.to.startsWith('/master?') ? { reviewReceipt: { search, state } } : undefined}>{step.label}</Link></li>
       ))}
     </ul>
   );
@@ -76,6 +77,7 @@ function StepList({ steps }: { readonly steps: readonly NextStep[] }) {
 
 export function commitSummary(summary: ImportBatchSummary, canReviewAliases: boolean): ImportContinuationInput {
   return {
+    importBatchId: summary.id,
     template: summary.template,
     status: summary.status,
     pendingAliases: summary.stats.pendingAliases,

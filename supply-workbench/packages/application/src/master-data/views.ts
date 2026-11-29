@@ -151,13 +151,13 @@ export type KpiFigure = {
   readonly n: number;
 };
 
-export type AliasListQuery = PageQuery & { readonly status?: ReviewStatus };
+export type AliasListQuery = PageQuery & { readonly status?: ReviewStatus; readonly importBatchId?: EntityId };
 export type CodeListQuery = PageQuery & { readonly status?: ReviewStatus; readonly codeType?: CodeType };
 export type LinkListQuery = PageQuery & { readonly status?: ReviewStatus };
 export type PartyListQuery = PageQuery & { readonly q?: string; readonly role?: 'supplier' | 'factory' | 'own_warehouse' };
 export type ItemListQuery = PageQuery & { readonly q?: string };
 export type PartyDetailQuery = { readonly partyId: string; readonly from?: LocalDate; readonly to?: LocalDate };
-export type UnlinkedQuery = PageQuery & { readonly factoryPartyId?: string; readonly sheet?: string };
+export type UnlinkedQuery = PageQuery & { readonly factoryPartyId?: string; readonly sheet?: string; readonly importBatchId?: EntityId };
 export type DemandListQuery = PageQuery & { readonly factoryPartyId?: string; readonly onlyWithoutBatches?: boolean };
 export type CustomerSuppliedQuery = PageQuery & { readonly factoryPartyId?: string };
 

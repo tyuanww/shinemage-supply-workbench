@@ -10,6 +10,7 @@ const requireWeb = createRequire(new URL('../../apps/web/package.json', import.m
 const CONFLICT = '还有未处理的冲突行。先处理冲突行，再确认导入。';
 
 const parsed: ImportContinuationInput = {
+  importBatchId: 'batch-42',
   template: 'po-master-v1',
   status: 'parsed',
   pendingAliases: 26,
@@ -38,20 +39,20 @@ it('已提交的汇总直接画出下一步，请求仍是空闲', () => {
     onCommit: () => undefined,
   });
   expect(html).toContain('26 个新主体待审核');
-  expect(html).not.toContain('href="/master"');
+  expect(html).not.toContain('href="/master');
   expect(html).not.toContain('href="/lines');
   expect(html).not.toContain('按总表首批生成待确认批次');
   expect(html).not.toContain('可以确认导入');
   expect(html).not.toContain('确认导入');
 });
 
-it('审核人仍可打开主数据审核队列', () => {
+it('审核人可打开本批待审别名', () => {
   const html = markup(ImportCommitPanel, {
     summary: { ...parsed, status: 'committed', canReviewAliases: true },
     request: idle(),
     onCommit: () => undefined,
   });
-  expect(html).toMatch(/href="\/master"[^>]*>去审核 26 个新主体/u);
+  expect(html).toMatch(/href="\/master\?importBatchId=batch-42"[^>]*>查看本批可追溯的待审别名/u);
   expect(html).not.toContain('href="/lines');
 });
 

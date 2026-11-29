@@ -8,6 +8,7 @@ type DateDecision = 'fill_file_year' | 'keep_null';
 export type NextStep = { readonly to: string; readonly label: string };
 
 export type ImportContinuationInput = {
+  readonly importBatchId: string;
   readonly template: TemplateId;
   readonly status: ImportStatus;
   readonly pendingAliases: number;
@@ -42,9 +43,13 @@ function committedSteps(input: ImportContinuationInput): readonly NextStep[] {
   return [...aliasStep(input), ...templateSteps(input)];
 }
 
-function aliasStep({ canReviewAliases, pendingAliases }: ImportContinuationInput): readonly NextStep[] {
-  if (!canReviewAliases || pendingAliases <= 0) return [];
-  return [{ to: '/master', label: `去审核 ${pendingAliases} 个新主体` }];
+function aliasStep(input: ImportContinuationInput): readonly NextStep[] {
+  if (!input.canReviewAliases) return [];
+  if (input.template === 'po-master-v1') {
+    const query = new URLSearchParams({ importBatchId: input.importBatchId });
+    return [{ to: `/master?${query}`, label: '查看本批可追溯的待审别名' }];
+  }
+  return input.pendingAliases > 0 ? [{ to: '/master', label: '查看别名审核队列' }] : [];
 }
 
 const COMMITTED_STEP: Partial<Record<TemplateId, NextStep>> = {
@@ -53,7 +58,8 @@ const COMMITTED_STEP: Partial<Record<TemplateId, NextStep>> = {
 
 function templateSteps(input: ImportContinuationInput): readonly NextStep[] {
   if (input.template === 'factory-progress-v1' && input.canReviewAliases) {
-    return [{ to: '/master?tab=factory-link', label: '查看工厂待处理队列' }];
+    const query = new URLSearchParams({ tab: 'factory-link', importBatchId: input.importBatchId });
+    return [{ to: `/master?${query}`, label: '查看本批工厂待处理' }];
   }
   const step = COMMITTED_STEP[input.template];
   if (step === undefined) return [];

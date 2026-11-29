@@ -1187,7 +1187,7 @@ async function checkCompletedImportSource(page: Page, drawer: Locator) {
 async function checkImportOrderScope(page: Page, importPath: string) {
   const main = page.getByRole('main');
   await main.getByText(/\d+ 个新主体待审核/u).waitFor();
-  assert.equal(await main.getByRole('link', { name: /去审核/u }).count(), 0);
+  assert.equal(await main.getByRole('link', { name: '查看本批可追溯的待审别名', exact: true }).count(), 0);
   assert.equal(await main.getByRole('link', { name: '按总表首批生成待确认批次', exact: true }).count(), 0);
   const trigger = main.getByRole('button', { name: '核对本次导入来源', exact: true });
   await trigger.click();
@@ -1582,14 +1582,16 @@ async function checkImportedNoBatchView(page: Page, matchesScope: (url: URL) => 
 
 async function checkImportReviewLink(page: Page, importPath: string): Promise<void> {
   await page.goto(new URL(importPath, origin).href);
-  const link = page.getByRole('main').getByRole('link', { name: /^去审核 \d+ 个新主体$/u });
+  const link = page.getByRole('main').getByRole('link', { name: '查看本批可追溯的待审别名', exact: true });
   const [queue] = await Promise.all([
     page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/master/aliases'),
     link.click(),
   ]);
   assert.ok(queue.ok());
-  await page.waitForURL((url) => url.pathname === '/master');
-  result.checks.importReviewLink = { target: '/master', aliasesStatus: queue.status() };
+  const batchId = new URL(importPath, origin).pathname.split('/').at(-1);
+  assert.equal(new URL(queue.url()).searchParams.get('importBatchId'), batchId);
+  await page.waitForURL((url) => url.pathname === '/master' && url.searchParams.get('importBatchId') === batchId);
+  result.checks.importReviewLink = { target: '/master', aliasesStatus: queue.status(), batchId };
 }
 
 function readDeliveryBatchCount(): number {

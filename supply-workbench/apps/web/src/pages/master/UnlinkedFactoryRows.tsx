@@ -1,5 +1,5 @@
 import { Button, Empty, Form, Input, Space, Typography } from 'antd';
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { FactoryReportRowViewSchema, OrderLineDetailSchema, type FactoryReportRowView } from '@sw/contracts';
 import { useCanWrite } from '../../shared/actor.js';
 import { apiSend } from '../../shared/api/client.js';
@@ -20,7 +20,10 @@ type RowActionState = {
   readonly onAction: (action: RowAction, write: () => Promise<string>) => void;
 };
 
-export function UnlinkedRows({ revision, ...actions }: RowActionState & { readonly revision: number }) {
+export function UnlinkedRows({ batchId, revision, ...actions }: RowActionState & { readonly batchId: string | null; readonly revision: number }) {
+  const read = useMemo(() => batchId === null ? readUnlinked : factoryRowsReader(
+    `${base}/unlinked?${new URLSearchParams({ importBatchId: batchId })}`, FactoryReportRowViewSchema,
+  ), [batchId]);
   const id = useId();
   const [query, setQuery] = useState('');
   const [lineId, setLineId] = useState('');
@@ -39,14 +42,16 @@ export function UnlinkedRows({ revision, ...actions }: RowActionState & { readon
   const term = query.trim();
   const matches = (row: FactoryReportRowView) => row.sheetName.includes(term) || String(row.rowNo).includes(term);
   return (
-    <FactoryRowsPage key={revision} title="当前待处理上报" read={readUnlinked} disabled={actions.busy} controls={controls}
+    <FactoryRowsPage key={revision} title={batchId === null ? '当前待处理上报' : '本批待处理上报'} read={read} disabled={actions.busy} controls={controls}
       renderStatus={(rows) => <Typography.Text role="status" type="secondary" style={{ fontSize: fontSize.meta }}>
         {rows === null || term === '' ? '' : `本页 ${rows.filter(matches).length} 条匹配`}
       </Typography.Text>}>
       {(rows) => {
         const visible = rows.filter(matches);
         return <>
-          {rows.length === 0 ? <Empty description="没有待处理上报。"><Button href="/imports">去导入</Button></Empty> : null}
+          {rows.length === 0 ? <Empty description={batchId === null ? '没有待处理上报。' : '本批没有当前待处理的上报。'}>
+            {batchId === null ? <Button href="/imports">去导入</Button> : null}
+          </Empty> : null}
           {rows.length > 0 && visible.length === 0 ? <Empty description="本页没有符合筛选条件的上报。" /> : null}
           {visible.map((row) => <UnlinkedRow key={`${row.kind}:${row.id}`} row={row} orderLineId={lineId.trim()}
             canLink={canLink} canCreate={canCreate} {...actions} />)}

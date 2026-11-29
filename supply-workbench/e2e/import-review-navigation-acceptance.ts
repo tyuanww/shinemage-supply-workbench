@@ -343,8 +343,9 @@ export async function checkImportFactoryDetail(page: Page, origin: URL) {
   await page.getByText('演示包装工厂', { exact: true }).waitFor();
   const ready = page.getByRole('heading', { name: '提交结果', exact: true });
   await ready.waitFor();
-  await page.getByRole('link', { name: '查看工厂待处理队列', exact: true }).press('Enter');
-  await page.waitForURL((url) => url.pathname === '/master' && url.searchParams.get('tab') === 'factory-link');
+  const batchId = new URL(page.url()).pathname.split('/').at(-1);
+  await page.getByRole('link', { name: '查看本批工厂待处理', exact: true }).press('Enter');
+  await page.waitForURL((url) => url.pathname === '/master' && url.searchParams.get('tab') === 'factory-link' && url.searchParams.get('importBatchId') === batchId);
   await page.getByRole('heading', { name: '工厂待处理', exact: true }).waitFor();
   await page.goBack();
   await ready.waitFor();

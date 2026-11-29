@@ -22,26 +22,26 @@ describe('导入按钮和问题分组', () => {
     expect(continuationOf(summary({ template: 'po-master-v1', status: 'committed', pendingAliases: 26, unresolvedConflicts: 0, error: null }))).toEqual({
       kind: 'committed',
       steps: [
-        { to: '/master', label: '去审核 26 个新主体' },
+        { to: '/master?importBatchId=batch-42', label: '查看本批可追溯的待审别名' },
       ],
     });
-    expect(stepLabels(continuationOf(summary({ template: 'po-master-v1', status: 'committed', pendingAliases: 0, unresolvedConflicts: 0, error: null })))).toEqual([]);
+    expect(stepLabels(continuationOf(summary({ template: 'po-master-v1', status: 'committed', pendingAliases: 0, unresolvedConflicts: 0, error: null })))).toEqual(['查看本批可追溯的待审别名']);
     const factory = continuationOf(summary({ template: 'factory-progress-v1', status: 'committed', pendingAliases: 4, unresolvedConflicts: 0, error: null }));
     expect(factory).toEqual({
       kind: 'committed',
       steps: [
-        { to: '/master', label: '去审核 4 个新主体' },
-        { to: '/master?tab=factory-link', label: '查看工厂待处理队列' },
+        { to: '/master', label: '查看别名审核队列' },
+        { to: '/master?tab=factory-link&importBatchId=batch-42', label: '查看本批工厂待处理' },
       ],
     });
     expect(stepLabels(factory).join('')).not.toContain('行');
     expect(stepLabels(factory).join('')).not.toContain('按总表');
     const factoryWithoutAliases = summary({ template: 'factory-progress-v1', status: 'committed', pendingAliases: 0, unresolvedConflicts: 0, error: null });
-    expect(stepLabels(continuationOf(factoryWithoutAliases))).toEqual(['查看工厂待处理队列']);
+    expect(stepLabels(continuationOf(factoryWithoutAliases))).toEqual(['查看本批工厂待处理']);
     expect(stepLabels(continuationOf({ ...factoryWithoutAliases, canReviewAliases: false }))).toEqual([]);
-    expect(stepLabels(continuationOf(summary({ template: 'product-archive-v1', status: 'committed', pendingAliases: 2, unresolvedConflicts: 0, error: null })))).toEqual(['去审核 2 个新主体', '去产品档案']);
+    expect(stepLabels(continuationOf(summary({ template: 'product-archive-v1', status: 'committed', pendingAliases: 2, unresolvedConflicts: 0, error: null })))).toEqual(['查看别名审核队列', '去产品档案']);
     expect(stepLabels(continuationOf(summary({ template: 'product-archive-v1', status: 'committed', pendingAliases: 0, unresolvedConflicts: 0, error: null })))).toEqual(['去产品档案']);
-    expect(stepLabels(continuationOf(summary({ template: 'bom-v1', status: 'committed', pendingAliases: 3, unresolvedConflicts: 0, error: null })))).toEqual(['去审核 3 个新主体']);
+    expect(stepLabels(continuationOf(summary({ template: 'bom-v1', status: 'committed', pendingAliases: 3, unresolvedConflicts: 0, error: null })))).toEqual(['查看别名审核队列']);
     expect(stepLabels(continuationOf(summary({ template: 'bom-v1', status: 'committed', pendingAliases: 0, unresolvedConflicts: 0, error: null })))).toEqual([]);
   });
 
@@ -59,8 +59,8 @@ describe('导入按钮和问题分组', () => {
   });
 });
 
-function summary(input: Omit<ImportContinuationInput, 'canReviewAliases'>): ImportContinuationInput {
-  return { ...input, canReviewAliases: true };
+function summary(input: Omit<ImportContinuationInput, 'canReviewAliases' | 'importBatchId'>): ImportContinuationInput {
+  return { ...input, importBatchId: 'batch-42', canReviewAliases: true };
 }
 
 function stepLabels(value: ImportContinuation): readonly string[] {

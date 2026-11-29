@@ -33,12 +33,16 @@ export function factoryLinkScopeOf(value: string | null): Scope {
   return value === 'active' || value === 'historical' ? value : 'actionable';
 }
 
-export function FactoryLinkTab({ scope, refreshReviewQueue }: { readonly scope: Scope; readonly refreshReviewQueue: () => Promise<void> }): ReactNode {
+export function FactoryLinkTab({ scope, batchId, refreshReviewQueue }: {
+  readonly scope: Scope;
+  readonly batchId?: string | null;
+  readonly refreshReviewQueue: () => Promise<void>;
+}): ReactNode {
   if (scope !== 'actionable') return <UnmatchedFactoryRows key={scope} scope={scope} />;
-  return <FactoryLinkQueue refreshReviewQueue={refreshReviewQueue} />;
+  return <FactoryLinkQueue key={batchId} batchId={batchId ?? null} refreshReviewQueue={refreshReviewQueue} />;
 }
 
-function FactoryLinkQueue({ refreshReviewQueue }: { readonly refreshReviewQueue: () => Promise<void> }): ReactNode {
+function FactoryLinkQueue({ batchId, refreshReviewQueue }: { readonly batchId: string | null; readonly refreshReviewQueue: () => Promise<void> }): ReactNode {
   const [revision, setRevision] = useState(0);
   const [action, setAction] = useState<Action | null>(null);
   const [notice, setNotice] = useState<TabNotice | null>(null);
@@ -56,11 +60,13 @@ function FactoryLinkQueue({ refreshReviewQueue }: { readonly refreshReviewQueue:
   return (
     <Space orientation="vertical" size={space[4]} style={{ width: '100%' }}>
       {notice === null ? null : <Alert type={notice.kind} showIcon title={notice.text} />}
-      <UnlinkedRows revision={revision} busy={action !== null} pending={typeof action === 'object' ? action : null} onAction={run} />
-      <FactoryLinkSummary key={revision} />
-      <FactoryLinkActions action={action} onRelink={() => run('relink', async () => relinkResultText(await relinkFactoryRows()))}
-        onSchedule={() => run('schedule', async () => scheduleRelinkText(await relinkSchedule()))}
-        onBackfill={() => run('backfill', async () => backfillResultText(await backfillSupplierParties()))} />
+      <UnlinkedRows batchId={batchId} revision={revision} busy={action !== null} pending={typeof action === 'object' ? action : null} onAction={run} />
+      {batchId === null ? <>
+        <FactoryLinkSummary key={revision} />
+        <FactoryLinkActions action={action} onRelink={() => run('relink', async () => relinkResultText(await relinkFactoryRows()))}
+          onSchedule={() => run('schedule', async () => scheduleRelinkText(await relinkSchedule()))}
+          onBackfill={() => run('backfill', async () => backfillResultText(await backfillSupplierParties()))} />
+      </> : null}
     </Space>
   );
 }

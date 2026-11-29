@@ -43,7 +43,7 @@ export function registerMasterDataRoutes(app: FastifyInstance, api: MasterApi): 
   app.patch('/api/v1/parties/:id', async (req) => afterUpdateParty(api, req));
   app.get('/api/v1/items', async (req) => api.listItems(pageQuery(req), requireActor(req)));
   app.get('/api/v1/items/:id', async (req) => api.getItem({ itemId: idOf(req) }, requireActor(req)));
-  app.get('/api/v1/factory-reports/unlinked', async (req) => api.listUnlinked(pageQuery(req), requireActor(req)));
+  app.get('/api/v1/factory-reports/unlinked', async (req) => api.listUnlinked(reviewPageQuery(req), requireActor(req)));
   app.post('/api/v1/factory-reports/:table/:rowId/link', async (req) => linkRow(api, req));
   app.post('/api/v1/factory-reports/in-transit/:rowId/create-line', async (req) => createFromTransit(api, req));
   app.get('/api/v1/factory-reports/demand', async (req) => api.listDemand(pageQuery(req), requireActor(req)));
@@ -146,7 +146,13 @@ function partyField(raw: Record<string, unknown>, key: string): readonly (readon
 function aliasQuery(req: FastifyRequest) {
   const raw = queryOf(req);
   const status = reviewStatus(raw.status);
-  return { ...pageQuery(req), ...(status === undefined ? {} : { status }) };
+  return { ...reviewPageQuery(req), ...(status === undefined ? {} : { status }) };
+}
+
+function reviewPageQuery(req: FastifyRequest) {
+  const value = queryOf(req).importBatchId;
+  const page = pageQuery(req);
+  return value === undefined ? page : { ...page, importBatchId: parse(EntityIdSchema, value) };
 }
 
 function pageQuery(req: FastifyRequest) {

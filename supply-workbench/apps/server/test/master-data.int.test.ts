@@ -12,6 +12,7 @@ import { composeMasterData } from '../src/composition/master-data.js';
 import { buildHttpApp } from '../src/http/app.js';
 import { registerMasterDataRoutes } from '../src/http/master-data/routes.js';
 import { loginAs } from './helpers/server.js';
+import { poCsv } from '../../../test/importers/fixtures/workbooks.js';
 import { buyer as importBuyer, demoPo, importCsv, supplier } from './helpers/synthetic-imports.js';
 
 it('审核供应商别名后，回填已有订单行的采购单', async () => {
@@ -25,15 +26,27 @@ it('审核供应商别名后，回填已有订单行的采购单', async () => {
     auth: devAuth({ directory: userDirectory(handle.db), accessCode: 'dev-code', secret: '0123456789abcdef0123456789abcdef' }),
     register: (server) => registerMasterDataRoutes(server, master),
   });
-  await importCsv(imports, { fileName: 'po-master.csv', bytes: demoPo(), template: 'po-master-v1' });
+  const firstBatch = await importCsv(imports, { fileName: 'po-master.csv', bytes: demoPo(), template: 'po-master-v1' });
+  const secondBatch = await importCsv(imports, { fileName: 'po-other.csv', bytes: poCsv([
+    { 供应商: supplier, 产品名称: '合成关联订单', 产品条码: '6900000000005', 采购订单号: 'PO20260102000001', 订单数量: '100', 状态: '进行中' },
+    { 供应商: '只在第二批的供应商', 产品名称: '合成无关订单', 产品条码: '6900000000006', 采购订单号: 'PO20260102000002', 订单数量: '100', 状态: '进行中' },
+  ]), template: 'po-master-v1' });
   const reviewer = await loginAs(app, 'reviewer');
   const listed = await app.inject({ method: 'GET', url: '/api/v1/master/aliases?status=pending&pageSize=200', headers: { cookie: reviewer } });
   expect(listed.statusCode).toBe(200);
   const alias = listed.json().items.find((item: { rawName: string }) => item.rawName === supplier);
   expect(alias).toBeDefined();
+  const scoped = (id: string) => app.inject({ url: '/api/v1/master/aliases?importBatchId=' + id, headers: { cookie: reviewer } });
+  expect((await scoped(firstBatch)).json().items).toEqual([expect.objectContaining({ id: alias.id, firstSeenImportBatchId: firstBatch })]);
+  expect((await scoped(secondBatch)).json().items).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: alias.id, firstSeenImportBatchId: firstBatch }),
+    expect.objectContaining({ rawName: '只在第二批的供应商' }),
+  ]));
   const approved = await app.inject({ method: 'POST', url: `/api/v1/master/aliases/${alias.id}/approve`, headers: { cookie: reviewer }, payload: { createParty: { displayName: supplier, isSupplier: true, isFactory: true } } });
   expect(approved.statusCode).toBe(200);
-  expect(await count(handle.exec, `select count(*)::int as total from order_lines ol join purchase_orders po on po.id = ol.purchase_order_id where po.supplier_party_id = '${approved.json().partyId}'`)).toBe(3);
+  expect(await count(handle.exec, `select count(*)::int as total from order_lines ol join purchase_orders po on po.id = ol.purchase_order_id where po.supplier_party_id = '${approved.json().partyId}'`)).toBe(4);
+  expect((await scoped(firstBatch)).json().items).toEqual([]);
+  expect((await scoped(secondBatch)).json().items).toEqual([expect.objectContaining({ rawName: '只在第二批的供应商' })]);
   await app.close();
   await handle.close();
   await rm(uploadDir, { recursive: true });
@@ -183,13 +196,25 @@ it('逐行关联工厂在途记录后返回原表行，且从待关联队列移�
     const cookie = await loginAs(app, 'reviewer');
     const headers = { cookie };
     const queue = '/api/v1/factory-reports/unlinked';
+    const scopedQueue = queue + '?importBatchId=' + batchId;
+    const buyer = await loginAs(app, 'buyer');
+    expect((await app.inject({ url: scopedQueue, headers: { cookie: buyer } })).statusCode).toBe(403);
+    expect((await app.inject({ url: queue, headers: { cookie: buyer } })).statusCode).toBe(200);
+    expect((await app.inject({ url: queue + '?importBatchId=', headers })).statusCode).toBe(400);
+    expect((await app.inject({ url: queue + '?importBatchId=missing', headers })).json().items).toEqual([]);
+    expect((await app.inject({ url: scopedQueue, headers })).json()).toMatchObject({
+      items: [expect.objectContaining({ id: rowId, importBatchId: batchId })],
+      page: { total: 1 },
+    });
     const before = await app.inject({ method: 'GET', url: queue, headers });
     expect(before.statusCode).toBe(200);
     expect(before.json().items).toEqual([expect.objectContaining({ id: rowId, linkStatus: 'unlinked' })]);
 
+    const linkUrl = '/api/v1/factory-reports/in-transit/' + encodeURIComponent(rowId) + '/link';
+    expect((await app.inject({ method: 'POST', url: linkUrl, headers: { cookie: buyer }, payload: { orderLineId: line.id } })).statusCode).toBe(403);
     const linked = await app.inject({
       method: 'POST',
-      url: '/api/v1/factory-reports/in-transit/' + encodeURIComponent(rowId) + '/link',
+      url: linkUrl,
       headers,
       payload: { orderLineId: line.id },
     });
