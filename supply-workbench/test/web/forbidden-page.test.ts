@@ -102,6 +102,9 @@ it.each<{ path: string; role: Role; state?: unknown; current: string; links: rea
   { path: '/progress/current?store=dafuyan', role: 'buyer', current: '当前进度', links: [['计划与新品', '/progress/schedule?store=dafuyan']] },
   { path: '/progress?view=schedule&store=dafuyan', role: 'buyer', current: '订单与任务排期', links: [['计划与新品', '/progress?view=schedule&store=dafuyan']] },
   { path: '/lines/id#batch', state: { lineDeskSearch: 'q=abc&store=dafuyan' }, role: 'buyer', current: '订单行详情', links: [['跟进中心', '/lines?q=abc&store=dafuyan']] },
+  { path: '/lines/id#follow-up?backToDelivery=store%3Ddafuyan%26page%3D2%26riskLine%3Did', role: 'buyer', current: '订单行详情', links: [
+    ['跟进中心', '/lines?store=dafuyan&page=2&riskLine=id&lens=delivery'],
+  ] },
   { path: '/products/id?card=stock', state: { catalogSearch: '?q=abc&view=table' }, role: 'buyer', current: '库存', links: [
     ['产品档案', '/products?q=abc&view=table'], ['产品详情', '/products/id'],
   ] },
@@ -120,6 +123,16 @@ it.each<{ path: string; role: Role; state?: unknown; current: string; links: rea
   const anchors = [...nav.matchAll(/<a[^>]+href="([^"]+)"[^>]*>([^<]+)<\/a>/gs)];
   expect(anchors.map(([, href, label]) => [label, href?.replaceAll('&amp;', '&')])).toEqual([...links, [current, path]]);
   expect(nav.match(/aria-current="page"/g)).toHaveLength(1);
+});
+
+it('导入范围尚未核实时，订单详情不把跟进中心指向未筛选的列表', () => {
+  const html = render({
+    path: '/lines/id?importBatchId=batch-a',
+    state: { lineDeskSearch: 'importBatchId=batch-a&page=2' },
+  }, ['buyer']);
+  const breadcrumb = html.match(/<nav[^>]*aria-label="当前位置"[^>]*>(.*?)<\/nav>/s)?.[1] ?? '';
+  expect(breadcrumb).toContain('跟进中心');
+  expect(breadcrumb).not.toMatch(/<a[^>]*>跟进中心<\/a>/);
 });
 
 it('负责人可查看和打印周报，管理层可生成周报但无设置权限', () => {

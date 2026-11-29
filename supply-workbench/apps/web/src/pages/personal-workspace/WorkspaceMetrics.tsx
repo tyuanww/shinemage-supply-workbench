@@ -39,7 +39,7 @@ const metricsCss = `
 }
 @container workspace-metric (min-width: 270px) {
   .workspace-metric .workspace-metric-body { padding-inline: ${space[3]}px; align-items: center; }
-  .workspace-metric .workspace-metric-body:has(.workspace-metric-chart) { grid-template-columns: minmax(max-content, 1fr) minmax(120px, 1fr); }
+  .workspace-metric .workspace-metric-body:has(.workspace-metric-chart) { grid-template-columns: minmax(0, 1fr) minmax(120px, 1fr); }
 }
 `;
 

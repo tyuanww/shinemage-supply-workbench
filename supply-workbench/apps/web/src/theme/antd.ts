@@ -77,6 +77,13 @@ const layoutTokens = {
   controlHeightLG: 40,
 };
 
+const imageOverlayTokens = {
+  colorTextLightSolid: '#fff',
+  previewOperationColor: 'rgb(255 255 255 / 75%)',
+  previewOperationHoverColor: '#fff',
+  previewOperationColorDisabled: 'rgb(255 255 255 / 35%)',
+};
+
 function themeComponents(palette: ColorPalette): NonNullable<ThemeConfig['components']> {
   const { bg, border, brand, navigationColor, onBrand, statusColor, text } = palette;
   return {
@@ -113,6 +120,7 @@ function themeComponents(palette: ColorPalette): NonNullable<ThemeConfig['compon
     Tabs: { itemSelectedColor: brand[800], inkBarColor: brand[600] },
     Tag: { defaultBg: statusColor.neutral.bg, defaultColor: statusColor.neutral.text },
     Drawer: { footerPaddingBlock: 12, footerPaddingInline: 24 },
+    Image: imageOverlayTokens,
   };
 }
 
@@ -134,7 +142,8 @@ const nativeControlBorder =
   `input:not([class^="ant-"]):not([class*=" ant-"]),select:not([class^="ant-"]):not([class*=" ant-"]),textarea:not([class^="ant-"]):not([class*=" ant-"]),button:not([class^="ant-"]):not([class*=" ant-"]){border-color:${controlBorder}}input:not([class^="ant-"])::placeholder,textarea:not([class^="ant-"])::placeholder{color:${text.tertiary};opacity:1}`;
 
 const focusStyles = `
-  :where(a:any-link, button, input, select, textarea):focus-visible {
+  a:any-link:focus-visible,
+  :where(button, input, select, textarea):focus-visible {
     outline: 2px solid ${focusRing};
     outline-offset: 2px;
   }

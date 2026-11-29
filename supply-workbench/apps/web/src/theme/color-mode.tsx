@@ -57,13 +57,22 @@ function savePreference(preference: ColorModePreference): void {
 }
 
 function subscribeToSystemMode(onChange: () => void): () => void {
-  const media = window.matchMedia(systemDark);
-  media.addEventListener('change', onChange);
-  return () => media.removeEventListener('change', onChange);
+  const media = systemColorQuery();
+  if (media === undefined) return () => undefined;
+  if (typeof media.addEventListener === 'function') {
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }
+  media.addListener?.(onChange);
+  return () => media.removeListener?.(onChange);
 }
 
 function readSystemMode(): ColorMode {
-  return window.matchMedia(systemDark).matches ? 'dark' : 'light';
+  return systemColorQuery()?.matches ? 'dark' : 'light';
+}
+
+function systemColorQuery(): MediaQueryList | undefined {
+  return typeof window.matchMedia === 'function' ? window.matchMedia(systemDark) : undefined;
 }
 
 function readServerMode(): ColorMode {

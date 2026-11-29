@@ -45,9 +45,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-.development-node-lane > .ant-card-body { display: grid; gap: 8px; padding: 0 8px 8px; }
+.development-node-lane > .ant-card-body {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 0 8px 8px;
+}
 .development-node-lane .development-node-row {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   padding-inline: 8px;
   border: 1px solid var(--sw-card-border);
@@ -61,6 +64,9 @@
 }
 .development-node-lane .development-node-open.ant-btn:hover { color: var(--ant-color-primary-text); }
 .development-node-lane .development-node-facts { font-size: 12px; }
+.development-node-lane :is(.development-node-status, .development-node-row .ant-tag) {
+  max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere;
+}
 .development-node-lane .development-node-row[data-dragged=true] { border-color: var(--ant-color-primary); }
 
 .development-board-feedback > .ant-typography {

@@ -177,9 +177,9 @@ function ProductDetail({ id }: { readonly id: string }) {
   }, [resolvedSearch, setSearch, shouldReplace, state]);
   const setParams = (next: Parameters<typeof setSearch>[0]) => setSearch(next, { state: locationState });
   const detail = useProductDetail(id);
-  const { overview, hasOverviewError } = detail;
+  const { overview, lastRead, hasOverviewError } = detail;
   const setEdit = (isOpen: boolean) => setParams(writeProductEdit({ search: search.toString(), isOpen }));
-  const canEdit = overview !== null && canImport;
+  const canEdit = lastRead !== null && canImport;
   return (
     <section className="dossier-detail">
       <ProductDetailHeader overview={overview} detailPath={pathname} locationState={locationState} onEdit={canEdit ? () => setEdit(true) : null} />
@@ -188,7 +188,7 @@ function ProductDetail({ id }: { readonly id: string }) {
           <ProductJourney><ProductDetailBody id={id} overview={overview} search={search} archiveRevision={detail.revision} patch={(patch) => setParams(writeUrlState(search.toString(), patch))} /></ProductJourney>
         </div>
       )}
-      {canEdit ? <ProductEditDrawer product={overview} batchId={search.get('workbookBatch')}
+      {canEdit ? <ProductEditDrawer product={lastRead} batchId={search.get('workbookBatch')}
         setBatchId={(batchId) => setSearch(writeWorkbookBatch({ search: search.toString(), batchId }), { state: locationState, replace: true })}
         onCommitted={detail.reload}
         receiptDestination={(productId) => ({
@@ -228,18 +228,20 @@ function ProductPackaging({ overview }: { readonly overview: ProductOverview }) 
 }
 
 function useProductDetail(id: string) {
-  const [overview, setOverview] = useState<ProductOverview | null>(null);
+  const [read, setRead] = useState<{ readonly overview: ProductOverview; readonly revision: number } | null>(null);
   const [hasOverviewError, setOverviewError] = useState(false);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     void apiGetWithSignal({ path: `/api/v1/products/${encodeURIComponent(id)}?owners=1`, schema: ProductOverviewSchema, signal: controller.signal })
-      .then((value) => { if (!controller.signal.aborted) setOverview(value); })
+      .then((overview) => { if (!controller.signal.aborted) setRead({ overview, revision }); })
       .catch(() => { if (!controller.signal.aborted) setOverviewError(true); });
     return () => controller.abort();
   }, [id, revision]);
   return {
-    overview, hasOverviewError, revision,
+    overview: read?.revision === revision ? read.overview : null,
+    lastRead: read?.overview ?? null,
+    hasOverviewError, revision,
     reload() { setOverviewError(false); setRevision(value => value + 1); },
   };
 }

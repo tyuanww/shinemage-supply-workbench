@@ -57,9 +57,6 @@ export function ShellNavigation({ navigation, isCollapsed, onExpand, onNavigate 
 
   return (
     <nav ref={focus.region} className="shell-nav" aria-label="主导航" data-level={group === undefined ? 'root' : 'group'}
-      onPointerMoveCapture={(event) => {
-        if (event.pointerType === 'mouse' && !event.currentTarget.hasAttribute('data-pointer')) event.currentTarget.dataset.pointer = '';
-      }}
       onPointerDownCapture={(event) => { event.currentTarget.dataset.pointer = ''; }}>
       {group === undefined ? (
         <RootNavigation rows={rows} activeRow={activeRow} selected={selected} isCollapsed={isCollapsed}
@@ -285,9 +282,8 @@ function NavItemHint({ hint, children }: { readonly hint: string | undefined; re
     document.addEventListener('keydown', dismiss);
     return () => document.removeEventListener('keydown', dismiss);
   }, [isOpen]);
-  if (hint === undefined) return children;
   return (
-    <Tooltip title={<span aria-hidden="true">{hint}</span>} placement="right" open={isOpen} onOpenChange={setOpen}
+    <Tooltip title={<span aria-hidden="true">{hint}</span>} placement="right" open={hint !== undefined && isOpen} onOpenChange={setOpen}
       trigger={['hover', 'focus']} destroyOnHidden>
       {children}
     </Tooltip>

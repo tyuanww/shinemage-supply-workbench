@@ -9,7 +9,7 @@ export function printStyle(): string {
       html:has(.report-print), body:has(.report-print) { background: white; color-scheme: light; }
       .report-print { max-inline-size: none; min-block-size: 0; padding: 0; }
       .report-print :is(h1, h2, h3) { break-after: avoid; }
-      .report-print tr { break-inside: avoid; }
+      .report-print tr:not(.ant-table-expanded-row) { break-inside: avoid; }
       .report-print thead { display: table-header-group; }
     }`;
 }

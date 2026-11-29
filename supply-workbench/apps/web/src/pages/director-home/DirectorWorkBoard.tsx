@@ -98,11 +98,10 @@ function WorkMetrics({ rows, riskCount, view, riskAction, onSelect }: {
 }) {
   const keys: readonly View[] = ['all', 'risk', 'watch'];
   const hints = { all: '每条成品或物料订单行算一件', risk: '已逾期或确认到货晚于需求', watch: '交期、异常或负责人需要跟踪' };
-  const tones = { all: 'neutral', risk: 'danger', watch: 'warning' } as const;
   const icons = { all: <UnorderedListOutlined />, risk: <ClockCircleOutlined />, watch: <EyeOutlined /> };
   return <div className="director-metrics"><MetricStrip ariaLabel="事项概览" items={keys.map((key) => ({
     key, label: VIEWS[key], value: key === 'risk' ? riskCount : rows.filter((row) => inView(row, key)).length, unit: '件',
-    hint: hints[key], tone: tones[key], icon: icons[key],
+    hint: hints[key], icon: icons[key],
     action: key === 'risk' ? riskAction : { isActive: key === view, select: () => onSelect(key) },
   }))} /></div>;
 }

@@ -3,7 +3,7 @@ import { createPath, Link, matchPath, useLocation, type Location } from 'react-r
 import { isScheduleRiskAddress } from '../features/progress/index.js';
 import { routeAccess, type NavRow } from '../features/shell/index.js';
 import { importCenterReturn } from '../pages/imports/ImportBatchPage.js';
-import { readLineDetailBack } from '../pages/lines/detail/desk-navigation.js';
+import { useOptionalLineDetailNavigation } from '../pages/lines/detail/desk-navigation.js';
 import { productCatalogReturn } from '../pages/products/ProductPages.js';
 import { purchaseRecordParam } from '../pages/products/product-edit-url.js';
 import { productSection } from '../pages/products/product-section.js';
@@ -15,36 +15,36 @@ import { PAGE_MANIFEST, type PageManifestEntry } from './page-manifest.js';
 import './workspace-breadcrumb.css';
 
 type Target = { readonly to: string; readonly state?: unknown; readonly restoreSourceFocus?: boolean };
-type Candidate = { readonly label: string; readonly target?: Target };
-type Crumb = { readonly label: string; readonly target: Target; readonly isCurrent: boolean };
+type Candidate = { readonly label: string; readonly target?: Target | null };
+type Crumb = { readonly label: string; readonly target: Target | null; readonly isCurrent: boolean };
 type Access = { readonly roles: ReturnType<typeof useActorRoles>; readonly canSeeRisk: boolean };
-type TrailContext = { readonly page: PageManifestEntry; readonly location: Location<unknown>; readonly access: Access };
+type LineNavigation = ReturnType<typeof useOptionalLineDetailNavigation>;
+type TrailContext = { readonly page: PageManifestEntry; readonly location: Location<unknown>; readonly line: LineNavigation };
 
 export function WorkspaceBreadcrumb({ rows, inline = false }: { readonly rows: readonly NavRow[]; readonly inline?: boolean }) {
   const location = useLocation();
   const roles = useActorRoles();
   const canSeeRisk = useCan('dashboard.read');
-  const { current, onLinkClick } = useBreadcrumbFocus(location.key);
-  const address = { to: createPath(location), state: location.state };
-  const trail = breadcrumbTrail({ rows, location, address, access: { roles, canSeeRisk } });
+  const line = useOptionalLineDetailNavigation();
+  const address = { to: createPath(location) };
+  const { current, onLinkClick } = useBreadcrumbFocus(location.key, address.to);
+  const trail = breadcrumbTrail({ rows, location, address, access: { roles, canSeeRisk }, line });
   if (trail.length === 0) return null;
 
   return <nav aria-label="当前位置" className="workspace-breadcrumb" data-inline={inline}>
-    <ol>{trail.map(({ label, target, isCurrent }) => {
-      const isHere = target.to === address.to;
-      return <li key={label}>
-        <Link to={target.to} state={isHere ? address.state : target.state}
-          replace={isHere} preventScrollReset={isHere} ref={isCurrent ? current : undefined}
-          aria-current={isCurrent ? 'page' : undefined}
-          onClick={(event) => { if (!isCurrent) onLinkClick(event, target); }}>
+    <ol>{trail.map(({ label, target, isCurrent }) => <li key={label}>
+      {target === null ? <span aria-disabled="true" title="正在核对导入范围">{label}</span> : (
+        <Link to={target.to} state={target.state} ref={isCurrent ? current : undefined}
+          aria-current={isCurrent ? 'page' : undefined} title={inline ? label : undefined}
+          onClick={(event) => onLinkClick(event, target)}>
           {label}
         </Link>
-      </li>;
-    })}</ol>
+      )}
+    </li>)}</ol>
   </nav>;
 }
 
-function useBreadcrumbFocus(key: string) {
+function useBreadcrumbFocus(key: string, address: string) {
   const current = useRef<HTMLAnchorElement>(null);
   const pending = useRef<{ key: string; link: HTMLAnchorElement; restoreSourceFocus: boolean } | null>(null);
   useLayoutEffect(() => {
@@ -61,19 +61,23 @@ function useBreadcrumbFocus(key: string) {
     current,
     onLinkClick(event: MouseEvent<HTMLAnchorElement>, target: Target) {
       if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (target.to === address) {
+        event.preventDefault();
+        return;
+      }
       pending.current = { key, link: event.currentTarget, restoreSourceFocus: target.restoreSourceFocus === true };
     },
   };
 }
 
-function breadcrumbTrail({ rows, location, address, access }: {
-  readonly rows: readonly NavRow[]; readonly location: Location<unknown>; readonly address: Target; readonly access: Access;
+function breadcrumbTrail({ rows, location, address, access, line }: {
+  readonly rows: readonly NavRow[]; readonly location: Location<unknown>; readonly address: Target; readonly access: Access; readonly line: LineNavigation;
 }): readonly Crumb[] {
   const page = openPage(location, access);
   if (page === undefined) return [];
   const params = new URLSearchParams(location.search);
   const labels = pageLabels(page, params);
-  const context = { page, location, access };
+  const context = { page, location, line };
   const candidates = navigationCrumbs({ active: navigationSelection(rows, location), hasPageLabels: labels.length > 0, context });
   const detail = detailTarget({ page, location, params });
   candidates.push(...labels.map((label, index) => index === 0 && detail !== undefined ? { label, target: detail } : { label }));
@@ -99,8 +103,8 @@ function toCrumbs({ candidates, current, address, access }: {
   const used = new Set([current]);
   const ancestors: Crumb[] = [];
   for (const { label, target } of candidates.reverse()) {
-    const destination = target ?? address;
-    if (used.has(label) || openPage(splitAddress(destination.to), access) === undefined) continue;
+    const destination = target === undefined ? address : target;
+    if (used.has(label) || (destination !== null && openPage(splitAddress(destination.to), access) === undefined)) continue;
     used.add(label);
     ancestors.push({ label, target: destination, isCurrent: false });
   }
@@ -119,18 +123,21 @@ function openPage(location: Pick<Location, 'pathname' | 'search'>, { roles, canS
   return canSeeRisk || !isScheduleRiskAddress(page.path, location.search) ? page : undefined;
 }
 
-function parentTarget({ page, location, access }: TrailContext, fallback: string): Target {
-  if (page.path === '/lines/:id' && fallback === '/lines') return lineParentTarget(location, access.canSeeRisk) ?? { to: fallback };
+function parentTarget({ page, location, line }: TrailContext, fallback: string): Target | null {
+  if (page.path === '/lines/:id' && fallback === '/lines') return lineParentTarget(line);
   if (page.path === '/products/:id' && fallback === '/products') return productParentTarget(location);
   if (page.path === '/imports/:id' && fallback === '/imports') return importParentTarget(location);
   return { to: fallback };
 }
 
-function lineParentTarget({ pathname, search, state }: Location<unknown>, canReadDashboard: boolean): Target | undefined {
-  const lineId = matchPath('/lines/:id', pathname)?.params.id ?? '';
-  const back = readLineDetailBack({ lineId, params: new URLSearchParams(search), state, canReadDashboard, canReadImports: false });
-  if (back === null || splitAddress(back.to).pathname !== '/lines') return undefined;
-  return { to: back.to, state: back.state, restoreSourceFocus: back.state !== undefined };
+function lineParentTarget(line: LineNavigation): Target | null {
+  if (line === null) return { to: '/lines' };
+  const { back, membership } = line;
+  if (back !== null && splitAddress(back.to).pathname === '/lines') {
+    return { to: back.to, state: back.state, restoreSourceFocus: back.state !== undefined };
+  }
+  if (back === null && (membership.isCheckingImportMembership || membership.isCheckingImportSource)) return null;
+  return { to: '/lines' };
 }
 
 function productParentTarget({ pathname, state }: Location<unknown>): Target {

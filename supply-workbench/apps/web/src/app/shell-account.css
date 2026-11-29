@@ -5,34 +5,46 @@
   min-inline-size: 0;
 }
 
-.shell-account .shell-account-trigger.ant-btn {
-  justify-content: flex-start;
+.shell-account-trigger,
+.shell-account-action {
+  display: flex;
+  align-items: center;
   gap: 8px;
   inline-size: 100%;
-  min-inline-size: 0;
-  min-block-size: 48px;
-  padding-inline: 8px;
-  border-radius: var(--ant-border-radius-lg);
-  color: var(--shell-nav-foreground);
-  font-size: var(--ant-font-size);
-  line-height: 1.25;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
   text-align: start;
+  text-decoration: none;
+  cursor: pointer;
 }
 
-.shell-account .shell-account-trigger.ant-btn:not(:disabled):is(:hover, :active, [aria-expanded='true']) {
+.shell-account-trigger {
+  min-inline-size: 0;
+  block-size: 48px;
+  padding: 8px;
+  border-radius: 6px;
+  color: var(--shell-nav-foreground);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.shell-account-trigger:is(:hover, :active, [data-state='open']) {
   background: var(--shell-nav-selected-bg);
   color: var(--shell-nav-selected-text);
 }
 
-.shell-account .shell-account-trigger.ant-btn:focus-visible {
+.shell-account-trigger:focus-visible {
   outline: 2px solid var(--shell-nav-focus);
-  outline-offset: -2px;
+  outline-offset: 1px;
 }
 
-.shell-account[data-variant='rail'] .shell-account-trigger.ant-btn {
+.shell-account[data-variant='rail'] .shell-account-trigger {
   justify-content: center;
   inline-size: 40px;
-  min-block-size: 40px;
+  block-size: 40px;
   margin-inline: auto;
   padding: 0;
 }
@@ -41,6 +53,7 @@
   display: grid;
   flex: 1;
   min-inline-size: 0;
+  line-height: 1.25;
 }
 
 .shell-account-label,
@@ -51,16 +64,16 @@
 }
 
 .shell-account-label {
-  font-size: var(--ant-font-size);
+  font-size: 14px;
   font-weight: 600;
 }
 
 .shell-account-role-summary {
   color: var(--shell-nav-muted);
-  font-size: var(--ant-font-size-sm);
+  font-size: 12px;
 }
 
-.shell-account-trigger:is(:hover, :active, [aria-expanded='true']) :is(.shell-account-role-summary, .shell-account-indicator) {
+.shell-account-trigger:is(:hover, :active, [data-state='open']) :is(.shell-account-role-summary, .shell-account-indicator) {
   color: inherit;
 }
 
@@ -70,10 +83,12 @@
   place-items: center;
   inline-size: 32px;
   block-size: 32px;
-  border-radius: var(--ant-border-radius-lg);
-  background: var(--ant-color-primary-bg);
+  border-radius: 8px;
+  background: var(--sw-color-brand-100);
   color: var(--sw-color-brand-800);
-  font-size: 16px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
 }
 
 .shell-account-indicator {
@@ -83,14 +98,18 @@
 }
 
 .shell-account-panel {
+  z-index: 1;
   box-sizing: border-box;
   inline-size: min(14rem, calc(100vw - 2rem));
+  max-block-size: var(--radix-dropdown-menu-content-available-height);
+  overflow: auto;
   padding: 4px;
-  border: 1px solid var(--ant-color-border-secondary);
-  border-radius: var(--ant-border-radius-lg);
-  background: var(--ant-color-bg-elevated);
-  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.12), 0 2px 4px -2px rgb(0 0 0 / 0.1);
-  color: var(--ant-color-text);
+  border: 1px solid var(--sw-color-border);
+  border-radius: 8px;
+  background: var(--sw-color-background-surface);
+  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  color: var(--sw-color-text-primary);
+  outline: none;
 }
 
 .shell-account[data-variant='drawer'] .shell-account-panel {
@@ -102,7 +121,6 @@
   align-items: center;
   gap: 8px;
   padding: 6px 4px;
-  line-height: 1.25;
 }
 
 .shell-account-identity :is(.shell-account-label, .shell-account-role-summary) {
@@ -111,43 +129,38 @@
 }
 
 .shell-account-identity .shell-account-role-summary {
-  color: var(--ant-color-text-secondary);
+  color: var(--sw-color-text-tertiary);
 }
 
-.shell-account-actions .shell-account-action {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--ant-margin-xs);
-  inline-size: 100%;
-  block-size: auto;
-  padding-inline: 8px;
-  border: 1px solid transparent;
-  border-radius: var(--ant-border-radius);
-  color: var(--ant-color-text);
-  font-size: var(--ant-font-size);
-  text-decoration: none;
+.shell-account-action {
+  min-block-size: 32px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  font-size: 14px;
+  line-height: 20px;
 }
 
-.shell-account-action .anticon {
+.shell-account[data-variant='drawer'] .shell-account-action {
+  min-block-size: 44px;
+}
+
+.shell-account-action > svg {
   flex: none;
-  color: var(--ant-color-text-secondary);
-  font-size: 16px;
+  pointer-events: none;
 }
 
-.shell-account-actions .shell-account-action:hover,
-.shell-account-actions .shell-account-action:focus-visible {
-  background: var(--ant-color-bg-text-hover);
-  color: var(--ant-color-text);
+.shell-account-action[data-highlighted] {
+  background: var(--shell-nav-selected-bg);
+  color: var(--shell-nav-selected-text);
 }
 
-.shell-account-actions .shell-account-action:focus-visible {
+.shell-account-action:focus-visible {
   outline: 2px solid var(--shell-nav-focus);
   outline-offset: -2px;
 }
 
 .shell-account-divider {
-  margin: 4px 0;
-  border: 0;
-  border-block-start: 1px solid var(--ant-color-border-secondary);
+  margin: 4px -4px;
+  block-size: 1px;
+  background: var(--sw-color-border);
 }

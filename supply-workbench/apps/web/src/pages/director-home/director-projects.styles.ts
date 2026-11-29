@@ -68,6 +68,7 @@ export const projectStyles = `
 .director-arrival-row.ant-btn { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; gap: 8px; text-align: start; height: 26px; padding-inline: 4px; font-variant-numeric: tabular-nums; }
 .director-arrival-row > :last-child { text-align: end; }
 .director-work-details { container-type: inline-size; }
+.director-work-details .ant-card > .ant-card-head .ant-card-head-title { flex: 1 1 auto; }
 .director-filters { min-width: 0; font-weight: normal; }
 .director-filters .ant-select { inline-size: 122px; }
 .director-work-search { display: flex; align-items: center; width: 32px; max-width: 100%; transition: width 150ms ease-out; }

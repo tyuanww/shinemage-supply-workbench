@@ -56,7 +56,7 @@ async function checkAdminSettings(page: Page, origin: URL): Promise<void> {
   const settingsUrl = new URL('/settings', origin).href;
   const desktop = page.locator('aside[data-collapsed]');
   const trigger = desktop.getByRole('button', { name: '管理员', exact: true });
-  const settings = desktop.getByRole('link', { name: SETTINGS_LABEL, exact: true });
+  const settings = desktop.getByRole('menuitem', { name: SETTINGS_LABEL, exact: true });
   const heading = page.getByRole('heading', { name: '设置', exact: true });
   assert.equal(page.url(), settingsUrl);
   await heading.waitFor();
@@ -68,8 +68,7 @@ async function checkAdminSettings(page: Page, origin: URL): Promise<void> {
   await trigger.press('Enter');
   await settings.waitFor();
   assert.equal(await settings.getAttribute('href'), '/settings');
-  await page.keyboard.press('Tab');
-  assert.equal(await settings.evaluate((link) => link === document.activeElement), true);
+  await settings.and(page.locator(':focus')).waitFor();
   await page.keyboard.press('Enter');
   await page.waitForURL(settingsUrl);
   await heading.waitFor();
@@ -91,7 +90,7 @@ async function checkAdminSettings(page: Page, origin: URL): Promise<void> {
   await drawer.waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: '打开菜单', exact: true }).click();
   await drawer.getByRole('button', { name: '管理员', exact: true }).click();
-  const mobileSettings = drawer.getByRole('link', { name: SETTINGS_LABEL, exact: true });
+  const mobileSettings = drawer.getByRole('menuitem', { name: SETTINGS_LABEL, exact: true });
   await mobileSettings.click();
   await page.waitForURL(settingsUrl);
   await heading.waitFor();
@@ -130,8 +129,8 @@ async function checkAccountFocusExit(page: Page, origin: URL) {
     }
     const sidebar = isPhone ? drawer : page.locator('aside[data-collapsed]');
     const trigger = sidebar.getByRole('button', { name: '管理员', exact: true });
-    const settings = sidebar.getByRole('link', { name: SETTINGS_LABEL, exact: true });
-    const logout = sidebar.getByRole('button', { name: '退出', exact: true });
+    const settings = sidebar.getByRole('menuitem', { name: SETTINGS_LABEL, exact: true });
+    const logout = sidebar.getByRole('menuitem', { name: '退出', exact: true });
     const accountBox = await trigger.boundingBox();
     const sidebarBox = await sidebar.boundingBox();
     assert.ok(accountBox && sidebarBox, '侧栏应显示账户入口');
@@ -159,14 +158,14 @@ async function checkAccountFocusExit(page: Page, origin: URL) {
     assert.ok(settingsHeight && logoutHeight, '账户菜单应显示系统设置和退出');
     assert.equal(settingsHeight, logoutHeight, '系统设置和退出应等高');
     if (isPhone) assert.ok(logoutHeight >= 44, '手机账户菜单操作应至少 44 高');
-    await page.keyboard.press('Tab');
     await settings.and(focused).waitFor();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('ArrowDown');
     await logout.and(focused).waitFor();
     await page.keyboard.press('Escape');
     await trigger.and(focused).waitFor();
     await logout.waitFor({ state: 'hidden' });
     assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+    await checkAccountTabOrder(page, trigger, logout, isPhone ? drawer.getByRole('button', { name: '关闭导航' }) : undefined);
     if (isPhone) {
       await page.keyboard.press('Escape');
       await drawer.waitFor({ state: 'hidden' });
@@ -174,6 +173,28 @@ async function checkAccountFocusExit(page: Page, origin: URL) {
     }
   }
   await page.setViewportSize({ width: 1440, height: 900 });
+}
+
+async function checkAccountTabOrder(page: Page, trigger: Locator, logout: Locator, drawerStart: Locator | undefined): Promise<void> {
+  for (const key of ['Tab', 'Shift+Tab']) {
+    await trigger.focus();
+    const firstInDrawer = key === 'Tab' ? drawerStart : undefined;
+    if (firstInDrawer === undefined) await page.keyboard.press(key);
+    const expected = firstInDrawer === undefined
+      ? await page.evaluateHandle(() => document.activeElement)
+      : await firstInDrawer.elementHandle();
+    try {
+      await trigger.press('Enter');
+      await page.keyboard.press('End');
+      await logout.and(page.locator(':focus')).waitFor();
+      await page.keyboard.press(key);
+      await logout.waitFor({ state: 'hidden' });
+      await page.waitForFunction((target) => document.activeElement === target, expected);
+    } finally {
+      await expected.dispose();
+    }
+  }
+  await trigger.focus();
 }
 
 async function checkWithoutSettingsAccess(page: Page, origin: URL, name: string): Promise<void> {
@@ -185,16 +206,11 @@ async function checkWithoutSettingsAccess(page: Page, origin: URL, name: string)
   if (isPhone) await opener.click();
   const sidebar = isPhone ? drawer : page.locator('aside[data-collapsed]');
   const trigger = sidebar.getByRole('button', { name, exact: true });
-  const logout = sidebar.getByRole('button', { name: '退出', exact: true });
+  const logout = sidebar.getByRole('menuitem', { name: '退出', exact: true });
   const focused = page.locator(':focus');
   await trigger.press('Enter');
-  await logout.waitFor();
-  assert.equal(await page.getByRole('link', { name: SETTINGS_LABEL, exact: true }).count(), 0);
-  await page.keyboard.press('Tab');
-  await logout.and(focused).waitFor();
-  await page.keyboard.press('Shift+Tab');
-  await trigger.and(focused).waitFor();
-  await page.keyboard.press('Tab');
+  assert.equal(await sidebar.getByRole('menuitem', { name: SETTINGS_LABEL, exact: true }).count(), 0);
+  assert.equal(await sidebar.locator('a[href="/settings"]').count(), 0);
   await logout.and(focused).waitFor();
   await page.keyboard.press('Escape');
   assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
@@ -216,11 +232,9 @@ export async function checkAccountLogout(page: Page, origin: URL, expectFailure:
   await page.getByRole('button', { name: '打开菜单', exact: true }).click();
   const account = page.getByRole('dialog', { name: '导航', exact: true });
   const trigger = account.getByRole('button', { name: '采购甲', exact: true });
-  const logout = account.getByRole('button', { name: '退出', exact: true });
+  const logout = account.getByRole('menuitem', { name: '退出', exact: true });
   const focused = page.locator(':focus');
   await trigger.press('Enter');
-  await logout.waitFor();
-  await page.keyboard.press('Tab');
   await logout.and(focused).waitFor();
 
   expectFailure(logoutUrl.pathname);
@@ -237,8 +251,6 @@ export async function checkAccountLogout(page: Page, origin: URL, expectFailure:
   assert.equal((await page.request.get(session)).status(), 200);
 
   await page.keyboard.press('Enter');
-  await logout.waitFor();
-  await page.keyboard.press('Tab');
   await logout.and(focused).waitFor();
   const retry = page.waitForResponse((response) => response.url() === logoutUrl.href && response.request().method() === 'POST');
   await page.keyboard.press('Enter');
@@ -290,10 +302,12 @@ async function checkKeyboardFilePicker(page: Page): Promise<void> {
 
 async function checkHistoryReturn(page: Page, origin: URL): Promise<void> {
   const link = page.getByRole('link', { name: WORKBOOK, exact: true });
-  for (const mode of ['link', 'browser']) {
+  for (const mode of ['link', 'breadcrumb', 'browser']) {
     await link.press('Enter');
     await page.getByText(/已提交 · 共 \d+ 行/).waitFor();
     if (mode === 'link') await page.getByRole('link', { name: '返回导入中心', exact: true }).press('Enter');
+    else if (mode === 'breadcrumb') await page.getByRole('navigation', { name: '当前位置' })
+      .getByRole('link', { name: IMPORT_LABEL, exact: true }).press('Enter');
     else await page.goBack();
     await page.waitForURL(new URL(HISTORY_PATH, origin).href);
     await link.and(page.locator(':focus')).waitFor();
@@ -417,7 +431,8 @@ async function checkWithoutImportAccess(page: Page, origin: URL, legacyBatch: st
   const sidebar = sidebarNavigation(page);
   await sidebarRoot(sidebar);
   assert.equal(await sidebarGroup(sidebar, GROUP_LABEL).count(), 0);
-  assert.equal(await sidebar.getByRole('link', { name: IMPORT_LABEL, exact: true }).count(), 0);
+  assert.equal(await sidebar.locator('a:is([href="/imports"], [href="/master"])').count(), 0);
+  assert.equal(await page.getByRole('navigation', { name: '当前位置' }).locator('a:is([href="/imports"], [href^="/imports?"])').count(), 0);
 
   const batchPath = new URL(legacyBatch, origin).pathname;
   for (const path of ['/imports', legacyBatch, '/master']) {

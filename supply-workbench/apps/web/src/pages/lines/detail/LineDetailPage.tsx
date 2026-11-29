@@ -29,7 +29,7 @@ export function LineDetailPage() {
   const { id = '' } = useParams();
   const [params] = useFollowUpSearch();
   const store = ProcurementStoreSchema.safeParse(params.get('store')).data;
-  const { back, membership } = useLineDetailNavigation({ lineId: id, params });
+  const { back, membership } = useLineDetailNavigation();
   return <LineImportMembership.Provider value={membership}>
     <LineDetailContent key={JSON.stringify([id, store])} lineId={id} store={store} back={back} isCheckingImportSource={membership.isCheckingImportSource} />
   </LineImportMembership.Provider>;

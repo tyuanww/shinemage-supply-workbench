@@ -9,6 +9,7 @@ import { shellView, type NavRow, type ShellView } from '../../apps/web/src/featu
 import { initialFrame, shellChrome, type ShellChrome } from '../../apps/web/src/features/shell/model/chrome.js';
 import { shellQuery, useShellViewport } from '../../apps/web/src/features/shell/use-viewport.js';
 import { LineDetailPage } from '../../apps/web/src/pages/lines/detail/LineDetailPage.js';
+import { LineDetailNavigationProvider } from '../../apps/web/src/pages/lines/detail/desk-navigation.js';
 import { LineListPage } from '../../apps/web/src/pages/lines/list/LineListPage.js';
 import { LoginPage } from '../../apps/web/src/pages/login/LoginPage.js';
 import { ProgressPage } from '../../apps/web/src/pages/progress/ProgressPage.js';
@@ -210,7 +211,10 @@ describe('页标题', () => {
   });
 
   it('订单行详情加载时只有一个中性标题，不写路由 id', () => {
-    const html = atPath({ pathname: '/lines/internal-id', pattern: '/lines/:id', element: h(LineDetailPage, null) });
+    const html = atPath({
+      pathname: '/lines/internal-id', pattern: '/lines/:id',
+      element: h(LineDetailNavigationProvider, { children: h(LineDetailPage, null) }),
+    });
     expect(html).not.toContain('internal-id');
     expect(headingCount(html)).toBe(1);
     expect(html).toContain('>订单行<');

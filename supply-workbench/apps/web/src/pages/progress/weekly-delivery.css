@@ -14,6 +14,7 @@
   min-block-size: 64px;
   block-size: auto;
   padding: 12px var(--sw-card-inset, 16px);
+  padding-inline-end: max(var(--sw-card-inset, 16px), 24px);
   border-color: var(--ant-color-border-secondary);
   box-shadow: var(--sw-card-shadow);
   white-space: normal;

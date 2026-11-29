@@ -19,6 +19,7 @@ import { matchesShortcut, searchShortcut, type Shortcut } from '../shared/hooks/
 import { bg } from '../theme/tokens.js';
 import { ShellSidebar, ShellTop, type MenuButton } from './shell-frame.js';
 import { WorkspaceBreadcrumb } from './workspace-breadcrumb.js';
+import { LineDetailNavigationProvider } from '../pages/lines/detail/desk-navigation.js';
 import { SearchDialogFocus, useCanRestoreEntryFocus } from '../shared/hooks/browser-entry-history.js';
 
 export function Shell(props: {
@@ -73,18 +74,20 @@ function ShellColumns(input: {
     <>
       <ShellSidebar chrome={input.chrome} nav={input.view.nav} account={input.view.account}
         onToggle={input.onToggle} onClose={input.onClose} />
-      <Layout style={{ background: bg.page }}>
-        <ShellTop
-          onSearch={input.onSearch}
-          contentInset={input.viewport.contentInset}
-          menuButton={menuButtonOf(input)}
-          startContent={isBreadcrumbInHeader ? <WorkspaceBreadcrumb rows={input.view.nav} inline /> : null}
-        />
-        <Layout.Content style={{ margin: input.viewport.contentInset, isolation: 'isolate' }}>
-          {isBreadcrumbInHeader ? null : <WorkspaceBreadcrumb rows={input.view.nav} />}
-          <Outlet context={input.view} />
-        </Layout.Content>
-      </Layout>
+      <LineDetailNavigationProvider>
+        <Layout style={{ background: bg.page }}>
+          <ShellTop
+            onSearch={input.onSearch}
+            contentInset={input.viewport.contentInset}
+            menuButton={menuButtonOf(input)}
+            startContent={isBreadcrumbInHeader ? <WorkspaceBreadcrumb rows={input.view.nav} inline /> : null}
+          />
+          <Layout.Content style={{ margin: input.viewport.contentInset, isolation: 'isolate' }}>
+            {isBreadcrumbInHeader ? null : <WorkspaceBreadcrumb rows={input.view.nav} />}
+            <Outlet context={input.view} />
+          </Layout.Content>
+        </Layout>
+      </LineDetailNavigationProvider>
     </>
   );
 }

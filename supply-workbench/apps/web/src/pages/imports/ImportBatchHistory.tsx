@@ -1,5 +1,5 @@
 import { ProcurementCutoff } from '../../shared/ui/procurement-cutoff.js';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { Alert, Button, Empty, Flex, Form, Select, Skeleton, Typography } from 'antd';
 import { ImportBatchListItemSchema, listResponseSchema, type ImportBatchListItem } from '@sw/contracts';
@@ -67,6 +67,7 @@ function HistoryResults(props: {
 }) {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const results = useRef<HTMLElement>(null);
   useDetailReturnFocus(load.kind === 'ready' && load.query === props.query);
   useEffect(() => {
     const controller = new AbortController();
@@ -78,31 +79,41 @@ function HistoryResults(props: {
     return () => controller.abort();
   }, [props.query, attempt]);
   const isLoading = load.kind === 'loading' || load.query !== props.query;
+  const recoverPage = (next: number) => {
+    results.current?.focus({ preventScroll: true });
+    props.onPage(next);
+  };
   return (
     <>
-      <div aria-busy={isLoading} style={{ ...surfaceStyle(), padding: space[2] }}>
-        {isLoading ? <Skeleton active paragraph={{ rows: 2 }} /> : <HistoryRows load={load} historySearch={props.historySearch} onRetry={() => {
+      <section ref={results} tabIndex={-1} aria-label="导入批次历史结果" aria-busy={isLoading} style={{ ...surfaceStyle(), padding: space[2] }}>
+        {isLoading ? <Skeleton active paragraph={{ rows: 2 }} /> : <HistoryRows load={load} historySearch={props.historySearch} page={props.page} onPage={recoverPage} onRetry={() => {
           setLoad({ kind: 'loading' });
           setAttempt((current) => current + 1);
         }} />}
-      </div>
+      </section>
       <ImportPagination label="导入批次历史分页" page={props.page} pageSize={PAGE_SIZE} total={load.kind === 'ready' ? load.total : 0} onChange={props.onPage} />
     </>
   );
 }
 
-function HistoryRows({ load, historySearch, onRetry }: {
+function HistoryRows({ load, historySearch, page, onPage, onRetry }: {
   readonly load: Exclude<Load, { readonly kind: 'loading' }>;
   readonly historySearch: string;
+  readonly page: number;
+  readonly onPage: (page: number) => void;
   readonly onRetry: () => void;
 }) {
   if (load.kind === 'failed') return (
     <Alert type="error" title="导入批次历史没有读出来。" action={<Button onClick={onRetry}>重试</Button>} />
   );
+  const recoveryPage = Math.max(1, Math.min(page - 1, Math.ceil(load.total / PAGE_SIZE)));
   return (
     <>
       <Typography.Text role="status" type="secondary" style={{ fontSize: fontSize.meta }}>共 {load.total} 个批次</Typography.Text>
-      {load.items.length === 0 ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有符合条件的导入批次。" />
+      {load.items.length === 0 ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
+        description={load.total === 0 ? '没有符合条件的导入批次。' : '当前页没有导入批次。'}>
+        {page > 1 ? <Button onClick={() => onPage(recoveryPage)}>返回第 {recoveryPage} 页</Button> : null}
+      </Empty>
         : load.items.map((item) => <HistoryRow key={item.id} item={item} historySearch={historySearch} />)}
     </>
   );

@@ -174,7 +174,7 @@ function DevelopmentNodeLane({ status, nodes, open, drag, isSaving, changeStatus
     </div>}>
     {nodes.length === 0 ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} className="development-empty" description="暂无节点" />
       : nodes.map((view) => <DevelopmentNodeRow key={view.node.id} view={view} open={open}
-        boardCard={true} isDragged={view.node.id === dragged?.node.id}
+        isDragged={view.node.id === dragged?.node.id}
         actions={!view.project.canManage ? undefined : <NodeStatusActions view={view} isSaving={isSaving}
           changeStatus={(next, trigger) => void changeStatus({ view, status: next, trigger })}
           startDrag={(event) => drag.start(event, view)} endDrag={drag.end} />} />)}
@@ -254,24 +254,26 @@ export function DevelopmentNodeTimeline({ nodes, open, showProject = false, coor
   }))} />;
 }
 
-function DevelopmentNodeRow({ view, open, showProject = false, showStart = false, actions, boardCard = false, isDragged, coordinationDate }: {
+function DevelopmentNodeRow({ view, open, showProject = false, showStart = false, actions, isDragged, coordinationDate }: {
   readonly view: DevelopmentNodeView;
   readonly open: OpenDevelopmentNode;
   readonly showProject?: boolean;
   readonly showStart?: boolean;
   readonly actions?: ReactNode;
-  readonly boardCard?: boolean;
   readonly isDragged?: boolean;
   readonly coordinationDate?: LocalDate | undefined;
 }): ReactNode {
   const { node, project } = view;
   const item = coordinationDate === undefined ? null : developmentNodeCoordination({ node, today: coordinationDate });
   const trigger = developmentNodeTrigger(view);
+  const statusId = `${trigger}-status-label`;
   return <section className="development-node-row" data-dragged={isDragged || undefined}>
     <Flex align="center" wrap gap={space[1]} className="development-node-title">
-      <Button type="link" id={trigger} aria-haspopup="dialog" className="development-node-open"
+      <Button type="link" id={trigger} aria-haspopup="dialog" aria-describedby={statusId} className="development-node-open"
         onClick={() => open({ kind: 'development', project, node }, trigger)}>{node.title}</Button>
-      {item === null ? boardCard ? null : <WorkItemStatusTag status={node.status} /> : <DevelopmentCoordinationTag item={item} />}
+      <span id={statusId} className="development-node-status">
+        {item === null ? <WorkItemStatusTag status={node.status} /> : <DevelopmentCoordinationTag item={item} />}
+      </span>
     </Flex>
     {coordinationDate === undefined ? <DevelopmentTimelineFacts {...{ view, showProject, showStart }} /> : <>
       {showProject ? <Typography.Text type="secondary">{project.title}</Typography.Text> : null}

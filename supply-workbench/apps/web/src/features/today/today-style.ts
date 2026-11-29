@@ -67,6 +67,10 @@ const todayRowInteractionCss = `
   `;
 
 const todayWorkspaceCss = `
+    .today-batch-progress { margin-block: ${medium}px; padding: var(--sw-card-inset, ${medium}px); }
+    .today-batch-progress > h3.ant-typography {
+      font-size: ${fontSize.section}px; margin: 0; margin-block-end: ${small}px; padding-block-end: ${small}px; border-block-end: 1px solid ${border};
+    }
     .today-workspace-screen {
       container: today-workspace / inline-size;
       inline-size: 100%;
@@ -186,7 +190,7 @@ const todayWorkspaceCss = `
     }
     @container today-action (max-width: 26rem) {
       .today-action-main > .today-touch:not(.today-toolbar), .today-action-view-inset { padding-block: 0; }
-      .today-action-main > .today-touch:not(.today-toolbar) .ant-btn { min-block-size: 44px; }
+      .today-action-controls > .today-touch:not(.today-toolbar) .ant-btn { min-block-size: 44px; }
       .today-toolbar { column-gap: ${tiny}px; }
       .today-toolbar-context, .today-toolbar-main { gap: ${tiny}px; }
       .today-toolbar-compact { display: inline-flex; padding-inline: ${tiny}px; min-block-size: 44px; min-inline-size: 44px; }
@@ -200,14 +204,14 @@ const todayWorkspaceCss = `
     }
 
     @container today-workspace (max-width: 22rem) {
-      .today-procurement-summary { --metric-padding: ${tiny}px ${small}px; --metric-height: 46px; }
-      .today-procurement-summary .today-metric-layout { gap: ${tiny}px; }
-      .today-procurement-summary .today-metric-content {
-        grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+      .today-procurement-summary { --metric-padding: ${small}px; --metric-height: 62px; }
+      .today-procurement-summary .today-metric-layout {
+        display: grid; grid-template-columns: auto minmax(0, 1fr); gap: ${tiny}px;
       }
+      .today-procurement-summary .today-metric-content { display: contents; }
       .today-procurement-summary .today-metric-icon { inline-size: 22px; block-size: 22px; font-size: ${fontSize.meta}px; }
       .today-procurement-summary .today-metric-affordance { display: none; }
-      .today-procurement-summary .today-metric-value { font-size: ${fontSize.page}px; }
+      .today-procurement-summary .today-metric-value { grid-column: 1 / -1; font-size: ${fontSize.page}px; }
     }
   `;
 

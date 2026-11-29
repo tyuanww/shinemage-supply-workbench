@@ -1,6 +1,6 @@
 import { Button, Drawer, Layout } from 'antd';
 import { CloseOutlined, MenuFoldOutlined, MenuUnfoldOutlined, SearchOutlined } from '@ant-design/icons';
-import type { CSSProperties, ReactNode } from 'react';
+import { useRef, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router';
 import { shellLayer, type NavRow, type ShellChrome, type ShellView } from '../features/shell/index.js';
 import { searchShortcutHint } from '../shared/hooks/shortcuts.js';
@@ -95,9 +95,7 @@ export function ShellSidebar({ chrome, nav, account, onToggle, onClose }: {
   const navigation = useSidebarNavigation(nav);
   if (chrome.kind === 'drawer') {
     return (
-      <NavigationDrawer isOpen={chrome.isOpen} onClose={onClose} footer={
-        <AccountMenu account={account} variant="drawer" onNavigate={onClose} />
-      }>
+      <NavigationDrawer isOpen={chrome.isOpen} onClose={onClose} account={account}>
         <ShellNavigation navigation={navigation} isCollapsed={false} onNavigate={onClose} />
       </NavigationDrawer>
     );
@@ -126,12 +124,13 @@ export function ShellSidebar({ chrome, nav, account, onToggle, onClose }: {
   );
 }
 
-function NavigationDrawer({ isOpen, onClose, children, footer }: {
+function NavigationDrawer({ isOpen, onClose, children, account }: {
   readonly isOpen: boolean;
   readonly onClose: () => void;
   readonly children: ReactNode;
-  readonly footer: ReactNode;
+  readonly account: ShellView['account'];
 }) {
+  const drawerStart = useRef<HTMLButtonElement>(null);
   return (
     <Drawer
       {...drawerFrame({ width: navWidth })}
@@ -140,8 +139,10 @@ function NavigationDrawer({ isOpen, onClose, children, footer }: {
       closable={false}
       forceRender
       title="导航"
-      extra={<DrawerCloseButton onClose={onClose} />}
-      footer={<div className="shell-sider-footer">{footer}</div>}
+      extra={<DrawerCloseButton onClose={onClose} buttonRef={drawerStart} />}
+      footer={<div className="shell-sider-footer">
+        <AccountMenu account={account} variant="drawer" onNavigate={onClose} drawerStart={drawerStart} />
+      </div>}
       styles={drawerChromeStyles()}
     >
       <BrandLink variant="full" onNavigate={onClose} />
@@ -206,9 +207,12 @@ function HeaderStart(input: {
   return <div style={{ minWidth: 0, overflow: 'hidden' }}>{input.startContent}</div>;
 }
 
-function DrawerCloseButton({ onClose }: { readonly onClose: () => void }) {
+function DrawerCloseButton({ onClose, buttonRef }: {
+  readonly onClose: () => void;
+  readonly buttonRef: RefObject<HTMLButtonElement | null>;
+}) {
   return (
-    <Button type="text" htmlType="button" className="shell-nav-close" aria-label="关闭导航" onClick={onClose}>
+    <Button ref={buttonRef} type="text" htmlType="button" className="shell-nav-close" aria-label="关闭导航" onClick={onClose}>
       <CloseOutlined aria-hidden="true" />
     </Button>
   );

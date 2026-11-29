@@ -322,7 +322,6 @@ button.ant-btn:not(:disabled):is(.shell-nav-item, .shell-nav-back, .shell-nav-cl
 .shell-sider-footer {
   flex: none;
   padding: 8px;
-  border-block-start: 1px solid var(--shell-nav-border);
 }
 
 .shell-sider[data-collapsed='true'] :is(.shell-nav-root-label, .shell-nav-copy) {
