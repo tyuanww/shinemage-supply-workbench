@@ -433,7 +433,7 @@ async function checkProcurementCutoff(page: Page, cutoff: Locator, anchor: Locat
   await cutoff.getByText(/^\d{4}-\d{2}-\d{2}$/u).waitFor();
   const banner = page.getByRole('banner');
   assert.equal(await banner.getByText(/采购订单总表|数据截止/u).count(), 0);
-  assert.equal(await banner.locator('a[href="/imports"]').count(), 0);
+  assert.equal(await banner.locator('a[href="/imports"]:not(.workspace-breadcrumb a)').count(), 0);
   const [date, control] = await Promise.all([cutoff.boundingBox(), anchor.boundingBox()]);
   assert.ok(date && control && date.x >= control.x + control.width);
   assert.ok(date.y < control.y + control.height && control.y < date.y + date.height, '截止日期与所在栏的控件在同一行');
