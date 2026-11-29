@@ -36,7 +36,7 @@ export function DashboardChrome(props: {
 }) {
   const { query, onSearch } = props;
   return (
-    <search className="dashboard-filters" aria-label="看板筛选">
+    <search className="dashboard-filters" aria-label="看板筛选" data-view={query.view}>
       {query.view === 'stuck' ? null : <>
         <PeriodChips query={query} onSearch={onSearch} />
         <PeriodPicker query={query} onSearch={onSearch} />

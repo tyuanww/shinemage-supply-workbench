@@ -261,36 +261,7 @@ async function checkPageStories({ buyer, manager }: { readonly buyer: Page; read
   await buyer.goto(opened.href);
   await buyer.getByRole('heading', { name: '这个角色看不到这页。', exact: true }).waitFor();
 
-  const sidebar = sidebarNavigation(manager);
-  const suppliers = await sidebarLink(sidebar, '管理看板', '供应商表现');
-  await suppliers.click();
-  assert.equal(new URL(manager.url()).searchParams.get('from'), '2025-01-01');
-  assert.equal(new URL(manager.url()).searchParams.get('lane'), 'finished');
-  const supplier = manager.getByRole('button', { name: '合成催货甲厂', exact: true });
-  await supplier.click();
-  const supplierDetails = manager.getByRole('dialog', { name: '合成催货甲厂 · 期间样本', exact: true });
-  await supplierDetails.getByRole('columnheader', { name: '最后实收日', exact: true }).waitFor();
-  assert.equal(new URL(manager.url()).searchParams.get('view'), 'suppliers');
-  await manager.keyboard.press('Escape');
-  await supplierDetails.waitFor({ state: 'hidden' });
-  const workload = await sidebarLink(sidebar, '管理看板', '采购负荷');
-  await workload.click();
-  const workloadHeading = manager.getByRole('heading', { name: '采购负荷', level: 1, exact: true });
-  await workloadHeading.waitFor();
-  const risk = await sidebarLink(sidebar, '管理看板', '排期任务进度');
-  await risk.click();
-  await manager.getByRole('heading', { name: '排期任务进度', level: 1, exact: true }).waitFor();
-  await risk.and(sidebar.locator('[aria-current="page"]')).waitFor();
-  assertDashboardPeriod(manager, stuckUrl);
-  await workload.click();
-  await workloadHeading.waitFor();
-  assertDashboardPeriod(manager, stuckUrl);
-  await manager.goBack();
-  await risk.and(sidebar.locator('[aria-current="page"]')).waitFor();
-  assertDashboardPeriod(manager, stuckUrl);
-  await manager.goForward();
-  await workload.and(sidebar.locator('[aria-current="page"]')).waitFor();
-  assertDashboardPeriod(manager, stuckUrl);
+  await checkDashboardAnalyses(manager, stuckUrl);
   await manager.setViewportSize({ width: 320, height: 780 });
   await manager.goto(stuckUrl.href);
   const firstStuck = manager.getByRole('button', { name: /^查看卡点明细/u }).first();
@@ -317,6 +288,47 @@ async function checkPageStories({ buyer, manager }: { readonly buyer: Page; read
   await list.getByText('原批次已不在当前卡点清单，原筛选已保留。', { exact: true }).waitFor();
   await list.and(manager.locator(':focus')).waitFor();
   return { legacyDevelopment: true, scope: 'dafuyan', hiddenPageBanner: true, localDetails: ['卡点', '供应商表现'], dashboardHistoryFilters: true, focusedStuckBatch: true, phoneWidth: 320 };
+}
+
+async function checkDashboardAnalyses(manager: Page, stuckUrl: URL): Promise<void> {
+  const sidebar = sidebarNavigation(manager);
+  const dashboardEntry = sidebar.getByRole('link', { name: '管理看板', exact: true, current: 'page' });
+  await dashboardEntry.waitFor();
+  const navigation = manager.getByRole('navigation', { name: '管理看板视图' });
+  const suppliers = navigation.getByRole('link', { name: '供应商表现', exact: true });
+  await suppliers.click();
+  await navigation.getByRole('link', { name: '供应商表现', exact: true, current: 'page' }).waitFor();
+  assertDashboardPeriod(manager, stuckUrl);
+  const supplier = manager.getByRole('button', { name: '合成催货甲厂', exact: true });
+  await supplier.click();
+  const supplierDetails = manager.getByRole('dialog', { name: '合成催货甲厂 · 期间样本', exact: true });
+  await supplierDetails.getByRole('columnheader', { name: '最后实收日', exact: true }).waitFor();
+  assert.equal(new URL(manager.url()).searchParams.get('view'), 'suppliers');
+  await manager.keyboard.press('Escape');
+  await supplierDetails.waitFor({ state: 'hidden' });
+  const workload = navigation.getByRole('link', { name: '采购负荷', exact: true });
+  await workload.click();
+  const workloadHeading = manager.getByRole('heading', { name: '采购负荷', level: 1, exact: true });
+  await workloadHeading.waitFor();
+  assertDashboardPeriod(manager, stuckUrl);
+  await navigation.getByRole('link', { name: '协调总览', exact: true }).click();
+  const risk = manager.getByRole('link', { name: '查看排期', exact: true });
+  await risk.waitFor();
+  const overview = manager.url();
+  await risk.click();
+  const riskHeading = manager.getByRole('heading', { name: '排期任务进度', level: 1, exact: true });
+  await riskHeading.waitFor();
+  await dashboardEntry.waitFor();
+  const allLaneSchedule = new URL(stuckUrl);
+  allLaneSchedule.searchParams.delete('lane');
+  assertDashboardPeriod(manager, allLaneSchedule);
+  await manager.goBack();
+  await manager.waitForURL(overview);
+  await risk.and(manager.locator(':focus')).waitFor();
+  assertDashboardPeriod(manager, stuckUrl);
+  await manager.goForward();
+  await riskHeading.waitFor();
+  assertDashboardPeriod(manager, allLaneSchedule);
 }
 
 function assertDashboardPeriod(page: Page, expected: URL): void {
@@ -407,22 +419,20 @@ async function checkManagementNavigation({ manager, lead, buyer, reviewer }: {
 }) {
   const dashboard = new URL('/dashboard', origin).href;
   const retired = ['/dashboard?view=meeting&store=dafuyan&weekStart=2026-11-23#previous', '/reports?weekStart=2026-11-23#history'] as const;
-  const modules = ['卡点', '供应商表现', '采购负荷', '排期任务进度'];
-  await lead.getByRole('heading', { name: '卡点', exact: true }).waitFor();
+  const modules = ['协调总览', '供应商表现', '采购负荷'];
+  await lead.getByRole('heading', { name: '协调总览', exact: true }).waitFor();
   for (const path of retired) {
     await manager.goto(new URL(path, origin).href);
     await manager.waitForURL(dashboard);
-    await manager.getByRole('heading', { name: '卡点', exact: true }).waitFor();
-    const sidebar = sidebarNavigation(manager);
-    await sidebar.getByRole('link', { name: '卡点', exact: true }).and(sidebar.locator('[aria-current="page"]')).waitFor();
-    assert.deepEqual(await sidebar.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('aria-label'))), modules);
+    await manager.getByRole('heading', { name: '协调总览', exact: true }).waitFor();
+    await assertManagementEntry(sidebarNavigation(manager));
+    await assertDashboardViews(manager, modules);
   }
   await lead.setViewportSize({ width: 320, height: 780 });
   await lead.getByRole('button', { name: '打开菜单', exact: true }).click();
-  const menu = sidebarNavigation(lead.getByRole('dialog', { name: '导航', exact: true }));
-  await menu.getByRole('link', { name: '卡点', exact: true }).and(menu.locator('[aria-current="page"]')).waitFor();
-  assert.deepEqual(await menu.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('aria-label'))), modules);
+  await assertManagementEntry(sidebarNavigation(lead.getByRole('dialog', { name: '导航', exact: true })));
   await lead.keyboard.press('Escape');
+  await assertDashboardViews(lead, modules);
 
   for (const [page, path] of [[buyer, retired[0]], [reviewer, retired[1]]] as const) {
     const denied = new URL(path, origin).href;
@@ -431,6 +441,16 @@ async function checkManagementNavigation({ manager, lead, buyer, reviewer }: {
     assert.equal(page.url(), denied);
   }
   return { manager: ['/home', '/dashboard'], leadHome: '/dashboard', modules, retired, phoneWidth: 320 };
+}
+
+async function assertManagementEntry(menu: Locator): Promise<void> {
+  await menu.getByRole('link', { name: '管理看板', exact: true, current: 'page' }).waitFor();
+  assert.equal(await menu.getByRole('button', { name: '管理看板', exact: true }).count(), 0);
+}
+
+async function assertDashboardViews(page: Page, expected: readonly string[]): Promise<void> {
+  const links = page.getByRole('navigation', { name: '管理看板视图' }).getByRole('link');
+  assert.deepEqual(await links.allTextContents(), expected);
 }
 
 async function checkHistoricalReport({ lead, buyer, reviewer, reportPath }: {

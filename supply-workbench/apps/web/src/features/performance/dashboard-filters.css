@@ -93,6 +93,19 @@
 }
 
 @media (max-width: 767px) {
+  .dashboard-filters[data-view="stuck"] .dashboard-filters__choices {
+    position: relative;
+    padding-inline-start: 2.25rem;
+  }
+
+  .dashboard-filters[data-view="stuck"] .dashboard-filters__choices legend {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 0;
+    margin: 0;
+    translate: 0 -50%;
+  }
+
   .dashboard-filters select,
   .dashboard-filters__segments span {
     min-block-size: 2.75rem;
