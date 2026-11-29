@@ -9,9 +9,10 @@
   align-items: start;
 }
 
-.development-node-lane.ant-card {
+.development-node-board .development-node-lane.ant-card {
   min-inline-size: 0;
   background: var(--ant-color-bg-layout);
+  box-shadow: none;
 }
 
 .development-node-lane > .ant-card-head {
@@ -48,10 +49,11 @@
 .development-node-lane .development-node-row {
   display: grid;
   gap: 8px;
-  padding: 8px;
-  border: 1px solid var(--ant-color-border-secondary);
-  border-radius: var(--ant-border-radius);
-  background: var(--ant-color-bg-container);
+  padding-inline: 8px;
+  border: 1px solid var(--sw-card-border);
+  border-radius: var(--sw-card-radius);
+  background: var(--sw-card-background);
+  box-shadow: var(--sw-card-shadow);
 }
 .development-node-lane .development-node-open.ant-btn {
   font-weight: 600;

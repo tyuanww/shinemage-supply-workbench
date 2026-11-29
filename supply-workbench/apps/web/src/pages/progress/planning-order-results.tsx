@@ -21,7 +21,7 @@ export function PlanningOrderMatches({ rows, onOpen, selectedRow, detail, page, 
   if (rows.length === 0) return null;
   const size = 8;
   const current = Math.min(page, Math.ceil(rows.length / size));
-  return <section className="planning-order-matches" aria-label="匹配成品订单">
+  return <section className="workbench-surface planning-order-matches" aria-label="匹配成品订单">
     <Typography.Text strong>匹配成品订单 {rows.length} 条</Typography.Text>
     {rows.slice((current - 1) * size, current * size).map((row) => {
       return <PlanningOrderResult key={row.id} {...{ row, onOpen, selectedRow }}

@@ -6,17 +6,16 @@
 
 .weekly-delivery-card.ant-btn {
   position: relative;
-  display: grid;
-  justify-content: stretch;
-  align-content: start;
+  display: flex;
+  justify-content: start;
+  align-items: center;
   gap: 8px;
   min-inline-size: 0;
   min-block-size: 64px;
   block-size: auto;
-  padding: 12px 16px;
+  padding: 12px var(--sw-card-inset, 16px);
   border-color: var(--ant-color-border-secondary);
-  border-radius: var(--ant-border-radius-lg);
-  box-shadow: none;
+  box-shadow: var(--sw-card-shadow);
   white-space: normal;
   text-align: start;
 }
@@ -29,17 +28,16 @@
   outline: 2px solid var(--ant-color-primary);
   outline-offset: 2px;
 }
+.weekly-delivery-copy { display: grid; gap: 4px; min-inline-size: 0; }
 .weekly-delivery-label { color: var(--ant-color-text-secondary); font-size: 12px; }
-.weekly-delivery-selected { position: absolute; inset-inline-end: 8px; inset-block-end: 8px; font-size: 12px; }
-.weekly-delivery-value { font-size: 24px; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.weekly-delivery-selected { position: absolute; inset-inline-end: 8px; inset-block-start: 8px; font-size: 12px; }
+.weekly-delivery-value { color: var(--ant-color-text); font-size: 24px; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .weekly-delivery-unit { margin-inline-start: 4px; color: var(--ant-color-text-secondary); font-size: 12px; font-weight: 400; }
 .planning-metric-icon {
-  position: absolute; inset-block-start: 12px; inset-inline-end: 12px;
-  display: grid; place-items: center; inline-size: 30px; block-size: 30px;
-  border-radius: var(--ant-border-radius-sm);
+  display: grid; place-items: center; flex: none; inline-size: 36px; block-size: 36px;
+  border-radius: 6px;
   background: var(--ant-color-primary-bg); color: var(--ant-color-primary-active);
 }
-.weekly-delivery-card:has(.planning-metric-icon) .weekly-delivery-label { padding-inline-end: 34px; }
 
 .weekly-batch-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
 .weekly-batch-actions .ant-tag { margin-inline-end: 0; max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere; }
@@ -90,15 +88,15 @@
 }
 
 @media (max-width: 479px) {
-  .weekly-delivery-card.ant-btn { padding: 8px; }
-  .weekly-delivery-card:has(.planning-metric-icon) .weekly-delivery-label { padding-inline-end: 0; }
-  .planning-metric-icon { display: none; }
+  .weekly-delivery-card.ant-btn { align-items: start; flex-direction: column; gap: 4px; padding: 8px; }
+  .planning-metric-icon { inline-size: 24px; block-size: 24px; }
 }
 
 @media (max-width: 767px) {
   .planning-list-row.weekly-batch-row.ant-btn {
     width: calc(100% - 16px); margin: 8px; border: 1px solid var(--ant-color-border-secondary);
-    border-radius: var(--ant-border-radius); background: var(--ant-color-bg-container);
+    border-radius: 8px; background: var(--ant-color-bg-container);
+    box-shadow: var(--sw-card-shadow);
   }
   .planning-list-row.weekly-batch-row.ant-btn[data-selected=true] {
     border-color: var(--ant-color-primary-border); background: var(--ant-color-primary-bg);

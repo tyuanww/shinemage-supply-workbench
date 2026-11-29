@@ -28,7 +28,7 @@ export function DevelopmentProjectFollowUps({ entries, projectPath }: {
   readonly projectPath: (id: string) => { readonly search: string };
 }) {
   if (entries.length === 0) return null;
-  return <section className="development-project-followups" aria-label="项目级跟进">
+  return <section className="workbench-surface development-project-followups" aria-label="项目级跟进">
     <Typography.Title level={3}>项目级跟进</Typography.Title>
     <ul className="development-projects-without-rows">
       {entries.map(({ project, item }) => <li key={project.id}>

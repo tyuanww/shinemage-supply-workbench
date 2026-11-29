@@ -62,14 +62,9 @@
 .development-project-banner h2.ant-typography { margin: 0; overflow-wrap: anywhere; }
 .development-project-banner h2.ant-typography { font-size: 20px; }
 .development-project-banner-identity > div { display: grid; gap: 4px; min-inline-size: 0; overflow-wrap: anywhere; }
-.development-project-followups {
-  background: var(--ant-color-bg-container);
-  border: 1px solid var(--ant-color-border-secondary);
-  border-radius: var(--ant-border-radius-lg);
-}
 .development-project-followups h3.ant-typography {
-  margin: 0;
-  padding: 8px 12px;
+  margin: 0 var(--sw-card-inset, 16px);
+  padding-block: 12px;
   border-block-end: 1px solid var(--ant-color-border-secondary);
   font-size: 14px;
 }

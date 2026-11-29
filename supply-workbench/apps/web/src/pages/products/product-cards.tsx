@@ -1,5 +1,5 @@
 import { PictureOutlined } from '@ant-design/icons';
-import { Card, Flex, Tag, Typography } from 'antd';
+import { Flex, Tag, Typography } from 'antd';
 import { useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
@@ -58,19 +58,24 @@ function CatalogCard({ item, exactBarcode }: { readonly item: ProductCard; reado
   ) : undefined;
   return (
     <CatalogProductLink id={item.id} style={cardLinkStyle()}>
-      <Card className="dossier-card" size="small" hoverable cover={cover}>
-        <ProductVariantTag isChannelVariant={item.isChannelVariant} />
-        <Typography.Title level={2}>{item.skuName}</Typography.Title>
-        <ProductBarcode item={item} exactBarcode={exactBarcode} />
-        <div className="dossier-filing">
-          <div>备案名 {filingText(item.filingName)}</div>
-          <div>备案编号 {filingText(item.filingNo)}</div>
+      <article className="workbench-surface dossier-card">
+        {cover}
+        <div className="dossier-card-content">
+          <header className="dossier-card-heading">
+            <Typography.Title level={2}>{item.skuName}</Typography.Title>
+            <ProductVariantTag isChannelVariant={item.isChannelVariant} />
+          </header>
+          <ProductBarcode item={item} exactBarcode={exactBarcode} />
+          <div className="dossier-filing">
+            <div>备案名 {filingText(item.filingName)}</div>
+            <div>备案编号 {filingText(item.filingNo)}</div>
+          </div>
+          <dl className="dossier-package"><div><dt>净含量</dt><dd>{item.netContent ?? '—'}</dd></div>
+            <div><dt>箱规</dt><dd>{item.casePack ?? '—'}</dd></div>
+            <div><dt>负责人</dt><dd>{item.ownerName ?? '未指定'}</dd></div></dl>
+          {!hasImage && <CoverPlaceholder item={item} />}
         </div>
-        <dl className="dossier-package"><div><dt>净含量</dt><dd>{item.netContent ?? '—'}</dd></div>
-          <div><dt>箱规</dt><dd>{item.casePack ?? '—'}</dd></div>
-          <div><dt>负责人</dt><dd>{item.ownerName ?? '未指定'}</dd></div></dl>
-        {!hasImage && <CoverPlaceholder item={item} />}
-      </Card>
+      </article>
     </CatalogProductLink>
   );
 }
