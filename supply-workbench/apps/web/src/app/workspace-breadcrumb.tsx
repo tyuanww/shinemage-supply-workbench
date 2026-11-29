@@ -1,4 +1,3 @@
-import { Breadcrumb } from 'antd';
 import { useLayoutEffect, useRef, type MouseEvent } from 'react';
 import { createPath, Link, matchPath, useLocation, type Location } from 'react-router';
 import { isScheduleRiskAddress } from '../features/progress/index.js';
@@ -11,15 +10,13 @@ import { productSection } from '../pages/products/product-section.js';
 import { settingsSection } from '../pages/settings/settings-section.js';
 import { useActorRoles, useCan } from '../shared/actor.js';
 import { writeUrlState } from '../shared/hooks/url-state.js';
-import { space } from '../theme/tokens.js';
 import { destinationHref, navigationSelection, parentDestinationHref, type NavSelection } from './navigation-destinations.js';
 import { PAGE_MANIFEST, type PageManifestEntry } from './page-manifest.js';
 import './workspace-breadcrumb.css';
 
 type Target = { readonly to: string; readonly state?: unknown; readonly restoreSourceFocus?: boolean };
 type Candidate = { readonly label: string; readonly target?: Target };
-type Crumb = { readonly kind: 'current' | 'label'; readonly label: string }
-  | { readonly kind: 'link'; readonly label: string; readonly target: Target };
+type Crumb = { readonly label: string; readonly target: Target; readonly isCurrent: boolean };
 type Access = { readonly roles: ReturnType<typeof useActorRoles>; readonly canSeeRisk: boolean };
 type TrailContext = { readonly page: PageManifestEntry; readonly location: Location<unknown>; readonly access: Access };
 
@@ -28,22 +25,27 @@ export function WorkspaceBreadcrumb({ rows, inline = false }: { readonly rows: r
   const roles = useActorRoles();
   const canSeeRisk = useCan('dashboard.read');
   const { current, onLinkClick } = useBreadcrumbFocus(location.key);
-  const trail = breadcrumbTrail({ rows, location, access: { roles, canSeeRisk } });
+  const address = { to: createPath(location), state: location.state };
+  const trail = breadcrumbTrail({ rows, location, address, access: { roles, canSeeRisk } });
   if (trail.length === 0) return null;
 
-  const items = trail.map((crumb) => ({
-    key: crumb.label,
-    title: crumb.kind === 'current' ? <span ref={current} tabIndex={-1} aria-current="page">{crumb.label}</span>
-      : crumb.kind === 'link' ? <Link to={crumb.target.to} state={crumb.target.state} onClick={(event) => onLinkClick(event, crumb.target)}>{crumb.label}</Link>
-      : crumb.label,
-  }));
-  return <Breadcrumb aria-label="当前位置" className="workspace-breadcrumb" items={items} style={inline
-    ? { minWidth: 0, lineHeight: '20px' }
-    : { marginBottom: space[3] }} />;
+  return <nav aria-label="当前位置" className="workspace-breadcrumb" data-inline={inline}>
+    <ol>{trail.map(({ label, target, isCurrent }) => {
+      const isHere = target.to === address.to;
+      return <li key={label}>
+        <Link to={target.to} state={isHere ? address.state : target.state}
+          replace={isHere} preventScrollReset={isHere} ref={isCurrent ? current : undefined}
+          aria-current={isCurrent ? 'page' : undefined}
+          onClick={(event) => { if (!isCurrent) onLinkClick(event, target); }}>
+          {label}
+        </Link>
+      </li>;
+    })}</ol>
+  </nav>;
 }
 
 function useBreadcrumbFocus(key: string) {
-  const current = useRef<HTMLSpanElement>(null);
+  const current = useRef<HTMLAnchorElement>(null);
   const pending = useRef<{ key: string; link: HTMLAnchorElement; restoreSourceFocus: boolean } | null>(null);
   useLayoutEffect(() => {
     const click = pending.current;
@@ -64,20 +66,19 @@ function useBreadcrumbFocus(key: string) {
   };
 }
 
-function breadcrumbTrail({ rows, location, access }: {
-  readonly rows: readonly NavRow[]; readonly location: Location<unknown>; readonly access: Access;
+function breadcrumbTrail({ rows, location, address, access }: {
+  readonly rows: readonly NavRow[]; readonly location: Location<unknown>; readonly address: Target; readonly access: Access;
 }): readonly Crumb[] {
   const page = openPage(location, access);
   if (page === undefined) return [];
-  const { pathname, search } = location;
-  const params = new URLSearchParams(search);
+  const params = new URLSearchParams(location.search);
   const labels = pageLabels(page, params);
   const context = { page, location, access };
   const candidates = navigationCrumbs({ active: navigationSelection(rows, location), hasPageLabels: labels.length > 0, context });
   const detail = detailTarget({ page, location, params });
   candidates.push(...labels.map((label, index) => index === 0 && detail !== undefined ? { label, target: detail } : { label }));
   const current = candidates.pop();
-  return current === undefined ? [] : toCrumbs({ candidates, current: current.label, currentAddress: pathname + search, access });
+  return current === undefined ? [] : toCrumbs({ candidates, current: current.label, address, access });
 }
 
 function navigationCrumbs({ active, hasPageLabels, context }: {
@@ -92,21 +93,18 @@ function navigationCrumbs({ active, hasPageLabels, context }: {
   return [parent, { label: destination.label, target: parentTarget(context, destinationHref({ row, destination, location })) }];
 }
 
-function toCrumbs({ candidates, current, currentAddress, access }: {
-  readonly candidates: Candidate[]; readonly current: string; readonly currentAddress: string; readonly access: Access;
+function toCrumbs({ candidates, current, address, access }: {
+  readonly candidates: Candidate[]; readonly current: string; readonly address: Target; readonly access: Access;
 }): readonly Crumb[] {
-  const used = new Set([addressKey(currentAddress)]);
+  const used = new Set([current]);
   const ancestors: Crumb[] = [];
   for (const { label, target } of candidates.reverse()) {
-    if (label === current || ancestors.some((crumb) => crumb.label === label)) continue;
-    if (target === undefined || used.has(addressKey(target.to)) || openPage(splitAddress(target.to), access) === undefined) {
-      ancestors.push({ kind: 'label', label });
-    } else {
-      used.add(addressKey(target.to));
-      ancestors.push({ kind: 'link', label, target });
-    }
+    const destination = target ?? address;
+    if (used.has(label) || openPage(splitAddress(destination.to), access) === undefined) continue;
+    used.add(label);
+    ancestors.push({ label, target: destination, isCurrent: false });
   }
-  return [...ancestors.reverse(), { kind: 'current', label: current }];
+  return [...ancestors.reverse(), { label: current, target: address, isCurrent: true }];
 }
 
 function pageLabels(page: PageManifestEntry, params: URLSearchParams): readonly string[] {
@@ -159,11 +157,4 @@ function detailTarget({ page, location, params }: {
 function splitAddress(address: string) {
   const { pathname, search } = new URL(address, 'https://workbench.invalid');
   return { pathname, search };
-}
-
-function addressKey(address: string) {
-  const { pathname, search } = splitAddress(address);
-  const params = new URLSearchParams(search);
-  params.sort();
-  return `${pathname.toLowerCase().replace(/\/+$/, '')}?${params}`;
 }

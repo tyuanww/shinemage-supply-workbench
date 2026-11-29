@@ -146,7 +146,7 @@ async function checkActionBoard(page: Page): Promise<void> {
   await page.getByRole('menuitem', { name: /^已约跟进/u }).waitFor({ state: 'hidden' });
   await switchScope.and(page.locator(':focus')).waitFor();
   const breadcrumb = page.getByRole('banner').getByRole('navigation', { name: '当前位置' });
-  assert.deepEqual(await breadcrumb.locator('.ant-breadcrumb-link').allTextContents(), ['今日事项', '个人工作台']);
+  assert.deepEqual(await breadcrumb.getByRole('link').allTextContents(), ['今日事项', '个人工作台']);
   assert.equal(await page.getByText(/^业务日\s+\d{4}-\d{2}-\d{2}$/u).count(), 0);
   await page.getByRole('main').getByText(/^\*数据截止 \d{4}-\d{2}-\d{2}$/u).waitFor();
   const pending = board.getByText('UI-DEMO-003', { exact: false }).first();
@@ -453,7 +453,10 @@ async function checkProductArchive(page: Page, out: string): Promise<void> {
   const stockPanel = page.getByRole('tabpanel', { name: '库存', exact: true });
   await stockPanel.waitFor();
   const breadcrumb = page.getByRole('banner').getByRole('navigation', { name: '当前位置' });
-  assert.deepEqual(await breadcrumb.locator('.ant-breadcrumb-link').allTextContents(), ['产品档案', '产品详情', '库存']);
+  assert.deepEqual(await breadcrumb.getByRole('link').allTextContents(), ['产品档案', '产品详情', '库存']);
+  const stockUrl = page.url();
+  await breadcrumb.getByRole('link', { name: '库存', exact: true }).and(page.locator('[aria-current="page"]')).click();
+  assert.equal(page.url(), stockUrl);
   await stockPanel.getByText(/^共 1 行来源记录/u).waitFor();
   await stockPanel.getByText('320', { exact: true }).waitFor();
   const stock = await page.request.get(new URL('/api/v1/products/ui-demo-cleanser/stock', page.url()).href);

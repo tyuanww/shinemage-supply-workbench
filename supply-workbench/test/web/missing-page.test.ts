@@ -72,6 +72,22 @@ it('激活已聚焦的面包屑链接后，把焦点交给目标页面的当前�
   expect(document.activeElement).toBe(active);
 });
 
+it('点击当前面包屑保留查询、锚点和详情返回筛选', async () => {
+  stubFetch();
+  mount({ pathname: '/products/id', search: '?card=stock', hash: '#stock',
+    state: { catalogSearch: '?q=abc&view=table' } }, ['buyer']);
+  const nav = document.querySelector('nav[aria-label="当前位置"]');
+  const current = nav?.querySelector('a[aria-current="page"]');
+  if (!(current instanceof HTMLAnchorElement)) throw new Error('缺少当前面包屑链接');
+  expect(current.getAttribute('href')).toBe('/products/id?card=stock#stock');
+  await act(() => { current.click(); });
+  expect(document.querySelector('#path')?.getAttribute('data-address')).toBe('/products/id?card=stock#stock');
+  const catalog = nav?.querySelector('a[href="/products?q=abc&view=table"]');
+  if (!(catalog instanceof HTMLAnchorElement)) throw new Error('缺少带筛选的产品档案返回链接');
+  await act(() => { catalog.click(); });
+  expect(document.querySelector('#path')?.getAttribute('data-address')).toBe('/products?q=abc&view=table');
+});
+
 it('未登录未知地址仍进入登录，不显示页面不存在', async () => {
   stubFetch();
   mount('/aaa', undefined);
@@ -95,11 +111,11 @@ it('合法页面和没有权限的页面都不改成页面不存在', () => {
   expect(home).not.toContain('页面不存在');
 });
 
-function mount(pathname: string, roles: readonly Role[] | undefined): void {
+function mount(address: string | { pathname: string; search: string; hash: string; state: unknown }, roles: readonly Role[] | undefined): void {
   const host = document.createElement('div');
   document.body.append(host);
   const created = client().createRoot(host);
-  act(() => { created.render(node(router().MemoryRouter, { initialEntries: [pathname], children: screen(roles) })); });
+  act(() => { created.render(node(router().MemoryRouter, { initialEntries: [address], children: screen(roles) })); });
   root = created;
 }
 
@@ -111,8 +127,9 @@ function screen(roles: readonly Role[] | undefined): ReactNode {
 
 function PathMark(): ReactNode {
   const location = router().useLocation();
-  if (!isRecord(location) || typeof location.pathname !== 'string') throw new Error('没有地址');
-  return node('p', { id: 'path', children: location.pathname });
+  if (!isRecord(location) || typeof location.pathname !== 'string'
+    || typeof location.search !== 'string' || typeof location.hash !== 'string') throw new Error('没有地址');
+  return node('p', { id: 'path', children: location.pathname, 'data-address': location.pathname + location.search + location.hash });
 }
 
 function Jump(): ReactNode {
