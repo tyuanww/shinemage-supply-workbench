@@ -36,6 +36,7 @@
 
 .stuck-metric {
   display: grid;
+  border-color: var(--sw-color-control-border);
   gap: .375rem;
   padding: .75rem;
   font: inherit;
