@@ -137,8 +137,20 @@ it('Excel 新建及编辑只在确认时记一次，阻止、重试和无变化�
     const catalogCommit = () => opened.app.inject({ method: 'POST', url: `${CATALOG_ROUTE}/${created.id}/commit`, headers: { cookie: opened.buyer } });
     const receipt = result(await catalogCommit());
     expect(receipt.status).toBe('committed');
-    const path = `/api/v1/products/${receipt.products[0]?.id}/versions`;
-    expect(await version(opened, `${path}/1`)).toMatchObject({ source: 'excel', actorName: '采购甲', snapshot: { netContent: '12g', images: [{ slot: 'outer' }] } });
+    const path = `/api/v1/products/${encodeURIComponent(receipt.products[0]?.id ?? '')}/versions`;
+    const firstVersion = await version(opened, `${path}/1`);
+    expect(firstVersion).toMatchObject({ source: 'excel', actorName: '采购甲', snapshot: { netContent: '12g', images: [{ slot: 'outer' }] } });
+    const firstImage = encodeURIComponent(firstVersion.snapshot.images[0]?.id ?? '');
+    const imagePath = `${path}/1/images/${firstImage}`;
+    const read = (url: string) => opened.app.inject({ url, headers: { cookie: opened.manager } });
+    const storedImage = await read(imagePath);
+    expect(storedImage.statusCode, storedImage.body).toBe(200);
+    expect(storedImage.rawPayload).toEqual(PNG);
+    expect((await opened.app.inject({ url: imagePath })).statusCode).toBe(401);
+    expect((await read(`${VERSIONS}/1/images/${firstImage}`)).statusCode).toBe(404);
+    expect((await read(`${path}/2/images/${firstImage}`)).statusCode).toBe(404);
+    expect((await read(`${imagePath}/extra`)).statusCode).toBe(404);
+    expect((await read(`${imagePath}%2Fextra`)).statusCode).toBe(404);
     expect(result(await catalogCommit())).toEqual(receipt);
     expect((await history(opened, path)).items).toHaveLength(1);
 
