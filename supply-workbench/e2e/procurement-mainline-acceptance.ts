@@ -784,13 +784,13 @@ async function checkDirectorViewport(page: Page) {
   const lastBrand = shops.getByRole('button', { name: '未分店铺' });
   const dev = page.getByRole('region', { name: '新品开发进度' });
   const rank = page.getByRole('region', { name: '员工负责事项' });
-  const shortcuts = page.getByRole('navigation', { name: '可用功能' });
-  const details = page.getByRole('region', { name: '事项跟踪明细' });
+  const board = page.locator('.director-board');
   for (const viewport of [{ width: 1280, height: 720 }, { width: 1366, height: 768 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(viewport);
     await page.evaluate(async () => {
       await document.fonts.ready;
       window.scrollTo(0, 0);
+      await new Promise<void>((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve())));
     });
     const [brand, date, title, caption] = await Promise.all([
       lastBrand.boundingBox(), cutoff.boundingBox(),
@@ -801,14 +801,24 @@ async function checkDirectorViewport(page: Page) {
       `店铺筛选和截止日期应同行。宽度 ${viewport.width}，位置 ${JSON.stringify({ brand, date })}`);
     assert.ok(title && caption && Math.abs(title.x - caption.x) < 1 && caption.y >= title.y + title.height,
       `排行口径应与标题左边对齐并显示在下方。宽度 ${viewport.width}，位置 ${JSON.stringify({ title, caption })}`);
-    const [navigation, projects, tracking, staff] = await Promise.all([
-      shortcuts.boundingBox(),
-      ...[dev, details, rank].map((panel) => panel.locator('.ant-card').first().boundingBox()),
-    ]);
-    assert.ok(navigation && projects && tracking && staff);
-    assert.ok(Math.abs(navigation.y - projects.y) < 1, '首页两列顶部对齐');
-    assert.ok(Math.abs(tracking.y + tracking.height - staff.y - staff.height) < 1, '首页两列底部对齐');
-    assert.ok(tracking.y + tracking.height <= viewport.height && staff.y + staff.height <= viewport.height, '首页卡片在桌面首屏完整可见');
+    const layout = await board.evaluate((element) => {
+      const bounds = (selector: string) => {
+        const rect = element.querySelector(selector)?.getBoundingClientRect();
+        return rect && rect.width > 0 && rect.height > 0 ? { top: rect.top, bottom: rect.bottom } : null;
+      };
+      return {
+        navigation: bounds('nav[aria-label="可用功能"]'),
+        projects: bounds('section[aria-label="新品开发进度"] > .ant-card'),
+        tracking: bounds('section[aria-label="事项跟踪明细"] > .ant-card'),
+        staff: bounds('section[aria-label="员工负责事项"] > .ant-card'),
+      };
+    });
+    const { navigation, projects, tracking, staff } = layout;
+    const geometry = `视口 ${viewport.width}×${viewport.height}，位置 ${JSON.stringify(layout)}`;
+    assert.ok(navigation && projects && tracking && staff, `首页布局区域应显示。${geometry}`);
+    assert.ok(Math.abs(navigation.top - projects.top) < 1, `首页两列顶部对齐。${geometry}`);
+    assert.ok(Math.abs(tracking.bottom - staff.bottom) < 1, `首页两列底部对齐。${geometry}`);
+    assert.ok(tracking.bottom <= viewport.height && staff.bottom <= viewport.height, `首页卡片在桌面首屏完整可见。${geometry}`);
   }
   await dev.getByRole('button', { name: '月份待确认 · 2 个产品' }).click();
   const drawer = page.getByRole('dialog', { name: '月份待确认' });
