@@ -5,7 +5,7 @@ import { partyRepository } from '@sw/persistence';
 import { spreadsheetWriter } from '@sw/report-renderers';
 import { expect, it } from 'vitest';
 import { aParty } from '../../../packages/testkit/src/index.js';
-import { must, openProcurementImport, procurementImportClient } from './helpers/procurement-import.js';
+import { expectArrivalPublication, must, openProcurementImport, patchDate, procurementImportClient } from './helpers/procurement-import.js';
 import { loginAs } from './helpers/server.js';
 
 const BUYER = '0199f0a0-0000-7000-8000-000000000002';
@@ -19,8 +19,8 @@ const MANUAL_DATE = '2026-09-25';
 const MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const HEADERS = ['要货批次ID', 'PO单号', '品名', '批次序号', '仓库', '导出时确认到货日', '采购确认到货日', '改期原因', '导出时收货方ID', '导出时订单行ID'];
 
-it('导出同一 PO 的两个批次，提交一个确认日并回读提醒和改期历史', async () => {
-  const opened = await openScenario();
+it('导出同一 PO 的两个批次，真实改期更新最近发布，原表重传仅留下回执', async () => {
+  const opened = await openScenario({ isLocal: false });
   try {
     const { api, admin, a, b, lineId } = opened;
     const exportRequest = { method: 'POST' as const, url: '/api/v1/lines/bulk/confirmed-arrival.xlsx', payload: { lineIds: [lineId] } };
@@ -46,7 +46,11 @@ it('导出同一 PO 的两个批次，提交一个确认日并回读提醒和改
     expect(skipped?.parsed).not.toHaveProperty('currentDate');
     const commit = { id: batch.id, revision: batch.revision ?? 0 };
     expect((await api.commit(commit, { cookie: reviewer })).statusCode).toBe(403);
-    expect((await api.commit(commit, { cookie: admin })).statusCode).toBe(200);
+    await expectArrivalPublication({ app: api.app, admin }, null);
+    const published = await api.commit(commit, { cookie: admin });
+    expect(published.statusCode, published.body).toBe(200);
+    const originalPublication = ImportBatchSummarySchema.parse(published.json());
+    await expectArrivalPublication({ app: api.app, admin }, originalPublication);
     await assertDates(opened, { a: FIRST_DATE, b: null });
     const before = (await api.detail(lineId)).batches.find((item) => item.id === a);
     expect(before).toMatchObject({
@@ -58,7 +62,7 @@ it('导出同一 PO 的两个批次，提交一个确认日并回读提醒和改
     expect(today.items.find((item) => item.refs.batchId === a)?.dueDate).toBe(FIRST_DATE);
     expect(today.items.find((item) => item.refs.batchId === a)?.reasons).not.toContain('missing_date');
     expect(today.items.find((item) => item.refs.batchId === b)?.reasons).toContain('missing_date');
-    await verifyReplayAndReason(opened, { file, before: must(before) });
+    await verifyReplayAndReason(opened, { file, before: must(before), originalPublication });
   } finally {
     await opened.close();
   }
@@ -201,8 +205,8 @@ it('同一 PO 下误粘另一批次的 ID，预览能识别错序号和错订单
 type Api = Awaited<ReturnType<typeof procurementImportClient>>;
 type Scenario = Awaited<ReturnType<typeof openScenario>>;
 
-async function openScenario() {
-  const opened = await openProcurementImport({ isLocal: true });
+async function openScenario(options = { isLocal: true }) {
+  const opened = await openProcurementImport(options);
   try {
     const api = await procurementImportClient(opened.app, opened.handle);
     const admin = await loginAs(api.app, 'admin');
@@ -294,26 +298,26 @@ async function assertDates({ api, a, b, lineId }: Scenario, expected: { readonly
   expect(detail.batches.find((item) => item.id === b)?.dateBuyerConfirmed).toBe(expected.b);
 }
 
-async function verifyReplayAndReason(opened: Scenario, input: { readonly file: Uint8Array; readonly before: ReturnType<typeof BatchViewSchema.parse> }) {
-  const { api, lineId, a } = opened;
+async function verifyReplayAndReason(opened: Scenario, input: { readonly file: Uint8Array; readonly before: ReturnType<typeof BatchViewSchema.parse>; readonly originalPublication: ReturnType<typeof ImportBatchSummarySchema.parse> }) {
+  const { api, admin, lineId, a, b } = opened;
   const replay = await upload(api, input.file);
   expect(replay.stats.byAction).toMatchObject({ unchanged: 1, skip: 1 });
   expect((await api.commit({ id: replay.id, revision: replay.revision ?? 0 })).statusCode).toBe(200);
+  await expectArrivalPublication({ app: api.app, admin }, input.originalPublication);
   expect((await api.detail(lineId)).batches.find((item) => item.id === a)?.dateChanges).toEqual(input.before.dateChanges);
   const rows = await exportRows(opened);
+  const prepared = await upload(api, writeWorkbook([fill(rows, { row: 2, date: MANUAL_DATE })]));
+  await patchDate(api, { id: b, date: MANUAL_DATE });
+  const same = await api.commit(prepared);
+  expect(ImportBatchSummarySchema.parse(same.json())).toMatchObject({ status: 'committed', stats: { byAction: { update: 0, unchanged: 1 } } });
+  await expectArrivalPublication({ app: api.app, admin }, input.originalPublication);
   const next = await upload(api, writeWorkbook([fill(rows, { row: 1, date: NEXT_DATE, reason: '工厂回覆改期' })]));
-  expect((await api.commit({ id: next.id, revision: next.revision ?? 0 })).statusCode).toBe(200);
-  await assertDates(opened, { a: NEXT_DATE, b: null });
+  const published = await api.commit({ id: next.id, revision: next.revision ?? 0 });
+  expect(published.statusCode, published.body).toBe(200);
+  await expectArrivalPublication({ app: api.app, admin }, ImportBatchSummarySchema.parse(published.json()));
+  await assertDates(opened, { a: NEXT_DATE, b: MANUAL_DATE });
   expect((await api.detail(lineId)).batches.find((item) => item.id === a)).toMatchObject({
     firstConfirmedDate: FIRST_DATE,
     dateChanges: expect.arrayContaining([expect.objectContaining({ oldValue: FIRST_DATE, newValue: NEXT_DATE, reason: '工厂回覆改期', changedBy: BUYER })]),
   });
-}
-
-async function patchDate(api: Api, input: { readonly id: string; readonly date: string; readonly reason?: string }) {
-  const patched = await api.app.inject({
-    method: 'PATCH', url: `/api/v1/batches/${input.id}`, headers: { cookie: api.cookie },
-    payload: { dateBuyerConfirmed: input.date, ...(input.reason === undefined ? {} : { reason: input.reason }) },
-  });
-  expect(patched.statusCode, patched.body).toBe(200);
 }

@@ -7,10 +7,16 @@ export function isAppliedImportBatch() {
 }
 
 export function isPublishedImportBatch() {
-  return and(isAppliedImportBatch(), sql`(${importBatches.template} <> 'po-master-v1' or exists (
-    select 1 from ${importRows} where ${importRows.importBatchId} = ${importBatches.id}
-      and ${importRows.targetId} is not null and ${importRows.action} not in ('skip', 'conflict')
-  ))`);
+  return and(isAppliedImportBatch(), sql`case ${importBatches.template}
+    when 'po-master-v1' then exists (
+      select 1 from ${importRows} where ${importRows.importBatchId} = ${importBatches.id}
+        and ${importRows.targetId} is not null and ${importRows.action} not in ('skip', 'conflict')
+    )
+    when 'batch-confirmed-arrival-v1' then exists (
+      select 1 from ${importRows} where ${importRows.importBatchId} = ${importBatches.id} and ${importRows.action} = 'update'
+    )
+    else true
+  end`);
 }
 
 export function isOriginalImportBatch({ id, fileId, template }: { readonly id: SQLWrapper; readonly fileId: SQLWrapper; readonly template: SQLWrapper }) {

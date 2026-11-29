@@ -1,6 +1,6 @@
 import { devAuth } from '@sw/auth';
-import { DetectResponseSchema, ImportBatchSummarySchema, listResponseSchema, OrderLineDetailSchema, OrderLineRowSchema, ProcurementPreviewSelectionSchema } from '@sw/contracts';
-import { createDb, migrate, seed, userDirectory, type AppHandle } from '@sw/persistence';
+import { DataSourcesResponseSchema, DetectResponseSchema, FreshnessResponseSchema, ImportBatchSummarySchema, listResponseSchema, OrderLineDetailSchema, OrderLineRowSchema, ProcurementPreviewSelectionSchema } from '@sw/contracts';
+import { createDb, fileStore, migrate, seed, userDirectory, type AppHandle } from '@sw/persistence';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -8,11 +8,13 @@ import { expect } from 'vitest';
 import { composeFollowUp } from '../../src/composition/follow-up.js';
 import { composeImports } from '../../src/composition/imports.js';
 import { composeMasterData } from '../../src/composition/master-data.js';
+import { composePlatform, platformHealth } from '../../src/composition/platform.js';
 import { composeToday } from '../../src/composition/today.js';
 import { buildHttpApp, type HttpApp } from '../../src/http/app.js';
 import { registerFollowUpRoutes } from '../../src/http/follow-up/routes.js';
 import { registerImportRoutes } from '../../src/http/imports/routes.js';
 import { registerMasterDataRoutes } from '../../src/http/master-data/routes.js';
+import { registerPlatformRoutes } from '../../src/http/platform/routes.js';
 import { registerTodayRoutes } from '../../src/http/today/routes.js';
 import { loginAs } from './server.js';
 
@@ -39,6 +41,8 @@ export async function openProcurementImport(options?: {
       }));
       registerFollowUpRoutes({ app: server, api: composeFollowUp(config), attachmentMaxBytes: 1024 * 1024 });
       registerMasterDataRoutes(server, composeMasterData(config));
+      const platform = composePlatform({ ...config, weeklyCron: null, files: fileStore(uploadDir), health: () => platformHealth(handle.exec) });
+      registerPlatformRoutes({ app: server, api: platform.api, devLogin: true, businessTimeZone: config.timeZone });
       registerTodayRoutes(server, composeToday(config));
     },
   });
@@ -83,6 +87,31 @@ export async function procurementImportClient(app: HttpApp, handle: AppHandle) {
       return OrderLineDetailSchema.parse(response.json());
     },
   };
+}
+
+export async function expectArrivalPublication({ app, admin }: { readonly app: HttpApp; readonly admin: string },
+  expected: { readonly id: string; readonly committedAt: string | null } | null) {
+  const settings = await app.inject({ url: '/api/v1/settings/data-sources', headers: { cookie: admin } });
+  const freshness = await app.inject({ url: '/api/v1/meta/freshness', headers: { cookie: admin } });
+  expect(settings.statusCode, settings.body).toBe(200);
+  expect(freshness.statusCode, freshness.body).toBe(200);
+  const source = DataSourcesResponseSchema.parse(settings.json()).sources.find(({ template }) => template === 'batch-confirmed-arrival-v1');
+  const current = FreshnessResponseSchema.parse(freshness.json()).sources.find(({ template }) => template === 'batch-confirmed-arrival-v1');
+  if (expected === null) {
+    expect(source?.lastPublication).toBeNull();
+    expect(current).toBeUndefined();
+    return;
+  }
+  expect(source?.lastPublication).toMatchObject({ batchId: expected.id, committedAt: expected.committedAt });
+  expect(current?.lastCommittedAt).toBe(expected.committedAt);
+}
+
+export async function patchDate(api: { readonly app: HttpApp; readonly cookie: string }, input: { readonly id: string; readonly date: string; readonly reason?: string }) {
+  const patched = await api.app.inject({
+    method: 'PATCH', url: `/api/v1/batches/${input.id}`, headers: { cookie: api.cookie },
+    payload: { dateBuyerConfirmed: input.date, ...(input.reason === undefined ? {} : { reason: input.reason }) },
+  });
+  expect(patched.statusCode, patched.body).toBe(200);
 }
 
 type ImportSource =
