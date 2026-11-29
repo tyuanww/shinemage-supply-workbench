@@ -37,7 +37,14 @@ it('接受唯一的业务工作表和旧模板的图片索引', async () => {
   expect(parsed).toMatchObject({ issues: [], products: [{ barcode }], materials: [{ barcode, partCode }] });
 });
 
-it('工作簿模板把产品和子件条码列设为文本，以输入开头有 0 的标识', () => {
+it('读过使用自定义文本格式编号的表格后，下载模板仍把条码列设为文本', () => {
+  const uploaded = Object.assign(xlsx.utils.book_new(), { SSF: { 0: 'General', 49: '@', 200: '@' } });
+  const uploadedSheet = xlsx.utils.aoa_to_sheet([[barcode]]);
+  uploadedSheet.A1.z = '@';
+  xlsx.utils.book_append_sheet(uploaded, uploadedSheet, archive.name);
+  const bytes = xlsx.write(uploaded, { type: 'buffer', bookType: 'xlsx' });
+  expect(readXlsx({ bytes, fileName: 'synthetic.xlsx' }).sheets[0]?.cell(1, 1)?.text).toBe(barcode);
+
   const files = unzipSync(generateProductWorkbookTemplate());
   const styles = strFromU8(files['xl/styles.xml']);
   const xfs = styles.match(/<cellXfs[^>]*>(.*?)<\/cellXfs>/u)?.[1] ?? '';
