@@ -65,6 +65,54 @@ it('Feishu OAuth client 只把授权码换成服务端用户身份', async () =>
   expect(calls[1]?.init?.headers).toEqual({ authorization: 'Bearer user-token' });
 });
 
+it('测试站 OAuth 回调和退出只读取并清理本测试站的 Cookie', async () => {
+  const states = new MemoryStateStore();
+  const apps = await Promise.all(['18080', '18081'].map(acceptanceSessionScope => buildHttpApp({
+    auth: feishuAuth({
+      acceptanceSessionScope, appId: 'test-app', appSecret: 'test-only', secret: SECRET,
+      directory: {
+        async findActive() { return { id: entityId('admin-1'), name: '合成管理员', roles: ['admin'] }; },
+        async findActiveByFeishuOpenId() { return { id: entityId('admin-1'), name: '合成管理员', roles: ['admin'] }; },
+        async listDevLoginUsers() { return []; },
+      },
+      oauth: {
+        states, redirectUri: 'https://test.example.com/api/v1/auth/feishu/callback', now: () => '2026-11-08T00:00:00.000Z',
+        client: {
+          authorizeUrl({ state }) { return `https://feishu.example/auth?state=${state}`; },
+          async exchangeCode() { return { openId: 'synthetic', unionId: null }; },
+        },
+      },
+    }),
+    register: () => undefined,
+  })));
+  const [acceptance, recovery] = apps;
+  if (acceptance === undefined || recovery === undefined) throw new Error('缺少测试站');
+  try {
+    const start = await acceptance.inject({ url: '/api/v1/auth/feishu/start?returnTo=%2Fimports' });
+    const state = new URL(String(start.headers.location)).searchParams.get('state');
+    const nonce = String(start.headers['set-cookie']).split(';')[0] ?? '';
+    expect(nonce).toMatch(/^sw_acceptance_oauth_18080=/u);
+    const url = '/api/v1/auth/feishu/callback?' + new URLSearchParams({ code: 'synthetic', state: state ?? '' });
+    const wrongName = nonce.replace(/^sw_acceptance_oauth_18080=/u, 'sw_acceptance_oauth_18081=');
+    expect((await recovery.inject({ url, headers: { cookie: nonce } })).statusCode).toBe(401);
+    expect((await recovery.inject({ url, headers: { cookie: wrongName } })).statusCode).toBe(401);
+    const callback = await acceptance.inject({ url, headers: { cookie: nonce } });
+    expect(callback.statusCode).toBe(302);
+    expect(callback.headers.location).toBe('/imports');
+    const cookies = callback.headers['set-cookie'];
+    expect(cookies).toEqual([
+      expect.stringMatching(/^sw_acceptance_session_18080=.*; Secure$/u),
+      expect.stringMatching(/^sw_acceptance_oauth_18080=;.+Max-Age=0/u),
+    ]);
+    const session = Array.isArray(cookies) ? cookies[0]?.split(';')[0] ?? '' : '';
+    const logout = await acceptance.inject({ method: 'POST', url: '/api/v1/auth/logout', headers: { cookie: session } });
+    expect(logout.statusCode).toBe(204);
+    expect(logout.headers['set-cookie']).toMatch(/^sw_acceptance_session_18080=;.+; Secure$/u);
+  } finally {
+    await Promise.all(apps.map(app => app.close()));
+  }
+});
+
 class MemoryStateStore implements OAuthStateStore {
   private readonly values = new Map<string, { readonly redirectUri: string; readonly returnTo: string; readonly expiresAt: string; readonly nonceHash: string; used: boolean }>();
 

@@ -49,9 +49,11 @@ acceptance_compose up -d backup
 
 合成环境由验收人员通过本机端口使用。先确认登录页和页面顶栏均显示「测试环境」，再开始上传样本。登录码可以选择任一合成角色，适合执行采购与审核权限用例。杭州多人验收使用另行分配的测试身份和获准的访问入口，按治理清单验证与正式环境的双向隔离。
 
+合成 Compose 根据 `SUPPLY_ACCEPTANCE_PORT` 为本站分配独立的 Cookie 和会话签名范围。独立启动的测试站可设置 `WORKBENCH_ACCEPTANCE_SESSION_SCOPE`，默认采用应用监听端口。恢复站与测试站使用不同范围及各自的 `SESSION_SECRET`。启用分离后，升级前的测试会话要重新登录。
+
 ### 核对恢复后的上传文件
 
-数据库与上传目录恢复到隔离环境后，检查已登记文件、导入原件、采购来源、送货单、产品及版本图片、产品工作簿原件与图片、周报导出。数据库连接沿用 `psql` 的环境变量，上传目录应指向已解包的恢复副本。
+数据库与上传目录恢复到隔离环境后，检查已登记文件、导入原件、采购来源、送货单、产品及版本图片、产品和新品工作簿原件、产品工作簿图片、周报导出。数据库连接沿用 `psql` 的环境变量，上传目录应指向已解包的恢复副本。
 
 ```sh
 PGDATABASE=restored_supply UPLOADS_DIR=/path/to/restored-uploads bash docker/verify-restored-files.sh

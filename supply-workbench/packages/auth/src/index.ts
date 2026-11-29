@@ -26,24 +26,37 @@ export type AuthProvider = {
   resolve(req: RouteRequest): Promise<Actor | undefined>;
 };
 
-export function devAuth(input: { readonly directory: UserDirectory; readonly accessCode: string; readonly secret: string }): AuthProvider {
-  const limiter = loginLimiter();
+type SessionOptions = { readonly secret: string; readonly acceptanceSessionScope?: string };
+type Session = { readonly cookie: string; readonly oauthNonceCookie: string; readonly secret: string };
+type SessionDirectory = { readonly directory: UserDirectory; readonly session: Session };
+
+function sessionOf({ secret, acceptanceSessionScope }: SessionOptions): Session {
+  if (acceptanceSessionScope === undefined) return { cookie: COOKIE, oauthNonceCookie: OAUTH_NONCE_COOKIE, secret };
   return {
-    mode: 'dev',
-    registerRoutes(app) {
-      app.get('/api/v1/auth/dev/users', async (req) => listDevUsers(input, req));
-      app.post('/api/v1/auth/dev/login', (req, reply) => login({ input, req, reply, limiter }));
-      app.post('/api/v1/auth/logout', (req, reply) => logout({ input: { ...input, secure: false }, req, reply }));
-    },
-    resolve: (req) => resolve(input, req),
+    cookie: `sw_acceptance_session_${acceptanceSessionScope}`,
+    oauthNonceCookie: `sw_acceptance_oauth_${acceptanceSessionScope}`,
+    secret: sign(`workbench-acceptance-session-v1:${acceptanceSessionScope}`, secret),
   };
 }
 
-export type FeishuAuthInput = {
+export function devAuth(input: SessionOptions & { readonly directory: UserDirectory; readonly accessCode: string }): AuthProvider {
+  const limiter = loginLimiter();
+  const scoped = { directory: input.directory, accessCode: input.accessCode, session: sessionOf(input) };
+  return {
+    mode: 'dev',
+    registerRoutes(app) {
+      app.get('/api/v1/auth/dev/users', async (req) => listDevUsers(scoped, req));
+      app.post('/api/v1/auth/dev/login', (req, reply) => login({ input: scoped, req, reply, limiter }));
+      app.post('/api/v1/auth/logout', (req, reply) => logout({ input: { ...scoped, secure: false }, req, reply }));
+    },
+    resolve: (req) => resolve(scoped, req),
+  };
+}
+
+export type FeishuAuthInput = SessionOptions & {
   readonly directory: UserDirectory;
   readonly appId: string;
   readonly appSecret: string;
-  readonly secret: string;
   readonly oauth: { readonly client: FeishuOAuthClient; readonly states: OAuthStateStore; readonly redirectUri: string; readonly now?: () => string; readonly ttlSeconds?: number };
 };
 
@@ -54,34 +67,35 @@ export type FeishuAuthInput = {
 export function feishuAuth(input: FeishuAuthInput): AuthProvider {
   void input.appId;
   void input.appSecret;
+  const scoped = { directory: input.directory, oauth: input.oauth, session: sessionOf(input) };
   return {
     mode: 'feishu',
     registerRoutes(app) {
-      app.get('/api/v1/auth/feishu/start', (req, reply) => feishuStart({ input, req, reply }));
-      app.get('/api/v1/auth/feishu/callback', (req, reply) => feishuCallback({ input, req, reply }));
-      app.post('/api/v1/auth/logout', (req, reply) => logout({ input: { ...input, secure: true }, req, reply }));
+      app.get('/api/v1/auth/feishu/start', (req, reply) => feishuStart({ input: scoped, req, reply }));
+      app.get('/api/v1/auth/feishu/callback', (req, reply) => feishuCallback({ input: scoped, req, reply }));
+      app.post('/api/v1/auth/logout', (req, reply) => logout({ input: { ...scoped, secure: true }, req, reply }));
     },
-    resolve: (req) => resolve(input, req),
+    resolve: (req) => resolve(scoped, req),
   };
 }
 
-async function listDevUsers(input: { readonly directory: UserDirectory; readonly secret: string }, req: RouteRequest): Promise<unknown> {
+async function listDevUsers(input: SessionDirectory, req: RouteRequest): Promise<unknown> {
   rejectUnknownQuery(req.query);
-  const actor = await resolve({ directory: input.directory, secret: input.secret }, req);
+  const actor = await resolve(input, req);
   if (actor === undefined) throw new UnauthenticatedError();
   if (!can(actor, 'admin')) throw new ForbiddenError('admin');
   return input.directory.listDevLoginUsers();
 }
 
-async function logout({ input, req, reply }: { readonly input: { readonly directory: UserDirectory; readonly secret: string; readonly secure: boolean }; readonly req: RouteRequest; readonly reply: RouteReply }): Promise<unknown> {
+async function logout({ input, req, reply }: { readonly input: SessionDirectory & { readonly secure: boolean }; readonly req: RouteRequest; readonly reply: RouteReply }): Promise<unknown> {
   rejectUnknownQuery(req.query);
   if (await resolve(input, req) === undefined) throw new UnauthenticatedError();
-  reply.header('set-cookie', cleared(input.secure));
+  reply.header('set-cookie', cleared(input.session.cookie, input.secure));
   reply.code(204);
   return reply.send();
 }
 
-async function login({ input, req, reply, limiter }: { readonly input: { readonly directory: UserDirectory; readonly accessCode: string; readonly secret: string }; readonly req: RouteRequest; readonly reply: RouteReply; readonly limiter: LoginLimiter }): Promise<unknown> {
+async function login({ input, req, reply, limiter }: { readonly input: SessionDirectory & { readonly accessCode: string }; readonly req: RouteRequest; readonly reply: RouteReply; readonly limiter: LoginLimiter }): Promise<unknown> {
   rejectUnknownQuery(req.query);
   if (!limiter.allowed(req.ip)) throw new RateLimitedError();
   const body = loginBody(req.body);
@@ -95,7 +109,7 @@ async function login({ input, req, reply, limiter }: { readonly input: { readonl
     throw new UnauthenticatedError();
   }
   limiter.clear(req.ip);
-  reply.header('set-cookie', sessionCookie({ userId: actor.id, secret: input.secret, secure: false }));
+  reply.header('set-cookie', sessionCookie({ userId: actor.id, session: input.session, secure: false }));
   return actor;
 }
 
@@ -131,31 +145,33 @@ function loginLimiter(): LoginLimiter {
   };
 }
 
-async function feishuStart({ input, req, reply }: { readonly input: FeishuAuthInput; readonly req: RouteRequest; readonly reply: RouteReply }): Promise<unknown> {
+type ScopedFeishu = SessionDirectory & Pick<FeishuAuthInput, 'oauth'>;
+
+async function feishuStart({ input, req, reply }: { readonly input: ScopedFeishu; readonly req: RouteRequest; readonly reply: RouteReply }): Promise<unknown> {
   const returnTo = returnToOf(req.query);
   const now = input.oauth.now?.() ?? new Date().toISOString();
   const ttlSeconds = input.oauth.ttlSeconds ?? 300;
   const state = randomBytes(32).toString('base64url');
   const nonce = randomBytes(32).toString('base64url');
-  await input.oauth.states.issue({ stateHash: hashState(state), nonceHash: hashState(nonce), redirectUri: input.oauth.redirectUri, returnTo, createdAt: now, expiresAt: new Date(Date.parse(now) + ttlSeconds * MS_PER_SECOND).toISOString() });
-  reply.header('set-cookie', oauthNonceCookie(nonce));
+  await input.oauth.states.issue({ stateHash: hashState(state, input.session), nonceHash: hashState(nonce, input.session), redirectUri: input.oauth.redirectUri, returnTo, createdAt: now, expiresAt: new Date(Date.parse(now) + ttlSeconds * MS_PER_SECOND).toISOString() });
+  reply.header('set-cookie', oauthNonceCookie({ name: input.session.oauthNonceCookie, nonce }));
   reply.header('location', input.oauth.client.authorizeUrl({ state, redirectUri: input.oauth.redirectUri }));
   reply.code(302);
   return reply.send();
 }
 
-async function feishuCallback({ input, req, reply }: { readonly input: FeishuAuthInput; readonly req: RouteRequest; readonly reply: RouteReply }): Promise<unknown> {
+async function feishuCallback({ input, req, reply }: { readonly input: ScopedFeishu; readonly req: RouteRequest; readonly reply: RouteReply }): Promise<unknown> {
   const query = callbackQuery(req.query);
   const now = input.oauth.now?.() ?? new Date().toISOString();
-  const nonce = readCookie(req.headers.cookie, OAUTH_NONCE_COOKIE);
+  const nonce = readCookie(req.headers.cookie, input.session.oauthNonceCookie);
   if (nonce === undefined) throw new UnauthenticatedError();
-  const state = await input.oauth.states.consume({ stateHash: hashState(query.state), nonceHash: hashState(nonce), at: now });
+  const state = await input.oauth.states.consume({ stateHash: hashState(query.state, input.session), nonceHash: hashState(nonce, input.session), at: now });
   if (state === undefined || state.redirectUri !== input.oauth.redirectUri) throw new UnauthenticatedError();
   try {
     const identity = await input.oauth.client.exchangeCode({ code: query.code, redirectUri: state.redirectUri });
     const actor = await input.directory.findActiveByFeishuOpenId(identity.openId);
     if (actor === undefined) throw new UnauthenticatedError();
-    reply.header('set-cookie', [sessionCookie({ userId: actor.id, secret: input.secret, secure: true }), clearedOauthNonce()]);
+    reply.header('set-cookie', [sessionCookie({ userId: actor.id, session: input.session, secure: true }), clearedOauthNonce(input.session.oauthNonceCookie)]);
     reply.header('location', state.returnTo);
     reply.code(302);
     return reply.send();
@@ -165,10 +181,10 @@ async function feishuCallback({ input, req, reply }: { readonly input: FeishuAut
   }
 }
 
-async function resolve(input: { readonly directory: UserDirectory; readonly secret: string }, req: RouteRequest): Promise<Actor | undefined> {
-  const token = readCookie(req.headers.cookie);
+async function resolve(input: SessionDirectory, req: RouteRequest): Promise<Actor | undefined> {
+  const token = readCookie(req.headers.cookie, input.session.cookie);
   if (token === undefined) return undefined;
-  const userId = verify(token, input.secret);
+  const userId = verify(token, input.session.secret);
   if (userId === undefined) return undefined;
   return input.directory.findActive(userId);
 }
@@ -202,8 +218,9 @@ function returnToOf(value: unknown): string {
   return record.returnTo;
 }
 
-function hashState(state: string): string {
-  return createHash('sha256').update(state).digest('hex');
+function hashState(state: string, session: Session): string {
+  const value = session.oauthNonceCookie === OAUTH_NONCE_COOKIE ? state : `${session.oauthNonceCookie}:${state}`;
+  return createHash('sha256').update(value).digest('hex');
 }
 
 function rejectUnknownQuery(query: unknown): void {
@@ -217,17 +234,17 @@ function recordOf(value: unknown): Record<string, unknown> | undefined {
   return Object.fromEntries(Object.entries(value));
 }
 
-function sessionCookie(input: { readonly userId: string; readonly secret: string; readonly secure: boolean }): string {
+function sessionCookie(input: { readonly userId: string; readonly session: Session; readonly secure: boolean }): string {
   const exp = Math.floor(Date.now() / MS_PER_SECOND) + SESSION_SECONDS;
   const payload = `${input.userId}.${exp}`;
-  return `${COOKIE}=${payload}.${sign(payload, input.secret)}; HttpOnly; Path=/; Max-Age=${SESSION_SECONDS}; SameSite=Lax${input.secure ? '; Secure' : ''}`;
+  return `${input.session.cookie}=${payload}.${sign(payload, input.session.secret)}; HttpOnly; Path=/; Max-Age=${SESSION_SECONDS}; SameSite=Lax${input.secure ? '; Secure' : ''}`;
 }
 
-function cleared(secure: boolean): string {
-  return `${COOKIE}=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax${secure ? '; Secure' : ''}`;
+function cleared(name: string, secure: boolean): string {
+  return `${name}=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax${secure ? '; Secure' : ''}`;
 }
 
-function readCookie(header: string | undefined, name = COOKIE): string | undefined {
+function readCookie(header: string | undefined, name: string): string | undefined {
   const parts = header?.split(';') ?? [];
   for (const part of parts) {
     const index = part.indexOf('=');
@@ -238,12 +255,12 @@ function readCookie(header: string | undefined, name = COOKIE): string | undefin
   return undefined;
 }
 
-function oauthNonceCookie(nonce: string): string {
-  return `${OAUTH_NONCE_COOKIE}=${nonce}; HttpOnly; Path=/api/v1/auth/feishu; Max-Age=${OAUTH_NONCE_SECONDS}; SameSite=Lax; Secure`;
+function oauthNonceCookie({ name, nonce }: { readonly name: string; readonly nonce: string }): string {
+  return `${name}=${nonce}; HttpOnly; Path=/api/v1/auth/feishu; Max-Age=${OAUTH_NONCE_SECONDS}; SameSite=Lax; Secure`;
 }
 
-function clearedOauthNonce(): string {
-  return `${OAUTH_NONCE_COOKIE}=; HttpOnly; Path=/api/v1/auth/feishu; Max-Age=0; SameSite=Lax; Secure`;
+function clearedOauthNonce(name: string): string {
+  return `${name}=; HttpOnly; Path=/api/v1/auth/feishu; Max-Age=0; SameSite=Lax; Secure`;
 }
 
 function verify(token: string, secret: string): string | undefined {

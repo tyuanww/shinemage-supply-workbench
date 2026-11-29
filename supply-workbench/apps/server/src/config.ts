@@ -27,6 +27,7 @@ const shared = {
   DEVELOPMENT_SCHEDULE_DIR: z.string().optional(),
   SERVE_WEB_DIR: z.string().optional(),
   WORKBENCH_ACCEPTANCE_LABEL: z.enum(['enabled', 'disabled']).default('disabled'),
+  WORKBENCH_ACCEPTANCE_SESSION_SCOPE: z.string().regex(/^[a-z0-9-]{1,24}$/u, '测试会话范围只能包含小写字母、数字和连字符').optional(),
 };
 
 const base = z.object(shared);
@@ -59,9 +60,10 @@ const EnvSchema = z.discriminatedUnion('AUTH_MODE', [
 
 export type AppConfig = z.output<typeof EnvSchema>;
 
-export type AuthConfig =
+export type AuthConfig = (
   | { readonly mode: 'dev'; readonly accessCode: string; readonly secret: string }
-  | { readonly mode: 'feishu'; readonly appId: string; readonly appSecret: string; readonly redirectUri: string; readonly secret: string };
+  | { readonly mode: 'feishu'; readonly appId: string; readonly appSecret: string; readonly redirectUri: string; readonly secret: string }
+) & { readonly acceptanceSessionScope?: string };
 
 export type FeishuApp = {
   readonly appId: string;
@@ -90,8 +92,13 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 }
 
 export function authConfig(config: AppConfig): AuthConfig {
-  if (config.AUTH_MODE === 'dev') return { mode: 'dev', accessCode: config.DEV_ACCESS_CODE, secret: config.SESSION_SECRET };
-  return { mode: 'feishu', appId: config.FEISHU_APP_ID, appSecret: config.FEISHU_APP_SECRET, redirectUri: config.FEISHU_REDIRECT_URI, secret: config.SESSION_SECRET };
+  const session = {
+    secret: config.SESSION_SECRET,
+    ...(config.WORKBENCH_ACCEPTANCE_LABEL === 'enabled'
+      ? { acceptanceSessionScope: config.WORKBENCH_ACCEPTANCE_SESSION_SCOPE ?? String(config.PORT) } : {}),
+  };
+  if (config.AUTH_MODE === 'dev') return { mode: 'dev', accessCode: config.DEV_ACCESS_CODE, ...session };
+  return { mode: 'feishu', appId: config.FEISHU_APP_ID, appSecret: config.FEISHU_APP_SECRET, redirectUri: config.FEISHU_REDIRECT_URI, ...session };
 }
 
 export function isValidTimeZone(timeZone: string): boolean {

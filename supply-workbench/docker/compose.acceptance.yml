@@ -21,6 +21,7 @@ services:
       TZ_BUSINESS: Asia/Shanghai
       SERVE_WEB_DIR: /app/apps/web/dist/app
       WORKBENCH_ACCEPTANCE_LABEL: enabled
+      WORKBENCH_ACCEPTANCE_SESSION_SCOPE: "${SUPPLY_ACCEPTANCE_PORT:-18080}"
   backup:
     environment:
       PGPASSWORD: "${SUPPLY_ACCEPTANCE_DB_PASSWORD:?Set the acceptance database password}"

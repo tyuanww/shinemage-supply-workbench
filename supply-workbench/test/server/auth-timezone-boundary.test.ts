@@ -25,6 +25,14 @@ it('仅在显式启用时配置测试环境标识', () => {
   expect(() => loadConfig(env({ WORKBENCH_ACCEPTANCE_LABEL: 'true' }))).toThrow(/enabled|disabled/);
 });
 
+it('测试会话范围限于测试环境，未显式设置时使用本机端口', () => {
+  const selected = { WORKBENCH_ACCEPTANCE_SESSION_SCOPE: 'recovery-18081' };
+  expect(authConfig(loadConfig(env(selected)))).not.toHaveProperty('acceptanceSessionScope');
+  expect(authConfig(loadConfig(env({ ...selected, WORKBENCH_ACCEPTANCE_LABEL: 'enabled' })))).toMatchObject({ acceptanceSessionScope: 'recovery-18081' });
+  expect(authConfig(loadConfig(env({ PORT: '18081', WORKBENCH_ACCEPTANCE_LABEL: 'enabled' })))).toMatchObject({ acceptanceSessionScope: '18081' });
+  expect(() => loadConfig(env({ WORKBENCH_ACCEPTANCE_SESSION_SCOPE: 'invalid;scope' }))).toThrow(/测试会话范围/u);
+});
+
 it('partial coverage 配置必须同时有长密钥和 issuer allowlist', () => {
   expect(() => loadConfig(env({ IMPORT_COVERAGE_HMAC_SECRET: 'short', IMPORT_COVERAGE_ALLOWED_ISSUERS: 'factory-sync' }))).toThrow(/HMAC|32/);
   expect(() => loadConfig(env({ IMPORT_COVERAGE_HMAC_SECRET: SECRET }))).toThrow(/issuer|allowlist/i);
