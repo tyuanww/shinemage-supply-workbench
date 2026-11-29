@@ -1,6 +1,6 @@
 import { Table, type TableColumnType } from 'antd';
-import { useEffect, useId, useRef, type ComponentProps } from 'react';
-import { useSearchParams } from 'react-router';
+import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from 'react';
+import { createPath, Link, useLocation, useSearchParams } from 'react-router';
 import { addDays, type LocalDate } from '@sw/domain';
 import {
   EM_DASH,
@@ -13,8 +13,10 @@ import {
   type SupplierInput,
   type SupplierTableRow,
 } from '../../features/performance/index.js';
+import { useDetailFocusLinks, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
 import { useShellViewport } from '../../features/shell/index.js';
 import { SupplierBatchDrawer, SupplierTrend, supplierWeekTriggerId } from './SupplierTrend.js';
+import { supplierOverduePath } from './coordination-links.js';
 import './dashboard-performance.css';
 
 type SupplierLoad = Extract<DashboardLoad, { view: 'suppliers' }>;
@@ -48,7 +50,7 @@ export function SupplierPanel({ data, query, today }: {
           <h2 id={titleId} ref={heading} tabIndex={-1}>供应商交付</h2>
           <p>{rows.length} 家主体 · 当前风险截至 {today}</p>
         </header>
-        <SupplierTable rows={rows} onSelect={(partyId) => choose(partyId, { kind: 'period' })} />
+        <SupplierTable rows={rows} query={query} suppliers={data.suppliers} onSelect={(partyId) => choose(partyId, { kind: 'period' })} />
         <SupplierUnassigned counts={data.supplierUnassigned} />
         {isMissing ? <p className="dashboard-performance-note" role="status">
           原主体或样本周已不在当前查询范围。 <button type="button" className="dashboard-performance-link" onClick={closeDetail}>关闭提示</button>
@@ -103,8 +105,14 @@ function supplierSample({ selection, chosen, query, row }: {
   return hasSample ? { supplier: row, lane, from: start, to: addDays(start, 6), isWeek: true } : null;
 }
 
-function SupplierTable({ rows, onSelect }: { readonly rows: readonly SupplierTableRow[]; readonly onSelect: (id: string) => void }) {
+function SupplierTable({ rows, onSelect, query, suppliers }: {
+  readonly rows: readonly SupplierTableRow[];
+  readonly suppliers: readonly SupplierInput[];
+  readonly query: DashboardQuery;
+  readonly onSelect: (id: string) => void;
+}) {
   const isPhone = useShellViewport().band === 'phone';
+  const overdue = useSupplierOverdueColumn(query, suppliers);
   return <Table<SupplierTableRow>
     className="dashboard-performance-table" size="small" rowKey="partyId" dataSource={rows}
     pagination={{ defaultPageSize: 20, hideOnSinglePage: true, showSizeChanger: false }}
@@ -112,18 +120,33 @@ function SupplierTable({ rows, onSelect }: { readonly rows: readonly SupplierTab
       { title: '主体', rowScope: 'row', render: (_value, row) => <button type="button" id={supplierTriggerId(row.partyId)}
         className="dashboard-performance-link" aria-haspopup="dialog" onClick={() => onSelect(row.partyId)}>{row.name}</button> },
       { title: '期间表现', children: isPhone ? [kpiColumn('onTime')] : [kpiColumn('dueBatches'), kpiColumn('onTime')] },
-      { title: '当前风险', children: isPhone ? [kpiColumn('overdueNow')] : [kpiColumn('overdueNow'), kpiColumn('openExceptions')] },
+      { title: '当前风险', children: isPhone ? [overdue] : [overdue, kpiColumn('openExceptions')] },
     ]}
     locale={{ emptyText: '所选范围内暂无已归属的供应商数据' }} />;
 }
 
-function kpiColumn(key: keyof typeof COLUMN_LABEL): TableColumnType<SupplierTableRow> {
+function useSupplierOverdueColumn(query: DashboardQuery, suppliers: readonly SupplierInput[]): TableColumnType<SupplierTableRow> {
+  const sourcePath = createPath(useLocation());
+  const focusLink = useDetailFocusLinks();
+  useDetailReturnFocus(true, { sourcePath });
+  const overdueBySupplier = new Map(suppliers.map((supplier) => [supplier.partyId, supplier.overdueNow.numerator]));
+  return kpiColumn('overdueNow', (row, content) => {
+    const overdue = overdueBySupplier.get(row.partyId);
+    return overdue == null || overdue === 0 ? content : <Link to={supplierOverduePath(query, row.partyId)}
+      className="dashboard-performance-link" aria-label={`查看 ${row.name} 当前逾期 ${overdue} 批`}
+      {...focusLink(sourcePath, `supplier-performance-overdue:${row.partyId}`)}>{content}</Link>;
+  });
+}
+
+function kpiColumn(key: keyof typeof COLUMN_LABEL,
+  wrap?: (row: SupplierTableRow, content: ReactNode) => ReactNode): TableColumnType<SupplierTableRow> {
   return {
     title: COLUMN_LABEL[key],
     align: 'right',
     render: (_value, row) => {
       const cell = row.cells.find((item) => item.key === key);
-      return <span className="dashboard-performance-number" data-tone={cell?.tone}>{cell?.text ?? EM_DASH}</span>;
+      const text = <span className="dashboard-performance-number" data-tone={cell?.tone}>{cell?.text ?? EM_DASH}</span>;
+      return wrap === undefined ? text : wrap(row, text);
     },
   };
 }

@@ -28,6 +28,7 @@ export const CAUSE_LABEL: Record<BottleneckCause, string> = {
 export function CauseFilter(props: {
   readonly counts: StuckCauseCounts;
   readonly cause: BottleneckCause | null;
+  readonly isSupplierScoped?: boolean;
   readonly onSearch: (patch: DashboardPatch) => void;
 }): ReactNode {
   const input = useId();
@@ -45,7 +46,7 @@ export function CauseFilter(props: {
         }}>
         {options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
       </select>
-      <small id={`${input}-scope`}>按当前线别、阶段、停留天数和逾期统计</small>
+      <small id={`${input}-scope`}>按当前线别{props.isSupplierScoped ? '、供应商' : ''}、阶段、停留天数和逾期统计</small>
     </div>
   );
 }
