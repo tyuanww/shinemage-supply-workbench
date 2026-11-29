@@ -85,12 +85,20 @@ export function unassignedOpenExceptionCount(input: KpiInput): number {
 }
 
 export function weeklyOnTime(input: KpiInput): readonly { readonly weekStart: LocalDate; readonly rate: KpiMeasure }[] {
-  const end = weekStart(input.to);
+  const { from } = weeklyOnTimeWindow(input.to);
   return Array.from({ length: SERIES_LENGTH }, (_item, index) => {
-    const start = addDays(end, -(SERIES_LENGTH - 1 - index) * DAYS_PER_WEEK);
+    const start = addDays(from, index * DAYS_PER_WEEK);
     const week = { ...input, from: start, to: addDays(start, DAYS_PER_WEEK - 1) };
     return { weekStart: start, rate: onTimeRate(week) };
   });
+}
+
+export function weeklyOnTimeWindow(to: LocalDate): { readonly from: LocalDate; readonly to: LocalDate } {
+  const startOfLastWeek = weekStart(to);
+  return {
+    from: addDays(startOfLastWeek, -(SERIES_LENGTH - 1) * DAYS_PER_WEEK),
+    to: addDays(startOfLastWeek, DAYS_PER_WEEK - 1),
+  };
 }
 
 export function stuckDistribution(batches: readonly KpiBatch[], today: LocalDate): Record<string, Record<string, number>> {

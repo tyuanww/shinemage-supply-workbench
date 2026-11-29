@@ -1,4 +1,5 @@
 import { DEFAULT_SETTINGS } from '@sw/domain';
+import { readWeeklyExports } from '../../../application/src/reporting/policies/stored-weekly.js';
 import type { AuditLog } from '../../../application/src/ports/audit-log.js';
 import type { FileStore } from '../../../application/src/ports/file-store.js';
 import type { SettingsRepository } from '../../../application/src/ports/settings-repository.js';
@@ -54,12 +55,41 @@ export function weeklyReportRepository(box: MemoryBox): WeeklyReportRepository {
     },
     async list({ page, pageSize }) {
       const all = [...box.current.weeklyReports.values()].sort((left, right) =>
-        left.generatedAt < right.generatedAt ? 1 : -1,
+        right.generatedAt.localeCompare(left.generatedAt) || right.id.localeCompare(left.id),
       );
       const start = (page - 1) * pageSize;
-      return { items: all.slice(start, start + pageSize), total: all.length };
+      return {
+        items: all.slice(start, start + pageSize).map(({ id, weekStart, generatedAt, generatedBy, supersededBy, exports, data }) => ({
+          id, weekStart, generatedAt, generatedBy, supersededBy, exports, generatedByName: generatedByNameOf(data),
+        })),
+        total: all.length,
+      };
+    },
+    async replaceCurrent(entity) {
+      const rows = box.current.weeklyReports;
+      if (rows.has(entity.id)) throw new Error('周报数据已冻结');
+      for (const row of rows.values()) {
+        if (row.weekStart !== entity.weekStart || row.supersededBy !== null) continue;
+        rows.set(row.id, { ...row, supersededBy: entity.id, updatedAt: later(row.updatedAt, entity.updatedAt) });
+      }
+      rows.set(entity.id, entity);
+    },
+    async appendExport({ id, entry, at }) {
+      const row = await repo.get(id);
+      const current = box.current.weeklyReports.get(row.id) ?? row;
+      box.current.weeklyReports.set(row.id, {
+        ...current, exports: [...readWeeklyExports(current.exports), entry], updatedAt: later(current.updatedAt, at),
+      });
     },
   };
+}
+
+function later(left: string, right: string): string {
+  return left >= right ? left : right;
+}
+
+function generatedByNameOf(data: unknown): string | null {
+  return typeof data === 'object' && data !== null && 'generatedByName' in data && typeof data.generatedByName === 'string' ? data.generatedByName : null;
 }
 
 export function userDirectory(box: MemoryBox): UserDirectory {

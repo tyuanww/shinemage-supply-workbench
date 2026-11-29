@@ -18,7 +18,7 @@ export type PlatformApi = {
   readonly updateUser: UpdateUser;
   readonly listAudit: ListAuditEntries;
   readonly getFreshness: GetFreshness;
-  readonly files: { read(id: string): Promise<Uint8Array | undefined> };
+  readonly files: { read(id: string, actor: SessionUser): Promise<Uint8Array | undefined> };
 };
 
 export type Actor = SessionUser;

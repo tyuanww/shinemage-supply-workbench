@@ -59,9 +59,14 @@ it('生成周报后可以下载 Excel，过期打印令牌返回 401', async () 
   });
   expect(exported.statusCode).toBe(200);
   const fileId = textOf(exported.json(), 'fileId');
-  const downloaded = await opened.app.inject({ method: 'GET', url: `/files/${fileId}`, headers: { cookie } });
+  const fileUrl = `/files/${fileId}`;
+  const downloaded = await opened.app.inject({ method: 'GET', url: fileUrl, headers: { cookie } });
   expect(downloaded.statusCode).toBe(200);
   expect(downloaded.rawPayload[0]).toBe(XLSX);
+  expect(downloaded.headers['cache-control']).toBe('private, no-store');
+  const buyer = await loginAs(opened.app, 'buyer');
+  const deniedFile = await opened.app.inject({ url: fileUrl, headers: { cookie: buyer } });
+  expect(deniedFile.statusCode).toBe(404);
   const expired = signPrintToken({ reportId, secret: SECRET, exp: 1 });
   const denied = await opened.app.inject({ method: 'GET', url: `/api/v1/reports/weekly/${reportId}/print?token=${expired}` });
   expect(denied.statusCode).toBe(401);

@@ -25,31 +25,26 @@ export function linksToCarry(input: {
   readonly current: readonly { readonly fingerprint: AssignedFingerprint; readonly sheetName: string; readonly rowNo: number; readonly unchanged: boolean }[];
   readonly previous: readonly { readonly fingerprint: string; readonly sheetName: string; readonly rowNo: number; readonly link: CarryLink | null }[];
 }): (CarryLink | null)[] {
-  return input.current.map((row) => row.unchanged ? carriedFor(row, input) : null);
-}
-
-function carriedFor(
-  row: { readonly fingerprint: AssignedFingerprint; readonly sheetName: string; readonly rowNo: number },
-  input: { readonly current: readonly { readonly fingerprint: AssignedFingerprint; readonly sheetName: string; readonly rowNo: number; readonly unchanged: boolean }[]; readonly previous: readonly { readonly fingerprint: string; readonly sheetName: string; readonly rowNo: number; readonly link: CarryLink | null }[] },
-): CarryLink | null {
-  if (row.fingerprint.fromFile) return uniqueFingerprint(input.previous, row.fingerprint.value);
-  return uniquePlace(row, input);
-}
-
-function uniqueFingerprint(previous: readonly { readonly fingerprint: string; readonly link: CarryLink | null }[], fingerprint: string): CarryLink | null {
-  const links = previous.flatMap((item) => item.fingerprint === fingerprint && item.link !== null ? [item.link] : []);
-  return links.length === 1 ? links[0] ?? null : null;
-}
-
-function uniquePlace(
-  row: { readonly sheetName: string; readonly rowNo: number },
-  input: { readonly current: readonly { readonly fingerprint: AssignedFingerprint; readonly sheetName: string; readonly rowNo: number; readonly unchanged: boolean }[]; readonly previous: readonly { readonly sheetName: string; readonly rowNo: number; readonly link: CarryLink | null }[] },
-): CarryLink | null {
-  const key = placeKey(row);
-  const currentCount = input.current.filter((item) => item.unchanged && !item.fingerprint.fromFile && placeKey(item) === key).length;
-  const links = input.previous.flatMap((item) => placeKey(item) === key && item.link !== null ? [item.link] : []);
-  if (currentCount !== 1 || links.length !== 1) return null;
-  return links[0] ?? null;
+  const byFingerprint = new Map<string, CarryLink | null>();
+  const byPlace = new Map<string, CarryLink | null>();
+  for (const row of input.previous) {
+    if (row.link === null) continue;
+    byFingerprint.set(row.fingerprint, byFingerprint.has(row.fingerprint) ? null : row.link);
+    const place = placeKey(row);
+    byPlace.set(place, byPlace.has(place) ? null : row.link);
+  }
+  const uniquePlaces = new Map<string, boolean>();
+  for (const row of input.current) {
+    if (!row.unchanged || row.fingerprint.fromFile) continue;
+    const place = placeKey(row);
+    uniquePlaces.set(place, !uniquePlaces.has(place));
+  }
+  return input.current.map((row) => {
+    if (!row.unchanged) return null;
+    if (row.fingerprint.fromFile) return byFingerprint.get(row.fingerprint.value) ?? null;
+    const place = placeKey(row);
+    return uniquePlaces.get(place) === true ? byPlace.get(place) ?? null : null;
+  });
 }
 
 function placeKey(row: { readonly sheetName: string; readonly rowNo: number }): string {

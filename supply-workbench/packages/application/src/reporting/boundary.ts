@@ -29,6 +29,7 @@ type GenerateDeps = {
   readonly ids: IdGenerator;
   readonly performance: PerformanceReadModel;
   readonly freshness: FreshnessQueries;
+  readonly timeZone: string;
 };
 
 export type GenerateWeeklyReportDeps = GenerateDeps;
@@ -37,15 +38,12 @@ export type ExportWeeklyReportDeps = {
   readonly reports: WeeklyReportRepository;
   readonly renderers: readonly ReportRenderer[];
   readonly files: FileStore;
-  readonly ids: IdGenerator;
-  readonly uow: UnitOfWork;
   readonly clock: Clock;
 };
 export type ExportWeeklyReport = (input: ExportWeeklyReportInput, actor: Actor) => Promise<ExportFileResult>;
 export type PublishWeeklyReportToFeishuDeps = {
   readonly reports: WeeklyReportRepository;
   readonly publisher: DocumentPublisher;
-  readonly uow: UnitOfWork;
   readonly clock: Clock;
 };
 export type PublishWeeklyReportToFeishu = (input: WeeklyReportIdInput, actor: Actor) => Promise<FeishuPublishResult>;

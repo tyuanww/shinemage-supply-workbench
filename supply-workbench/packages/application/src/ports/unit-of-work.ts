@@ -52,7 +52,7 @@ export interface UnitOfWorkStores {
   readonly factoryLinks?: LineFactoryLinkRepository;
 }
 
-export interface UnitOfWork<TStores extends UnitOfWorkStores = UnitOfWorkStores> {
+export interface UnitOfWork<TStores extends object = UnitOfWorkStores> {
   /** `fn` 抛错则本次写入全部回滚。 */
   run<T>(fn: (stores: TStores) => Promise<T>): Promise<T>;
 }

@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest';
 import { entityId } from '../../packages/domain/src/index.js';
-import { makeCommitImport, makeStartImport } from '../../packages/application/src/imports/index.js';
+import { makeStartImport } from '../../packages/application/src/imports/index.js';
 import { templates } from '../../packages/importers/src/registry.js';
 import { SHEETS } from '../../packages/importers/src/templates/factory-progress-v1/spec/index.js';
 import { workbookReader } from '../../packages/importers/src/workbook/index.js';
 import { write } from '../../packages/report-renderers/src/xlsx/writer.js';
 import { aUser, createMemory, FixedClock, SequentialIds } from '../../packages/testkit/src/index.js';
-import './load-import-registry.js';
+import { makeCommitImport } from './commit-import-fixture.js';
 
 function factoryWorkbook(delivered: readonly number[]): Uint8Array {
   const rows = delivered.map((quantity, index) => [

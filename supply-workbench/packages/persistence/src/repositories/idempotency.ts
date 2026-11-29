@@ -1,5 +1,6 @@
-import { createHash } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { createHash, randomUUID } from 'node:crypto';
+import { and, eq, isNull } from 'drizzle-orm';
+import { StateConflictError } from '@sw/application/errors';
 import type { AppDatabase } from '../client.js';
 import { commandIdempotency } from '../schema/platform.js';
 
@@ -12,7 +13,7 @@ export type DurableMutationClaim =
 
 export async function claimCommand(input: { readonly db: AppDatabase; readonly actorId: string; readonly route: string; readonly resourceId: string; readonly key: string; readonly payload: unknown; readonly at: string }): Promise<DurableMutationClaim> {
   const payloadHash = hashPayload(input.payload);
-  const id = hashPayload(`${input.actorId}\u0000${input.route}\u0000${input.resourceId}\u0000${input.key}`);
+  const id = randomUUID();
   const inserted = await input.db.insert(commandIdempotency).values({
     id,
     actorId: input.actorId,
@@ -25,27 +26,43 @@ export async function claimCommand(input: { readonly db: AppDatabase; readonly a
     completedAt: null,
   }).onConflictDoNothing().returning();
   if (inserted.length === 1) return { kind: 'claimed', id };
-  const existing = (await input.db.select().from(commandIdempotency).where(eq(commandIdempotency.id, id)))[0];
+  const existing = (await input.db.select().from(commandIdempotency).where(commandScope(input)))[0];
   if (existing === undefined) return { kind: 'busy' };
   if (existing.payloadHash !== payloadHash) return { kind: 'payload_conflict' };
   const replay = mutationResultOf(existing.result);
   if (replay !== undefined) return { kind: 'replay', result: replay };
   if (isStaleClaim(existing.claimedAt, input.at)) {
     const reclaimed = await input.db.update(commandIdempotency)
-      .set({ claimedAt: input.at, completedAt: null })
-      .where(and(eq(commandIdempotency.id, id), eq(commandIdempotency.claimedAt, existing.claimedAt), eq(commandIdempotency.payloadHash, payloadHash)))
+      .set({ id, claimedAt: input.at })
+      .where(pendingClaim(existing.id))
       .returning();
     if (reclaimed.length === 1) return { kind: 'claimed', id };
   }
   return { kind: 'busy' };
 }
 
+function commandScope(input: { readonly actorId: string; readonly route: string; readonly resourceId: string; readonly key: string }) {
+  return and(eq(commandIdempotency.actorId, input.actorId), eq(commandIdempotency.route, input.route),
+    eq(commandIdempotency.resourceId, input.resourceId), eq(commandIdempotency.idempotencyKey, input.key));
+}
+
+function pendingClaim(id: string) {
+  return and(eq(commandIdempotency.id, id), isNull(commandIdempotency.completedAt));
+}
+
+export async function lockCommand(db: AppDatabase, id: string): Promise<void> {
+  const rows = await db.select({ id: commandIdempotency.id }).from(commandIdempotency).where(pendingClaim(id)).for('update');
+  if (rows.length !== 1) throw new StateConflictError('idempotency claim lost');
+}
+
 export async function completeCommand(input: { readonly db: AppDatabase; readonly id: string; readonly result: DurableMutationResult; readonly at: string }): Promise<void> {
-  await input.db.update(commandIdempotency).set({ result: input.result, completedAt: input.at }).where(eq(commandIdempotency.id, input.id));
+  const rows = await input.db.update(commandIdempotency).set({ result: input.result, completedAt: input.at })
+    .where(pendingClaim(input.id)).returning();
+  if (rows.length !== 1) throw new StateConflictError('idempotency claim lost');
 }
 
 export async function releaseCommand(db: AppDatabase, id: string): Promise<void> {
-  await db.delete(commandIdempotency).where(eq(commandIdempotency.id, id));
+  await db.delete(commandIdempotency).where(pendingClaim(id));
 }
 
 function hashPayload(value: unknown): string {

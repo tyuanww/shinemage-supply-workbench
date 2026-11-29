@@ -1,4 +1,9 @@
-import type { ImportBatch, ImportRow } from '@sw/domain';
+import type { ImportBatch, ImportRow, OrderLine } from '@sw/domain';
+
+export type PoMasterPresenceRow = Pick<OrderLine, 'latestImportPresence' | 'missingInLatestImport'> & {
+  readonly id: string;
+  readonly source: { readonly factoryPartyId: string | null } | null;
+};
 
 export interface ImportBatchRepository {
   /** 找不到就抛 NotFoundError。 */
@@ -12,9 +17,15 @@ export interface ImportBatchRepository {
   /** 全部批次。没有就返回空数组。 */
   list(): Promise<readonly ImportBatch[]>;
   /** 当前成品快照指向的已应用总表行。旧适配器可省略。 */
-  listCurrentPoMasterRows?(): Promise<readonly { readonly candidateKey: string; readonly parsed: unknown }[]>;
+  listCurrentPoMasterRows?(candidateKeys?: readonly string[]): Promise<readonly { readonly candidateKey: string; readonly parsed: unknown }[]>;
   /** 已实际应用的总表批次。旧适配器可省略。 */
   listAppliedPoMasterBatches?(): Promise<readonly ImportBatch[]>;
+  /** 采购来源订单行当前的在册状态和最近实际应用的采购总表来源。 */
+  listPoMasterPresence?(): Promise<readonly PoMasterPresenceRow[]>;
+  /** 同来源、同指纹的任意已提交快照，包括已退休快照。 */
+  findFactorySnapshotReplay?(batch: ImportBatch): Promise<ImportBatch | undefined>;
+  /** 同来源的活动前序快照。旧格式仍按代工厂查找已提交记录。 */
+  listFactorySnapshotPredecessors?(batch: ImportBatch): Promise<readonly ImportBatch[]>;
   /** 这一批的行。没有就返回空数组。 */
   listRows(batchId: string): Promise<readonly ImportRow[]>;
   /** 插入或按 id 覆盖一行。 */

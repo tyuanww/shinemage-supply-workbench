@@ -6,8 +6,7 @@ import { REQUIRED_COLUMNS } from '../../packages/importers/src/templates/po-mast
 import { template } from '../../packages/importers/src/templates/po-master-v1/index.js';
 import type { ParsedRow, PoMasterPayload } from '../../packages/application/src/ports/parsed-rows.js';
 import { makeSetLineFactoryLink } from '../../packages/application/src/factory-links/index.js';
-import { makeCommitImport } from '../../packages/application/src/imports/index.js';
-import './load-import-registry.js';
+import { makeCommitImport } from './commit-import-fixture.js';
 import type { Actor } from '../../packages/application/src/shared/actor.js';
 import { aParty, aUser, FixedClock, SequentialIds } from '../../packages/testkit/src/index.js';
 import { createPgFixture, queriesOf, type PgFixture } from './pg-fixtures.js';

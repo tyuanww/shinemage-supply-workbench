@@ -1,18 +1,27 @@
-import { IMPORT_ACTIONS, type ImportAction, type ImportIssue } from '@sw/domain';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { IMPORT_ACTIONS, ISSUE_CODES, ISSUE_SEVERITIES, type ImportAction, type ImportIssue } from '@sw/domain';
 import type { ImportRowView, ImportRowsQuery } from '../../../../application/src/imports/views.js';
 import { importIssueFrom } from '../../mappers/issues.js';
-import type { importRows } from '../../schema/archive.js';
+import { importRows } from '../../schema/archive.js';
 
-export function rowsMatching(rows: readonly (typeof importRows.$inferSelect)[], query: ImportRowsQuery) {
-  return rows
-    .filter((row) => query.action === undefined || row.action === query.action)
-    .filter((row) => query.sheet === undefined || row.sheetName === query.sheet)
-    .filter((row) => query.issueCode === undefined || issuesOf(row.issues).some((issue) => issue.code === query.issueCode))
-    .sort((left, right) => left.rowNo - right.rowNo);
+export function rowFilter(query: ImportRowsQuery) {
+  return and(
+    eq(importRows.importBatchId, query.importBatchId),
+    query.action === undefined ? undefined : eq(importRows.action, query.action),
+    query.sheet === undefined ? undefined : eq(importRows.sheetName, query.sheet),
+    query.issueCode === undefined ? undefined : hasIssue(query.issueCode),
+  );
 }
 
-export function pageOf<T>({ rows, page, pageSize }: { readonly rows: readonly T[]; readonly page: number; readonly pageSize: number }): readonly T[] {
-  return rows.slice((page - 1) * pageSize, page * pageSize);
+function hasIssue(issueCode: string) {
+  if (!ISSUE_CODES.some((code) => code === issueCode)) return sql`false`;
+  const parsedIssues = sql`case when jsonb_typeof(${importRows.issues}) = 'array' then ${importRows.issues} else '[]'::jsonb end`;
+  return sql`exists (
+    select 1 from jsonb_array_elements(${parsedIssues}) as issue(value)
+    where issue.value->>'code' = ${issueCode}
+      and ${inArray(sql`issue.value->>'severity'`, ISSUE_SEVERITIES)}
+      and jsonb_typeof(issue.value->'message') = 'string'
+  )`;
 }
 
 export function rowView(row: typeof importRows.$inferSelect): ImportRowView {

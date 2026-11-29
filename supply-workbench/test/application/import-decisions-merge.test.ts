@@ -1,8 +1,8 @@
 import { entityId } from '../../packages/domain/src/index.js';
 import { expect, it } from 'vitest';
 import type { ImportBatch, ImportRow } from '../../packages/domain/src/index.js';
-import { makeCommitImport, makeSaveImportDecisions } from '../../packages/application/src/imports/index.js';
-import './load-import-registry.js';
+import { makeSaveImportDecisions } from '../../packages/application/src/imports/index.js';
+import { makeCommitImport } from './commit-import-fixture.js';
 import { aUser, createMemory, FixedClock, SequentialIds } from '../../packages/testkit/src/index.js';
 
 const at = '2026-10-12T00:00:00.000Z';

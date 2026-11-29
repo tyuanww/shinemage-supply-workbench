@@ -4,6 +4,7 @@ import { exceptions, ownerAssignments } from '../../schema/orders.js';
 import type { AppDatabase } from '../../client.js';
 import { effectiveFactoryLinks } from '../factory-links/line-association.js';
 import { activeFactoryBatchIds } from '../factory-links/snapshot-scope.js';
+import { activeActionableFactoryReport } from '../factory-report-actionable.js';
 
 export type BottleneckKey =
   | 'missing_owner'
@@ -27,7 +28,8 @@ export type BottleneckSummary = { readonly categories: readonly BottleneckCatego
 const ACTIVE = ['no_batch', 'awaiting_date', 'awaiting_shipment', 'awaiting_receipt', 'partially_received'];
 
 export async function bottleneckSummary(db: AppDatabase, today: string): Promise<BottleneckSummary> {
-  const factoryLinks = effectiveFactoryLinks({ db, activeFactoryBatchIds: await activeFactoryBatchIds(db) }).as('effective_factory_links');
+  const activeIds = await activeFactoryBatchIds(db);
+  const factoryLinks = effectiveFactoryLinks({ db, activeFactoryBatchIds: activeIds }).as('effective_factory_links');
   const [missingOwner, missingFactory, aliasPending, missingDate, exceptionOpen, aged, bomMissing, factoryUnlinked] = await Promise.all([
     countOf(db.select({ count: sql<number>`count(*)::int` }).from(orderLines).where(and(
       inArray(orderLines.stage, ACTIVE),
@@ -47,7 +49,7 @@ export async function bottleneckSummary(db: AppDatabase, today: string): Promise
     countOf(db.select({ count: sql<number>`count(*)::int` }).from(exceptions).where(eq(exceptions.status, 'open'))),
     countOf(db.select({ count: sql<number>`count(*)::int` }).from(orderLines).where(and(inArray(orderLines.stage, ACTIVE), lt(orderLines.stageChangedAt, sql`${today}::date - interval '15 days'`)))),
     countOf(db.select({ count: sql<number>`count(*)::int` }).from(products).where(notExists(db.select({ one: sql`1` }).from(bomLines).where(eq(bomLines.productBarcodeRaw, products.barcodeRaw))))),
-    countOf(db.select({ count: sql<number>`count(*)::int` }).from(factoryShipmentRows).where(isNull(factoryShipmentRows.linkedOrderLineId))),
+    countOf(db.select({ count: sql<number>`count(*)::int` }).from(factoryShipmentRows).where(activeActionableFactoryReport('shipment', [...activeIds]))),
   ]);
   return { categories: [
     { key: 'missing_owner', label: '缺负责人', count: missingOwner, href: '/master?tab=owner-map' },

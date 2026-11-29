@@ -14,8 +14,11 @@ export const makeExportWeeklyReport =
     if (renderer === undefined) throw new ValidationFailedError('没有这种导出格式');
     const bytes = await renderer.render(packed.report);
     const file = await deps.files.put({ bytes, originalName: fileName(stored.weekStart, input.format), mime: mimeOf(input.format) });
-    const exported = [...packed.exports, { format: input.format, fileId: file.sha256, docUrl: null }];
-    await deps.reports.save({ ...stored, exports: exported, updatedAt: deps.clock.now() });
+    await deps.reports.appendExport({
+      id: stored.id,
+      entry: { format: input.format, fileId: file.sha256, docUrl: null },
+      at: deps.clock.now(),
+    });
     return { fileId: file.sha256, fileName: file.originalName };
   };
 

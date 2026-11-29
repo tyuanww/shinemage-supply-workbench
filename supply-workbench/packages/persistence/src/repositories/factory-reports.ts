@@ -2,7 +2,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { NotFoundError } from '@sw/application/errors';
 import { parseLocalDate, type FactoryDemandFacts, type FactoryDemandSlot, type FactoryInTransitFacts, type FactoryReportKind, type FactoryReportRow, type FactoryShipmentFacts, type LinkStatus, type LocalDate } from '@sw/domain';
 import { LINK_STATUSES } from '@sw/domain';
-import type { FactoryReportRepository } from '../../../application/src/ports/factory-report-repository.js';
+import type { FactoryReportRepository, FactorySnapshotCarryRow } from '../../../application/src/ports/factory-report-repository.js';
 import type { BatchDemandSource } from '../../../application/src/ports/delivery-batch-repository.js';
 import type { AppDatabase } from '../client.js';
 import { customerSuppliedReceiptRows, factoryInTransitRows, factoryMaterialDemandRows, factoryPackagingComboRows, factoryScheduleCells, factoryShipmentRows, factoryStockRows } from '../schema/factory.js';
@@ -26,6 +26,7 @@ export function factoryReportRepository(db: AppDatabase): FactoryReportRepositor
     getForDemandGeneration: (id) => demandForGeneration(db, id),
     demandSourcesAtGeneration: (input) => demandSourcesAtGeneration(db, input),
     find: (id) => findReport(db, id),
+    listSnapshotCarryRows: (id) => listSnapshotCarryRows(db, id),
     lockSnapshotSource: (factoryPartyId) => lockFactorySnapshotSource(db, { factoryPartyId, kind: 'publish' }),
     lockReportSources: (factoryPartyIds) => lockReportSources(db, factoryPartyIds),
     effectiveReportOwners: (rows) => effectiveReportOwners(db, rows),
@@ -49,6 +50,27 @@ export function factoryReportRepository(db: AppDatabase): FactoryReportRepositor
     listByCodeNorm: (codeNorm) => readReportsByCode(db, [codeNorm]).then(relinkReportViews),
     lockRelinkRows: (input) => lockReportsByCode(db, input).then(relinkReportViews),
   };
+}
+
+async function listSnapshotCarryRows(db: AppDatabase, batchId: string): Promise<readonly FactorySnapshotCarryRow[]> {
+  type CarryTable = typeof factoryStockRows | typeof factoryShipmentRows | typeof factoryInTransitRows | typeof factoryMaterialDemandRows
+    | typeof factoryScheduleCells | typeof factoryPackagingComboRows | typeof customerSuppliedReceiptRows;
+  const select = (table: CarryTable) => db.select({
+    id: table.id, fingerprint: table.fingerprint, linkedOrderLineId: table.linkedOrderLineId,
+    linkStatus: table.linkStatus, linkReason: table.linkReason,
+  }).from(table).where(eq(table.importBatchId, batchId));
+  const rows = await select(factoryStockRows)
+    .unionAll(select(factoryShipmentRows))
+    .unionAll(select(factoryInTransitRows))
+    .unionAll(select(factoryMaterialDemandRows))
+    .unionAll(select(factoryScheduleCells))
+    .unionAll(select(factoryPackagingComboRows))
+    .unionAll(select(customerSuppliedReceiptRows));
+  return rows.flatMap((row) => {
+    const linkStatus = LINK_STATUSES.find((status) => status === row.linkStatus);
+    if (linkStatus === undefined) return [];
+    return [{ ...row, id: entityId(row.id), linkedOrderLineId: orderLineIdOrNull(row.linkedOrderLineId), linkStatus }];
+  });
 }
 
 async function requireReport(db: AppDatabase, id: string): Promise<FactoryReportRow> {

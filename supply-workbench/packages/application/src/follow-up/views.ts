@@ -255,7 +255,14 @@ export type UpdateBatchInput = {
 
 export type BatchReasonInput = { readonly batchId: DeliveryBatchId; readonly reason: string };
 export type BatchIdInput = { readonly batchId: DeliveryBatchId };
-export type RecordShipmentInput = { readonly batchId: DeliveryBatchId; readonly qty: number; readonly shippedOn: LocalDate; readonly note?: string; readonly fulfillment?: ShipmentEvidenceInput };
+export type RecordShipmentInput = {
+  readonly batchId: DeliveryBatchId;
+  readonly qty: number;
+  readonly shippedOn: LocalDate;
+  readonly note?: string;
+  readonly fulfillment?: ShipmentEvidenceInput;
+  readonly attemptShipmentId?: EntityId;
+};
 export type RecordReceiptInput = {
   readonly batchId: DeliveryBatchId;
   readonly qty: number;

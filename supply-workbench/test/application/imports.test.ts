@@ -1,8 +1,8 @@
 import { entityId, orderLineId } from '../../packages/domain/src/index.js';
 import { expect, it } from 'vitest';
 import type { ImportBatch, ImportRow } from '../../packages/domain/src/index.js';
-import { makeCommitImport, makeDiscardImport, makeStartImport } from '../../packages/application/src/imports/index.js';
-import './load-import-registry.js';
+import { makeDiscardImport, makeStartImport } from '../../packages/application/src/imports/index.js';
+import { makeCommitImport } from './commit-import-fixture.js';
 import { aBatch, aUser, createMemory, FixedClock, SequentialIds } from '../../packages/testkit/src/index.js';
 import { committedLine, sampleProduct } from './import-fixtures.js';
 
@@ -109,8 +109,8 @@ it('提交中途出错时内存库没有任何变化', async () => {
           ...tx,
           orderLines: {
             ...tx.orderLines,
-            save: async (line) => {
-              await tx.orderLines.save(line);
+            insertImported: async (line) => {
+              await tx.orderLines.insertImported(line);
               throw new Error('注入');
             },
           },

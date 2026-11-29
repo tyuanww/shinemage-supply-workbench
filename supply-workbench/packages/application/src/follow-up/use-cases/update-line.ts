@@ -21,7 +21,7 @@ export const makeUpdateLine =
     }
     return deps.uow.run(async (tx) => {
       const isOwnerEdit = patch.buyerUserId !== undefined;
-      const before = await (isOwnerEdit ? tx.orderLines.lock(lineId) : tx.orderLines.get(lineId));
+      const before = await tx.orderLines.lock(lineId);
       const previousOwner = isOwnerEdit ? await currentOwnerForWrite(tx, { before, actor, expectedOwnerAssignmentId }) : undefined;
       const owner = patch.buyerUserId == null ? patch.buyerUserId : await requireOwnerAccount(tx.users, patch.buyerUserId);
       const at = deps.clock.now();

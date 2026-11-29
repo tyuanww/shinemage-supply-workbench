@@ -38,7 +38,7 @@ export async function applyPoFactories(ctx: CommitContext, relations: readonly P
 }
 
 export async function applyPoOwner(input: { readonly ctx: CommitContext; readonly lineId: string; readonly name: string; readonly lookupName?: string }): Promise<void> {
-  const line = await input.ctx.tx.orderLines.get(input.lineId);
+  const line = await input.ctx.tx.orderLines.lock(input.lineId, { noWait: true });
   if (line.cancelledAt !== null) return;
   const matches = await ownerAssignmentsOf(input.ctx.tx).findUsersByName(input.lookupName ?? input.name);
   const desired = matches.length === 1 && matches[0] !== undefined

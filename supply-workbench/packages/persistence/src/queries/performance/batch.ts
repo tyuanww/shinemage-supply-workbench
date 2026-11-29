@@ -1,44 +1,47 @@
-import { BATCH_STATUSES, LANES, countsInRecordedQuantity, isOpenBatch, localDate, type Lane, type LocalDate } from '@sw/domain';
+import { BATCH_STATUSES, LANES, countsInRecordedQuantity, isOpenBatch, localDate, type LocalDate } from '@sw/domain';
 import { entityId, entityIdOrNull } from '../../mappers/id.js';
 import { instant, instantOrNull } from '../../mappers/time.js';
 import { deliveryBatches, deliveryNotes, orderLines, purchaseOrders, receipts, shipments } from '../../schema/orders.js';
 import { batchFulfillmentOf, batchNoteStatus } from '../batch-delivery.js';
 
-type BatchInput = {
-  readonly row: typeof deliveryBatches.$inferSelect;
-  readonly lines: Map<string, typeof orderLines.$inferSelect>;
-  readonly orders: Map<string, typeof purchaseOrders.$inferSelect>;
-  readonly receiptRows: readonly (typeof receipts.$inferSelect)[];
-  readonly shipmentRows: readonly (typeof shipments.$inferSelect)[];
-  readonly noteRows: readonly (typeof deliveryNotes.$inferSelect)[];
-  readonly lane: Lane | undefined;
-};
+export type BatchRow = Pick<typeof deliveryBatches.$inferSelect,
+  'id' | 'orderLineId' | 'seq' | 'status' | 'firstConfirmedDate' | 'dateBuyerConfirmed' | 'statusChangedAt' | 'cancelledAt' | 'closedAt' | 'receiverPartyId' | 'plannedQty' | 'plannedUnit'>;
+export type LineRow = Pick<typeof orderLines.$inferSelect, 'id' | 'purchaseOrderId' | 'lane' | 'buyerUserId' | 'cancelledAt' | 'stage' | 'nameRaw' | 'barcodeRaw'>;
+export type OrderRow = Pick<typeof purchaseOrders.$inferSelect, 'id' | 'poRaw' | 'supplierPartyId' | 'supplierRaw'>;
+export type ReceiptRow = Pick<typeof receipts.$inferSelect, 'batchId' | 'receivedOn' | 'voidedAt' | 'qty' | 'fulfillment'>;
+export type ShipmentRow = Pick<typeof shipments.$inferSelect, 'id' | 'batchId' | 'shippedOn' | 'voidedAt' | 'qty' | 'fulfillment'>;
+export type NoteRow = Pick<typeof deliveryNotes.$inferSelect, 'batchId' | 'returnedOn' | 'voidedAt' | 'status'>;
+type BatchRecords = { readonly sent: readonly ShipmentRow[]; readonly received: readonly ReceiptRow[]; readonly notes: readonly NoteRow[] };
 
-export function toBatch(input: BatchInput) {
-  return toBatchFacts(input).map(({ kpi }) => kpi);
+export function recordsByBatch(rows: { readonly shipments: readonly ShipmentRow[]; readonly receipts: readonly ReceiptRow[]; readonly notes: readonly NoteRow[] }) {
+  const shipments = byBatchId(rows.shipments);
+  const receipts = byBatchId(rows.receipts);
+  const notes = byBatchId(rows.notes);
+  return (batchId: string): BatchRecords => ({
+    sent: shipments.get(batchId) ?? [],
+    received: receipts.get(batchId) ?? [],
+    notes: notes.get(batchId) ?? [],
+  });
 }
 
-export function toBatchFacts(input: BatchInput & { readonly includeBatchDelivery?: boolean }) {
-  const line = input.lines.get(input.row.orderLineId);
-  const order = line === undefined ? undefined : input.orders.get(line.purchaseOrderId);
-  if (line === undefined || order === undefined) return [];
-  if (input.lane !== undefined && line.lane !== input.lane) return [];
-  return [batchOf({ ...input, line, order })];
+function byBatchId<Row extends { readonly batchId: string }>(rows: readonly Row[]): Map<string, Row[]> {
+  const byId = new Map<string, Row[]>();
+  for (const row of rows) {
+    const batch = byId.get(row.batchId);
+    if (batch === undefined) byId.set(row.batchId, [row]);
+    else batch.push(row);
+  }
+  return byId;
 }
 
-function batchOf(input: {
-  readonly row: typeof deliveryBatches.$inferSelect;
-  readonly line: typeof orderLines.$inferSelect;
-  readonly order: typeof purchaseOrders.$inferSelect;
-  readonly receiptRows: readonly (typeof receipts.$inferSelect)[];
-  readonly shipmentRows: readonly (typeof shipments.$inferSelect)[];
-  readonly noteRows: readonly (typeof deliveryNotes.$inferSelect)[];
+export function toBatchFacts(input: {
+  readonly row: BatchRow;
+  readonly line: LineRow;
+  readonly order: OrderRow;
+  readonly records: BatchRecords;
   readonly includeBatchDelivery?: boolean;
 }) {
-  const { row, line, order } = input;
-  const sent = input.shipmentRows.filter((item) => item.batchId === row.id);
-  const received = input.receiptRows.filter((item) => item.batchId === row.id);
-  const notes = input.noteRows.filter((item) => item.batchId === row.id);
+  const { row, line, order, records: { sent, received, notes } } = input;
   const status = oneOf({ values: BATCH_STATUSES, value: row.status, label: '批次状态' });
   return {
     kpi: {
@@ -65,7 +68,7 @@ function batchOf(input: {
   };
 }
 
-function noteOf(rows: readonly (typeof deliveryNotes.$inferSelect)[]): LocalDate | null {
+function noteOf(rows: readonly NoteRow[]): LocalDate | null {
   const active = rows.find((row) => row.voidedAt === null && row.returnedOn !== null);
   return active?.returnedOn === undefined || active.returnedOn === null ? null : localDate(active.returnedOn);
 }

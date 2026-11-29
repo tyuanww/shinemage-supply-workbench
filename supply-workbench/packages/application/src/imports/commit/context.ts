@@ -1,13 +1,14 @@
-import type { UnitOfWorkStores } from '../../ports/unit-of-work.js';
+import type { CommitImportStores } from '../stores.js';
 import type { ImportBatch, ImportRow } from '@sw/domain';
 import type { Actor } from '../../shared/actor.js';
 
 export type CommitContext = {
-  readonly tx: UnitOfWorkStores;
+  readonly tx: CommitImportStores;
   readonly batch: ImportBatch;
   readonly rows: readonly ImportRow[];
   readonly at: string;
   readonly actor: Actor;
+  readonly previousFactorySnapshotId?: string;
 };
 
 export type CommitExecutor = {

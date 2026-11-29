@@ -2,7 +2,7 @@ import { projectLine } from '@sw/domain';
 import { StateConflictError } from './errors.js';
 import type { UnitOfWorkStores } from '../ports/unit-of-work.js';
 
-export async function refreshLineProjection(tx: UnitOfWorkStores, lineIds: readonly string[]): Promise<void> {
+export async function refreshLineProjection(tx: Pick<UnitOfWorkStores, 'batches' | 'orderLines'>, lineIds: readonly string[]): Promise<void> {
   for (const lineId of lineIds) {
     const line = await tx.orderLines.get(lineId);
     const batches = await tx.batches.listByOrderLine(lineId);

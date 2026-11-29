@@ -1,12 +1,10 @@
 import { NotFoundError, StateConflictError } from '@sw/application/errors';
-import { normalizeText, type BomLine, type DeliveryNote, type Lane, type ProductContact, type ProductContactRole } from '@sw/domain';
-import type {
-  BatchWithRecords,
-  DeliveryBatchRepository,
-} from '../../../application/src/ports/delivery-batch-repository.js';
+import { normalizeText, projectLatestImportPresence, type BomLine, type Lane, type ProductContact, type ProductContactRole } from '@sw/domain';
 import type { UnitOfWork, UnitOfWorkStores } from '../../../application/src/ports/unit-of-work.js';
+import type { ImportedOrderLinePatch, OrderLineRepository } from '../../../application/src/ports/order-line-repository.js';
 import type { PurchaseOrderRepository } from '../../../application/src/ports/purchase-order-repository.js';
 import type { MemoryBox } from './box.js';
+import { batchRepository } from './delivery-batches.js';
 import { factoryReportRepository } from './factory-reports.js';
 import { idRepository } from './repository.js';
 import {
@@ -24,6 +22,7 @@ import {
 
 export function storesOf(box: MemoryBox): UnitOfWorkStores {
   const items = idRepository(() => box.current.items, '物料');
+  const exceptions = idRepository(() => box.current.exceptions, '异常');
   return {
     users: userRepository(box),
     settings: settingsRepository(box),
@@ -36,8 +35,7 @@ export function storesOf(box: MemoryBox): UnitOfWorkStores {
     purchaseOrders: purchaseOrderRepository(box),
     orderLines: orderLineRepository(box),
     batches: batchRepository(box),
-    exceptions: removable({ repo: idRepository(() => box.current.exceptions, '异常'), rows: () => box.current.exceptions, entity: '异常' }
-    ),
+    exceptions: { ...removable({ repo: exceptions, rows: () => box.current.exceptions, entity: '异常' }), lock: exceptions.get },
     followUps: removable({ repo: idRepository(() => box.current.followUps, '跟进'), rows: () => box.current.followUps, entity: '跟进' }
     ),
     factoryReports: factoryReportRepository(box),
@@ -82,29 +80,6 @@ async function runTurn<T>(box: MemoryBox, fn: (stores: UnitOfWorkStores) => Prom
   }
 }
 
-function batchRepository(box: MemoryBox): DeliveryBatchRepository {
-  const repo = idRepository(() => box.current.batches, '要货批次');
-  return {
-    ...repo,
-    getWithRecords: (id) => batchWithRecords(box, id),
-    lockWithRecords: (id) => batchWithRecords(box, id),
-    listByOrderLine: async (orderLineId) => batchesOnLine(box, orderLineId),
-    listByOriginRef: async (ref) => batchesFromSlot(box, ref),
-    lockDemandGeneration: async () => {},
-    findAdoptedShipment: async (rowId) => adoptedShipment(box, rowId),
-    findBatchIdOf: async (kind, recordId) => findBatchId({ box, kind, recordId }),
-    saveWithRecords: async (records) => saveBatchRecords(box, records),
-    freezeDemandSource: async () => {},
-    saveWithRecordsConditional: async (records, expectedUpdatedAt) => {
-      const current = box.current.batches.get(records.batch.id);
-      if (current === undefined || current.updatedAt !== expectedUpdatedAt) return false;
-      saveBatchRecords(box, records);
-      return true;
-    },
-    remove: async (id) => removeBatch(box, id),
-  };
-}
-
 function importRepository(box: MemoryBox): UnitOfWorkStores['imports'] {
   const repo = idRepository(() => box.current.imports, '导入批次');
   return {
@@ -136,6 +111,8 @@ function orderLineRepository(box: MemoryBox) {
     ...repo,
     lock: repo.get,
     save: (entity: import('@sw/domain').OrderLine) => saveUniqueLine({ box, repo, entity }),
+    insertImported: (entity: import('@sw/domain').OrderLine) => saveUniqueLine({ box, repo, entity, isInsert: true }),
+    updateImported: (id: string, patch: ImportedOrderLinePatch) => patchImportedLine({ repo, id, patch }),
     async listAll() {
       return [...box.current.orderLines.values()];
     },
@@ -162,8 +139,22 @@ function orderLineRepository(box: MemoryBox) {
   };
 }
 
-async function saveUniqueLine(input: { readonly box: MemoryBox; readonly repo: { save(entity: import('@sw/domain').OrderLine): Promise<void> }; readonly entity: import('@sw/domain').OrderLine }): Promise<void> {
-  if (duplicateCandidateKey(input.box, input.entity)) throw new StateConflictError('candidate_key');
+async function patchImportedLine({ repo, id, patch }: {
+  readonly repo: Pick<OrderLineRepository, 'get' | 'save'>; readonly id: string; readonly patch: ImportedOrderLinePatch;
+}): Promise<void> {
+  const current = await repo.get(id);
+  const { latestImportPresence, ...fields } = patch;
+  const updatedAt = current.updatedAt > fields.updatedAt ? current.updatedAt : fields.updatedAt;
+  const presence = latestImportPresence === undefined ? {} : projectLatestImportPresence({ latestImportPresence, missingInLatestImport: latestImportPresence === 'missing', origin: current.origin });
+  await repo.save({ ...current, ...fields, ...presence, updatedAt });
+}
+
+async function saveUniqueLine(input: {
+  readonly box: MemoryBox; readonly repo: Pick<OrderLineRepository, 'save'>; readonly entity: import('@sw/domain').OrderLine; readonly isInsert?: boolean;
+}): Promise<void> {
+  if ((input.isInsert === true && input.box.current.orderLines.has(input.entity.id)) || duplicateCandidateKey(input.box, input.entity)) {
+    throw new StateConflictError('candidate_key');
+  }
   await input.repo.save(input.entity);
 }
 
@@ -238,74 +229,6 @@ function statusOf(data: unknown): string | null {
 function sameCode(raw: string | null, norm: string): boolean {
   if (raw === null || norm === '') return false;
   return normalizeText(raw) === norm;
-}
-
-function batchesOnLine(box: MemoryBox, orderLineId: string) {
-  return [...box.current.batches.values()].filter((row) => row.orderLineId === orderLineId);
-}
-
-function batchesFromSlot(
-  box: MemoryBox,
-  ref: { readonly rowId: string; readonly slotIndex: number },
-) {
-  return [...box.current.batches.values()].filter(
-    (row) => row.originRef?.rowId === ref.rowId && row.originRef.slotIndex === ref.slotIndex,
-  );
-}
-
-function adoptedShipment(box: MemoryBox, rowId: string) {
-  const found = [...box.current.shipments.values()].find(
-    (row) => row.factoryShipmentRowId === rowId && row.voidedAt === null,
-  );
-  return found === undefined ? undefined : { shipmentId: found.id, batchId: found.batchId };
-}
-
-async function batchWithRecords(box: MemoryBox, id: string): Promise<BatchWithRecords> {
-  const batch = box.current.batches.get(id);
-  if (batch === undefined) throw new NotFoundError('要货批次', id);
-  return {
-    batch,
-    shipments: [...box.current.shipments.values()].filter((row) => row.batchId === id),
-    receipts: [...box.current.receipts.values()].filter((row) => row.batchId === id),
-    deliveryNote: [...box.current.deliveryNotes.values()].find((row) => row.batchId === id) ?? null,
-    dateChanges: [...box.current.dateChanges.values()].filter((row) => row.batchId === id),
-  };
-}
-
-function findBatchId({ box, kind, recordId }: { readonly box: MemoryBox; readonly kind: 'shipment' | 'receipt' | 'delivery_note'; readonly recordId: string }) {
-  if (kind === 'shipment') return box.current.shipments.get(recordId)?.batchId;
-  if (kind === 'receipt') return box.current.receipts.get(recordId)?.batchId;
-  return box.current.deliveryNotes.get(recordId)?.batchId;
-}
-
-function saveBatchRecords(box: MemoryBox, records: BatchWithRecords): void {
-  box.current.batches.set(records.batch.id, records.batch);
-  replaceRows({ rows: box.current.shipments, batchId: records.batch.id, next: records.shipments });
-  replaceRows({ rows: box.current.receipts, batchId: records.batch.id, next: records.receipts });
-  replaceRows({ rows: box.current.dateChanges, batchId: records.batch.id, next: records.dateChanges });
-  replaceNote({ box, batchId: records.batch.id, note: records.deliveryNote });
-}
-
-function removeBatch(box: MemoryBox, id: string): void {
-  if (!box.current.batches.delete(id)) throw new NotFoundError('要货批次', id);
-  replaceRows({ rows: box.current.shipments, batchId: id, next: [] });
-  replaceRows({ rows: box.current.receipts, batchId: id, next: [] });
-  replaceRows({ rows: box.current.dateChanges, batchId: id, next: [] });
-  replaceNote({ box, batchId: id, note: null });
-}
-
-function replaceRows<T extends { readonly id: string; readonly batchId: string }>({ rows, batchId, next }: { readonly rows: Map<string, T>; readonly batchId: string; readonly next: readonly T[] }): void {
-  for (const [key, row] of rows) {
-    if (row.batchId === batchId) rows.delete(key);
-  }
-  for (const row of next) rows.set(row.id, row);
-}
-
-function replaceNote({ box, batchId, note }: { readonly box: MemoryBox; readonly batchId: string; readonly note: DeliveryNote | null }): void {
-  for (const [key, row] of box.current.deliveryNotes) {
-    if (row.batchId === batchId) box.current.deliveryNotes.delete(key);
-  }
-  if (note !== null) box.current.deliveryNotes.set(note.id, note);
 }
 
 function removable<T extends { readonly id: string }>({ repo, rows, entity }: { readonly repo: {

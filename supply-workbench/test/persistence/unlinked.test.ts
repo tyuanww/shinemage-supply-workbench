@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { entityId, type FactoryReportKind, type FactoryReportRow, type LinkStatus } from '../../packages/domain/src/index.js';
-import { createDb, factoryReportRepository, importBatchRepository, masterDataQueries, migrate } from '../../packages/persistence/src/index.js';
+import { bottleneckSummary, createDb, factoryReportRepository, importBatchRepository, masterDataQueries, migrate } from '../../packages/persistence/src/index.js';
 import { FixedClock } from '../../packages/testkit/src/index.js';
 
 it('未关联和含糊的上报会回来，已关联和客供不会', async () => {
@@ -42,6 +42,31 @@ it('未关联超过一页时第二页仍按行号排，并且总数是全部', a
   expect(second.items.map((item) => item.id)).toEqual(['ship-50']);
   expect(second.page.total).toBe(51);
   await handle.close();
+});
+
+it('看板工厂出货未关联只计入活动快照的待审核出货', async () => {
+  const handle = await createDb({ driver: 'pglite' });
+  try {
+    await migrate(handle.exec);
+    await saveActiveBatch(handle);
+    const imports = importBatchRepository(handle.db);
+    const prior = await imports.get('import-1');
+    const newAt = '2026-10-13T00:00:00.000Z';
+    await imports.save({ ...prior, supersededAt: newAt });
+    const activeId = entityId('new-import');
+    await imports.save({ ...prior, id: activeId, sourceFingerprint: 'new-fingerprint', committedAt: newAt });
+    const repo = factoryReportRepository(handle.db);
+    await repo.save(row({ id: 'old-shipment', kind: 'shipment', linkStatus: 'unlinked', sheetName: '出货', rowNo: 1 }));
+    await repo.save({ ...row({ id: 'new-shipment', kind: 'shipment', linkStatus: 'ambiguous', sheetName: '出货', rowNo: 1 }), importBatchId: activeId });
+    await repo.save({ ...row({ id: 'linked-shipment', kind: 'shipment', linkStatus: 'linked', sheetName: '出货', rowNo: 2 }), importBatchId: activeId });
+    const clock = new FixedClock(newAt);
+    const queue = await masterDataQueries(handle.db, clock).listUnlinked({ sheet: '出货', page: 1, pageSize: 1 });
+    expect(queue).toMatchObject({ items: [{ id: 'new-shipment' }], page: { total: 1 } });
+    expect((await bottleneckSummary(handle.db, clock.today())).categories.find(({ key }) => key === 'factory_demand_unlinked'))
+      .toMatchObject({ count: queue.page.total });
+  } finally {
+    await handle.close();
+  }
 });
 
 async function saveActiveBatch(handle: Awaited<ReturnType<typeof createDb>>): Promise<void> {

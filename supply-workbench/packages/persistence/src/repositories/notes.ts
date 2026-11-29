@@ -11,6 +11,11 @@ import { deliveryBatchIdOrNull, entityId, entityIdOrNull, orderLineId } from '..
 export function exceptionRepository(db: AppDatabase): ExceptionRepository {
   return {
     get: (id) => getException(db, id),
+    async lock(id) {
+      const [row] = await db.select().from(exceptions).where(eq(exceptions.id, id)).for('update');
+      if (row === undefined) throw new NotFoundError('异常', id);
+      return toException(row);
+    },
     find: (id) => findException(db, id),
     save: (entity) => saveException(db, entity),
     remove: (id) => removeException(db, id),

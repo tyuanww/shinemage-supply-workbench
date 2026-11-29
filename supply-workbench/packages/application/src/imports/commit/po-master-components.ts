@@ -3,7 +3,6 @@ import { procurementSourceFact, procurementSourceKey } from '../../shared/procur
 import type { ProcurementFact, ProcurementPreview, ProcurementPreviewFact, ProcurementResolution, ProcurementReviewReason } from '../../ports/procurement-preview.js';
 import type { ProcurementMaterials, ProcurementRepository } from '../../ports/procurement-repository.js';
 import { ownerAssignmentsOf } from '../../shared/owner-assignment.js';
-import { StateConflictError } from '../../shared/errors.js';
 import type { CommitContext } from './context.js';
 import { applyPoOwner } from './po-master-v1-relations.js';
 import type { PoMasterSuppliers } from './po-master-suppliers.js';
@@ -216,14 +215,16 @@ async function saveMaterial({ ctx, fact, identity, material, supplier, suppliers
   const line = previous === undefined
     ? newMaterial({ fact, identity, po, at: ctx.at })
     : await updateMaterial({ ctx, previous, fact });
-  if (previous === undefined) await ctx.tx.orderLines.save(line);
+  if (previous === undefined) await ctx.tx.orderLines.insertImported(line);
   if (previous === undefined || fact.status === 'active') await assignBuyer({ ctx, line, fact });
   return { po, line };
 }
 
 async function assignBuyer({ ctx, line, fact }: { readonly ctx: CommitContext; readonly line: OrderLine; readonly fact: ProcurementPreviewFact }): Promise<void> {
   const buyer = providedText(fact.buyerRaw);
-  if (buyer === null || line.cancelledAt !== null) return;
+  if (buyer === null) return;
+  const locked = await ctx.tx.orderLines.lock(line.id, { noWait: true });
+  if (locked.cancelledAt !== null) return;
   const owner = await ownerAssignmentsOf(ctx.tx).findCurrent(line.id);
   if (owner?.source === 'manual' || (owner?.source === 'mapping_import' && owner.status === 'assigned')) return;
   const lookupName = fact.buyerFromRichText === true ? buyer.replace(/^[@＠]\s*/u, '') : buyer;
@@ -241,8 +242,7 @@ async function updateMaterial({ ctx, previous, fact }: { readonly ctx: CommitCon
   if (fact.status === 'completed') return previous;
   const next = { ...previous, ...sourceFields(fact), updatedAt: ctx.at };
   if (next.nameRaw === previous.nameRaw && next.qtyOrdered === previous.qtyOrdered && next.unit === previous.unit) return previous;
-  if (ctx.tx.orderLines.saveConditional === undefined) await ctx.tx.orderLines.save(next);
-  else if (!await ctx.tx.orderLines.saveConditional(next, previous.updatedAt)) throw new StateConflictError('order_line.updated_at');
+  await ctx.tx.orderLines.updateImported(previous.id, { ...sourceFields(fact), updatedAt: ctx.at });
   return next;
 }
 

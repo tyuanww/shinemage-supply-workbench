@@ -125,6 +125,11 @@ it('列表默认隐藏已完成和已取消，可按状态和 subject 过滤', a
   expect(defaults.page.total).toBe(1);
   const closed = await plan.list({ includeClosed: true }, BUYER);
   expect(closed.page.total).toBe(3);
+  const laterPage = await plan.list({ includeClosed: true, page: 2, pageSize: 2 }, BUYER);
+  expect(laterPage.items.map((item) => item.id)).toEqual(closed.items.slice(2).map((item) => item.id));
+  expect(laterPage.page).toEqual({ page: 2, pageSize: 2, total: 3 });
+  expect(await plan.list({ includeClosed: true, page: 3, pageSize: 2 }, BUYER))
+    .toEqual({ items: [], page: { page: 3, pageSize: 2, total: 3 } });
   const doneOnly = await plan.list({ status: ['done'], includeClosed: true }, BUYER);
   expect(doneOnly.items.map((item) => item.id)).toEqual([done.workItemId]);
   const standalone = await plan.list({ subjectType: 'standalone' }, BUYER);

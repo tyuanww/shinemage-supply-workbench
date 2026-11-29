@@ -48,32 +48,26 @@ async function carriedLinks(ctx: CommitContext, assigned: readonly { readonly va
     rowNo: row.rowNo,
     unchanged: row.action === 'unchanged',
   }));
-  const previous = await previousActiveSnapshot(ctx);
+  const previous = ctx.previousFactorySnapshotId;
   if (previous === undefined) return current.map(() => null);
+  const imports = await ctx.tx.imports.listRows(previous);
+  const reports = await ctx.tx.factoryReports.listSnapshotCarryRows?.(previous);
+  const byId = reports === undefined ? undefined : new Map<string, (typeof reports)[number]>(reports.map((row) => [row.id, row]));
   const earlier: { readonly fingerprint: string; readonly sheetName: string; readonly rowNo: number; readonly link: CarryLink | null }[] = [];
-  for (const previousRow of await ctx.tx.imports.listRows(previous.id)) {
-    const report = await ctx.tx.factoryReports.find(`${previousRow.id}:report`);
+  for (const row of imports) {
+    const id = `${row.id}:report`;
+    const report = byId === undefined ? await ctx.tx.factoryReports.find(id) : byId.get(id);
     earlier.push({
-      fingerprint: report?.fingerprint ?? `row:${previousRow.id}`,
-      sheetName: previousRow.sheetName,
-      rowNo: previousRow.rowNo,
+      fingerprint: report?.fingerprint ?? `row:${row.id}`,
+      sheetName: row.sheetName,
+      rowNo: row.rowNo,
       link: linkOf(report),
     });
   }
   return linksToCarry({ current, previous: earlier });
 }
 
-async function previousActiveSnapshot(ctx: CommitContext): Promise<{ readonly id: string } | undefined> {
-  if (ctx.batch.sourceKey === null || ctx.batch.sourceKey === undefined) return undefined;
-  return (await ctx.tx.imports.list()).find((item) =>
-    item.id !== ctx.batch.id
-    && item.status === 'committed'
-    && item.template === 'factory-progress-v1'
-    && item.sourceKey === ctx.batch.sourceKey
-    && (item.supersededAt ?? null) === null);
-}
-
-function linkOf(report: FactoryReportRow | undefined): CarryLink | null {
+function linkOf(report: Pick<FactoryReportRow, 'linkedOrderLineId' | 'linkStatus' | 'linkReason'> | undefined): CarryLink | null {
   if (report === undefined || report.linkedOrderLineId === null) return null;
   if (report.linkStatus !== 'linked' && report.linkStatus !== 'manual') return null;
   return { linkedOrderLineId: report.linkedOrderLineId, linkStatus: report.linkStatus, linkReason: report.linkReason };

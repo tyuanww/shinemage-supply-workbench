@@ -12,6 +12,7 @@ import { factoryReportRepository } from '../../packages/persistence/src/reposito
 import { codeLinkRepository, itemCodeRepository } from '../../packages/persistence/src/repositories/identity.js';
 import { importBatchRepository } from '../../packages/persistence/src/repositories/import-batches.js';
 import { lineFactoryLinkRepository } from '../../packages/persistence/src/repositories/line-factory-links.js';
+import { exceptionRepository } from '../../packages/persistence/src/repositories/notes.js';
 import { placeholderStores } from '../../packages/persistence/src/repositories/index.js';
 import { itemRepository } from '../../packages/persistence/src/repositories/items.js';
 import { aliasRepository, partyRepository } from '../../packages/persistence/src/repositories/parties.js';
@@ -22,6 +23,7 @@ import { settingsRepository } from '../../packages/persistence/src/repositories/
 import { userRepository } from '../../packages/persistence/src/repositories/users.js';
 import { createUnitOfWork } from '../../packages/persistence/src/unit-of-work.js';
 import { aFactoryStockRow, anActor, anOrderLine, aParty, aPurchaseOrder, FixedClock } from '../../packages/testkit/src/index.js';
+import { clearSample } from './factory-demand-generation-cleanup.js';
 
 export const url = process.env.SW_PG_URL;
 export const clock = new FixedClock('2026-11-28T00:00:00.000Z');
@@ -56,6 +58,7 @@ type Hooks = {
   readonly afterItemCodeRead?: (norm: string) => Promise<void>;
   readonly afterItemCodeInsertAttempt?: () => Promise<void>;
   readonly afterSourceFreeze?: () => Promise<void>;
+  readonly afterAudit?: (action: string) => Promise<void>;
 };
 
 export function writes(db: AppDatabase, hooks: Hooks = {}) {
@@ -81,6 +84,7 @@ export function writes(db: AppDatabase, hooks: Hooks = {}) {
       aliases: aliasRepository(tx),
       orderLines: orderLinesWithHooks(tx, hooks),
       ownerAssignments: ownerAssignmentRepository(tx),
+      exceptions: exceptionRepository(tx),
       users: userRepository(tx),
       settings: settingsRepository(tx),
       purchaseOrders: purchaseOrderRepository(tx),
@@ -140,6 +144,7 @@ function auditWithHooks(tx: AppDatabase, hooks: Hooks) {
     ...audit,
     async record(entry: Parameters<typeof audit.record>[0]) {
       await audit.record(entry);
+      await hooks.afterAudit?.(entry.action);
       if (entry.action === 'import.commit') await hooks.beforeSnapshotTransactionCommit?.();
     },
   };
@@ -257,29 +262,6 @@ export async function onlyLineDetail(db: AppDatabase, code: string) {
   const [line] = lines;
   if (line === undefined) throw new Error('没有生成合成订单');
   return followUpQueries({ db, clock, timeZone: 'Asia/Shanghai' }).getDetail(line.id);
-}
-
-async function clearSample(handle: AppHandle, sample: Sample): Promise<void> {
-  // 所有条件来自本次测试生成的 UUID，和同库的其他验证样本隔离。
-  await handle.exec(`
-    delete from audit_log where actor_user_id in ('${sample.buyer.id}', '${sample.reviewer.id}');
-    delete from batch_date_changes where batch_id in (select batch.id from delivery_batches batch
-      join order_lines line on line.id = batch.order_line_id
-      where line.item_code_raw = '${sample.code}' or line.id in ('${sample.lineId}', '${sample.id}-other'));
-    delete from delivery_batches where order_line_id in (select id from order_lines where item_code_raw = '${sample.code}' or id in ('${sample.lineId}', '${sample.id}-other'));
-    delete from owner_assignments where subject_id in ('${sample.lineId}', '${sample.id}-other') or owner_user_id = '${sample.buyer.id}';
-    delete from line_factory_links where order_line_id = '${sample.lineId}';
-    delete from order_lines where item_code_raw = '${sample.code}' or id in ('${sample.lineId}', '${sample.id}-other');
-    delete from users where id = '${sample.buyer.id}';
-    delete from purchase_orders where id = '${sample.orderId}' or po_norm in ('${sample.poRaw}', upper('ALT-${sample.id}'));
-    delete from factory_material_demand_rows where import_batch_id = '${sample.importId}';
-    delete from factory_shipment_rows where id = '0-${sample.id}-report';
-    delete from factory_in_transit_rows where id = '0-${sample.id}-report';
-    delete from factory_stock_rows where id = '0-${sample.id}-report';
-    delete from import_rows where import_batch_id in ('${sample.importId}', '${sample.importId}-other');
-    delete from import_batches where id in ('${sample.importId}', '${sample.importId}-other');
-    delete from parties where id in ('${sample.factoryId}', '${sample.factoryId}-other');
-  `);
 }
 
 export async function blockedOnPostgres(observer: AppHandle, applicationName: string): Promise<boolean> {

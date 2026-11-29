@@ -159,4 +159,8 @@ export const weeklyReports = pgTable('weekly_reports', {
   dataWatermark: jsonb('data_watermark').notNull(),
   exports: jsonb('exports').notNull(),
   supersededBy: text('superseded_by'),
-});
+}, (table) => [
+  uniqueIndex('weekly_reports_one_current_per_week').on(table.weekStart).where(sql`${table.supersededBy} is null`),
+  index('weekly_reports_history').on(table.generatedAt.desc(), table.id.desc()),
+  index('weekly_reports_export_files').using('gin', table.exports.op('jsonb_path_ops')),
+]);

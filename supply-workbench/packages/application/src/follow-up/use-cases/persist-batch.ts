@@ -8,7 +8,7 @@ export function commandContext<Id extends EntityId>({ actor, at, nextId }: { rea
   return { at, by: actor.id, isAdmin: actor.roles.some((role) => role === 'admin'), nextId };
 }
 
-export async function persistBatch({ tx, records, dateChanges, expectedUpdatedAt }: { readonly tx: UnitOfWorkStores; readonly records: BatchRecords; readonly dateChanges: readonly BatchDateChange[]; readonly expectedUpdatedAt?: string }): Promise<void> {
+export async function persistBatch({ tx, records, dateChanges, expectedUpdatedAt }: { readonly tx: Pick<UnitOfWorkStores, 'batches' | 'orderLines'>; readonly records: BatchRecords; readonly dateChanges: readonly BatchDateChange[]; readonly expectedUpdatedAt?: string }): Promise<void> {
   await tx.orderLines.lock(records.batch.orderLineId);
   const payload = { ...records, dateChanges };
   if (expectedUpdatedAt !== undefined && tx.batches.saveWithRecordsConditional !== undefined) {

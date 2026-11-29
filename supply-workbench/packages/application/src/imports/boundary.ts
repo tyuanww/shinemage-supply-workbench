@@ -5,7 +5,9 @@ import type { FileStore } from '../ports/file-store.js';
 import type { IdGenerator } from '../ports/id-generator.js';
 import type { ImportQueries } from '../ports/import-queries.js';
 import type { ImportTemplate } from '../ports/import-template.js';
-import type { UnitOfWork } from '../ports/unit-of-work.js';
+import type { UnitOfWork, UnitOfWorkStores } from '../ports/unit-of-work.js';
+import type { CommitExecutor } from './commit/context.js';
+import type { CommitImportStores, ImportWriteStores, StartImportStores } from './stores.js';
 import type { WorkbookReader } from '../ports/workbook-reader.js';
 import type { ImportCoverageAttestationVerifier } from '../ports/import-coverage-attestation.js';
 import type { ListResult } from '../shared/page.js';
@@ -24,8 +26,8 @@ import type {
 
 export type * from './views.js';
 
-type ImportWrite = { readonly uow: UnitOfWork; readonly clock: Clock };
-type ImportParse = ImportWrite & {
+type ImportWrite<Stores extends object = ImportWriteStores> = { readonly uow: UnitOfWork<Stores>; readonly clock: Clock };
+type ImportParse = ImportWrite<StartImportStores> & {
   readonly ids: IdGenerator;
   readonly files: FileStore;
   readonly workbooks: WorkbookReader;
@@ -42,7 +44,10 @@ export type StartImport = (input: StartImportInput, actor: Actor) => Promise<{ r
 export type SaveImportDecisionsDeps = ImportWrite;
 export type SaveImportDecisions = (input: SaveDecisionsInput, actor: Actor) => Promise<{ readonly importBatchId: string }>;
 
-export type CommitImportDeps = ImportWrite;
+export type CommitImportDeps = ImportWrite<CommitImportStores> & {
+  readonly executors: readonly CommitExecutor[];
+  readonly waitUow?: UnitOfWork<Pick<UnitOfWorkStores, 'orderLines'>>;
+};
 export type CommitImport = (input: ImportBatchIdInput, actor: Actor) => Promise<{ readonly importBatchId: string }>;
 
 export type DiscardImportDeps = ImportWrite;

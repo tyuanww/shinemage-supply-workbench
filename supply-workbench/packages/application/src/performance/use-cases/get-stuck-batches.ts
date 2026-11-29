@@ -40,7 +40,7 @@ export const makeGetStuckBatches =
   async (input, actor) => {
     authorize(actor, 'dashboard.read');
     // K4、K9 看今天仍开放的批次，不按期间裁。期间进供应商和采购负荷。线会裁。
-    return dashboardOf(await loadScoped(deps.performance, { ...input, includeBatchDelivery: true }), input);
+    return dashboardOf(await loadScoped(deps.performance, { ...input, view: 'stuck' }), input);
   };
 
 function dashboardOf(facts: PerformanceFacts, query: StuckQuery): StuckDashboard {

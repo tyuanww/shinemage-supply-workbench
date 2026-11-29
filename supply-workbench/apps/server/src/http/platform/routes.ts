@@ -124,10 +124,10 @@ const FILE_SHA256 = /^[a-f0-9]{64}$/;
 
 async function sendFile({ api, req, reply }: { readonly api: PlatformApi; readonly req: FastifyRequest; readonly reply: FastifyReply }) {
   parse(EmptyQuery, req.query);
-  requireActor(req);
+  const actor = requireActor(req);
   const id = parse(IdParams, req.params).id;
   if (!FILE_SHA256.test(id)) throw new HttpError({ code: 'NOT_FOUND', message: '文件不存在', details: { entity: '文件', id } });
-  const bytes = await api.files.read(id);
+  const bytes = await api.files.read(id, actor);
   if (bytes === undefined) throw new HttpError({ code: 'NOT_FOUND', message: '文件不存在', details: { entity: '文件', id } });
-  return reply.type('application/octet-stream').send(Buffer.from(bytes));
+  return reply.header('Cache-Control', 'private, no-store').type('application/octet-stream').send(Buffer.from(bytes));
 }

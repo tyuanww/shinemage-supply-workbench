@@ -13,6 +13,7 @@ const supplierParty = alias(parties, 'supplier_party');
 export type SelectOptions = {
   readonly where: SQL | undefined;
   readonly orderBy?: readonly SQL[];
+  readonly pagination?: { readonly limit: number; readonly offset: number };
 };
 
 /** work item 读模型：一次 join 出负责人、对方主体、订单行和有效供应商。 */
@@ -28,7 +29,8 @@ export async function selectWorkItems(db: AppDatabase, options: SelectOptions) {
     .leftJoin(purchaseOrders, eq(purchaseOrders.id, orderLines.purchaseOrderId))
     .leftJoin(supplierParty, eq(supplierParty.id, purchaseOrders.supplierPartyId))
     .where(options.where);
-  return options.orderBy === undefined ? query : query.orderBy(...options.orderBy);
+  const ordered = options.orderBy === undefined ? query : query.orderBy(...options.orderBy);
+  return options.pagination === undefined ? ordered : ordered.limit(options.pagination.limit).offset(options.pagination.offset);
 }
 
 export type JoinedRow = Awaited<ReturnType<typeof selectWorkItems>>[number];

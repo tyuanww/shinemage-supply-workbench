@@ -1,8 +1,7 @@
-import '../application/load-import-registry.js';
+import { makeCommitImport } from '../application/commit-import-fixture.js';
 
 import { expect, it } from 'vitest';
 import { makeRelinkFactoryRows } from '../../packages/application/src/factory-links/index.js';
-import { makeCommitImport } from '../../packages/application/src/imports/index.js';
 import { makeApproveCodeLink, makeLinkFactoryRow } from '../../packages/application/src/master-data/index.js';
 import { entityId, factorySourceKey, orderLineId } from '../../packages/domain/src/index.js';
 import type { AppDatabase } from '../../packages/persistence/src/client.js';

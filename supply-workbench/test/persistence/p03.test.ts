@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { entityId, localDate, productId } from '../../packages/domain/src/index.js';
 import { createDb, type AppHandle } from '../../packages/persistence/src/client.js';
+import { requireDatabase } from '../../packages/persistence/src/require-database.js';
 import { migrate } from '../../packages/persistence/src/migrate.js';
 import { productContactRepository, productImageRepository, productRepository, replaceBomLines } from '../../packages/persistence/src/repositories/products.js';
 import { bomLines } from '../../packages/persistence/src/schema/archive.js';
@@ -36,11 +37,12 @@ it('已保存的周报不能再改 data', async () => {
     generatedBy: entityId('user-1'),
     data: { kept: true },
     dataWatermark: {},
-    exports: {},
+    exports: [],
     supersededBy: null,
   };
-  await repo.save(report);
-  await expect(repo.save({ ...report, data: { kept: false } })).rejects.toThrow(/冻结/);
+  await handle.db.transaction((tx) => weeklyReportRepository(requireDatabase(tx)).replaceCurrent(report));
+  await expect(handle.db.transaction((tx) => weeklyReportRepository(requireDatabase(tx)).replaceCurrent({ ...report, data: { kept: false } }))).rejects.toThrow();
+  expect(await repo.get(report.id)).toEqual(report);
 });
 
 it('图片、联系人和 BOM 行可以写回', async () => {

@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest';
 import { makeAssignLines, makeCreateBatch, makeDeleteBatch, makeUpdateBatch } from '../../packages/application/src/follow-up/index.js';
-import { makeCommitImport } from '../../packages/application/src/imports/index.js';
 import { entityId, localDate, orderLineId, type DeliveryBatch, type ImportRow } from '../../packages/domain/src/index.js';
 import type { AppDatabase } from '../../packages/persistence/src/client.js';
 import { followUpQueries } from '../../packages/persistence/src/queries/follow-up/index.js';
@@ -8,7 +7,7 @@ import { countAudit } from '../../packages/persistence/src/repositories/audit-lo
 import { deliveryBatchRepository } from '../../packages/persistence/src/repositories/delivery-batches.js';
 import { importBatchRepository } from '../../packages/persistence/src/repositories/import-batches.js';
 import { orderLineRepository } from '../../packages/persistence/src/repositories/order-lines.js';
-import '../application/load-import-registry.js';
+import { makeCommitImport } from '../application/commit-import-fixture.js';
 import { blockedOnPostgres, clock, gate, seedLine, settled, url, wait, withFixture, writes, type Sample } from './factory-demand-generation-fixture.js';
 
 it.skipIf(url === undefined)('删除下一批与延期另一批重叠后，列表显示实际最早的开放批次', async () => {

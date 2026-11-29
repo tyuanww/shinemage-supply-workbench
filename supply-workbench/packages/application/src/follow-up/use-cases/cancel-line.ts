@@ -8,9 +8,9 @@ export const makeCancelLine =
   (deps: CancelLineDeps): CancelLine =>
   async (input, actor) => {
     authorize(actor, 'lines.write');
-    const at = deps.clock.now();
     await deps.uow.run(async (tx) => {
-      const before = await tx.orderLines.get(input.lineId);
+      const before = await tx.orderLines.lock(input.lineId);
+      const at = deps.clock.now();
       const after = cancelLine(before, { reason: input.reason, at });
       await tx.orderLines.save(after);
       await refreshLineProjection(tx, [after.id]);

@@ -11,7 +11,7 @@ export const makeCloseException =
     authorize(actor, 'records.write');
     const at = deps.clock.now();
     await deps.uow.run(async (tx) => {
-      const before = await tx.exceptions.get(input.exceptionId);
+      const before = await tx.exceptions.lock(input.exceptionId);
       const after = closed(before, { closeNote: input.closeNote.trim(), actor, at });
       await tx.exceptions.save(after);
       await tx.audit.record(

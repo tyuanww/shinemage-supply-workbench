@@ -273,6 +273,12 @@ export type FactoryReportRow = {
   readonly inTransit: FactoryInTransitFacts | null;
 };
 
+export type WeeklyReportExport = {
+  readonly format: 'xlsx' | 'pdf' | 'png' | 'feishu';
+  readonly fileId: string | null;
+  readonly docUrl: string | null;
+};
+
 export type WeeklyReport = EntityMeta & {
   readonly weekStart: LocalDate;
   readonly generatedAt: IsoInstant;

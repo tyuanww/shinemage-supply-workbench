@@ -5,7 +5,7 @@ import { entityId, entityIdOrNull } from '../../mappers/id.js';
 import { instant, instantOrNull } from '../../mappers/time.js';
 import { batchDateChanges, deliveryBatches, deliveryNotes, exceptions, orderLines, purchaseOrders, receipts, shipments } from '../../schema/orders.js';
 import { oneOf } from '../follow-up/guards.js';
-import { toBatch } from '../performance/batch.js';
+import { recordsByBatch, toBatchFacts } from '../performance/batch.js';
 
 type Joined = { readonly line: typeof orderLines.$inferSelect; readonly order: typeof purchaseOrders.$inferSelect };
 
@@ -59,11 +59,16 @@ function assemble(input: {
 }): KpiInput {
   const lines = new Map(input.joined.map((row) => [row.line.id, row.line]));
   const orders = new Map(input.joined.map((row) => [row.order.id, row.order]));
+  const records = recordsByBatch(input.facts);
   return {
     today: input.today,
     from: input.window.from,
     to: input.window.to,
-    batches: input.batchRows.flatMap((row) => toBatch({ row, lines, orders, receiptRows: input.facts.receipts, shipmentRows: input.facts.shipments, noteRows: input.facts.notes, lane: undefined })),
+    batches: input.batchRows.flatMap((row) => {
+      const line = lines.get(row.orderLineId);
+      const order = line === undefined ? undefined : orders.get(line.purchaseOrderId);
+      return line === undefined || order === undefined ? [] : [toBatchFacts({ row, line, order, records: records(row.id) }).kpi];
+    }),
     lines: input.joined.map((row) => lineLoad(row.line)),
     dateChanges: changesOf(input.facts.changes),
     exceptions: exceptionsOf(input.exceptionRows),

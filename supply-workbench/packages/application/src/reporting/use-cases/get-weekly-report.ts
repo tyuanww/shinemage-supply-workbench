@@ -1,8 +1,9 @@
 import { addDays, type WeeklyReport as StoredReport } from '@sw/domain';
 import type { GetWeeklyReport, GetWeeklyReportDeps, ListWeeklyReports, ListWeeklyReportsDeps } from '../boundary.js';
 import type { WeeklyReport, WeeklyReportListItem } from '../views.js';
+import type { WeeklyReportSummary } from '../../ports/weekly-report-repository.js';
 import { ValidationFailedError } from '../../shared/errors.js';
-import { unpackWeekly } from '../policies/stored-weekly.js';
+import { readWeeklyExports, unpackWeekly } from '../policies/stored-weekly.js';
 import { authorize } from '../../shared/authorize.js';
 
 const DEFAULT_PAGE = 1;
@@ -27,16 +28,15 @@ export const makeGetWeeklyReport =
     return toView(stored);
   };
 
-function listItem(stored: StoredReport): WeeklyReportListItem {
-  const packed = unpackWeekly(stored.data);
+function listItem(stored: WeeklyReportSummary): WeeklyReportListItem {
   return {
     id: stored.id,
     weekStart: stored.weekStart,
     weekEnd: addDays(stored.weekStart, WEEK_END_OFFSET),
     generatedAt: stored.generatedAt,
-    generatedBy: { id: stored.generatedBy, name: packed?.generatedByName ?? stored.generatedBy },
+    generatedBy: { id: stored.generatedBy, name: stored.generatedByName ?? stored.generatedBy },
     supersededBy: stored.supersededBy,
-    exports: packed?.exports ?? [],
+    exports: readWeeklyExports(stored.exports),
   };
 }
 

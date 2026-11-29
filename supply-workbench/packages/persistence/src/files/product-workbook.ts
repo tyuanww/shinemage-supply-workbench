@@ -17,11 +17,13 @@ export function fileStoreWithProductWorkbookImages(root: string, db: AppDatabase
     async read(id) {
       const original = await stored.read(id);
       if (original !== undefined) return original;
-      const image = await workbooks.read(id);
-      if (image === undefined) return undefined;
-      const [visible] = await db.select({ id: productImages.id }).from(productImages)
-        .where(and(eq(productImages.fileId, id), isNull(productImages.hiddenAt))).limit(1);
-      return visible === undefined ? undefined : image;
+      return await hasVisibleProductImageFile(db, id) ? workbooks.read(id) : undefined;
     },
   };
+}
+
+export async function hasVisibleProductImageFile(db: AppDatabase, fileId: string): Promise<boolean> {
+  const [visible] = await db.select({ id: productImages.id }).from(productImages)
+    .where(and(eq(productImages.fileId, fileId), isNull(productImages.hiddenAt))).limit(1);
+  return visible !== undefined;
 }

@@ -63,9 +63,10 @@ export function composeReporting(input: {
     ids,
     performance: performanceQueries({ db: input.db, clock, timeZone: input.timeZone }),
     freshness: freshnessQueries(input.db),
+    timeZone: input.timeZone,
   });
   return {
-    ...apiOf({ input, clock, ids, reports, uow, generate, feishu: input.feishu }),
+    ...apiOf({ input, clock, reports, generate, feishu: input.feishu }),
     brands: () => directorBrands(input.db),
     schedule: input.schedule ?? (async () => ({ brands: [], projects: [] })),
     managementMeeting: makeManagementMeeting({ uow, clock, ids, timeZone: input.timeZone }),
@@ -75,9 +76,7 @@ export function composeReporting(input: {
 function apiOf(ctx: {
   readonly input: { readonly db: AppDatabase; readonly files?: ReturnType<typeof fileStore>; readonly secret: string; readonly printOrigin?: () => string };
   readonly clock: Clock;
-  readonly ids: ReturnType<typeof systemIds>;
   readonly reports: ReturnType<typeof reportingQueries>;
-  readonly uow: ReturnType<typeof createUnitOfWork>;
   readonly generate: ReportingApi['generate'];
   readonly feishu: FeishuApp | undefined;
 }): Omit<ReportingApi, 'brands' | 'schedule'> {
@@ -89,7 +88,6 @@ function apiOf(ctx: {
     publish: makePublishWeeklyReportToFeishu({
       reports: ctx.reports,
       publisher: publisherOf(ctx.feishu),
-      uow: ctx.uow,
       clock: ctx.clock,
     }),
     feishuConfigured: ctx.feishu !== undefined,
@@ -108,17 +106,13 @@ function publisherOf(feishu: FeishuApp | undefined) {
 function exportOf(ctx: {
   readonly input: { readonly files?: ReturnType<typeof fileStore>; readonly secret: string; readonly printOrigin?: () => string };
   readonly clock: Clock;
-  readonly ids: ReturnType<typeof systemIds>;
   readonly reports: ReturnType<typeof reportingQueries>;
-  readonly uow: ReturnType<typeof createUnitOfWork>;
 }) {
   const printUrlFor = (reportId: string) => printUrl({ secret: ctx.input.secret, nowIso: ctx.clock.now(), reportId });
   return makeExportWeeklyReport({
     reports: ctx.reports,
     renderers: [{ format: 'xlsx', render: renderXlsx }, ...browserRenderers({ printUrlFor, reportId: currentReportId, ...(ctx.input.printOrigin === undefined ? {} : { origin: ctx.input.printOrigin }) })],
     files: ctx.input.files ?? missingFiles(),
-    ids: ctx.ids,
-    uow: ctx.uow,
     clock: ctx.clock,
   });
 }

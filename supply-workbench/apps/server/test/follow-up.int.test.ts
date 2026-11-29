@@ -4,11 +4,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { devAuth } from '@sw/auth';
 import { localDate } from '@sw/domain';
-import { createDb, followUpQueries, migrate, schema, seed, timelineQueries, userDirectory, type AppDatabase } from '@sw/persistence';
+import { createDb, fileStore, followUpQueries, migrate, schema, seed, timelineQueries, userDirectory, type AppDatabase } from '@sw/persistence';
 import { FixedClock } from '../../../packages/testkit/src/index.js';
 import { composeFollowUp, followUpAttachmentMaxBytes } from '../src/composition/follow-up.js';
+import { composePlatform } from '../src/composition/platform.js';
 import { buildHttpApp } from '../src/http/app.js';
 import { registerFollowUpRoutes } from '../src/http/follow-up/routes.js';
+import { registerPlatformRoutes } from '../src/http/platform/routes.js';
 import { loginAs } from './helpers/server.js';
 
 const at = '2026-10-13T00:00:00.000Z';
@@ -89,7 +91,14 @@ it('建批次后返回的是查询视图；第 11 秒撤销收货 409，作废�
   await migrate(handle.exec);
   await seed(handle.exec);
   const api = composeFollowUp({ db: handle.db, uploadDir, timeZone: 'Asia/Shanghai', clock });
-  const app = await buildHttpApp({ auth: devAuth({ directory: userDirectory(handle.db), accessCode: 'dev-code', secret: '0123456789abcdef0123456789abcdef' }), register: (server) => registerFollowUpRoutes({ app: server, api, attachmentMaxBytes: followUpAttachmentMaxBytes() }) });
+  const platform = composePlatform({ db: handle.db, timeZone: 'Asia/Shanghai', weeklyCron: null, files: fileStore(uploadDir), health: async () => ({ ok: true, db: 'up', migration: 'test' }) });
+  const app = await buildHttpApp({
+    auth: devAuth({ directory: userDirectory(handle.db), accessCode: 'dev-code', secret: '0123456789abcdef0123456789abcdef' }),
+    register: (server) => {
+      registerFollowUpRoutes({ app: server, api, attachmentMaxBytes: followUpAttachmentMaxBytes() });
+      registerPlatformRoutes({ app: server, api: platform.api, devLogin: true, businessTimeZone: 'Asia/Shanghai' });
+    },
+  });
   const cookie = await loginAs(app, 'buyer');
   const line = await app.inject({ method: 'POST', url: '/api/v1/lines', headers: { cookie }, payload: { lane: 'finished', nameRaw: '面膜', qtyOrdered: 10, receiverPartyId: 'recv-flow' } });
   const lineId = lineIdOf(line.json());
@@ -126,10 +135,38 @@ it('建批次后返回的是查询视图；第 11 秒撤销收货 409，作废�
   expect(listed.json().items.length).toBeLessThanOrEqual(50);
   const tooBig = await app.inject({ method: 'GET', url: '/api/v1/lines?pageSize=201', headers: { cookie } });
   expect(tooBig.statusCode).toBe(400);
+  await checkDeliveryNoteDownload({ app, clock, cookie, batchId });
   await app.close();
   await handle.close();
   await rm(uploadDir, { recursive: true });
 });
+
+async function checkDeliveryNoteDownload({ app, clock, cookie, batchId }: {
+  readonly app: Awaited<ReturnType<typeof buildHttpApp>>;
+  readonly clock: FixedClock;
+  readonly cookie: string;
+  readonly batchId: string;
+}) {
+  const boundary = 'synthetic-delivery-note';
+  const body = '%PDF-1.7\nSynthetic delivery note';
+  const payload = [
+    `--${boundary}`, 'Content-Disposition: form-data; name="status"', '', 'returned',
+    `--${boundary}`, 'Content-Disposition: form-data; name="date"', '', '2026-10-20',
+    `--${boundary}`, 'Content-Disposition: form-data; name="file"; filename="delivery-note.pdf"', 'Content-Type: application/pdf', '', body,
+    `--${boundary}--`, '',
+  ].join('\r\n');
+  const note = await app.inject({ method: 'POST', url: `/api/v1/batches/${batchId}/delivery-note`, headers: { cookie, 'content-type': `multipart/form-data; boundary=${boundary}` }, payload });
+  expect(note.statusCode).toBe(200);
+  const url = `/files/${note.json().fileId}`;
+  expect((await app.inject({ url })).statusCode).toBe(401);
+  const download = await app.inject({ url, headers: { cookie } });
+  expect(download.statusCode).toBe(200);
+  expect(download.body).toBe(body);
+  clock.advance(11);
+  const voided = await app.inject({ method: 'POST', url: `/api/v1/delivery-notes/${idOf(note.json())}/void`, headers: { cookie }, payload: { reason: '附件改用新版' } });
+  expect(voided.statusCode).toBe(200);
+  expect((await app.inject({ url, headers: { cookie } })).statusCode).toBe(404);
+}
 
 async function ids(query: Parameters<typeof queries.list>[0]): Promise<string[]> {
   return (await queries.list(query)).items.map((row) => row.id);

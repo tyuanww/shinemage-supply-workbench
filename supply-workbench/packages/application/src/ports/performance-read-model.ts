@@ -34,8 +34,10 @@ export type PerformanceFacts = {
   readonly bomMissingOrderLineIds: ReadonlySet<string>;
 };
 
+export type PerformanceView = 'metrics' | 'stuck';
+
 export interface PerformanceReadModel {
-  load(query: PeriodQuery, options?: { readonly includeBatchDelivery: boolean }): Promise<PerformanceFacts>;
+  load(query: PeriodQuery, view: PerformanceView): Promise<PerformanceFacts>;
   stuck(query: StuckQuery): Promise<StuckDashboard>;
   suppliers(query: SupplierQuery): Promise<SupplierDashboard>;
   buyers(query: BuyerLoadQuery): Promise<BuyerLoadDashboard>;

@@ -262,16 +262,16 @@ function describeDeliveryBatchSlotContract(make: () => DeliveryBatchRepository):
 }
 
 export function describeWeeklyReportRepositoryContract(make: () => WeeklyReportRepository): void {
-  describeIdRepositoryContract('周报仓储', () => ({ repo: make(), sample: aWeeklyReport }));
   it('周报按生成时间倒序分页', async () => {
     const repo = make();
     const older = aWeeklyReport('2026-10-05T00:00:00.000Z');
     const newer = aWeeklyReport('2026-10-12T00:00:00.000Z');
-    await repo.save(older);
-    await repo.save(newer);
-    expect((await repo.list({ page: 1, pageSize: 1 })).items.map((row) => row.id)).toEqual([
-      newer.id,
-    ]);
+    await repo.replaceCurrent(older);
+    await repo.replaceCurrent(newer);
+    const first = await repo.list({ page: 1, pageSize: 1 });
+    expect(first.items.map((row) => row.id)).toEqual([newer.id]);
+    expect(first.total).toBe(2);
+    expect((await repo.list({ page: 2, pageSize: 1 })).items[0]?.supersededBy).toBe(newer.id);
   });
 }
 
@@ -313,7 +313,7 @@ function aWeeklyReport(generatedAt = '2026-10-12T00:00:00.000Z') {
     generatedBy: entityId('user-1'),
     data: {},
     dataWatermark: {},
-    exports: {},
+    exports: [],
     supersededBy: null,
   };
 }
