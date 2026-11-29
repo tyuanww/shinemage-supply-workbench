@@ -28,6 +28,9 @@ const shared = {
   SERVE_WEB_DIR: z.string().optional(),
   WORKBENCH_ACCEPTANCE_LABEL: z.enum(['enabled', 'disabled']).default('disabled'),
   WORKBENCH_ACCEPTANCE_SESSION_SCOPE: z.string().regex(/^[a-z0-9-]{1,24}$/u, '测试会话范围只能包含小写字母、数字和连字符').optional(),
+  WORKBENCH_ACCEPTANCE_FEISHU_REPORT_APP_ID: z.string().optional(),
+  WORKBENCH_ACCEPTANCE_FEISHU_REPORT_APP_SECRET: z.string().optional(),
+  WORKBENCH_ACCEPTANCE_FEISHU_REPORT_FOLDER_TOKEN: z.string().optional(),
 };
 
 const base = z.object(shared);
@@ -71,16 +74,32 @@ export type FeishuApp = {
   readonly folderToken: string;
 };
 
-type FeishuReportConfig = {
-  readonly FEISHU_APP_ID?: string | undefined;
-  readonly FEISHU_APP_SECRET?: string | undefined;
-  readonly FEISHU_REPORT_FOLDER_TOKEN?: string | undefined;
-};
+type FeishuReportConfig = Partial<Pick<AppConfig,
+  | 'FEISHU_APP_ID' | 'FEISHU_APP_SECRET' | 'FEISHU_REPORT_FOLDER_TOKEN'
+  | 'WORKBENCH_ACCEPTANCE_LABEL'
+  | 'WORKBENCH_ACCEPTANCE_FEISHU_REPORT_APP_ID'
+  | 'WORKBENCH_ACCEPTANCE_FEISHU_REPORT_APP_SECRET'
+  | 'WORKBENCH_ACCEPTANCE_FEISHU_REPORT_FOLDER_TOKEN'
+>>;
 
 export function feishuApp(config: FeishuReportConfig): FeishuApp | undefined {
-  const appId = nonEmpty(config.FEISHU_APP_ID);
-  const appSecret = nonEmpty(config.FEISHU_APP_SECRET);
-  const folderToken = nonEmpty(config.FEISHU_REPORT_FOLDER_TOKEN);
+  const acceptance = {
+    appId: nonEmpty(config.WORKBENCH_ACCEPTANCE_FEISHU_REPORT_APP_ID?.trim()),
+    appSecret: nonEmpty(config.WORKBENCH_ACCEPTANCE_FEISHU_REPORT_APP_SECRET?.trim()),
+    folderToken: nonEmpty(config.WORKBENCH_ACCEPTANCE_FEISHU_REPORT_FOLDER_TOKEN?.trim()),
+  };
+  if (config.WORKBENCH_ACCEPTANCE_LABEL === 'enabled') {
+    if (nonEmpty(config.FEISHU_REPORT_FOLDER_TOKEN) !== undefined) return undefined;
+    return configuredFeishuApp(acceptance);
+  }
+  if (Object.values(acceptance).some((value) => value !== undefined)) return undefined;
+  return configuredFeishuApp({ appId: config.FEISHU_APP_ID, appSecret: config.FEISHU_APP_SECRET, folderToken: config.FEISHU_REPORT_FOLDER_TOKEN });
+}
+
+function configuredFeishuApp(config: { readonly [K in keyof FeishuApp]: FeishuApp[K] | undefined }): FeishuApp | undefined {
+  const appId = nonEmpty(config.appId);
+  const appSecret = nonEmpty(config.appSecret);
+  const folderToken = nonEmpty(config.folderToken);
   if (appId === undefined || appSecret === undefined || folderToken === undefined) return undefined;
   return { appId, appSecret, folderToken };
 }

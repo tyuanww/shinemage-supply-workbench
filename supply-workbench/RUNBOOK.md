@@ -53,6 +53,10 @@ acceptance_compose up -d backup
 
 合成 Compose 根据 `SUPPLY_ACCEPTANCE_PORT` 为本站分配独立的 Cookie 和会话签名范围。独立启动的测试站可设置 `WORKBENCH_ACCEPTANCE_SESSION_SCOPE`，默认采用应用监听端口。恢复站与测试站使用不同范围及各自的 `SESSION_SECRET`。启用分离后，升级前的测试会话要重新登录。
 
+获准验收飞书周报发布时，在合成站的受控环境文件中设置 `SUPPLY_ACCEPTANCE_FEISHU_REPORT_APP_ID`、`SUPPLY_ACCEPTANCE_FEISHU_REPORT_APP_SECRET` 和 `SUPPLY_ACCEPTANCE_FEISHU_REPORT_FOLDER_TOKEN`。为发布应用授予测试目录权限，用合成周报核对实际接收目录。独立启动时，须设置 `WORKBENCH_ACCEPTANCE_LABEL=enabled`，并用 `WORKBENCH_ACCEPTANCE_FEISHU_REPORT_` 前缀传入对应值。
+
+合成 Compose 只向应用传测试发布配置。独立测试进程若收到 `FEISHU_REPORT_FOLDER_TOKEN`，或专用配置缺项，管理层的发布请求返回 `409 FEISHU_NOT_CONFIGURED`。正式进程使用现有发布变量，混入测试发布值时也返回 409。飞书登录沿用原配置。
+
 ### 分离应用、迁移与备份的数据库账号
 
 先在独立 PostgreSQL 16 验收实例中准备三个登录账号。迁移账号持有业务数据库并运行应用迁移。应用账号读写业务表，持有 pg-boss 调度 schema。备份账号只能读取转储需要的数据库对象，上传目录按独立的只读权限挂载。每个账号使用独立凭据。通过受控密钥流程发放密码，分别给迁移命令、应用服务和备份进程注入连接配置。
