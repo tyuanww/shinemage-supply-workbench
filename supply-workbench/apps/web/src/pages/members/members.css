@@ -106,6 +106,8 @@
   background: var(--sw-card-background);
 }
 
+.member-demo-switch button[aria-pressed="true"] { font-weight: 650; }
+
 .member-demo-table {
   min-inline-size: 0;
   overflow: auto;
@@ -185,6 +187,8 @@
   margin: 0;
 }
 
+.member-demo-card dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
 .member-demo dl dt { color: var(--sw-color-text-secondary); font-size: 13px; }
 .member-demo dl dd { margin: 3px 0 0; font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
 
@@ -196,6 +200,8 @@
   .member-demo-tools { inline-size: 100%; }
 
   .member-demo-search input { inline-size: 100%; }
+
+  .member-demo-detail dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
   .member-demo-search,
   .member-demo-switch button { min-block-size: 44px; }
