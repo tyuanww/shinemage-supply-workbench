@@ -80,12 +80,11 @@ async function checkLineBulkTarget(page: Page): Promise<void> {
 }
 
 async function checkProductDirectory(page: Page, origin: URL): Promise<void> {
-  await page.goto(new URL('/products?q=2099000000101', origin).href);
-  const product = page.locator('main a[href="/products/ui-demo-cleanser"]');
-  await product.waitFor();
-  const card = await product.innerText();
-  assert.match(card, /2099000000101/);
-  assert.doesNotMatch(card, /采购中|工厂库存|BOM|联系人/);
+  await page.goto(new URL('/products?q=2099000000101&view=table', origin).href);
+  const product = page.locator('a[href="/products/ui-demo-cleanser"]');
+  const row = page.getByRole('table').getByRole('row').filter({ has: product });
+  await row.getByRole('cell').getByText('2099000000101', { exact: true }).waitFor();
+  assert.doesNotMatch(await row.innerText(), /采购中|工厂库存|BOM|联系人/);
 }
 
 async function checkDashboardSourceRetry(page: Page, origin: URL): Promise<void> {
