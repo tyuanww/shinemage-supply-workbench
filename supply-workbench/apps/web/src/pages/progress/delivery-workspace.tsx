@@ -1,9 +1,10 @@
 import type { Key, ReactNode, RefObject } from 'react';
 import { useSearchParams } from 'react-router';
-import { CalendarClock, CalendarDays, ClipboardCheck, ClockArrowUp, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { CalendarClock, CalendarDays, ChevronDown, ClipboardCheck, ClockArrowUp, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { localDate, weekStart, type LocalDate } from '@sw/domain';
 import { businessToday } from '../../features/follow-up/index.js';
 import { matchesProgressDrill, PROGRESS_STAYS, progressDrillKey, progressDrillLabel, readProgressDrill, type ProgressDrill, type ProgressInsight, type ProgressRow, type ProgressStay } from '../../features/progress/index.js';
+import { useShellViewport } from '../../features/shell/index.js';
 import { formatQuantity } from '../../shared/ui/format.js';
 import { ProcurementCutoff } from '../../shared/ui/procurement-cutoff.js';
 import { resetProgressPagination } from './store-query.js';
@@ -81,6 +82,7 @@ function DeliveryControls(props: Pick<DeliveryWorkspaceProps, 'filters' | 'data'
   readonly onWeek: (value: LocalDate | null) => void;
 }) {
   const { period } = props;
+  const isPhone = useShellViewport().band === 'phone';
   return <section className="delivery-surface delivery-controls" aria-label="店铺交付筛选">
     <div className="delivery-controls-main">
       {props.filters}
@@ -97,17 +99,20 @@ function DeliveryControls(props: Pick<DeliveryWorkspaceProps, 'filters' | 'data'
       </div>
       <ProcurementCutoff />
     </div>
-    <div className="delivery-controls-secondary">
-      <span className="delivery-filter-label"><SlidersHorizontal aria-hidden="true" size={16} /> 订单筛选</span>
-      <ProgressOaFilter lines={[...props.data.lines.values()]} value={props.oa} onChange={props.setOa} />
-      <select aria-label="停留天数" value={props.stay ?? ''} onChange={(event) => {
-        props.setStay(PROGRESS_STAYS.find(({ bucket }) => bucket === event.currentTarget.value)?.bucket ?? null);
-      }}>
-        <option value="">全部停留</option>
-        {PROGRESS_STAYS.map(({ bucket, label }) => <option key={bucket} value={bucket}>{label}</option>)}
-      </select>
-      <DeliveryStageFilter insight={props.insight} drill={props.drill} onDrill={props.setDrill} />
-    </div>
+    <details className="delivery-more-filters" data-phone={isPhone} open={isPhone ? undefined : true}>
+      <summary><SlidersHorizontal aria-hidden="true" size={16} /> 订单筛选 <ChevronDown aria-hidden="true" size={16} /></summary>
+      <div className="delivery-controls-secondary">
+        <span className="delivery-filter-label"><SlidersHorizontal aria-hidden="true" size={16} /> 订单筛选</span>
+        <ProgressOaFilter lines={[...props.data.lines.values()]} value={props.oa} onChange={props.setOa} />
+        <select aria-label="停留天数" value={props.stay ?? ''} onChange={(event) => {
+          props.setStay(PROGRESS_STAYS.find(({ bucket }) => bucket === event.currentTarget.value)?.bucket ?? null);
+        }}>
+          <option value="">全部停留</option>
+          {PROGRESS_STAYS.map(({ bucket, label }) => <option key={bucket} value={bucket}>{label}</option>)}
+        </select>
+        <DeliveryStageFilter insight={props.insight} drill={props.drill} onDrill={props.setDrill} />
+      </div>
+    </details>
   </section>;
 }
 

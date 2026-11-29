@@ -101,7 +101,6 @@ export function FollowUpPreviewFields(props: { readonly detail: OrderLineDetail;
         <Typography.Title level={2}>{detail.line.nameRaw?.trim() || '品名未填写'}</Typography.Title>
         <span className="line-fact-status">{laneLabel(detail.line.lane)} · {lineStageLabel(detail.line.stage)}</span>
       </div>
-      <PreviewLineFacts line={detail.line} />
       <section className="follow-up-preview-next">
         <h3>订单行下一到货</h3>
         <NextArrival detail={detail} search={search} isVerifiedImport={isVerifiedImport} isCheckingImportMembership={isCheckingImportMembership} />
@@ -110,6 +109,7 @@ export function FollowUpPreviewFields(props: { readonly detail: OrderLineDetail;
         <h3>各批次交期与数量</h3>
         <BatchSection detail={detail} search={search} isVerifiedImport={isVerifiedImport} isCheckingImportMembership={isCheckingImportMembership} />
       </section>
+      <PreviewLineFacts line={detail.line} />
       <DetailTimeline events={timeline.events} batches={detail.batches} compact />
       <section className="follow-up-preview-meta">
         <h3>跟进记录</h3>

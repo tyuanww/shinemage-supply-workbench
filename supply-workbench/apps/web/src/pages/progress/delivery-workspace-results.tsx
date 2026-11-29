@@ -67,7 +67,7 @@ function DeliveryResultTable(props: Pick<DeliveryResultsProps, 'search' | 'notes
         <th scope="col">采购单 / 商品</th>
         <th scope="col">需求日 / 确认到货日</th>
         <th scope="col">交付进展</th>
-        <th scope="col">批次实收 / 在途</th>
+        <th scope="col">下一批实收 / 在途</th>
         <th scope="col">负责人 / 供应商</th>
         <th scope="col">操作</th>
       </tr></thead>
@@ -194,7 +194,8 @@ function DeliverySources({ order: { line, quantities }, search, sectionId }: {
         <span>在途 {batchQuantity(quantities, 'inTransitQty')}</span>
         <span>仓库实收 {batchQuantity(quantities, 'receivedQty')}</span>
       </div>}
-      <StoreOrderDetails line={line} search={search} origin="delivery" />
+      {line.storeProgress === undefined ? <p className="delivery-subtext">暂无已关联的店铺来源。</p>
+        : <StoreOrderDetails line={line} search={search} origin="delivery" />}
     </td>
   </tr>;
 }

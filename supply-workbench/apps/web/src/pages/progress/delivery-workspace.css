@@ -27,9 +27,40 @@
   padding: 0.875rem 1rem;
 }
 
-.delivery-controls-secondary {
+.delivery-more-filters {
   border-block-start: 1px solid var(--sw-color-border);
+}
+
+.delivery-controls-secondary {
   padding-block: 0.625rem;
+}
+
+.delivery-more-filters summary {
+  display: none;
+}
+
+.delivery-more-filters[data-phone=true] summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 44px;
+  padding-inline: 0.75rem;
+  color: var(--sw-color-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.delivery-more-filters summary svg:last-child {
+  margin-inline-start: auto;
+}
+
+.delivery-more-filters[open] summary svg:last-child {
+  rotate: 180deg;
+}
+
+.delivery-more-filters[data-phone=true] .delivery-filter-label {
+  display: none;
 }
 
 .delivery-field,
@@ -115,7 +146,7 @@
   background: var(--sw-color-brand-200);
 }
 
-.delivery-workspace :is(a, button, input, select, [tabindex]):focus-visible {
+.delivery-workspace :is(a, button, input, select, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--sw-color-primary-hover);
   outline-offset: 2px;
 }
@@ -529,7 +560,12 @@
 
   .delivery-metric {
     gap: 0.35rem;
+    min-block-size: 4.25rem;
     padding: 0.625rem;
+  }
+
+  .delivery-metric-basis {
+    display: none;
   }
 
   .delivery-metric-icon {
