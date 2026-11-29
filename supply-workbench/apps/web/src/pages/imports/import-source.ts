@@ -4,7 +4,7 @@ import { BATCH_IMPORT_SOURCE, IMPORT_RETURN_PARAM, IMPORT_SOURCE_DRAWER, PROCURE
 import { detailReturnState } from '../../shared/hooks/detail-return-focus.js';
 import { writeUrlState } from '../../shared/hooks/url-state.js';
 
-export const importSourceQuery = { oa: 'previewOa', finished: 'finishedPage', component: 'componentPage', candidate: 'candidatePage', arrival: 'arrivalPage' } as const;
+export const importSourceQuery = { oa: 'previewOa', finished: 'finishedPage', component: 'componentPage', candidate: 'candidatePage', arrival: 'arrivalPage', owner: 'ownerPage' } as const;
 export const importPreviewKeys = {
   drawer: null, source: null, candidates: null, ...Object.fromEntries(Object.values(importSourceQuery).map((key) => [key, null])),
 };

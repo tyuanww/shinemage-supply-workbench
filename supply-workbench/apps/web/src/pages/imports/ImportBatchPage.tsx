@@ -17,6 +17,7 @@ import { commitSummary, ImportCommitPanel, type CommitRequest } from './import-c
 import { readImportConflictDrawer, writeImportConflictDrawer } from './import-conflict-drawer-url.js';
 import { ProcurementPreview } from './ProcurementPreview.js';
 import { ConfirmedArrivalPreview } from './ConfirmedArrivalPreview.js';
+import { OwnerMapPreview } from './OwnerMapPreview.js';
 import { BomImportPreview, bomCommitFailureText, canCommitBom } from './BomImportPreview.js';
 import { useImportBatch } from './use-import-batch.js';
 import { ImportWorkflow } from './import-workflow.js';
@@ -100,7 +101,7 @@ function ImportBatchReady(props: ImportBatchReadyProps) {
         {summary.status === 'parsed' || isReplay ? null :
           <ImportBatchReceipt summary={summary} request={props.request} canReviewAliases={canReviewAliases} />}
       </Flex>
-      {canEdit && summary.template !== 'batch-confirmed-arrival-v1' ? <ImportConflictPortal id={id} summary={summary} setSummary={props.setSummary}
+      {canEdit && !needsCorrectedWorkbook(summary.template) ? <ImportConflictPortal id={id} summary={summary} setSummary={props.setSummary}
         isOpen={readImportConflictDrawer(props.search)}
         onClose={() => props.setSearch(writeImportConflictDrawer({ search: props.search, isOpen: false }))} /> : null}
     </>
@@ -109,6 +110,7 @@ function ImportBatchReady(props: ImportBatchReadyProps) {
 
 function TemplatePreview({ summary }: { readonly summary: ImportBatchSummary }) {
   if (summary.template === 'batch-confirmed-arrival-v1') return <ConfirmedArrivalPreview summary={summary} />;
+  if (summary.template === 'owner-map-v1' && summary.status !== 'failed') return <OwnerMapPreview summary={summary} />;
   return summary.template === 'bom-v1' ? <BomImportPreview summary={summary} /> : null;
 }
 
@@ -187,8 +189,8 @@ function ImportBatchReview({ canEdit, canReviewAliases, summary, ...props }: Imp
             void decide({ ...save, decisions: summary.decisions, setReasons: props.setReasons }).finally(() => setDeciding(false));
           }} />
           {props.reasons.map((reason) => <Alert key={reason} type="error" title={reason} />)}
-          {hasConflicts && summary.template === 'batch-confirmed-arrival-v1' ? <Alert type="warning" title="请核对冲突行，修正或重新导出表格后再上传。" /> : null}
-          {canEdit && hasConflicts && summary.template !== 'batch-confirmed-arrival-v1' ? <Button type="primary" disabled={isBusy}
+          {hasConflicts && needsCorrectedWorkbook(summary.template) ? <Alert type="warning" title="请核对冲突行，修正或重新导出表格后再上传。" /> : null}
+          {canEdit && hasConflicts && !needsCorrectedWorkbook(summary.template) ? <Button type="primary" disabled={isBusy}
             onClick={() => props.setSearch(writeImportConflictDrawer({ search: props.search, isOpen: true }))}>处理冲突（{summary.unresolvedConflicts}）</Button> : null}
         </Flex>
       </SectionGroup>}
@@ -201,6 +203,10 @@ function ImportBatchReview({ canEdit, canReviewAliases, summary, ...props }: Imp
   );
 }
 
+
+function needsCorrectedWorkbook(template: ImportBatchSummary['template']) {
+  return template === 'batch-confirmed-arrival-v1' || template === 'owner-map-v1';
+}
 
 function IssueGroups({ summary, canEdit, isDeciding, isBusy, onDecide }: {
   readonly summary: ImportBatchSummary;

@@ -13,6 +13,7 @@ import { procurementComparisonMetadata } from '../po-master-comparison.js';
 import { sha256Hex } from '../sha256.js';
 import { bomBaseline } from '../bom-baseline.js';
 import { previewConfirmedArrivals } from '../confirmed-arrival.js';
+import { prepareOwnerMapRows } from '../owner-map-review.js';
 
 export const makeStartImport =
   (deps: StartImportDeps): StartImport =>
@@ -101,7 +102,9 @@ async function saveStarted(input: { readonly tx: StartImportStores; readonly dep
   const batch = batchOf({ id: input.batchId, fileId: input.input.fileId, template: input.input.template, factoryPartyId: input.input.factoryPartyId ?? null, coverage: started.coverage.coverage, ...(started.coverage.attestationId === undefined ? {} : { coverageAttestationId: started.coverage.attestationId }), ...(started.parsed.candidateKeyVersion === undefined ? {} : { candidateKeyVersion: started.parsed.candidateKeyVersion }), at: started.at, actorId: input.actor.id, bytes: started.bytes.byteLength, sheets: started.book.sheets.map((sheet) => ({ name: sheet.name, hidden: sheet.hidden })), modifiedAt: started.book.source.modifiedAt ?? null, ignoredSheets: started.facts.ignoredSheets, pendingLinks: started.facts.codeLinks.length, codeLinks: started.facts.codeLinks, fingerprints: started.fingerprints, images: started.images, failure: started.failure });
   const factoryValidation = 'requiredSheetIssues' in parsed && started.failure === null ? { factoryRequiredSheetsValidated: true } : {};
   await input.tx.imports.save({ ...batch, fileMeta: { ...batch.fileMeta, ...started.procurement, ...factoryValidation, ...bomReviewOf(parsed, started.failure) } });
-  for (const row of importRowsOf({ batchId: input.batchId, parsed, ids: input.deps.ids })) await input.tx.imports.saveRow(row);
+  const rows = importRowsOf({ batchId: input.batchId, parsed, ids: input.deps.ids });
+  const staged = parsed.template === 'owner-map-v1' && started.failure === null ? await prepareOwnerMapRows({ tx: input.tx, actor: input.actor, rows }) : rows;
+  for (const row of staged) await input.tx.imports.saveRow(row);
   await input.tx.audit.record(auditOf({ action: 'import.start', subject: { id: input.batchId }, ctx: { actor: input.actor, at: started.at, entity: '导入批次' } }));
 }
 
