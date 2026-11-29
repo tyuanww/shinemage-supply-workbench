@@ -78,9 +78,19 @@ it('BOM 正常上传保留 A、新增 B，支持同键更新并保护未变组�
     });
     expect(await opened.managerStatus(removal.id)).toEqual({ get: 403, commit: 403 });
     expect((await opened.trySkip(removal.id)).statusCode).toBe(400);
-    expect((await opened.commit(removal)).statusCode).toBe(200);
+    await opened.setOwner({ partCodeRaw: partB, ownerName: '预览后新分派的负责人' });
+    const staleOwnerResponse = await opened.commit(removal);
+    expect(staleOwnerResponse.statusCode).toBe(409);
+    expect(staleOwnerResponse.json()).toMatchObject({ error: { details: { state: 'BOM_PREVIEW_CHANGED' } } });
+    expect(await opened.batch(removal.id)).toMatchObject({ bomPreview: { stale: true } });
+    expect(await opened.materials()).toMatchObject({ parts: [{ partCodeRaw: partA, ownerName: owner }, {
+      partCodeRaw: partB, ownerName: '预览后新分派的负责人',
+    }] });
+    expect(await opened.sources()).toEqual(firstUpdateSources);
+    const confirmedRemoval = await opened.upload('complete-list-a-refreshed.xlsx', [retained]);
+    expect((await opened.commit(confirmedRemoval)).statusCode).toBe(200);
     expect(await opened.materials()).toMatchObject({ parts: [{ partCodeRaw: partA, ownerName: owner }] });
-    expect(await opened.sources()).toEqual([{ barcode: product, part: partA, batch: removal.id, row: 2 }, originalOther]);
+    expect(await opened.sources()).toEqual([{ barcode: product, part: partA, batch: confirmedRemoval.id, row: 2 }, originalOther]);
 
     const restored = await opened.upload('add-b-again.xlsx', updateRows);
     expect((await opened.commit(restored)).statusCode).toBe(200);

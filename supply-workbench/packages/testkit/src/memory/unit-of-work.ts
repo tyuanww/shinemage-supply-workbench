@@ -219,7 +219,8 @@ function productContactRepository(box: MemoryBox) {
 function bomLineRepository(box: MemoryBox): BomLineRepository {
   return {
     async listCurrentParts(productBarcodes) {
-      return productBarcodes.flatMap((barcode) => box.current.bomLines.get(barcode) ?? []);
+      return productBarcodes.flatMap((barcode) =>
+        (box.current.bomLines.get(barcode) ?? []).map((line) => ({ ...line, ownerName: null })));
     },
     async replace(productBarcodeRaw: string, lines: readonly BomLine[]) {
       box.current.bomLines.set(productBarcodeRaw, lines.map((line) => ({ ...line })));

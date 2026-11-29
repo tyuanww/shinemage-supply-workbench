@@ -48,7 +48,14 @@ export function bomLineRepository(db: AppDatabase): BomLineRepository {
         partCodeRaw: bomLines.partCodeRaw, partName: bomLines.partName,
         reorderCount: bomLines.reorderCount, cumulativeQty: bomLines.cumulativeQty, mergedFill: bomLines.mergedFill,
         importBatchId: bomLines.importBatchId, rowNo: bomLines.rowNo,
-      }).from(bomLines).where(sql`${bomLines.productBarcodeRaw} = any(${sql.param([...productBarcodes])}::text[])`)
+        ownerName: productArchiveOwners.ownerName,
+      }).from(bomLines)
+        .leftJoin(products, eq(products.barcodeRaw, bomLines.productBarcodeRaw))
+        .leftJoin(productArchiveOwners, and(
+          eq(productArchiveOwners.productId, products.id),
+          eq(productArchiveOwners.partCodeRaw, bomLines.partCodeRaw),
+        ))
+        .where(sql`${bomLines.productBarcodeRaw} = any(${sql.param([...productBarcodes])}::text[])`)
         .orderBy(bomLines.productBarcodeRaw, bomLines.rowNo, bomLines.partCodeRaw);
       return current.map((row) => ({ ...row, importBatchId: entityId(row.importBatchId), cumulativeQty: numberOrNull(row.cumulativeQty) }));
     },
