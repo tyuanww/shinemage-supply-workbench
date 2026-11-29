@@ -160,6 +160,7 @@ export const ProductMaterialsSchema: z.ZodType<ProductMaterials> = z.union([
 export const ProductWorkbookPreviewSchema: z.ZodType<ProductWorkbookPreview> = strictObject({
   id: z.string(),
   fileName: z.string(),
+  originalAvailable: optional(z.literal(true)),
   status: z.enum(['ready', 'blocked', 'unchanged', 'committed', 'stale']),
   products: z.array(strictObject({
     id: nullable(z.string()),

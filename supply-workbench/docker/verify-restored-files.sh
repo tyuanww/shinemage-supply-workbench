@@ -16,6 +16,8 @@ WITH file_refs (source, store, file_id, expected_size) AS (
   UNION ALL SELECT 'procurement_source', 'uploads', file_id, NULL FROM procurement_import_files
   UNION ALL SELECT 'delivery_note', 'uploads', file_id, NULL FROM delivery_notes WHERE file_id IS NOT NULL
   UNION ALL SELECT 'product_image', 'image', file_id, NULL FROM product_images
+  UNION ALL SELECT 'product_workbook_original', 'uploads', file_hash, NULL FROM product_workbook_imports
+    WHERE session #>> '{preview,originalAvailable}' = 'true'
   UNION ALL
     SELECT 'product_version_image', 'image', image ->> 'fileId', NULL
     FROM product_archive_versions, jsonb_array_elements(snapshot -> 'images') AS image

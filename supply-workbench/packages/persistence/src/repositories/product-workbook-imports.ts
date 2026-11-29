@@ -26,7 +26,7 @@ export function productWorkbookRepository(db: AppDatabase): ProductWorkbookRepos
         : newest;
       const [row] = await db.select({ session: productWorkbookImports.session }).from(productWorkbookImports)
         .where(and(byAnchor(anchorId), eq(productWorkbookImports.createdBy, actorId), eq(productWorkbookImports.fileHash, fileHash)))
-        .orderBy(...order).limit(1);
+        .orderBy(...order).limit(1).for('update');
       return row?.session;
     },
     async save(session) {

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { apiErrorMessage } from '../../shared/api/client.js';
-import { commitWorkbookBatch, downloadWorkbookTemplate, readWorkbookBatch, uploadWorkbook, type WorkbookBatch } from './product-workbook-api.js';
+import { ApiError, apiErrorMessage } from '../../shared/api/client.js';
+import { commitWorkbookBatch, downloadWorkbookOriginal, downloadWorkbookTemplate, readWorkbookBatch, uploadWorkbook, type WorkbookBatch } from './product-workbook-api.js';
 
 export type WorkbookRead =
   | { readonly kind: 'upload' }
@@ -8,7 +8,7 @@ export type WorkbookRead =
   | { readonly kind: 'unavailable'; readonly id: string }
   | { readonly kind: 'batch'; readonly batch: WorkbookBatch };
 type WorkbookCache = Extract<WorkbookRead, { readonly kind: 'batch' | 'unavailable' }>;
-type Mutation = 'upload' | 'commit' | 'template';
+type Mutation = 'upload' | 'commit' | 'template' | 'original';
 type WorkbookError = Pick<WorkbookInput, 'productId' | 'batchId'> & { readonly message: string };
 
 type WorkbookInput = {
@@ -33,6 +33,7 @@ export function useProductWorkbook(input: WorkbookInput) {
     error: error?.productId === input.productId && error.batchId === input.batchId ? error.message : null,
     isDownloading: busy === 'template', retryRead: batch.retry,
     download: () => run('template', () => downloadWorkbookTemplate(input.productId)),
+    downloadOriginal: (value: WorkbookBatch) => run('original', () => downloadWorkbookOriginal(input.productId, value)),
     chooseFile(chosen: File) {
       if (mutation.current) return;
       if (!/\.xlsx$/i.test(chosen.name) || chosen.size === 0) return setError('请选择非空的 .xlsx 文件。');
@@ -127,6 +128,7 @@ function useWorkbookMutation(current: CurrentWorkbook, setError: (message: strin
 
 function mutationError(action: Mutation, cause: unknown): string {
   if (action === 'template') return '模板没有下载，请重试。';
+  if (action === 'original') return '原件没有下载，请重试。';
   if (action === 'commit' && cause instanceof Error) return cause.message;
   return apiErrorMessage(cause) ?? '预览没有生成，请检查连接后用原文件重试。';
 }
@@ -165,10 +167,16 @@ async function confirmWorkbook({ current, batchId, cache }: {
 async function confirmedBatch(productId: string | null, batchId: string): Promise<WorkbookBatch> {
   try {
     return await commitWorkbookBatch(productId, batchId);
-  } catch {
+  } catch (cause) {
     const latest = await readWorkbookBatch({ productId, batchId }).catch(() => null);
-    if (latest === null) throw new Error('暂时无法确认导入结果。请用同一批次重试。');
-    if (latest.status === 'ready') throw new Error('这次没有完成导入。请用同一批次重试。');
+    if (latest === null) throw new Error('暂时无法确认导入结果。请用同一批次重试。', { cause });
+    if (latest.status === 'ready') {
+      const details = cause instanceof ApiError && cause.code === 'STATE_CONFLICT' ? cause.details : null;
+      if (typeof details === 'object' && details !== null && 'state' in details && details.state === 'missing_workbook_original') {
+        throw new Error('系统没有找到工作簿原件。请重新选择同一份 Excel，核对后再确认。', { cause });
+      }
+      throw new Error('这次没有完成导入。请用同一批次重试。', { cause });
+    }
     return latest;
   }
 }

@@ -18,12 +18,14 @@ export function countWorkbookProducts(batch: WorkbookBatch): number {
 
 const sections = { product: '档案字段', image: '包装图片', bom: '组成物料' } satisfies Record<Change['section'], string>;
 
-export function WorkbookPreview({ batch, issueFocus, impactFocus, receiptDestination, productId }: {
+export function WorkbookPreview({ batch, issueFocus, impactFocus, receiptDestination, productId, downloadingOriginal, onDownloadOriginal }: {
   readonly productId: string | null;
   readonly batch: WorkbookBatch;
   readonly issueFocus: Ref<HTMLDivElement> | null;
   readonly impactFocus: Ref<HTMLElement> | null;
   readonly receiptDestination: (productId: string) => ReceiptDestination;
+  readonly downloadingOriginal: boolean;
+  readonly onDownloadOriginal: () => void;
 }) {
   const products = batch.products.map(product => ({ ...product, changes: pairImageReplacements(product.changes) }));
   const changeCount = products.reduce((total, product) => total + product.changes.length, 0);
@@ -32,6 +34,7 @@ export function WorkbookPreview({ batch, issueFocus, impactFocus, receiptDestina
   const isCommitted = batch.status === 'committed';
   return <>
     <FileCard name={batch.fileName} icon="excel" size="small" description={batch.status === 'committed' ? '已导入的工作簿' : '已解析的工作簿'} />
+    <OriginalDownload batch={batch} onDownload={onDownloadOriginal} downloading={downloadingOriginal} />
     {batch.status === 'unchanged' && <Alert type="info" showIcon title="当前档案与工作簿一致，无需提交。" />}
     {batch.status === 'stale' && !hasIssues && <Alert type="warning" showIcon title="档案已更新，本次预览已失效。" description="请重新选择文件并核对最新差异。" />}
     {batch.status === 'ready' && <Typography.Title level={3} tabIndex={-1} ref={impactFocus} className="dossier-workbook-count dossier-workbook-focus">
@@ -42,6 +45,16 @@ export function WorkbookPreview({ batch, issueFocus, impactFocus, receiptDestina
     {batch.status !== 'stale' && products.map(product => <ProductChanges key={`${product.barcode}:${product.id ?? ''}`} product={product}
       isCommitted={isCommitted} receipt={isCommitted && product.id !== null ? receiptDestination(product.id) : null} />)}
   </>;
+}
+
+function OriginalDownload({ batch, onDownload, downloading }: {
+  readonly batch: WorkbookBatch;
+  readonly onDownload: () => void;
+  readonly downloading: boolean;
+}) {
+  if (batch.status !== 'committed') return null;
+  if (!batch.originalAvailable) return <p className="dossier-note">此历史回执未留存 Excel 原件。</p>;
+  return <div><Button onClick={onDownload} loading={downloading}>下载 Excel 原件</Button></div>;
 }
 
 function ProductChanges({ product, receipt, isCommitted }: {

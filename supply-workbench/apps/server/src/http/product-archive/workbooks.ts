@@ -1,6 +1,6 @@
 import multipart from '@fastify/multipart';
 import { can } from '@sw/application';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { EntityIdSchema, ProductIdSchema, ProductWorkbookPreviewSchema } from '@sw/contracts';
 import { z } from 'zod';
 import { requireActor } from '../app.js';
@@ -42,6 +42,7 @@ function registerScope(app: FastifyInstance, { api, base }: { readonly api: Prod
       const { id: productId, batchId } = parse(BatchParams, req.params);
       return wire(ProductWorkbookPreviewSchema, await workbooks.commit({ productId: productId ?? null, batchId }, requireActor(req)));
     });
+    scope.get(`${upload}/:batchId/original`, async (req, reply) => sendOriginal({ workbooks, req, reply }));
     scope.get(`${base}/workbook-import-template`, async (req, reply) => {
       const bytes = await workbooks.template(parse(IdParams, req.params).id ?? null, requireActor(req));
       return reply.type(XLSX_MIME).header('content-disposition', 'attachment; filename="product-archive.xlsx"').send(Buffer.from(bytes));
@@ -52,6 +53,21 @@ function registerScope(app: FastifyInstance, { api, base }: { readonly api: Prod
       return reply.type(image.mime).header('Cache-Control', 'private, no-store').header('X-Content-Type-Options', 'nosniff').send(Buffer.from(image.bytes));
     });
   });
+}
+
+async function sendOriginal({ workbooks, req, reply }: {
+  readonly workbooks: ProductApi['workbooks'];
+  readonly req: FastifyRequest;
+  readonly reply: FastifyReply;
+}) {
+  const { id: productId, batchId } = parse(BatchParams, req.params);
+  const file = await workbooks.original({ productId: productId ?? null, batchId }, requireActor(req));
+  const encodedName = encodeURIComponent(file.fileName).replace(/['()*]/gu, char => '%' + char.charCodeAt(0).toString(16).toUpperCase());
+  return reply.type(XLSX_MIME)
+    .header('Content-Disposition', `attachment; filename*=UTF-8''${encodedName}`)
+    .header('Cache-Control', 'private, no-store')
+    .header('X-Content-Type-Options', 'nosniff')
+    .send(Buffer.from(file.bytes));
 }
 
 async function readWorkbookUpload(req: FastifyRequest, maxBytes: number): Promise<{ readonly bytes: Buffer; readonly fileName: string }> {
