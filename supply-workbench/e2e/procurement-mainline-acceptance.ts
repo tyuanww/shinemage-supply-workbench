@@ -763,8 +763,8 @@ async function checkDirectorViewport(page: Page) {
     ]);
     assert.ok(date && brand && date.x >= brand.x + brand.width && date.y < brand.y + brand.height && brand.y < date.y + date.height,
       `店铺筛选和截止日期应同行。宽度 ${viewport.width}，位置 ${JSON.stringify({ brand, date })}`);
-    assert.ok(title && caption && caption.x >= title.x + title.width && caption.y < title.y + title.height && title.y < caption.y + caption.height,
-      `排行口径应在标题右侧。宽度 ${viewport.width}，位置 ${JSON.stringify({ title, caption })}`);
+    assert.ok(title && caption && Math.abs(title.x - caption.x) < 1 && caption.y >= title.y + title.height,
+      `排行口径应与标题左边对齐并显示在下方。宽度 ${viewport.width}，位置 ${JSON.stringify({ title, caption })}`);
     const [navigation, projects, tracking, staff] = await Promise.all([
       shortcuts.boundingBox(),
       ...[dev, details, rank].map((panel) => panel.locator('.ant-card').first().boundingBox()),

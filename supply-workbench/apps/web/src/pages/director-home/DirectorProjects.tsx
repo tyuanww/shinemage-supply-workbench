@@ -1,8 +1,10 @@
-import { Avatar, Button, Card, Empty, Flex, Typography } from 'antd';
+import { TeamOutlined } from '@ant-design/icons';
+import { Avatar, Button, Empty, Flex, Typography } from 'antd';
 import type { DirectorProject } from '@sw/contracts';
 import { useState } from 'react';
 import { brand, space } from '../../theme/tokens.js';
 import { compareArrival, rankedContacts, type BrandScope } from './project-register.js';
+import { DirectorCard } from './DirectorCard.js';
 import { ProjectProgress } from './ProjectProgress.js';
 import type { ProjectGroup } from './project-progress.js';
 import { ProjectDetail, ProjectList } from './ProjectList.js';
@@ -22,17 +24,15 @@ export function DirectorProjects({ schedule, scope, today }: { readonly today: s
   });
   return <>
     <ProjectProgress projects={projects} today={today} empty={empty} onList={setList} onProject={setDetail} />
-    <section className="director-staff" aria-label="员工负责事项"><Card size="small" title={<Flex align="baseline" wrap gap={space[1]}>
-      <Typography.Title level={2} className="director-heading">员工负责事项</Typography.Title>
-      <Typography.Text type="secondary" className="director-caption" style={{ minWidth: 0, whiteSpace: 'normal' }}>
+    <DirectorCard sectionClass="director-staff" title="员工负责事项" icon={<TeamOutlined />}
+      meta={<Typography.Text type="secondary" className="director-caption">
         按项目对接人负责的新品数量排行
-      </Typography.Text>
-    </Flex>}>
+      </Typography.Text>}>
       <Flex vertical gap={space[2]}>
         {ranking.length ? <RankingList rows={ranking} select={byContact} /> : <Empty description="暂无已分配的新品项目" />}
         {unassigned ? <Button type="link" onClick={() => byContact('')}>待分配 · {unassigned} 个项目</Button> : null}
       </Flex>
-    </Card></section>
+    </DirectorCard>
     {list && <ProjectList group={list} onClose={() => setList(undefined)} onProject={setDetail} />}
     {detail && <ProjectDetail project={detail} onClose={() => setDetail(undefined)} />}
   </>;

@@ -1,6 +1,8 @@
-import { Button, Card, Empty, Flex, Progress, Typography } from 'antd';
+import { ApartmentOutlined, RightOutlined } from '@ant-design/icons';
+import { Button, Empty, Flex, Progress, Typography } from 'antd';
 import type { DirectorProject } from '@sw/contracts';
 import { brand, space } from '../../theme/tokens.js';
+import { DirectorCard } from './DirectorCard.js';
 import { arrivalGroups, projectFocus, type ProjectGroup } from './project-progress.js';
 
 export function ProjectProgress({ projects, today, empty, onList, onProject }: {
@@ -8,9 +10,8 @@ export function ProjectProgress({ projects, today, empty, onList, onProject }: {
   readonly onList: (group: ProjectGroup) => void; readonly onProject: (project: DirectorProject) => void;
 }) {
   const focus = projectFocus(projects, today);
-  return <section className="director-development" aria-label="新品开发进度"><Card
-    title={<Typography.Title level={2} className="director-heading">新品开发进度</Typography.Title>} size="small"
-    extra={projects.length > 0 && <Button type="link" size="small"
+  return <DirectorCard sectionClass="director-development" title="新品开发进度" icon={<ApartmentOutlined />}
+    action={projects.length > 0 && <Button icon={<RightOutlined aria-hidden="true" />} iconPlacement="end"
       onClick={() => onList({ label: '全部新品项目', projects })}>查看全部 {projects.length} 个</Button>}>
     {focus ? <Flex vertical gap={space[2]}>
       <div className="director-project-focus">
@@ -23,7 +24,7 @@ export function ProjectProgress({ projects, today, empty, onList, onProject }: {
       </div>
       <ArrivalChart groups={arrivalGroups(projects, today)} onList={onList} />
     </Flex> : <Empty description={empty} />}
-  </Card></section>;
+  </DirectorCard>;
 }
 
 function ArrivalChart({ groups, onList }: { readonly groups: ProjectGroup[]; readonly onList: (group: ProjectGroup) => void }) {
