@@ -27,6 +27,7 @@ type DeliveryResultsProps = {
   readonly expanded: readonly string[];
   readonly setExpanded: (ids: readonly Key[]) => void;
   readonly hasFilters: boolean;
+  readonly showRequiredBatches: boolean;
 };
 
 export function DeliveryResults(props: DeliveryResultsProps) {
@@ -58,7 +59,7 @@ function DeliveryEmpty({ hasFilters }: { readonly hasFilters: boolean }) {
   </div>;
 }
 
-function DeliveryResultTable(props: Pick<DeliveryResultsProps, 'search' | 'notes' | 'expanded' | 'setExpanded'> & {
+function DeliveryResultTable(props: Pick<DeliveryResultsProps, 'search' | 'notes' | 'expanded' | 'setExpanded' | 'showRequiredBatches'> & {
   readonly visible: readonly DeliveryOrder[];
 }) {
   return <div className="delivery-table-container">
@@ -75,6 +76,7 @@ function DeliveryResultTable(props: Pick<DeliveryResultsProps, 'search' | 'notes
         const id = order.line.id;
         const isExpanded = props.expanded.includes(id);
         return <DeliveryResultRow key={id} order={order} search={props.search} note={props.notes[id]}
+          showRequiredBatches={props.showRequiredBatches}
           isExpanded={isExpanded} onToggle={() => props.setExpanded(isExpanded ? props.expanded.filter((key) => key !== id) : [...props.expanded, id])} />;
       })}</tbody>
     </table>
@@ -107,13 +109,16 @@ function DeliveryReadNotice({ message, onRetry }: { readonly message: string; re
   </div>;
 }
 
-function DeliveryResultRow({ order, search, note, isExpanded, onToggle }: {
+type DeliveryResultRowProps = {
   readonly order: DeliveryOrder;
   readonly search: string;
   readonly note: string | undefined;
   readonly isExpanded: boolean;
   readonly onToggle: () => void;
-}) {
+  readonly showRequiredBatches: boolean;
+};
+
+function DeliveryResultRow({ order, search, note, isExpanded, onToggle, showRequiredBatches }: DeliveryResultRowProps) {
   const { line, row, quantities } = order;
   const detailLink = useDeliveryDetailLinks();
   const store = line.storeProgress?.store;
@@ -126,7 +131,9 @@ function DeliveryResultRow({ order, search, note, isExpanded, onToggle }: {
   return <Fragment>
     <tr role="row" className="delivery-order-row" data-row-key={line.id} data-expanded={isExpanded}>
       <DeliveryIdentity order={order} detailLink={link('order')} />
-      <DeliveryDates order={order} batchLink={batchLink} />
+      <DeliveryDates order={order} batchLink={batchLink}
+        pendingLinks={showRequiredBatches ? order.requiredBatches.filter(({ batchId }) => batchId !== due?.batchId)
+          .map((batch) => ({ batch, link: link('batch', batch.batchId) })) : []} />
       <DeliveryStage order={order} />
       <td role="cell" className="delivery-quantity-cell">
         <span className="delivery-cell-line"><span className="delivery-field-name">实收</span> {batchQuantity(quantities, 'receivedQty')}</span>
@@ -159,7 +166,11 @@ function DeliveryIdentity({ order: { row, line }, detailLink }: { readonly order
   </th>;
 }
 
-function DeliveryDates({ order: { line, row }, batchLink }: { readonly order: DeliveryOrder; readonly batchLink: ProgressOrderLinkProps | undefined }) {
+function DeliveryDates({ order: { line, row }, batchLink, pendingLinks }: {
+  readonly order: DeliveryOrder;
+  readonly batchLink: ProgressOrderLinkProps | undefined;
+  readonly pendingLinks: readonly { readonly batch: DeliveryOrder['requiredBatches'][number]; readonly link: ProgressOrderLinkProps }[];
+}) {
   const due = line.nextDue;
   const confirmed = due?.dateBuyerConfirmed ?? null;
   const confirmation = batchLink === undefined ? <DeliveryDate date={null} />
@@ -169,6 +180,11 @@ function DeliveryDates({ order: { line, row }, batchLink }: { readonly order: De
   return <td role="cell" className="delivery-date-cell">
     <span className="delivery-cell-line"><span className="delivery-field-name">需求</span> <DeliveryDate date={due?.dateFactoryRequired ?? null} /></span>
     <span className="delivery-cell-line"><span className="delivery-field-name">确认</span> {confirmation}</span>
+    {pendingLinks.map(({ batch, link }) => <span className="delivery-cell-line" key={batch.batchId}>
+      <span className="delivery-field-name">{batch.seq === null ? '其他批次需求' : `第 ${batch.seq} 批需求`}</span>
+      <DeliveryDate date={batch.dateFactoryRequired} />
+      <Link {...link} aria-label={batch.seq === null ? '核对待确认批次' : `核对第 ${batch.seq} 批，采购确认到货日待填`}>确认日待填</Link>
+    </span>)}
   </td>;
 }
 

@@ -8,6 +8,7 @@ import {
   readSupplierSelection,
   supplierSelectionParams,
 } from '../../apps/web/src/features/performance/index.js';
+import { read } from '../../apps/web/src/shared/api/reads.js';
 
 const now = new Date('2026-10-12T16:30:00.000Z');
 
@@ -30,6 +31,29 @@ describe('表现看板的查询与明细', () => {
         view: 'buyers', buyers: [], buyerLane: 'material', unassignedExceptions: null,
       });
       expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/api/v1/dashboard/buyers?from=2026-10-01&to=2026-10-31&lane=material']);
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
+  it('同期间的排期汇总和明细使用独立请求，只有风险下钻取任务', async () => {
+    const summary = { from, to, total: 0, done: 0, overdue: 0, blocked: 0, completionRate: null,
+      byOwner: [], bySupplier: [], byFactory: [] };
+    const details = { asOf: to, tasks: [] };
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => Response.json(
+      new URL(String(input), 'https://workbench.test').searchParams.get('includeItems') === 'true' ? { ...summary, details } : summary,
+    ));
+    try {
+      const [aggregate, drill] = await Promise.all([
+        read({ name: 'planProgress', from, to, includeItems: false }),
+        read({ name: 'planProgress', from, to }),
+      ]);
+      expect(aggregate).toEqual(summary);
+      expect(drill).toEqual({ ...summary, details });
+      expect(fetch.mock.calls.map(([path]) => path)).toEqual([
+        '/api/v1/plan/progress?from=2026-10-01&to=2026-10-31',
+        '/api/v1/plan/progress?from=2026-10-01&to=2026-10-31&includeItems=true',
+      ]);
     } finally {
       fetch.mockRestore();
     }

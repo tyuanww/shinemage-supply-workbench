@@ -10,7 +10,7 @@ import { storeProgressOf } from '../store-progress/rows.js';
 import { activeFactoryBatchIds } from '../factory-links/snapshot-scope.js';
 import { importedOrderLines } from './imported-order-lines.js';
 import { factoryPartyWhere, inTransitFactoryWhere } from './line-factory-filter.js';
-import { loadRelations, toRow } from './line-row.js';
+import { deliveryRequirementsByLine, loadRelations, toRow } from './line-row.js';
 
 const PAGE_MAX = 200;
 const SORT_FIELDS = ['stage', 'nextDueDate', 'nameRaw', 'qtyOrdered', 'createdAt', 'daysInStage'] as const;
@@ -20,17 +20,19 @@ type Sort = { readonly field: SortField; readonly desc: boolean };
 type Clock = { today(): LocalDate; now(): string };
 type Read = { readonly db: AppDatabase; readonly clock: Clock; readonly timeZone: string };
 type Line = typeof orderLines.$inferSelect;
+type RowScope = { readonly store: LinesQuery['store']; readonly activeIds: ReadonlySet<string>; readonly includeDeliveryRequirements: boolean };
 
 export async function listLines(read: Read, query: LinesQuery): Promise<ListResult<OrderLineRow>> {
   const sorts = sortsOf(query.sort);
   const activeIds = await activeFactoryBatchIds(read.db);
   const where = await whereForRead({ db: read.db, query, today: read.clock.today(), activeIds });
-  if (query.pageSize === undefined) return unpaged({ read, where, sorts, store: query.store, activeIds });
+  const scope = { store: query.store, activeIds, includeDeliveryRequirements: query.includeDeliveryRequirements === true && query.lane === 'finished' && query.store !== undefined };
+  if (query.pageSize === undefined) return unpaged({ read, where, sorts, scope });
   const page = query.page ?? 1;
   assertPage(page, query.pageSize);
   const total = await countLines(read.db, where);
   const lines = await selectLines(read.db, { where, sorts, page: { limit: query.pageSize, offset: (page - 1) * query.pageSize } });
-  return { items: await rowsOf(read, { lines, store: query.store, activeIds }), page: { page, pageSize: query.pageSize, total } };
+  return { items: await rowsOf(read, { lines, ...scope }), page: { page, pageSize: query.pageSize, total } };
 }
 
 export async function summarizeLines(read: Read, query: LinesQuery): Promise<LineSummary> {
@@ -59,20 +61,22 @@ async function summaryCounts(input: { readonly db: AppDatabase; readonly where: 
   return { overdue: countOf(row.overdue), dueToday: countOf(row.dueToday), missingDate: countOf(row.missingDate) };
 }
 
-async function unpaged({ read, where, sorts, store, activeIds }: { readonly read: Read; readonly where: SQL | undefined; readonly sorts: readonly Sort[]; readonly store: LinesQuery['store']; readonly activeIds: ReadonlySet<string> }): Promise<ListResult<OrderLineRow>> {
+async function unpaged({ read, where, sorts, scope }: { readonly read: Read; readonly where: SQL | undefined; readonly sorts: readonly Sort[]; readonly scope: RowScope }): Promise<ListResult<OrderLineRow>> {
   const lines = await selectLines(read.db, { where, sorts });
-  return { items: await rowsOf(read, { lines, store, activeIds }), page: { page: 1, pageSize: lines.length, total: lines.length } };
+  return { items: await rowsOf(read, { lines, ...scope }), page: { page: 1, pageSize: lines.length, total: lines.length } };
 }
 
-async function rowsOf(read: Read, { lines, store, activeIds }: { readonly lines: readonly Line[]; readonly store: LinesQuery['store']; readonly activeIds: ReadonlySet<string> }): Promise<OrderLineRow[]> {
+async function rowsOf(read: Read, { lines, store, activeIds, includeDeliveryRequirements }: RowScope & { readonly lines: readonly Line[] }): Promise<OrderLineRow[]> {
   const [world, progress] = await Promise.all([
     loadRelations(read.db, { lines, activeFactoryBatchIds: activeIds }),
     store === undefined ? undefined : storeProgressOf(read.db, lines.filter((line) => line.lane === 'finished').map((line) => line.id)),
   ]);
+  const requirements = includeDeliveryRequirements ? deliveryRequirementsByLine(world.batches) : undefined;
   return lines.map((line) => {
     const row = toRow({ line, world, clock: read.clock, timeZone: read.timeZone });
     const storeProgress = progress?.get(line.id);
-    return storeProgress === undefined ? row : { ...row, storeProgress };
+    const deliveryRequirements = line.cancelledAt === null ? requirements?.get(line.id) ?? [] : [];
+    return { ...row, ...(storeProgress === undefined ? {} : { storeProgress }), ...(requirements === undefined ? {} : { deliveryRequirements }) };
   });
 }
 

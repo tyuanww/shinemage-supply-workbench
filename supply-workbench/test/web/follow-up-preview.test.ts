@@ -11,6 +11,7 @@ import { apiGetWithSignal } from '../../apps/web/src/shared/api/client.js';
 const requireWeb = createRequire(new URL('../../apps/web/package.json', import.meta.url));
 
 const detail: OrderLineDetail = {
+  latestBatchPromises: {},
   line: {
     id: 'line-1', lane: 'finished', po: { id: 'po-1', poRaw: 'PO-001', poFormat: 'OTHER' }, nameRaw: '海葡萄', itemCodeRaw: null, barcodeRaw: null,
     supplier: { id: 'supplier-1', displayName: '宜侬供应链', rawName: null }, receiver: null, qtyOrdered: 100, receivedQty: 20,

@@ -76,6 +76,7 @@ export const OrderLineDetailSchema: z.ZodType<OrderLineDetail> = strictObject({
   }),
   exceptions: z.array(ExceptionViewSchema),
   followUps: z.array(FollowUpViewSchema),
+  latestBatchPromises: z.record(z.string(), z.string()),
   procurementSchedule: optional(ProcurementScheduleViewSchema),
   procurement: optional(strictObject({
     relatedLines: z.array(strictObject({ id: z.string(), nameRaw: nullable(z.string()), codeRaw: nullable(z.string()), poRaw: nullable(z.string()) })),

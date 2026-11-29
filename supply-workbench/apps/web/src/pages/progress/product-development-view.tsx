@@ -198,15 +198,15 @@ function useDevelopmentProjectFocus(selected: string | undefined) {
   const { state } = useLocation();
   const origin = state?.developmentProjectOrigin;
   const returnOrigin = origin === 'card' || origin === 'follow-up' ? origin : 'list';
-  const previous = useRef(selected);
+  const previous = useRef({ selected, origin: returnOrigin });
   const overview = useRef<HTMLDivElement>(null);
   const project = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const before = previous.current;
-    previous.current = selected;
-    if (before === selected) return;
-    const target = selected === undefined && before !== undefined
-      ? document.getElementById(developmentProjectLinkId(before, returnOrigin)) ?? overview.current
+    if (before.selected === selected) return;
+    previous.current = { selected, origin: returnOrigin };
+    const target = selected === undefined && before.selected !== undefined
+      ? document.getElementById(developmentProjectLinkId(before.selected, before.origin)) ?? overview.current
       : project.current;
     target?.focus();
   }, [returnOrigin, selected]);

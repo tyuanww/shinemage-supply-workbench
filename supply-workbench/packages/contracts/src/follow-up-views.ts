@@ -71,6 +71,7 @@ export const OrderLineRowSchema: z.ZodType<OrderLineRow> = strictObject({
     overdueDays: nullable(z.number()),
     dateFactoryRequired: nullable(LocalDateSchema),
   })),
+  deliveryRequirements: optional(z.array(strictObject({ batchId: z.string(), seq: z.number().int().positive(), dateFactoryRequired: LocalDateSchema }))),
   daysInStage: z.number(),
   buyer: nullable(userRef),
   statusReported: nullable(z.string()),

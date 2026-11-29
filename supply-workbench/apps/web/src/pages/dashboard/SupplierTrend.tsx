@@ -2,12 +2,13 @@ import { Alert, Button, Drawer, Select, Skeleton, Table } from 'antd';
 import { LOW_SAMPLE_THRESHOLD, parseLocalDate, type LocalDate } from '@sw/domain';
 import { useEffect, useId, useState } from 'react';
 import { createPath, Link, useLocation } from 'react-router';
-import { EM_DASH, PERFORMANCE_LANE_LABEL, ratioText, type DashboardLane, type SupplierInput, type SupplierTableRow } from '../../features/performance/index.js';
+import { EM_DASH, PERFORMANCE_DETAIL_PAGE_PARAM, PERFORMANCE_LANE_LABEL, ratioText, type DashboardLane, type SupplierInput, type SupplierTableRow } from '../../features/performance/index.js';
 import { fetchSupplierWeek } from '../../shared/api/catalog.js';
 import { failureText, readFailureOf } from '../../shared/api/reads.js';
 import { useDetailFocusLinks, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
 import { Sparkline } from '../../shared/ui/analytics.js';
 import { drawerWide } from '../../theme/tokens.js';
+import { usePerformancePagination } from './performance-pagination.js';
 
 type Week = SupplierInput['weekly'][number];
 type BatchResult = NonNullable<Awaited<ReturnType<typeof fetchSupplierWeek>>['detail']>[number];
@@ -139,11 +140,13 @@ function SupplierFigures({ supplier }: { readonly supplier: SupplierTableRow }) 
 function WeekTable({ detail, onRetry }: { readonly detail: Detail; readonly onRetry: () => void }) {
   const sourcePath = createPath(useLocation());
   const focusLink = useDetailFocusLinks();
+  const pagination = usePerformancePagination({ total: detail.kind === 'ready' ? detail.rows.length : 0,
+    pageSize: 15, parameter: PERFORMANCE_DETAIL_PAGE_PARAM });
   if (detail.kind === 'loading') return <div role="status" aria-label="正在读取供应商样本"><Skeleton active /></div>;
   if (detail.kind === 'error') return <Alert type="error" showIcon title={detail.message} action={<Button onClick={onRetry}>重试</Button>} />;
   return <div role="region" aria-label="供应商样本批次" tabIndex={0} className="dashboard-performance-scroll">
     <Table<BatchResult> className="dashboard-performance-table" size="small" rowKey="batchId" dataSource={detail.rows}
-      pagination={{ defaultPageSize: 15, hideOnSinglePage: true, showSizeChanger: false }}
+      pagination={pagination}
       locale={{ emptyText: '所选周期没有可核对的到货批次' }} columns={[
       { title: '采购单与批次', rowScope: 'row', render: (_, row) => <>
         {row.orderLineId === null ? row.poRaw ?? EM_DASH : <Link to={batchPath(row.orderLineId, row.batchId)} {...focusLink(sourcePath, `supplier-batch:${row.batchId}`)}>

@@ -51,7 +51,6 @@ export function CoordinationSummary({ overview, query, asOf }: {
 function ScheduleSummary({ board, query }: { readonly board: CoordinationOverview['schedule']; readonly query: DashboardQuery }) {
   const project = board.state.isUpdating || board.state.error !== undefined ? null : board.state.loaded;
   const { from, to } = project ?? query;
-  const asOf = project?.details?.asOf;
   return <SummaryGroup title="排期任务" icon={CalendarRange} action={
     <SummaryLink to={coordinationSchedulePath(query)} sourceLink="coordination-card:排期任务" className="coordination-group__more">
       查看排期<ArrowUpRight size={13} aria-hidden="true" />
@@ -59,7 +58,6 @@ function ScheduleSummary({ board, query }: { readonly board: CoordinationOvervie
   }>
     <p className="coordination-group__caption">
       <time dateTime={from}>{from}</time> 至 <time dateTime={to}>{to}</time> · 全部线别
-      {asOf === undefined ? null : <> · 快照 <time dateTime={asOf}>{asOf}</time></>}
     </p>
     <SummaryRead board={board} title="排期任务">
       {(loaded) => <ScheduleCounts project={loaded} query={query} />}

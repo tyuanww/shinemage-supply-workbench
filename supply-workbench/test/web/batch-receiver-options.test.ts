@@ -73,6 +73,7 @@ function detail(): OrderLineDetail {
     factoryReports: { inTransit: [], shipments: [], stock: [], schedule: [], demand: [], packagingCombo: [] },
     exceptions: [],
     followUps: [],
+    latestBatchPromises: {},
   };
 }
 

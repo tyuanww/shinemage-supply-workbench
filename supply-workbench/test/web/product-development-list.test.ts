@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ProductDevelopmentNode, ProductDevelopmentProject } from '../../packages/contracts/src/index.js';
 import { entityId, localDate } from '../../packages/domain/src/index.js';
@@ -9,6 +11,7 @@ const today = localDate('2026-11-20');
 const projectId = entityId('development-project');
 const user = entityId('product-lead');
 let mounted: ReturnType<typeof mount> | undefined;
+const useNavigate = routerNavigate();
 
 afterEach(async () => {
   await act(() => mounted?.unmount());
@@ -45,22 +48,31 @@ it.each(['desktop', 'phone'] as const)('管理项目清单按正式 ID 打开同
   expect(document.querySelector('h2')?.textContent).toBe('合成项目');
   expect(document.body.textContent).toContain('译龄 · 项目负责人 产品甲');
   expect(document.body.textContent).not.toContain('编辑项目进度');
-  const back = [...document.querySelectorAll('a')].find((link) => link.textContent?.trim() === '返回项目');
-  if (back === undefined) throw new Error('没有返回项目入口');
+  const back = projectBackLink();
   expect(Object.fromEntries(new URL(back.href).searchParams)).toEqual(Object.fromEntries(new URLSearchParams(search)));
   click(back);
   expect(document.activeElement?.id).toBe(chosen.id);
 });
 
-it('桌面默认显示时间议题图，日期点和项目卡打开对应记录，返回原卡', () => {
+it.each(['页内返回', '浏览器后退', '更新详情条件后页内返回'])('桌面默认显示时间议题图，日期点和项目卡打开对应记录，%s后聚焦原卡', (backMode) => {
   installMatchMedia();
   const sample = developmentNode({ title: '确认包装', from: '2026-11-23', to: '2026-11-23' });
   const projects = [project([sample])];
   const open = vi.fn();
   function Workspace() {
+    const navigate = useNavigate();
     const [params, update] = useHostSearch();
-    return element(DevelopmentWorkspace, { data: { projects, businessDate: today, canCreateProject: false, users: [] },
+    const workspace = element(DevelopmentWorkspace, { data: { projects, businessDate: today, canCreateProject: false, users: [] },
       availableProjects: projects, store: 'all', params, update, open, closeDevelopment: vi.fn(), reload: vi.fn(), isManagement: true, isMine: false });
+    return element('div', { children: [element('button', {
+      key: 'history', type: 'button', onClick: () => navigate(-1), children: '模拟浏览器后退',
+    }), element('button', {
+      key: 'query', type: 'button', onClick: () => {
+        const next = new URLSearchParams(params);
+        next.set('developmentView', 'timeline');
+        update(next);
+      }, children: '仅更新详情条件',
+    }), element('div', { key: 'workspace', children: workspace })] });
   }
   mounted = mount(memoryRouter(element(Workspace), '/progress/development'));
   expect(document.querySelector('h2')?.textContent).toBe('新品开发仪表盘');
@@ -74,11 +86,29 @@ it('桌面默认显示时间议题图，日期点和项目卡打开对应记录�
   if (!card) throw new Error('未显示当前项目');
   expect(card.closest('section')?.previousElementSibling?.textContent).toContain('开发节点状态');
   click(card);
-  const back = [...document.querySelectorAll('a')].find((link) => link.textContent?.trim() === '返回项目');
-  if (!back) throw new Error('未显示返回入口');
-  click(back);
+  if (backMode === '更新详情条件后页内返回') click(button('仅更新详情条件'));
+  click(backMode === '浏览器后退' ? button('模拟浏览器后退') : projectBackLink());
   expect(document.activeElement?.id).toBe(card.id);
 });
+
+function projectBackLink() {
+  const back = [...document.querySelectorAll('a')].find((link) => link.textContent?.trim() === '返回项目');
+  if (back === undefined) throw new Error('没有返回项目入口');
+  return back;
+}
+
+function routerNavigate() {
+  const requireWeb = createRequire(join(process.cwd(), 'apps/web/package.json'));
+  const router: unknown = requireWeb('react-router');
+  if (typeof router !== 'object' || router === null || !('useNavigate' in router)) throw new Error('没有浏览器历史导航');
+  const { useNavigate: getNavigate } = router;
+  if (typeof getNavigate !== 'function') throw new Error('没有浏览器历史导航');
+  return (): ((delta: number) => void) => {
+    const navigate: unknown = getNavigate();
+    if (typeof navigate !== 'function') throw new Error('没有浏览器历史导航');
+    return (delta) => { Reflect.apply(navigate, undefined, [delta]); };
+  };
+}
 
 it('桌面我的项目按项目要求日排列，原表日期待核对的项目保留在末尾', () => {
   installMatchMedia();

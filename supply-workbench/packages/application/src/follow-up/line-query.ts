@@ -23,6 +23,7 @@ export type LinesQuery = PageQuery & {
   readonly missingInLatestImport?: boolean;
   readonly confirmedFrom?: LocalDate;
   readonly confirmedTo?: LocalDate;
+  readonly includeDeliveryRequirements?: boolean;
   readonly importBatchId?: string;
 };
 

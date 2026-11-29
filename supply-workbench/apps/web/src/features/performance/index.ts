@@ -40,7 +40,7 @@ export { loadDashboard } from './load-dashboard.js';
 export type { DashboardLoad, LoadDashboardInput } from './load-dashboard.js';
 export { EM_DASH, ratioText } from './model/figures.js';
 export type { EmDash, FigureInput } from './model/figures.js';
-export { PERFORMANCE_LANE_LABEL, buyerSelectionParams, readBuyerSelection, readSupplierSelection, supplierSelectionParams } from './model/performance-selection.js';
+export { PERFORMANCE_DETAIL_PAGE_PARAM, PERFORMANCE_LANE_LABEL, buyerSelectionParams, readBuyerSelection, readSupplierSelection, supplierSelectionParams } from './model/performance-selection.js';
 export { loadStuck } from './load-stuck.js';
 export { loadBuyerDrill, type BuyerDrillSelection } from './buyer-drill.js';
 export { DashboardChrome } from './DashboardChrome.js';

@@ -7,6 +7,7 @@ import { useShellViewport } from '../../features/shell/index.js';
 import { useDetailFocusLinks, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
 import { BuyerDrillDrawer } from './BuyerDrillDrawer.js';
 import { BuyerLoadSummary } from './dashboard-charts.js';
+import { usePerformancePagination } from './performance-pagination.js';
 import './dashboard-performance.css';
 
 type BuyerLoad = Extract<DashboardLoad, { view: 'buyers' }>;
@@ -86,6 +87,7 @@ function useBuyerSelection(rows: readonly BuyerBarRow[], lane: BuyerLoad['buyerL
 
 function BuyerTable({ rows, onDrill }: { readonly rows: readonly BuyerBarRow[]; readonly onDrill: (id: string) => void }) {
   const isPhone = useShellViewport().band === 'phone';
+  const pagination = usePerformancePagination({ total: rows.length, pageSize: 20 });
   const sourcePath = createPath(useLocation());
   const focusLink = useDetailFocusLinks();
   useDetailReturnFocus(true);
@@ -104,7 +106,7 @@ function BuyerTable({ rows, onDrill }: { readonly rows: readonly BuyerBarRow[]; 
   return <Table<BuyerBarRow> className="dashboard-performance-table" size="small" rowKey="buyerId" dataSource={rows}
     columns={isPhone ? columns : [...columns, ...DETAIL_FIELDS.map((field) => ({ ...field, align: 'right' as const }))]}
     locale={{ emptyText: '所选范围内暂无已归属负责人的数据' }}
-    pagination={{ defaultPageSize: 20, hideOnSinglePage: true, showSizeChanger: false }}
+    pagination={pagination}
     {...(isPhone ? { expandable: { expandedRowRender: buyerDetails } } : {})} />;
 }
 

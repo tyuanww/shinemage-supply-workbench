@@ -55,6 +55,7 @@ const orderLineRowFields = [
   'factoryDeliveredQty',
   'stage',
   'nextDue',
+  'deliveryRequirements',
   'daysInStage',
   'buyer',
   'statusReported',
@@ -66,6 +67,6 @@ const orderLineRowFields = [
 ] as const;
 
 it('OrderLineRow 的字段和 05 第 4.3 节及管理店铺扩展一致', () => {
-  expect(orderLineRowFields).toHaveLength(22);
+  expect(orderLineRowFields).toHaveLength(23);
   expectTypeOf<keyof OrderLineRow>().toEqualTypeOf<(typeof orderLineRowFields)[number]>();
 });

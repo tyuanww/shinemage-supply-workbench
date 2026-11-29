@@ -28,6 +28,7 @@ export function BatchSection({ detail, canRecord, actorNames, ...reload }: Reloa
   const { params, setParams } = useLineDetailSearchParams();
   const search = params.toString();
   const focusedBatch = params.get('focus') === 'buyer' ? null : params.get('focusBatch');
+  const promises = new Map(Object.entries(detail.latestBatchPromises));
   return (
     <section aria-label="批次" id={recordAnchorId(detail.line.id)} tabIndex={-1} className="line-detail-panel">
       <div className="line-detail-section-heading">
@@ -38,6 +39,7 @@ export function BatchSection({ detail, canRecord, actorNames, ...reload }: Reloa
         <ul role="list" className="line-detail-batches">
           {detail.batches.map((batch) => (
             <BatchDetail {...reload} key={batch.id} batch={batch} detail={detail} actorNames={actorNames} focused={focusedBatch === batch.id} canRecord={canRecord}
+              promise={promises.get(batch.id)}
               onOpen={(drawer, reportId) => openRecord({
                 search, setParams, drawer, batchId: batch.id, ...(reportId === undefined ? {} : { reportId }),
               })} />
@@ -48,18 +50,18 @@ export function BatchSection({ detail, canRecord, actorNames, ...reload }: Reloa
   );
 }
 
-function BatchDetail({ batch, detail, actorNames, focused, canRecord, onOpen, lineId, setMessage, onReload }: Reload & {
+function BatchDetail({ batch, detail, actorNames, focused, canRecord, promise, onOpen, lineId, setMessage, onReload }: Reload & {
   readonly batch: BatchView;
   readonly detail: OrderLineDetail;
   readonly focused: boolean;
   readonly canRecord: boolean;
+  readonly promise: string | undefined;
   readonly actorNames: ReadonlyMap<string, string>;
   readonly onOpen: (drawer: 'ship' | 'receipt', reportId?: string) => void;
 }) {
   const canEdit = canRecord && showsRecordEdits(batch.status);
   const confirmedKey = [batch.id, batch.dateBuyerConfirmed, batch.firstConfirmedDate].join(':');
   const row = useOrderEntryFocus<HTMLLIElement>(focused, 'center');
-  const promise = detail.followUps.find((followUp) => followUp.batchId === batch.id && followUp.kind === 'promise');
   return (
     <li id={recordAnchorId(batch.id)} ref={row} tabIndex={-1} className="line-detail-batch">
       <div className="line-detail-section-heading">
@@ -73,7 +75,7 @@ function BatchDetail({ batch, detail, actorNames, focused, canRecord, onOpen, li
       {canEdit && batch.fulfillment?.unit === null ? <BatchUnitCorrection batchId={batch.id} onReload={onReload} /> : null}
       {canEdit ? <BatchDate key={confirmedKey} batch={batch} onReload={onReload} setMessage={setMessage} /> : null}
       {promise === undefined ? null : <p className="line-detail-promise">
-        <strong>最新工厂承诺</strong> · {promise.text}
+        <strong>最新工厂承诺</strong> · {promise}
       </p>}
       {canEdit ? <ProcurementFollowUp lineId={lineId} batch={batch} onReload={onReload} /> : null}
       <BatchReceiptDates batch={batch} />

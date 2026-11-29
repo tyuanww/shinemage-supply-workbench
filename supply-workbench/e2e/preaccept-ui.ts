@@ -594,7 +594,7 @@ async function checkMobileOrders(page: Page) {
       assert.ok(await checkbox.isChecked());
       await checkbox.uncheck();
     }
-    for (const field of fields) assert.ok(await fits(field), '320 像素下识别订单的字段必须完整在单元格内');
+    for (const field of fields) assert.equal(await textClipping(field), null, '320 像素下识别订单的字段必须完整在单元格内');
     checks.push({ po, code: line.itemCodeRaw, distinguishedByLineId: line.duplicate });
   }
   assert.ok(await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth));
@@ -611,7 +611,7 @@ async function checkMobileOrders(page: Page) {
   for (const viewport of [320, 390]) {
     await page.setViewportSize({ width: viewport, height: 780 });
     await page.screenshot({ path: join(out, 'mobile-order-preview-' + viewport + '.png'), animations: 'disabled' });
-    assert.ok(await fits(amount), '手机预览里的数量需要完整可见');
+    assert.equal(await textClipping(amount), null, viewport + ' 像素下手机预览里的数量需要完整可见');
     const lines = await amount.evaluate((element: BrowserElement) => {
       const range = element.ownerDocument.createRange();
       range.selectNodeContents(element);
@@ -1571,32 +1571,39 @@ function readDeliveryBatchCount(): number {
   return Number(output);
 }
 
-async function fits(field: Locator) {
+async function textClipping(field: Locator) {
   await field.waitFor();
   return field.evaluate((node: BrowserElement) => {
     const range = node.ownerDocument.createRange();
     range.selectNodeContents(node);
     const cell = node.closest('th, td, dd');
-    if (cell === null) return false;
+    if (cell === null) return '没有找到文本字段的单元格';
     const bounds = cell.getBoundingClientRect();
-    let top = bounds.top;
-    let bottom = bounds.bottom;
+    // Range 字体盒可以越过 dd 的行盒而不被裁切；纵向检查真正的裁切边界。
+    let top = cell.tagName === 'DD' ? 0 : bounds.top;
+    let bottom = cell.tagName === 'DD' ? node.ownerDocument.documentElement.clientHeight : bounds.bottom;
     let left = Math.max(0, bounds.left);
     let right = Math.min(node.ownerDocument.documentElement.clientWidth, bounds.right);
-    for (let element: BrowserElement | null = node; element !== null && element !== cell; element = element.parentElement) {
+    for (let element: BrowserElement | null = node; element !== null; element = element.parentElement) {
       const style = globalThis.getComputedStyle(element);
-      const rect = element.getBoundingClientRect();
-      if (style.overflowX !== 'visible') {
-        left = Math.max(left, rect.left);
-        right = Math.min(right, rect.right);
+      if (style.overflowX !== 'visible' || style.overflowY !== 'visible') {
+        const rect = element.getBoundingClientRect();
+        if (style.overflowX !== 'visible') {
+          left = Math.max(left, rect.left + element.clientLeft);
+          right = Math.min(right, rect.left + element.clientLeft + element.clientWidth);
+        }
+        if (style.overflowY !== 'visible') {
+          top = Math.max(top, rect.top + element.clientTop);
+          bottom = Math.min(bottom, rect.top + element.clientTop + element.clientHeight);
+        }
       }
-      if (style.overflowY !== 'visible') {
-        top = Math.max(top, rect.top);
-        bottom = Math.min(bottom, rect.bottom);
-      }
+      // 门户抽屉固定在视口上，不受外层页面的滚动锁裁切。
+      if (style.position === 'fixed') break;
     }
-    const rects = [...range.getClientRects()];
-    return rects.length > 0 && rects.every((rect) => rect.left >= left - 1 && rect.right <= right + 1
-      && rect.top >= top - 1 && rect.bottom <= bottom + 1);
+    const rects = [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0);
+    if (rects.length === 0) return '文本没有可见边界';
+    const outside = rects.find((rect) => rect.left < left - 1 || rect.right > right + 1
+      || rect.top < top - 1 || rect.bottom > bottom + 1);
+    return outside ? JSON.stringify({ text: node.textContent, outside: outside.toJSON(), allowed: { left, right, top, bottom } }) : null;
   });
 }

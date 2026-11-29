@@ -114,9 +114,16 @@ export function fetchPlanSchedule(input: PlanScheduleAddress & { readonly signal
   return fetchOwned({ path, schema: ScheduleViewSchema, signal: input.signal });
 }
 
-export function fetchPlanProgress(input: { readonly from: string; readonly to: string; readonly signal: AbortSignal }): Promise<ProjectProgress> {
-  const path = `/api/v1/plan/progress?from=${encodeURIComponent(input.from)}&to=${encodeURIComponent(input.to)}&includeItems=true`;
-  return fetchOwned({ path, schema: ProjectProgressSchema, signal: input.signal });
+export function planProgressPath({ from, to, includeItems = true }: {
+  readonly from: string; readonly to: string; readonly includeItems?: boolean;
+}): string {
+  const params = new URLSearchParams({ from, to });
+  if (includeItems) params.set('includeItems', 'true');
+  return `/api/v1/plan/progress?${params}`;
+}
+
+export function fetchPlanProgress(input: Parameters<typeof planProgressPath>[0] & { readonly signal: AbortSignal }): Promise<ProjectProgress> {
+  return fetchOwned({ path: planProgressPath(input), schema: ProjectProgressSchema, signal: input.signal });
 }
 
 export function fetchPlanWorkItem(id: string, signal: AbortSignal): Promise<PlanWorkItem> {

@@ -177,7 +177,7 @@ function useMemberLoad({ from, to }: DashboardQuery) {
     const controller = new AbortController();
     void Promise.allSettled([
       loadDashboard({ view: 'buyers', lane: 'all', from, to }, controller.signal),
-      read({ name: 'planProgress', from, to, signal: controller.signal }),
+      read({ name: 'planProgress', from, to, includeItems: false, signal: controller.signal }),
     ]).then(([procurement, plan]) => {
       if (controller.signal.aborted) return;
       const unavailable = [procurement.status === 'rejected' ? '采购负荷' : '', plan.status === 'rejected' ? '排期任务' : ''].filter(Boolean);

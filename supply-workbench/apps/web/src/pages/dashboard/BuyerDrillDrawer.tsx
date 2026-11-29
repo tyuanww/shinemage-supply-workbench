@@ -3,10 +3,11 @@ import type { BuyerDrillView } from '@sw/contracts';
 import type { LocalDate } from '@sw/domain';
 import { useEffect, useState } from 'react';
 import { createPath, Link, useLocation } from 'react-router';
-import { EM_DASH, loadBuyerDrill, PERFORMANCE_LANE_LABEL, type BuyerDrillSelection } from '../../features/performance/index.js';
+import { EM_DASH, loadBuyerDrill, PERFORMANCE_DETAIL_PAGE_PARAM, PERFORMANCE_LANE_LABEL, type BuyerDrillSelection } from '../../features/performance/index.js';
 import { failureText, readFailureOf } from '../../shared/api/reads.js';
 import { useDetailFocusLinks, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
 import { drawerWide } from '../../theme/tokens.js';
+import { usePerformancePagination } from './performance-pagination.js';
 
 type Load =
   | { readonly kind: 'loading' }
@@ -15,7 +16,6 @@ type Load =
 
 type OverdueBatch = Extract<BuyerDrillView, { kind: 'overdue' }>['items'][number];
 type UnassignedException = Extract<BuyerDrillView, { kind: 'unassigned-exceptions' }>['items'][number];
-const pagination = { defaultPageSize: 15, hideOnSinglePage: true, showSizeChanger: false };
 
 export function BuyerDrillDrawer({ selection, today, onClose }: {
   readonly selection: BuyerDrillSelection;
@@ -57,6 +57,7 @@ export function BuyerDrillDrawer({ selection, today, onClose }: {
 }
 
 function DrillTable({ data }: { readonly data: BuyerDrillView }) {
+  const pagination = usePerformancePagination({ total: data.items.length, pageSize: 15, parameter: PERFORMANCE_DETAIL_PAGE_PARAM });
   const isOverdue = data.kind === 'overdue';
   return <>
     <p className="dashboard-performance-muted">共 {data.items.length} {isOverdue ? '批' : '条'}</p>

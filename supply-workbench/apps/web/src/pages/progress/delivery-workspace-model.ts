@@ -11,6 +11,11 @@ export type DeliveryOrder = {
   readonly line: OrderLineRow;
   readonly quantities: StoreBatchFacts | undefined;
   readonly views: readonly DeliveryView[];
+  readonly requiredBatches: readonly {
+    readonly batchId: string;
+    readonly seq: number | null;
+    readonly dateFactoryRequired: LocalDate;
+  }[];
   readonly isCompletionUnverified: boolean;
 };
 
@@ -40,20 +45,27 @@ export function deliveryOrders({ data, rows, period }: {
   });
 }
 
-function deliveryOrder({ row, line, quantities, period }: Omit<DeliveryOrder, 'views' | 'isCompletionUnverified'> & {
+function deliveryOrder({ row, line, quantities, period }: Omit<DeliveryOrder, 'views' | 'requiredBatches' | 'isCompletionUnverified'> & {
   readonly period: DeliveryPeriod;
 }): DeliveryOrder {
   const { dateBuyerConfirmed: confirmed, dateFactoryRequired: required } = line.nextDue ?? missingDates;
+  const requiredBatches = pendingRequirements(line).filter(({ dateFactoryRequired }) => inPeriod(dateFactoryRequired, period));
   const isCompletionUnverified = isPastRequiredWithoutProof({ required, today: period.today, quantities });
   const views: DeliveryView[] = [];
   if (inPeriod(confirmed, period)) views.push('expected');
-  if (confirmed === null && inPeriod(required, period)) views.push('required');
+  if (requiredBatches.length > 0) views.push('required');
   if (confirmed === null || isCompletionUnverified || isStoreUnverified(line)) views.push('review');
   if (isAfterRequiredDate({ confirmed, required })) views.push('late');
-  return { row, line, quantities, views, isCompletionUnverified };
+  return { row, line, quantities, views, requiredBatches, isCompletionUnverified };
 }
 
 const missingDates = { dateBuyerConfirmed: null, dateFactoryRequired: null };
+
+function pendingRequirements({ deliveryRequirements, nextDue }: OrderLineRow): DeliveryOrder['requiredBatches'] {
+  if (deliveryRequirements !== undefined) return deliveryRequirements;
+  if (nextDue === null || nextDue.dateBuyerConfirmed !== null || nextDue.dateFactoryRequired === null) return [];
+  return [{ batchId: nextDue.batchId, seq: null, dateFactoryRequired: nextDue.dateFactoryRequired }];
+}
 
 function isStoreUnverified(line: OrderLineRow): boolean {
   const store = line.storeProgress?.store;

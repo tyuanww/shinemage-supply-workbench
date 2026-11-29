@@ -11,8 +11,6 @@ import type { TimelineQueries } from '../ports/timeline-queries.js';
 import type { UnitOfWork } from '../ports/unit-of-work.js';
 import type { ListResult } from '../shared/page.js';
 import type {
-  AddFollowUpInput,
-  AddFollowUpsInput,
   AdoptFactoryShipmentInput,
   AssignLinesInput,
   BatchIdInput,
@@ -44,10 +42,10 @@ import type {
   UpdatedCount,
   VoidRecordInput,
 } from './views.js';
-import type { LatestNotes } from './record-views.js';
+import type { AddFollowUpInput, AddFollowUpsInput, FollowUpView, LatestNotes } from './record-views.js';
 
 export type * from './views.js';
-export type * from './record-views.js';
+export type { ExceptionView, FollowUpView, LatestNote, LatestNotes } from './record-views.js';
 
 type Write = { readonly uow: UnitOfWork; readonly clock: Clock; readonly ids: IdGenerator };
 type WriteFile = Write & { readonly files: FileStore };
@@ -117,7 +115,7 @@ export type ListLatestNotesDeps = { readonly notes: LatestNoteQueries };
 export type ListLatestNotes = (input: { readonly orderLineIds: readonly string[] }, actor: Actor) => Promise<LatestNotes>;
 
 export type AddFollowUpDeps = Write;
-export type AddFollowUp = (input: AddFollowUpInput, actor: Actor) => Promise<{ readonly followUpId: string }>;
+export type AddFollowUp = (input: AddFollowUpInput, actor: Actor) => Promise<{ readonly followUpId: string; readonly followUp: FollowUpView }>;
 export type AddFollowUpsDeps = Write;
 export type AddFollowUps = (input: AddFollowUpsInput, actor: Actor) => Promise<CreatedCount>;
 export type OpenExceptionDeps = Write;

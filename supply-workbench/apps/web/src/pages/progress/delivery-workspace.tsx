@@ -73,7 +73,7 @@ export function DeliveryWorkspace(props: DeliveryWorkspaceProps) {
     <div className="delivery-surface delivery-results" ref={props.region} role="region" aria-label="按店铺交付结果" tabIndex={-1}>
       <DeliveryResultHeading {...props} period={period} isReadable={isReadable} hasFilters={hasFilters} count={matching.length} overdue={overdue} view={view} />
       {props.isSourceMissing ? <p role="status" className="delivery-notice">当前页找不到原记录入口，已保留筛选。</p> : null}
-      <DeliveryResults {...props} orders={matching} hasFilters={hasFilters} />
+      <DeliveryResults {...props} orders={matching} hasFilters={hasFilters} showRequiredBatches={view === 'required'} />
     </div>
   </div>;
 }

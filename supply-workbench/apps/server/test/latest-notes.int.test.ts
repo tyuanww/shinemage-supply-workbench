@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { devAuth } from '@sw/auth';
-import { BatchViewSchema, FollowUpViewSchema, LatestNotesSchema, LineTimelineSchema } from '@sw/contracts';
+import { BatchViewSchema, FollowUpViewSchema, LatestNotesSchema, LineTimelineSchema, OrderLineDetailSchema } from '@sw/contracts';
 import { createDb, migrate, seed, userDirectory } from '@sw/persistence';
 import type { Role } from '@sw/domain';
 import { expect, it } from 'vitest';
@@ -69,6 +69,59 @@ it('批次备注保留在时间线，订单行只显示自身最新备注', asyn
     const undo = await app.inject({ method: 'DELETE', url: `/api/v1/follow-ups/${lineNote.id}`, headers: { cookie } });
     expect(undo.statusCode).toBe(204);
     expect(await readNotes()).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+it('订单详情按批次保留最新工厂承诺，即使它已移出近期跟进', async () => {
+  const { app, clock, close } = await openApp();
+  try {
+    const buyer = await loginAs(app, 'buyer');
+    const orderLineId = await createLine({ app, cookie: buyer, name: '分批工厂承诺' });
+    const firstBatch = await createBatch({ app, cookie: buyer, orderLineId });
+    const secondBatch = await createBatch({ app, cookie: buyer, orderLineId });
+    await writeFollow({ app, cookie: buyer, input: { orderLineId, batchId: firstBatch, kind: 'promise', text: '首批原承诺' } });
+    const first = await writeFollow({ app, cookie: buyer, input: { orderLineId, batchId: firstBatch, kind: 'promise', text: '首批最新承诺' } });
+
+    clock.advance(1);
+    const notes = await app.inject({
+      method: 'POST', url: '/api/v1/follow-ups/bulk', headers: { cookie: buyer },
+      payload: { items: Array.from({ length: 50 }, (_, index) => ({ orderLineId, kind: 'note', text: `其它订单行备注 ${index}` })) },
+    });
+    expect(notes.statusCode, notes.body).toBe(200);
+    await writeFollow({ app, cookie: buyer, input: { orderLineId, batchId: firstBatch, kind: 'note', text: '首批的普通备注' } });
+    const second = await writeFollow({ app, cookie: buyer, input: { orderLineId, batchId: secondBatch, kind: 'promise', text: '第二批最新承诺' } });
+
+    const manager = await loginAs(app, 'manager');
+    const response = await app.inject({ url: `/api/v1/lines/${orderLineId}`, headers: { cookie: manager } });
+    expect(response.statusCode, response.body).toBe(200);
+    const detail = OrderLineDetailSchema.parse(response.json());
+    expect(detail.followUps.some(({ id }) => id === first.id)).toBe(false);
+    expect(detail.latestBatchPromises).toEqual({ [firstBatch]: first.text, [secondBatch]: second.text });
+  } finally {
+    await close();
+  }
+});
+
+it('跟进写入回执返回本次记录，即使它不在订单行的近期跟进中', async () => {
+  const { app, clock, close } = await openApp();
+  try {
+    const cookie = await loginAs(app, 'buyer');
+    const orderLineId = await createLine({ app, cookie, name: '迟到的跟进回执' });
+    const at = clock.now();
+    clock.advance(1);
+    const notes = await app.inject({
+      method: 'POST', url: '/api/v1/follow-ups/bulk', headers: { cookie },
+      payload: { items: Array.from({ length: 50 }, (_, index) => ({ orderLineId, kind: 'note', text: `其它订单行备注 ${index}` })) },
+    });
+    expect(notes.statusCode, notes.body).toBe(200);
+    clock.set(at);
+    const created = await writeFollow({ app, cookie, input: { orderLineId, kind: 'call', text: '  本次电话跟进  ' } });
+    expect(created).toMatchObject({ orderLineId, batchId: null, kind: 'call', text: '本次电话跟进' });
+    const response = await app.inject({ url: `/api/v1/lines/${orderLineId}`, headers: { cookie } });
+    const detail = OrderLineDetailSchema.parse(response.json());
+    expect(detail.followUps.some(({ id }) => id === created.id)).toBe(false);
   } finally {
     await close();
   }
@@ -166,14 +219,23 @@ async function createLine({ app, cookie, name }: { readonly app: HttpApp; readon
   return id;
 }
 
-async function writeFollow({ app, cookie, input }: { readonly app: HttpApp; readonly cookie: string; readonly input: { readonly orderLineId: string; readonly batchId?: string; readonly kind: 'note' | 'call'; readonly text: string } }) {
+async function createBatch({ app, cookie, orderLineId }: { readonly app: HttpApp; readonly cookie: string; readonly orderLineId: string }) {
+  const response = await app.inject({
+    method: 'POST', url: `/api/v1/lines/${orderLineId}/batches`, headers: { cookie },
+    payload: { plannedQty: 5, receiverPartyId: WAREHOUSE, dateBuyerConfirmed: '2026-10-20' },
+  });
+  expect(response.statusCode, response.body).toBe(200);
+  return BatchViewSchema.parse(response.json()).id;
+}
+
+async function writeFollow({ app, cookie, input }: { readonly app: HttpApp; readonly cookie: string; readonly input: { readonly orderLineId: string; readonly batchId?: string; readonly kind: 'note' | 'call' | 'promise'; readonly text: string } }) {
   const response = await app.inject({
     method: 'POST',
     url: '/api/v1/follow-ups',
     headers: { cookie },
     payload: input,
   });
-  expect(response.statusCode).toBe(200);
+  expect(response.statusCode, response.body).toBe(200);
   return FollowUpViewSchema.parse(response.json());
 }
 

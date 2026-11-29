@@ -83,7 +83,7 @@ function useDashboardBoards(query: DashboardQuery, { today, canReadOverview }: {
   const shouldShowOverview = canReadOverview && view === 'stuck';
   const suppliers = useCallback((signal: AbortSignal) => loadDashboard({ view: 'suppliers', from, to, lane }, signal), [from, to, lane]);
   const buyers = useCallback((signal: AbortSignal) => loadDashboard({ view: 'buyers', from, to, lane }, signal), [from, to, lane]);
-  const schedule = useCallback((signal: AbortSignal) => read({ name: 'planProgress', from, to, signal }), [from, to]);
+  const schedule = useCallback((signal: AbortSignal) => read({ name: 'planProgress', from, to, includeItems: false, signal }), [from, to]);
   const stuck = useCallback(
     (signal: AbortSignal) => loadStuck({ from: today, to: today, lane, stage, bucket, cause, card, page,
       ...(supplierPartyId === undefined ? {} : { supplierPartyId }) }, signal),

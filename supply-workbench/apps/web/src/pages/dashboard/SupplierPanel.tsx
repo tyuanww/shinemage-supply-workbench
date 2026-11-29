@@ -17,6 +17,7 @@ import { useDetailFocusLinks, useDetailReturnFocus } from '../../shared/hooks/de
 import { useShellViewport } from '../../features/shell/index.js';
 import { SupplierBatchDrawer, SupplierTrend, supplierWeekTriggerId } from './SupplierTrend.js';
 import { supplierOverduePath } from './coordination-links.js';
+import { usePerformancePagination } from './performance-pagination.js';
 import './dashboard-performance.css';
 
 type SupplierLoad = Extract<DashboardLoad, { view: 'suppliers' }>;
@@ -112,10 +113,11 @@ function SupplierTable({ rows, onSelect, query, suppliers }: {
   readonly onSelect: (id: string) => void;
 }) {
   const isPhone = useShellViewport().band === 'phone';
+  const pagination = usePerformancePagination({ total: rows.length, pageSize: 20 });
   const overdue = useSupplierOverdueColumn(query, suppliers);
   return <Table<SupplierTableRow>
     className="dashboard-performance-table" size="small" rowKey="partyId" dataSource={rows}
-    pagination={{ defaultPageSize: 20, hideOnSinglePage: true, showSizeChanger: false }}
+    pagination={pagination}
     columns={[
       { title: '主体', rowScope: 'row', render: (_value, row) => <button type="button" id={supplierTriggerId(row.partyId)}
         className="dashboard-performance-link" aria-haspopup="dialog" onClick={() => onSelect(row.partyId)}>{row.name}</button> },
