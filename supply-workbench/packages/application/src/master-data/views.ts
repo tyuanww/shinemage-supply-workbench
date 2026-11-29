@@ -187,6 +187,7 @@ export type LinkFactoryRowInput = {
   readonly rowId: string;
   readonly orderLineId: OrderLineId;
   readonly approveCodeLink?: boolean;
+  readonly reason?: string;
 };
 export type CreatePartyInput = {
   readonly displayName: string;

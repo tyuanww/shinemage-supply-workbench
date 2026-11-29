@@ -1,5 +1,5 @@
-import { Button, Empty, Form, Input, Space, Typography } from 'antd';
-import { useId, useMemo, useState } from 'react';
+import { Button, Empty, Form, Input, Space, Typography, type InputRef } from 'antd';
+import { useId, useMemo, useRef, useState } from 'react';
 import { FactoryReportRowViewSchema, OrderLineDetailSchema, type FactoryReportRowView } from '@sw/contracts';
 import { useCanWrite } from '../../shared/actor.js';
 import { apiSend } from '../../shared/api/client.js';
@@ -13,6 +13,13 @@ const base = '/api/v1/factory-reports';
 export const readUnlinked = factoryRowsReader(`${base}/unlinked`, FactoryReportRowViewSchema);
 
 export type RowAction = { readonly kind: 'link' | 'create'; readonly rowKey: string };
+
+type LinkTarget = {
+  readonly table: NonNullable<ReturnType<typeof tableName>>;
+  readonly rowId: string;
+  readonly orderLineId: string;
+};
+type RowLink = LinkTarget & { readonly rowKey: string };
 
 type RowActionState = {
   readonly busy: boolean;
@@ -29,14 +36,16 @@ export function UnlinkedRows({ batchId, revision, ...actions }: RowActionState &
   const [lineId, setLineId] = useState('');
   const canLink = useCanWrite('master.review');
   const canCreate = useCanWrite('records.write');
+  const reason = useLinkReason({ id: `${id}-reason`, busy: actions.busy, onAction: actions.onAction });
   const controls = (
     <Space wrap align="start" size={space[1]} style={{ ...surfaceStyle(), display: 'flex', padding: space[2], marginBottom: space[3] }}>
       <Form.Item label="筛选本页表名或行号" htmlFor={`${id}-filter`} colon={false} style={{ margin: 0 }}>
         <Input id={`${id}-filter`} value={query} onChange={(event) => setQuery(event.target.value)} allowClear />
       </Form.Item>
       {canLink ? <Form.Item label="订单行编号" htmlFor={`${id}-line`} colon={false} style={{ margin: 0 }}>
-        <Input id={`${id}-line`} value={lineId} onChange={(event) => setLineId(event.target.value)} />
+        <Input id={`${id}-line`} value={lineId} onChange={(event) => setLineId(event.target.value)} disabled={actions.busy} />
       </Form.Item> : null}
+      {canLink ? reason.field : null}
     </Space>
   );
   const term = query.trim();
@@ -49,30 +58,64 @@ export function UnlinkedRows({ batchId, revision, ...actions }: RowActionState &
       {(rows) => {
         const visible = rows.filter(matches);
         return <>
-          {rows.length === 0 ? <Empty description={batchId === null ? '没有待处理上报。' : '本批没有当前待处理的上报。'}>
-            {batchId === null ? <Button href="/imports">去导入</Button> : null}
-          </Empty> : null}
-          {rows.length > 0 && visible.length === 0 ? <Empty description="本页没有符合筛选条件的上报。" /> : null}
+          {visible.length === 0 ? emptyQueue(batchId, rows.length > 0) : null}
           {visible.map((row) => <UnlinkedRow key={`${row.kind}:${row.id}`} row={row} orderLineId={lineId.trim()}
-            canLink={canLink} canCreate={canCreate} {...actions} />)}
+            canLink={canLink} canCreate={canCreate} onLink={reason.requestLink} {...actions} />)}
         </>;
       }}
     </FactoryRowsPage>
   );
 }
 
-function UnlinkedRow({ row, orderLineId, canLink, canCreate, busy, pending, onAction }: RowActionState & {
+function emptyQueue(batchId: string | null, hasRows: boolean) {
+  if (hasRows) return <Empty description="本页没有符合筛选条件的上报。" />;
+  return <Empty description={batchId === null ? '没有待处理上报。' : '本批没有当前待处理的上报。'}>
+    {batchId === null ? <Button href="/imports">去导入</Button> : null}
+  </Empty>;
+}
+
+function useLinkReason({ id, busy, onAction }: { readonly id: string; readonly busy: boolean; readonly onAction: RowActionState['onAction'] }) {
+  const [value, setValue] = useState('');
+  const [isInvalid, setInvalid] = useState(false);
+  const input = useRef<InputRef>(null);
+  const error = `${id}-error`;
+  const field = <Form.Item label="挂接原因" htmlFor={id} required colon={false} style={{ margin: 0 }}
+    validateStatus={isInvalid ? 'error' : undefined} help={isInvalid ? <span id={error} role="alert">请输入挂接原因。</span> : null}>
+    <Input ref={input} id={id} name="reason" value={value} required disabled={busy}
+      aria-invalid={isInvalid || undefined} aria-describedby={isInvalid ? error : undefined}
+      onChange={(event) => { setValue(event.target.value); setInvalid(false); }} />
+  </Form.Item>;
+  return {
+    field,
+    requestLink({ rowKey, ...target }: RowLink) {
+      const reason = value.trim();
+      if (reason === '') {
+        setInvalid(true);
+        input.current?.focus();
+        return;
+      }
+      onAction({ kind: 'link', rowKey }, async () => {
+        const message = await linkReport({ ...target, reason });
+        setValue('');
+        return message;
+      });
+    },
+  };
+}
+
+function UnlinkedRow({ row, orderLineId, canLink, canCreate, busy, pending, onAction, onLink }: RowActionState & {
   readonly row: FactoryReportRowView;
   readonly orderLineId: string;
   readonly canLink: boolean;
   readonly canCreate: boolean;
+  readonly onLink: (input: RowLink) => void;
 }) {
   const rowKey = `${row.kind}:${row.id}`;
   const table = tableName(row.kind);
   const operation = pending?.rowKey === rowKey ? pending.kind : null;
   return <SectionRow action={<Space wrap>
     {canLink && table !== null ? <Button loading={operation === 'link'} disabled={orderLineId === '' || busy}
-      onClick={() => onAction({ kind: 'link', rowKey }, () => linkReport({ table, rowId: row.id, orderLineId }))}>挂接</Button> : null}
+      onClick={() => onLink({ table, rowId: row.id, orderLineId, rowKey })}>挂接</Button> : null}
     {canCreate && row.kind === 'in_transit' ? <Button loading={operation === 'create'} disabled={busy}
       onClick={() => onAction({ kind: 'create', rowKey }, () => createLine(row.id))}>建成订单行</Button> : null}
   </Space>}>
@@ -87,8 +130,8 @@ function tableName(kind: FactoryReportRowView['kind']) {
   return kind;
 }
 
-async function linkReport(input: { readonly table: NonNullable<ReturnType<typeof tableName>>; readonly rowId: string; readonly orderLineId: string }) {
-  await apiSend({ path: `${base}/${input.table}/${encodeURIComponent(input.rowId)}/link`, method: 'POST', body: { orderLineId: input.orderLineId }, schema: FactoryReportRowViewSchema });
+async function linkReport({ table, rowId, ...body }: LinkTarget & { readonly reason: string }) {
+  await apiSend({ path: `${base}/${table}/${encodeURIComponent(rowId)}/link`, method: 'POST', body, schema: FactoryReportRowViewSchema });
   return '已挂接订单行。';
 }
 

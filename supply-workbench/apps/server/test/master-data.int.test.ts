@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, it } from 'vitest';
 import { devAuth } from '@sw/auth';
-import { FactoryReportRowViewSchema, MultiNameViewSchema } from '@sw/contracts';
+import { FactoryReportRowViewSchema, MultiNameViewSchema, OrderLineDetailSchema } from '@sw/contracts';
 import { createDb, factoryReportRepository, importBatchRepository, itemCodeRepository, itemNameRepository, itemRepository, migrate, orderLineRepository, partyRepository, purchaseOrderRepository, schema, seed, userDirectory, type SqlExec } from '@sw/persistence';
 import { aParty, aPurchaseOrder, anItem, anOrderLine } from '../../../packages/testkit/src/index.js';
 import { composeImports } from '../src/composition/imports.js';
@@ -12,6 +12,7 @@ import { composeMasterData } from '../src/composition/master-data.js';
 import { buildHttpApp } from '../src/http/app.js';
 import { registerMasterDataRoutes } from '../src/http/master-data/routes.js';
 import { loginAs } from './helpers/server.js';
+import { openProcurementImport } from './helpers/procurement-import.js';
 import { poCsv } from '../../../test/importers/fixtures/workbooks.js';
 import { buyer as importBuyer, demoPo, importCsv, supplier } from './helpers/synthetic-imports.js';
 
@@ -162,15 +163,8 @@ it('审核员可保存一号多名的两种决定，并回读物料', async () =
   }
 });
 
-it('逐行关联工厂在途记录后返回原表行，且从待关联队列移除', async () => {
-  const handle = await createDb({ driver: 'pglite' });
-  await migrate(handle.exec);
-  await seed(handle.exec);
-  const master = composeMasterData({ db: handle.db, timeZone: 'Asia/Shanghai' });
-  const app = await buildHttpApp({
-    auth: devAuth({ directory: userDirectory(handle.db), accessCode: 'dev-code', secret: '0123456789abcdef0123456789abcdef' }),
-    register: (server) => registerMasterDataRoutes(server, master),
-  });
+it('逐行关联工厂在途后回查原表，挂接原因写入有权限的审计', async () => {
+  const { app, handle, close } = await openProcurementImport();
   try {
     const factory = aParty();
     const order = aPurchaseOrder({ supplierPartyId: factory.id });
@@ -211,14 +205,22 @@ it('逐行关联工厂在途记录后返回原表行，且从待关联队列移�
     expect(before.json().items).toEqual([expect.objectContaining({ id: rowId, linkStatus: 'unlinked' })]);
 
     const linkUrl = '/api/v1/factory-reports/in-transit/' + encodeURIComponent(rowId) + '/link';
-    expect((await app.inject({ method: 'POST', url: linkUrl, headers: { cookie: buyer }, payload: { orderLineId: line.id } })).statusCode).toBe(403);
+    const reason = '工厂回传的品号与采购确认一致';
+    const auditUrl = '/api/v1/audit?entity=上报行&entityId=' + encodeURIComponent(rowId);
+    const adminHeaders = { cookie: await loginAs(app, 'admin') };
+    const denied = await app.inject({ method: 'POST', url: linkUrl, headers: { cookie: buyer }, payload: { orderLineId: line.id } });
+    expect(denied.statusCode).toBe(403);
+    const blank = await app.inject({ method: 'POST', url: linkUrl, headers, payload: { orderLineId: line.id, reason: '  ' } });
+    expect(blank.statusCode).toBe(400);
+    expect((await app.inject({ url: auditUrl, headers: adminHeaders })).json().items).toEqual([]);
+    expect((await app.inject({ url: scopedQueue, headers })).json().page.total).toBe(1);
     const linked = await app.inject({
       method: 'POST',
       url: linkUrl,
       headers,
-      payload: { orderLineId: line.id },
+      payload: { orderLineId: line.id, reason: '  ' + reason + '  ' },
     });
-    expect(linked.statusCode).toBe(200);
+    expect(linked.statusCode, linked.body).toBe(200);
     expect(FactoryReportRowViewSchema.parse(linked.json())).toMatchObject({
       id: rowId, kind: 'in_transit', rowNo: 8, linkedOrderLineId: line.id, linkStatus: 'manual',
       payload: { itemCodeRaw: { value: 'FACTORY-8' }, qtyRequired: { value: 120 } },
@@ -226,6 +228,20 @@ it('逐行关联工厂在途记录后返回原表行，且从待关联队列移�
     const after = await app.inject({ method: 'GET', url: queue, headers });
     expect(after.statusCode).toBe(200);
     expect(after.json().items).toEqual([]);
+    const audit = await app.inject({ url: auditUrl, headers: adminHeaders });
+    expect(audit.statusCode, audit.body).toBe(200);
+    expect(audit.json().items).toEqual([expect.objectContaining({
+      action: 'factory-row.link', actorUserId: '0199f0a0-0000-7000-8000-000000000004',
+      before: expect.objectContaining({ linkStatus: 'unlinked' }),
+      after: expect.objectContaining({ reason, rowNo: 8, importBatchId: batchId, linkedOrderLineId: line.id }),
+    })]);
+    expect((await app.inject({ url: auditUrl, headers: { cookie: buyer } })).statusCode).toBe(403);
+    const orderDetail = await app.inject({ url: '/api/v1/lines/' + encodeURIComponent(line.id), headers: { cookie: buyer } });
+    expect(orderDetail.statusCode, orderDetail.body).toBe(200);
+    expect(OrderLineDetailSchema.parse(orderDetail.json()).factoryReports.inTransit).toEqual([
+      expect.objectContaining({ id: rowId, importBatchId: batchId, rowNo: 8, linkStatus: 'manual' }),
+    ]);
+    expect(orderDetail.body).not.toContain(reason);
 
     const oldScheduleId = entityId('legacy-schedule:report');
     const reports = factoryReportRepository(handle.db);
@@ -243,8 +259,7 @@ it('逐行关联工厂在途记录后返回原表行，且从待关联队列移�
     expect(invalidSchedule.statusCode).toBe(404);
     expect(await reports.get(oldScheduleId)).toMatchObject({ linkedOrderLineId: null, linkStatus: 'unlinked' });
   } finally {
-    await app.close();
-    await handle.close();
+    await close();
   }
 });
 

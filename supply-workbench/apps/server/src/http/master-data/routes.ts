@@ -21,6 +21,7 @@ import { wire } from '../wire.js';
 
 const IdParams = z.object({ id: z.string().min(1) }).strict();
 const RowParams = z.object({ table: z.string().min(1), rowId: z.string().min(1) }).strict();
+const LinkRowBody = ReasonRequestSchema.partial().extend({ orderLineId: OrderLineIdSchema, approveCodeLink: z.boolean().optional() });
 const CodeParams = z.object({ codeId: z.string().min(1) }).strict();
 
 export function registerMasterDataRoutes(app: FastifyInstance, api: MasterApi): void {
@@ -109,8 +110,12 @@ async function afterUpdateParty(api: MasterApi, req: FastifyRequest) {
 async function linkRow(api: MasterApi, req: FastifyRequest) {
   const actor = requireActor(req);
   const params = parse(RowParams, req.params);
-  const body = parse(z.object({ orderLineId: OrderLineIdSchema, approveCodeLink: z.boolean().optional() }).strict(), req.body);
-  return api.linkRow({ table: tableOf(params.table), rowId: params.rowId, orderLineId: body.orderLineId, ...(body.approveCodeLink === undefined ? {} : { approveCodeLink: body.approveCodeLink }) }, actor);
+  const { orderLineId, approveCodeLink: shouldApproveCodeLink, reason } = parse(LinkRowBody, req.body);
+  return api.linkRow({
+    table: tableOf(params.table), rowId: params.rowId, orderLineId,
+    ...(shouldApproveCodeLink === undefined ? {} : { approveCodeLink: shouldApproveCodeLink }),
+    ...(reason === undefined ? {} : { reason }),
+  }, actor);
 }
 
 async function createFromTransit(api: MasterApi, req: FastifyRequest) {
