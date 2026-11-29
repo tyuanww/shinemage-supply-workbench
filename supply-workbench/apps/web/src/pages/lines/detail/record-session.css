@@ -1,0 +1,76 @@
+.line-record-drawer .line-record-drawer-title {
+  font: inherit;
+  font-size: 1.125rem;
+  font-weight: 600;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.line-record-drawer-body {
+  overscroll-behavior: contain;
+}
+
+.line-record-context {
+  margin-block-end: 1.25rem;
+  padding: 0.875rem;
+  border: 1px solid var(--sw-color-border);
+  border-radius: 0.75rem;
+  background: var(--sw-color-background-muted);
+  color: var(--sw-color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.line-record-context dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem 0.875rem;
+  margin: 0;
+}
+
+.line-record-context dt {
+  color: var(--sw-color-text-secondary);
+  font-size: 0.8125rem;
+}
+
+.line-record-context dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.line-record-context .line-record-quantities {
+  margin-block-start: 0.75rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--sw-color-border);
+}
+
+.line-record-quantities dd {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.line-record-drawer .record-form .ant-input-number {
+  inline-size: 100%;
+}
+
+.line-record-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+@media (max-width: 575px) {
+  .line-record-drawer .line-record-drawer-body {
+    padding-inline: 1rem;
+  }
+
+  .line-record-drawer .line-record-drawer-close,
+  .line-record-drawer .record-form :is(.ant-input, .ant-input-number, .ant-picker, .ant-select),
+  .line-record-drawer .record-form-footer .ant-btn {
+    min-block-size: 3rem;
+  }
+
+  .line-record-drawer .line-record-drawer-close {
+    min-inline-size: 3rem;
+  }
+}

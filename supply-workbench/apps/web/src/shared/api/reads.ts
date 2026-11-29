@@ -8,6 +8,7 @@ import {
   fetchMe,
   fetchPlanDaily,
   fetchPlanProgress,
+  planProgressPath,
   fetchPlanSchedule,
   planSchedulePath,
   fetchPlanWorkItem,
@@ -45,7 +46,7 @@ export type ReadRequest =
   | { readonly name: 'lineTimeline'; readonly id: string; readonly signal?: AbortSignal }
   | { readonly name: 'planDaily'; readonly date: string; readonly signal?: AbortSignal }
   | ScheduleRead
-  | { readonly name: 'planProgress'; readonly from: string; readonly to: string; readonly signal?: AbortSignal }
+  | ProgressRead
   | { readonly name: 'planWorkItem'; readonly id: string; readonly signal?: AbortSignal };
 
 type LineRead = { readonly name: 'line'; readonly id: string; readonly store?: ProcurementStore; readonly signal?: AbortSignal };
@@ -53,6 +54,7 @@ type LineRead = { readonly name: 'line'; readonly id: string; readonly store?: P
 type TodayRead = { readonly scope: TodayScope; readonly includePending?: boolean; readonly signal?: AbortSignal };
 
 type ScheduleRead = Parameters<typeof planSchedulePath>[0] & { readonly name: 'planSchedule'; readonly signal?: AbortSignal };
+type ProgressRead = Parameters<typeof planProgressPath>[0] & { readonly name: 'planProgress'; readonly signal?: AbortSignal };
 
 type ReadBody =
   | MeResponse
@@ -91,7 +93,7 @@ export function read(input: LineRead): Promise<OrderLineDetail>;
 export function read(input: { readonly name: 'lineTimeline'; readonly id: string; readonly signal?: AbortSignal }): Promise<LineTimeline>;
 export function read(input: { readonly name: 'planDaily'; readonly date: string; readonly signal?: AbortSignal }): Promise<PlanDaily>;
 export function read(input: ScheduleRead): Promise<PlanSchedule>;
-export function read(input: { readonly name: 'planProgress'; readonly from: string; readonly to: string; readonly signal?: AbortSignal }): Promise<ProjectProgress>;
+export function read(input: ProgressRead): Promise<ProjectProgress>;
 export function read(input: { readonly name: 'planWorkItem'; readonly id: string; readonly signal?: AbortSignal }): Promise<PlanWorkItem>;
 export async function read(input: ReadRequest): Promise<ReadBody> {
   if (input.name === 'me') return readMe(input.signal);
@@ -241,9 +243,8 @@ function readSchedule(input: ScheduleRead): Promise<PlanSchedule> {
   return readVolatile({ table: scheduleTable, key: planSchedulePath(input), family: 'plan', signal: input.signal, load: (signal) => fetchPlanSchedule({ ...input, signal }) });
 }
 
-function readProgress(input: { readonly from: string; readonly to: string; readonly signal?: AbortSignal }): Promise<ProjectProgress> {
-  const key = `/api/v1/plan/progress?from=${input.from}&to=${input.to}`;
-  return readVolatile({ table: progressTable, key, family: 'plan', signal: input.signal, load: (signal) => fetchPlanProgress({ from: input.from, to: input.to, signal }) });
+function readProgress(input: ProgressRead): Promise<ProjectProgress> {
+  return readVolatile({ table: progressTable, key: planProgressPath(input), family: 'plan', signal: input.signal, load: (signal) => fetchPlanProgress({ ...input, signal }) });
 }
 
 function readWorkItem(input: { readonly id: string; readonly signal?: AbortSignal }): Promise<PlanWorkItem> {

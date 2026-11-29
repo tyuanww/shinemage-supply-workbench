@@ -1,4 +1,4 @@
-import { countsInRecordedQuantity } from '@sw/domain';
+import { countsInRecordedQuantity, isOpenBatch } from '@sw/domain';
 import type { OrderLineRow } from '@sw/application';
 import { BATCH_STATUSES, LANES, LINE_ORIGINS, LINE_STAGES, PO_FORMATS, daysInStage, localDate, overdueDays, projectLatestImportPresence, withValue, type LocalDate, type User } from '@sw/domain';
 import { inArray } from 'drizzle-orm';
@@ -115,6 +115,20 @@ export function toRow(input: { readonly line: Line; readonly world: ListWorld; r
     openExceptionCount: world.exceptions.filter((row) => row.orderLineId === line.id && row.status === 'open').length,
     origin: oneOf(LINE_ORIGINS, line.origin),
   };
+}
+
+export function deliveryRequirementsByLine(batches: ListWorld['batches']) {
+  type Requirement = NonNullable<OrderLineRow['deliveryRequirements']>[number];
+  const byLine = new Map<string, Requirement[]>();
+  for (const batch of batches) {
+    if (batch.dateBuyerConfirmed !== null || batch.dateFactoryRequired === null || !isOpenBatch(oneOf(BATCH_STATUSES, batch.status))) continue;
+    const requirement = { batchId: batch.id, seq: batch.seq, dateFactoryRequired: localDate(batch.dateFactoryRequired) };
+    const group = byLine.get(batch.orderLineId);
+    if (group === undefined) byLine.set(batch.orderLineId, [requirement]);
+    else group.push(requirement);
+  }
+  for (const group of byLine.values()) group.sort((a, b) => a.dateFactoryRequired.localeCompare(b.dateFactoryRequired) || a.seq - b.seq);
+  return byLine;
 }
 
 function supplierOf(order: typeof purchaseOrders.$inferSelect, partiesById: ReadonlyMap<string, string>): OrderLineRow['supplier'] {

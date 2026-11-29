@@ -19,12 +19,13 @@ type RouterApi = {
   readonly MemoryRouter: unknown;
   useLocation: () => unknown;
   useNavigate: () => unknown;
+  useNavigationType: () => unknown;
 };
 
 let root: Root | undefined;
 
-afterEach(() => {
-  root?.unmount();
+afterEach(async () => {
+  await act(() => { root?.unmount(); });
   root = undefined;
   document.body.replaceChildren();
   vi.unstubAllGlobals();
@@ -32,7 +33,7 @@ afterEach(() => {
 
 it('已登录直接打开未知地址时留下该地址，并给出返回今日事项', async () => {
   stubFetch();
-  mount('/aaa', ['buyer']);
+  await mount('/aaa', ['buyer']);
   await textHas('页面不存在');
   expect(pathName()).toBe('/aaa');
   expect(document.body.textContent ?? '').not.toContain('这个角色看不到这页。');
@@ -43,7 +44,7 @@ it('已登录直接打开未知地址时留下该地址，并给出返回今日�
 it('从今日同文档走到未知地址，再返回今日事项，地址栏不整页跳转', async () => {
   stubFetch();
   const assigned = watchAssign();
-  mount('/today', ['buyer']);
+  await mount('/today', ['buyer']);
   await textHas('今日');
   clickButton('走到未知页');
   await textHas('页面不存在');
@@ -58,8 +59,8 @@ it('从今日同文档走到未知地址，再返回今日事项，地址栏不�
 
 it('激活已聚焦的面包屑链接后，把焦点交给目标页面的当前位置', async () => {
   stubFetch();
-  mount('/reports', ['lead']);
-  await textHas('周报（待开发）');
+  await mount('/dashboard?view=suppliers', ['lead']);
+  await textHas('供应商表现');
   const nav = document.querySelector('nav[aria-label="当前位置"]');
   const link = nav?.querySelector('a');
   if (link === null || link === undefined) throw new Error('没有管理看板面包屑链接');
@@ -68,13 +69,30 @@ it('激活已聚焦的面包屑链接后，把焦点交给目标页面的当前�
   await act(() => { link.click(); });
   const active = document.querySelector('nav[aria-label="当前位置"] [aria-current="page"]');
   expect(pathName()).toBe('/dashboard');
-  expect(active?.textContent).toBe('卡点');
+  expect(active?.textContent).toBe('协调总览');
   expect(document.activeElement).toBe(active);
+});
+
+it.each([
+  '/dashboard?view=meeting&store=dafuyan&weekStart=2026-11-23#previous',
+  '/reports?weekStart=2026-11-23#history',
+  '/reports/',
+])('授权书签 %s 替换为协调总览地址，不请求已退场数据', async (address) => {
+  const requests = stubFetch();
+  await mount(address, ['lead']);
+  await vi.waitFor(() => {
+    const location = document.querySelector('#path');
+    expect(location?.getAttribute('data-address')).toBe('/dashboard');
+    expect(location?.getAttribute('data-navigation')).toBe('REPLACE');
+    expect(document.querySelector('h1')?.textContent).toBe('协调总览');
+    expect(requests.some((url) => url.includes('/api/v1/dashboard/stuck?'))).toBe(true);
+  });
+  expect(requests.filter((url) => /\/api\/v1\/(?:dashboard\/management-meeting|reports)(?:[/?]|$)/u.test(url))).toEqual([]);
 });
 
 it('点击当前面包屑保留查询、锚点和详情返回筛选', async () => {
   stubFetch();
-  mount({ pathname: '/products/id', search: '?card=stock', hash: '#stock',
+  await mount({ pathname: '/products/id', search: '?card=stock', hash: '#stock',
     state: { catalogSearch: '?q=abc&view=table' } }, ['buyer']);
   const nav = document.querySelector('nav[aria-label="当前位置"]');
   const current = nav?.querySelector('a[aria-current="page"]');
@@ -90,7 +108,7 @@ it('点击当前面包屑保留查询、锚点和详情返回筛选', async () =
 
 it('未登录未知地址仍进入登录，不显示页面不存在', async () => {
   stubFetch();
-  mount('/aaa', undefined);
+  await mount('/aaa', undefined);
   await textHas('供应链工作台登录');
   expect(pathName()).toBe('/login');
   expect(document.body.textContent ?? '').not.toContain('页面不存在');
@@ -111,11 +129,11 @@ it('合法页面和没有权限的页面都不改成页面不存在', () => {
   expect(home).not.toContain('页面不存在');
 });
 
-function mount(address: string | { pathname: string; search: string; hash: string; state: unknown }, roles: readonly Role[] | undefined): void {
+async function mount(address: string | { pathname: string; search: string; hash: string; state: unknown }, roles: readonly Role[] | undefined): Promise<void> {
   const host = document.createElement('div');
   document.body.append(host);
   const created = client().createRoot(host);
-  act(() => { created.render(node(router().MemoryRouter, { initialEntries: [address], children: screen(roles) })); });
+  await act(() => { created.render(node(router().MemoryRouter, { initialEntries: [address], children: screen(roles) })); });
   root = created;
 }
 
@@ -127,9 +145,10 @@ function screen(roles: readonly Role[] | undefined): ReactNode {
 
 function PathMark(): ReactNode {
   const location = router().useLocation();
+  const action = router().useNavigationType();
   if (!isRecord(location) || typeof location.pathname !== 'string'
     || typeof location.search !== 'string' || typeof location.hash !== 'string') throw new Error('没有地址');
-  return node('p', { id: 'path', children: location.pathname, 'data-address': location.pathname + location.search + location.hash });
+  return node('p', { id: 'path', children: location.pathname, 'data-address': location.pathname + location.search + location.hash, 'data-navigation': action });
 }
 
 function Jump(): ReactNode {
@@ -178,8 +197,13 @@ async function textHas(text: string): Promise<void> {
   }
 }
 
-function stubFetch(): void {
-  vi.stubGlobal('fetch', async () => new Response('{}', { status: 500, headers: { 'content-type': 'application/json' } }));
+function stubFetch(): string[] {
+  const requests: string[] = [];
+  vi.stubGlobal('fetch', async (input: Parameters<typeof fetch>[0]) => {
+    requests.push(input instanceof Request ? input.url : String(input));
+    return new Response('{}', { status: 500, headers: { 'content-type': 'application/json' } });
+  });
+  return requests;
 }
 
 function watchAssign(): { count: number } {
@@ -239,7 +263,8 @@ function isServer(value: unknown): value is { renderToStaticMarkup: (target: Rea
 }
 
 function isRouter(value: unknown): value is RouterApi {
-  return isRecord(value) && typeof value.MemoryRouter === 'function' && typeof value.useLocation === 'function' && typeof value.useNavigate === 'function';
+  return isRecord(value) && typeof value.MemoryRouter === 'function' && typeof value.useLocation === 'function'
+    && typeof value.useNavigate === 'function' && typeof value.useNavigationType === 'function';
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

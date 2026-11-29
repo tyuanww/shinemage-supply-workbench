@@ -1,26 +1,15 @@
-import { DownOutlined } from '@ant-design/icons';
-import { Alert, Button, Flex, Typography } from 'antd';
-import { lineStageText, type LineStage } from '@sw/domain';
+import { ChevronDown } from 'lucide-react';
+import { lineStageText } from '@sw/domain';
 import type { LineSummary } from '@sw/contracts';
-import { useId, useState } from 'react';
-import { MetricStrip, StackedBarChart, type MetricTone } from '../../../shared/ui/analytics.js';
-import { fontSize, space } from '../../../theme/tokens.js';
+import { useId, useState, type ReactNode } from 'react';
+import { formatQuantity } from '../../../shared/ui/format.js';
 import { useLineSummary } from './use-line-summary.js';
 
-const STAGE_TONE: Record<LineStage, MetricTone> = {
-  no_batch: 'neutral',
-  awaiting_date: 'warning',
-  awaiting_shipment: 'info',
-  awaiting_receipt: 'info',
-  partially_received: 'attention',
-  done: 'success',
-  cancelled: 'neutral',
-};
-
-export function LineResultSummary({ query, reload, total }: {
+export function LineResultSummary({ query, reload, total, children }: {
   readonly query: string;
   readonly reload: number;
   readonly total: number | null;
+  readonly children: (summary: ReactNode) => ReactNode;
 }) {
   const [openQuery, setOpenQuery] = useState<string | null>(null);
   if (openQuery !== null && openQuery !== query) setOpenQuery(null);
@@ -28,21 +17,17 @@ export function LineResultSummary({ query, reload, total }: {
   const summaryId = useId();
   return (
     <>
-      <Flex align="center" justify="space-between" wrap gap={space[1]} style={{ minHeight: 32, paddingInline: space[1] }}>
-        <Typography.Text type="secondary" role="status" style={{ fontSize: fontSize.meta }}>{total === null ? '' : `共 ${total} 行`}</Typography.Text>
-        <Button
-          type="text"
-          size="small"
+      {children(<div className="line-desk-summary-tools">
+        <span className="line-desk-result-count" role="status">{total === null ? '' : `共 ${formatQuantity(total)} 行`}</span>
+        <button type="button" className="line-desk-quiet-action"
           aria-expanded={isOpen}
           aria-controls={summaryId}
-          icon={<DownOutlined aria-hidden style={{ rotate: isOpen ? '180deg' : undefined }} />}
-          iconPlacement="end"
           onClick={() => setOpenQuery(isOpen ? null : query)}
         >
-          筛选结果概览
-        </Button>
-      </Flex>
-      <div id={summaryId} hidden={!isOpen}>
+          查看分布 <ChevronDown size={15} aria-hidden="true" />
+        </button>
+      </div>)}
+      <div className="line-desk-summary" id={summaryId} hidden={!isOpen}>
         {isOpen ? <SummaryBody query={query} reload={reload} /> : null}
       </div>
     </>
@@ -52,37 +37,21 @@ export function LineResultSummary({ query, reload, total }: {
 function SummaryBody(request: Parameters<typeof useLineSummary>[0]) {
   const result = useLineSummary(request);
   if (result.summary !== null) return <LineSummaryStrip summary={result.summary} />;
-  if (result.error !== '') return <Alert type="error" showIcon title="订单汇总没有读出来" description={result.error} />;
+  if (result.error !== '') return <p role="alert">订单分布读取失败。{result.error}</p>;
   return <p role="status">正在读取订单汇总…</p>;
 }
 
 function LineSummaryStrip({ summary }: { readonly summary: LineSummary }) {
-  return (
-    <div style={{ marginBlockEnd: space[2] }}>
-      <MetricStrip
-        ariaLabel="跟进中心筛选结果指标"
-        items={[
-          { key: 'total', label: '订单行', value: summary.total, tone: 'neutral' },
-          { key: 'overdue', label: '逾期', value: summary.overdue, unit: ' 行', tone: 'danger', hint: '含逾期开放批次' },
-          { key: 'due', label: '今日应到', value: summary.dueToday, unit: ' 行', tone: 'warning', hint: '下一到货为今日' },
-          { key: 'missing', label: '待确认阶段', value: summary.missingDate, unit: ' 行', tone: 'attention' },
-        ]}
-      />
-      <div style={{ marginTop: space[3] }}>
-        <StackedBarChart
-          ariaLabel="订单行阶段分布"
-          rows={[{
-            key: 'total',
-            label: '阶段',
-            segments: summary.stages.map((row) => ({
-              key: row.stage,
-              label: lineStageText(row.stage),
-              value: row.count,
-              tone: STAGE_TONE[row.stage],
-            })),
-          }]}
-        />
-      </div>
+  return <>
+    <div role="group" aria-label="跟进中心筛选结果指标">
+      <dl>
+        <div><dt>含逾期批次</dt><dd>{formatQuantity(summary.overdue)} 行</dd></div>
+        <div><dt>今日应到</dt><dd>{formatQuantity(summary.dueToday)} 行</dd></div>
+        <div><dt>待确认日期</dt><dd>{formatQuantity(summary.missingDate)} 行</dd></div>
+      </dl>
     </div>
-  );
+    {summary.stages.length === 0 ? null : <ul aria-label="订单行阶段分布">
+      {summary.stages.map(({ stage, count }) => <li key={stage}>{lineStageText(stage)} {formatQuantity(count)} 行</li>)}
+    </ul>}
+  </>;
 }

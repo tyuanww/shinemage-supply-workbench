@@ -1,8 +1,8 @@
-import { Collapse, Descriptions, Flex, Grid, Typography } from 'antd';
+import { Collapse } from 'antd';
 import type { OrderLineDetail } from '@sw/contracts';
 import { Link } from 'react-router';
 import { useCan } from '../../../shared/actor.js';
-import { space } from '../../../theme/tokens.js';
+import { LineFact } from './line-facts.js';
 import './batch-sources.css';
 
 type Batch = OrderLineDetail['batches'][number];
@@ -48,7 +48,7 @@ function SourceEvidence({ detail, batch }: { readonly detail: OrderLineDetail; r
   });
   const demand = detail.batchDemandSources?.[batch.id];
   const reference = orderFactorySources(detail, { assignedIds, origin: demand === undefined ? null : batch.originRef });
-  return <Flex vertical gap={space[3]}>
+  return <div className="batch-source-groups">
     {batch.origin === 'from_factory_demand' ? <EvidenceGroup title="工厂需求表 · 本批生成来源"
       rows={demand === undefined ? [] : [{ ...rowLocation(demand, detail.sourceFiles), fields: slotFields(demand.slot) }]}
       canReadImport={canReadImport} empty="本批的需求原表单元格待核对。" /> : null}
@@ -59,7 +59,7 @@ function SourceEvidence({ detail, batch }: { readonly detail: OrderLineDetail; r
       notice={batch.hasUnavailableShipmentSource === true ? '本批已登记发货，历史原表暂无法核对。' : undefined} />
     <EvidenceGroup title="工厂表 · 本单参考" rows={reference} canReadImport={canReadImport}
       empty="本单暂无可参考的物料需求、在途或未归批出货原表行。" />
-  </Flex>;
+  </div>;
 }
 
 function activeShipmentIds(batch: Batch): readonly string[] {
@@ -159,17 +159,17 @@ function EvidenceGroup({ title, rows, canReadImport, empty, notice }: {
   readonly empty: string;
   readonly notice?: string | undefined;
 }) {
-  const isCompact = Grid.useBreakpoint().xs === true;
   return <section aria-label={title} className="batch-source-group">
-    <Typography.Title level={4}>{title}</Typography.Title>
-    {rows.length === 0 && notice === undefined ? <Typography.Text type="secondary">{empty}</Typography.Text> : rows.map((row) => (
-      <Descriptions key={JSON.stringify([row.importBatchId, row.sheetName, row.rowNo])} size="small" column={1}
-        layout={isCompact ? 'vertical' : 'horizontal'} styles={{ title: { whiteSpace: 'normal' } }}
-        title={<SourceLocation row={row} canReadImport={canReadImport} />}
-        items={row.fields.map(([label, raw]) => ({ key: label, label, children: originalCellText(raw) }))}
-      />
-    ))}
-    {notice === undefined ? null : <Typography.Text type="secondary" role="status">{notice}</Typography.Text>}
+    <h4>{title}</h4>
+    {rows.length === 0
+      ? notice === undefined ? <p className="line-fact-muted">{empty}</p> : null
+      : <ul className="batch-source-rows" role="list">{rows.map((row) => (
+        <li key={JSON.stringify([row.importBatchId, row.sheetName, row.rowNo])}>
+          <p><SourceLocation row={row} canReadImport={canReadImport} /></p>
+          <dl className="line-facts">{row.fields.map(([label, raw]) => <LineFact key={label} label={label}>{originalCellText(raw)}</LineFact>)}</dl>
+        </li>
+      ))}</ul>}
+    {notice === undefined ? null : <p className="line-fact-muted" role="status">{notice}</p>}
   </section>;
 }
 

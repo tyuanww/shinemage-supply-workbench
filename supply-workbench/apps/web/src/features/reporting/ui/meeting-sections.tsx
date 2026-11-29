@@ -1,4 +1,4 @@
-import { Button, Empty, Input, Table, Typography, type TableProps } from 'antd';
+import { Empty, Input, Table, Typography, type TableProps } from 'antd';
 import type { ManagementDecision, ManagementMeetingSnapshot, MeetingMaterial, MeetingWaitingOn } from '@sw/contracts';
 import { useState } from 'react';
 import { space } from '../../../theme/tokens.js';
@@ -18,11 +18,9 @@ export const meetingStoreLabels = {
   dafuyan: '达肤妍', yiling: '译龄', unassigned: '未分店铺',
 } satisfies Record<ManagementMeetingSnapshot['store'], string>;
 
-export function MeetingSections({ meeting, print = false, onRecord, onComplete }: {
+export function MeetingSections({ meeting, print = false }: {
   readonly meeting: ManagementMeetingSnapshot;
   readonly print?: boolean;
-  readonly onRecord?: (row: MeetingMaterial) => void;
-  readonly onComplete?: (row: ManagementDecision) => void;
 }) {
   const [search, setSearch] = useState('');
   const keyword = print ? '' : searchable(search);
@@ -35,7 +33,7 @@ export function MeetingSections({ meeting, print = false, onRecord, onComplete }
         style={{ maxWidth: 360, marginBottom: space[2] }} />}
       {keyword === '' ? null : <Typography.Paragraph role="status">找到 {materials.length} 条采购事项</Typography.Paragraph>}
       <Table<MeetingMaterial> key={keyword}
-        size="small" rowKey="materialLineId" dataSource={materials} columns={materialColumns(onRecord)}
+        size="small" rowKey="materialLineId" dataSource={materials} columns={materialColumns()}
         {...tableLayout(print)} locale={{ emptyText: <Typography.Text type="secondary">
           {keyword === '' ? '这个店铺没有采购事项。' : '本店铺本周未找到匹配的采购事项。'}
         </Typography.Text> }}
@@ -47,7 +45,7 @@ export function MeetingSections({ meeting, print = false, onRecord, onComplete }
       />
     </SectionGroup>
     {meeting.development.length === 0 ? null : <DevelopmentTable rows={meeting.development} print={print} />}
-    <DecisionTable meeting={meeting} print={print} {...(onComplete === undefined ? {} : { onComplete })} />
+    <DecisionTable meeting={meeting} print={print} />
   </>;
 }
 
@@ -73,7 +71,7 @@ function summary(rows: readonly MeetingMaterial[]): string {
   return `${rows.length} 条采购事项 · ${affected.size} 款本周受影响成品${gap === '' ? '' : ` · 源表报告差额 ${gap}`}`;
 }
 
-function materialColumns(onRecord: ((row: MeetingMaterial) => void) | undefined): NonNullable<TableProps<MeetingMaterial>['columns']> {
+function materialColumns(): NonNullable<TableProps<MeetingMaterial>['columns']> {
   return [
     { key: 'name', title: '采购事项', render: (_value, row) => <><Typography.Text strong>{row.name ?? row.code ?? '未命名物料'}</Typography.Text><br /><Typography.Text type="secondary">{[row.code, row.poRef].filter(Boolean).join(' · ')}</Typography.Text></> },
     { key: 'quantity', title: '源表数量', render: (_value, row) => <>
@@ -93,7 +91,6 @@ function materialColumns(onRecord: ((row: MeetingMaterial) => void) | undefined)
     { key: 'affected', title: '本周受影响成品', render: (_value, row) => row.affectedFinished.length === 0 ? '—' : row.affectedFinished.map((item) =>
       <div key={item.id}>{item.name ?? '未命名成品'}{item.oaRef === null ? '' : ` · ${item.oaRef}`}</div>,
     ) },
-    ...(onRecord === undefined ? [] : [{ key: 'record', title: '操作', render: (_value: unknown, row: MeetingMaterial) => <Button onClick={() => onRecord(row)}>记录决定</Button> }]),
   ];
 }
 
@@ -132,10 +129,9 @@ function DevelopmentTable({ rows, print }: { readonly rows: ManagementMeetingSna
   </SectionGroup>;
 }
 
-function DecisionTable({ meeting, print, onComplete }: {
+function DecisionTable({ meeting, print }: {
   readonly meeting: ManagementMeetingSnapshot;
   readonly print: boolean;
-  readonly onComplete?: (row: ManagementDecision) => void;
 }) {
   const materials = new Map(meeting.materials.map((row) => [row.materialLineId, row]));
   const rows = meeting.decisions;
@@ -152,8 +148,6 @@ function DecisionTable({ meeting, print, onComplete }: {
           <div>{row.completionCriteria}</div>
           {row.completion === null ? <Typography.Text type="secondary">待完成</Typography.Text> : <div>已完成 · {row.completion.evidence} · {row.completion.by.name}</div>}
         </> },
-        ...(onComplete === undefined ? [] : [{ key: 'complete', title: '操作', render: (_value: unknown, row: ManagementDecision) =>
-          row.completion === null ? <Button onClick={() => onComplete(row)}>登记完成</Button> : null }]),
       ]} />}
   </SectionGroup>;
 }

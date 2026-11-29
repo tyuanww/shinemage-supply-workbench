@@ -22,8 +22,9 @@ export function planningSectionPath({ to, search }: { readonly to: PlanningEntry
   return next.size === 0 ? pathname : `${pathname}?${next}`;
 }
 
-export function planningDisplay(params: URLSearchParams): PlanningDisplay {
-  return params.get('planDisplay') === 'list' ? 'list' : 'gantt';
+export function planningDisplay(params: URLSearchParams, fallback: PlanningDisplay = 'gantt'): PlanningDisplay {
+  const display = params.get('planDisplay');
+  return display === 'list' || display === 'gantt' ? display : fallback;
 }
 
 export function usePlanningNavigation(entry: PlanningEntry) {

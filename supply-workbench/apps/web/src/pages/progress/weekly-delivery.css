@@ -106,3 +106,13 @@
   .weekly-batch-identity { gap: 4px; }
   .weekly-batch-title { gap: 4px 8px; }
 }
+
+@container order-planning (max-width: 28rem) {
+  .planning-results .weekly-delivery-summary .weekly-delivery-card.ant-btn {
+    min-block-size: 52px;
+    padding: 4px 6px;
+  }
+  .weekly-delivery-summary .planning-metric-icon { display: none; }
+  .weekly-delivery-summary .weekly-delivery-copy { gap: 0; }
+  .weekly-delivery-summary .weekly-delivery-value { font-size: 20px; }
+}

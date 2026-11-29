@@ -2,7 +2,8 @@ import { createRequire } from 'node:module';
 import { expect, it } from 'vitest';
 import { can, type PermissionAction, type Role } from '../../packages/domain/src/index.js';
 import { ActorRoles } from '../../apps/web/src/shared/actor.js';
-import { TaskActionBar } from '../../apps/web/src/features/plan/TaskDrawer.js';
+import { TaskStatusActions } from '../../apps/web/src/features/plan/task-status-controls.js';
+import { idleStatusFlow } from '../../apps/web/src/features/plan/model/task-status-flow.js';
 import { ActionBoard } from '../../apps/web/src/pages/today/ActionBoard.js';
 import { RecordFooter } from '../../apps/web/src/features/today/TodayDrawer.js';
 import { ConflictSaveBar, ImportConflictDrawerFields } from '../../apps/web/src/pages/imports/ImportConflictDrawer.js';
@@ -10,7 +11,7 @@ import type { ImportRowView } from '../../packages/contracts/src/index.js';
 import { ImportCenter } from '../../apps/web/src/pages/imports/ImportCenter.js';
 import { LineBulkBar } from '../../apps/web/src/pages/lines/list/actions.js';
 import { ProgressNote } from '../../apps/web/src/pages/progress/progress-note.js';
-import { FeishuPublish, ReportListPage } from '../../apps/web/src/pages/reports/ReportPages.js';
+import { FeishuPublish } from '../../apps/web/src/pages/reports/ReportPages.js';
 import type { TodayBoard } from '../../apps/web/src/features/today/index.js';
 
 const requireWeb = createRequire(new URL('../../apps/web/package.json', import.meta.url));
@@ -26,7 +27,6 @@ const CASES: readonly { readonly marker: string; readonly action: PermissionActi
   { marker: '开始解析', action: 'imports.write', show: showImport },
   { marker: '保存当前页', action: 'imports.write', show: showConflict },
   { marker: '选择现有订单行或新建', action: 'imports.write', show: showConflictForm },
-  { marker: '生成全店周报', action: 'reports.generate', show: showGenerate },
   { marker: '写入飞书文档', action: 'reports.generate', show: showFeishu },
 ];
 
@@ -75,10 +75,11 @@ function showShip(role: Role): string {
 }
 
 function showTask(role: Role): string {
+  const noop = () => undefined;
   return roleMarkup({
     role,
-    type: TaskActionBar,
-    props: { status: 'in_progress', isSaving: false, onClose: () => undefined, onChange: () => undefined },
+    type: TaskStatusActions,
+    props: { status: 'in_progress', change: { flow: idleStatusFlow, request: noop, cancel: noop, commit: noop } },
   });
 }
 
@@ -126,13 +127,6 @@ function conflictRow(): ImportRowView {
     targetId: null,
     skipReason: null,
   };
-}
-
-function showGenerate(role: Role): string {
-  const react = reactOf();
-  const router = routerOf();
-  const page = react.createElement(router.MemoryRouter, { children: react.createElement(ReportListPage, null) });
-  return markup(ActorRoles, { roles: [role], children: page });
 }
 
 function showFeishu(role: Role): string {

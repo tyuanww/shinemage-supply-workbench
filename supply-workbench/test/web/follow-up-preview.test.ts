@@ -11,6 +11,7 @@ import { apiGetWithSignal } from '../../apps/web/src/shared/api/client.js';
 const requireWeb = createRequire(new URL('../../apps/web/package.json', import.meta.url));
 
 const detail: OrderLineDetail = {
+  latestBatchPromises: {},
   line: {
     id: 'line-1', lane: 'finished', po: { id: 'po-1', poRaw: 'PO-001', poFormat: 'OTHER' }, nameRaw: '海葡萄', itemCodeRaw: null, barcodeRaw: null,
     supplier: { id: 'supplier-1', displayName: '宜侬供应链', rawName: null }, receiver: null, qtyOrdered: 100, receivedQty: 20,
@@ -51,18 +52,25 @@ describe('跟进台预览只读内容', () => {
     expect(html).not.toContain('ant-input');
   });
 
-  it('订单行下一到货指明汇总规则和对应批次，各批次列出自己的日期', () => {
+  it('订单行下一到货指明汇总规则和对应批次，各批次列出自己的日期和履约数量', () => {
     const batch = detail.batches[0];
     if (batch === undefined) throw new Error('缺测试批次');
-    const second = { ...batch, id: 'batch-2', seq: 2, dateBuyerConfirmed: localDate('2026-11-12') };
+    const second = { ...batch, id: 'batch-2', seq: 2, plannedQty: 200, dateBuyerConfirmed: localDate('2026-11-12'),
+      shippedQty: 999, receivedQty: 999,
+      fulfillment: { unit: '件', unshippedQty: 80, inTransitQty: 60, receivedQty: 60, verifiedShippedQty: 120,
+        verifiedReceivedQty: 60, overShippedQty: 0, overReceivedQty: 0, receiptWithoutShipmentQty: 0, reviewCount: 0 } };
     const html = markup(FollowUpPreviewFields, { detail: { ...detail, batches: [batch, second] }, timeline });
     expect(html).toContain('开放批次最早的采购确认到货日');
     expect(html).toContain('对应批次');
     expect(html).toContain('href="/lines/line-1?focusBatch=batch-1"');
     expect(html).toMatch(/href="\/lines\/line-1\?focusBatch=batch-2"[^>]*>查看第 2 批<\/a>/);
     expect(html).toMatch(/第 1 批[^<]*下一到货/);
-    expect(html).toContain('2026-11-12');
+    expect(html).toContain('<time dateTime="2026-11-12">2026-11-12</time>');
     expect(html).toContain('供应商承诺日');
+    for (const [label, value] of [['计划', '200 件'], ['未发', '80 件'], ['在途待收', '60 件'], ['实收', '60 件']]) {
+      expect(html).toContain(`<dt>${label}</dt><dd>${value}</dd>`);
+    }
+    expect(html).not.toContain('999');
   });
 
   it('读取支持 AbortSignal，抽屉卸载时可取消请求', async () => {

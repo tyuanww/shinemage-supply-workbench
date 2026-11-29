@@ -130,7 +130,7 @@ async function procurementAcceptance(): Promise<void> {
   result.checks.todayDrawer = await checkTodayDrawer(buyer, origin);
   result.checks.procurementChase = await checkChaseToday({ page: buyer, origin, out });
   result.checks.receipt = await checkKeyboardReceipt({ page: buyer, origin, out });
-  const { page: manager } = await open('manager', '/', '/home');
+  const { page: manager, retiredReportRequests: managerRetiredRequests } = await open('manager', '/', '/home');
   await manager.getByRole('region', { name: '新品开发进度', exact: true }).waitFor();
   const directorMenu = sidebarNavigation(manager);
   const home = await directorMenu.getByRole('link', { name: '首页', exact: true }).boundingBox();
@@ -172,11 +172,13 @@ async function procurementAcceptance(): Promise<void> {
   await checkImportReviewLink(reviewer, importPath);
   result.checks.storeSchedule = await checkStoreSchedule({ page: buyer, manager, origin, out });
   result.checks.productDevelopment = await checkProductDevelopment({ buyer, reviewer, buyerId: users.buyer, reviewerId: users.reviewer, origin, out });
+  const { page: lead, retiredReportRequests: leadRetiredRequests } = await open('lead', '/', '/dashboard');
+  result.checks.managementNavigation = await checkManagementNavigation({ manager, lead, buyer, reviewer });
+  assert.deepEqual([...managerRetiredRequests, ...leadRetiredRequests], [], '日常入口不应读取周会或周报');
   const meeting = await checkManagementMeeting({ page: manager, origin, out, materialPo: componentPo });
   result.checks.managementMeeting = meeting;
+  result.checks.historicalReport = await checkHistoricalReport({ lead, buyer, reviewer, reportPath: meeting.frozenReport });
   result.checks.pageStories = await checkPageStories({ buyer, manager });
-  const { page: lead } = await open('lead', '/', '/reports');
-  result.checks.managementNavigation = await checkManagementNavigation({ manager, lead, buyer, reviewer, reportPath: meeting.frozenReport });
   const reviewerMenu = sidebarNavigation(reviewer);
   await sidebarRoot(reviewerMenu);
   const badge = sidebarGroup(reviewerMenu, '导入与审核').getByText(/^[1-9]\d*\+?$/u);
@@ -200,7 +202,7 @@ async function procurementAcceptance(): Promise<void> {
   seedDemoFixture(new URL('../fixtures/demo/frontend-closeout.sql', import.meta.url));
   result.checks.importFactoryDetail = await checkImportFactoryDetail(admin, origin);
   result.checks.frontendCloseout = await checkFrontendCloseout({ page: admin, buyer, manager, origin, out });
-  result.checks.redReview = await checkRedReview({ page: admin, origin });
+  result.checks.redReview = await checkRedReview({ page: admin, origin, out });
   result.checks.crossPageFulfillment = await checkCrossPageFulfillment({ page: admin, origin, buyer: users.buyer, warehouse });
   result.checks.directorHome = await checkDirectorHome({ page: manager, buyer, lead, origin, out, materialPo: componentPo, weekStart: meeting.weekStart, warehouse });
   const { page: peer } = await open('buyerPeer', '/', '/today');
@@ -221,14 +223,18 @@ async function checkPageStories({ buyer, manager }: { readonly buyer: Page; read
   const progress = sidebarNavigation(buyer);
   const development = await sidebarLink(progress, '计划与新品', '新品开发');
   await development.and(progress.locator('[aria-current="page"]')).waitFor();
-  await progress.getByRole('link', { name: '当前进度', exact: true }).press('Enter');
-  await buyer.waitForURL(new URL('/progress/current?store=dafuyan', origin).href);
-  const main = buyer.getByRole('main');
-  const heading = main.getByRole('heading', { name: '当前进度', level: 1, exact: true });
-  await heading.waitFor({ state: 'attached' });
-  assert.equal(await main.getByRole('tab').count(), 0, '当前进度加载完成后应使用独立页面');
-  assert.equal(await heading.evaluate((node) => getComputedStyle(node).clipPath), 'inset(50%)');
+  assert.equal(await progress.getByRole('link', { name: '当前进度', exact: true }).count(), 0);
   assert.equal(await (await sidebarLink(progress, '计划与新品', '订单与任务排期')).getAttribute('href'), '/progress/schedule?store=dafuyan');
+  const main = buyer.getByRole('main');
+  for (const legacy of ['/progress/current?', '/progress?view=current&']) {
+    const search = 'store=dafuyan&oa=OA%2B01&scope=mine&drill=overdue&stay=15%2B&page=2&pageSize=100&openLine=first&openLine=second&focusLine=second';
+    await buyer.goto(new URL(legacy + search, origin).href);
+    await buyer.waitForURL(new URL(`/lines?${search}&lens=delivery`, origin).href);
+    await main.getByRole('radio', { name: '按店铺交付', checked: true }).waitFor({ state: 'attached' });
+    await progress.getByRole('link', { name: '跟进中心', exact: true }).and(progress.locator('[aria-current="page"]')).waitFor();
+  }
+  const heading = main.getByRole('heading', { name: '跟进中心', level: 1, exact: true });
+  assert.equal(await heading.evaluate((node) => getComputedStyle(node).clipPath), 'inset(50%)');
 
   const batchId = await addStuckSecondBatch(buyer, origin, warehouse);
   const stuckUrl = new URL('/dashboard?view=legacy&preset=custom&from=2025-01-01&to=2025-02-28&lane=finished&card=overdue', origin);
@@ -255,42 +261,14 @@ async function checkPageStories({ buyer, manager }: { readonly buyer: Page; read
   await buyer.goto(opened.href);
   await buyer.getByRole('heading', { name: '这个角色看不到这页。', exact: true }).waitFor();
 
-  const sidebar = sidebarNavigation(manager);
-  const suppliers = await sidebarLink(sidebar, '管理看板', '供应商表现');
-  await suppliers.click();
-  assert.equal(new URL(manager.url()).searchParams.get('from'), '2025-01-01');
-  assert.equal(new URL(manager.url()).searchParams.get('lane'), 'finished');
-  const supplier = manager.getByRole('button', { name: '合成催货甲厂', exact: true });
-  await supplier.click();
-  const supplierDetails = manager.getByRole('dialog', { name: '合成催货甲厂 · 2025-01-01 至 2025-02-28', exact: true });
-  await supplierDetails.getByRole('columnheader', { name: '最后实收日', exact: true }).waitFor();
-  assert.equal(new URL(manager.url()).searchParams.get('view'), 'suppliers');
-  await manager.keyboard.press('Escape');
-  await supplierDetails.waitFor({ state: 'hidden' });
-  const workload = await sidebarLink(sidebar, '管理看板', '采购负荷');
-  await workload.click();
-  const workloadHeading = manager.getByRole('heading', { name: '采购负荷', level: 1, exact: true });
-  await workloadHeading.waitFor();
-  const risk = await sidebarLink(sidebar, '管理看板', '排期任务进度');
-  await risk.click();
-  await manager.getByRole('heading', { name: '排期任务进度', level: 1, exact: true }).waitFor();
-  await risk.and(sidebar.locator('[aria-current="page"]')).waitFor();
-  assertDashboardPeriod(manager, stuckUrl);
-  await workload.click();
-  await workloadHeading.waitFor();
-  assertDashboardPeriod(manager, stuckUrl);
-  await manager.goBack();
-  await risk.and(sidebar.locator('[aria-current="page"]')).waitFor();
-  assertDashboardPeriod(manager, stuckUrl);
-  await manager.goForward();
-  await workload.and(sidebar.locator('[aria-current="page"]')).waitFor();
-  assertDashboardPeriod(manager, stuckUrl);
+  await checkDashboardAnalyses(manager, stuckUrl);
   await manager.setViewportSize({ width: 320, height: 780 });
   await manager.goto(stuckUrl.href);
+  await manager.getByRole('search', { name: '看板筛选' }).getByText(/^\*数据截止/u).waitFor();
   const firstStuck = manager.getByRole('button', { name: /^查看卡点明细/u }).first();
   await firstStuck.waitFor();
   const firstBatch = await firstStuck.boundingBox();
-  assert.ok(firstBatch && firstBatch.y >= 0 && firstBatch.y + firstBatch.height <= 780, '手机首屏应能查看第一批卡点');
+  assert.ok(firstBatch && firstBatch.y >= 0 && firstBatch.y + firstBatch.height <= 780, `手机首屏应能查看第一批卡点 ${JSON.stringify(firstBatch)}`);
   assert.equal(await manager.getByRole('radiogroup', { name: '期间', exact: true }).count(), 0);
   await openStuckSecondBatch(manager, stuckTrigger, stuck);
   await checkStuckRoundTrip(manager, stuck, batchId, false);
@@ -311,6 +289,47 @@ async function checkPageStories({ buyer, manager }: { readonly buyer: Page; read
   await list.getByText('原批次已不在当前卡点清单，原筛选已保留。', { exact: true }).waitFor();
   await list.and(manager.locator(':focus')).waitFor();
   return { legacyDevelopment: true, scope: 'dafuyan', hiddenPageBanner: true, localDetails: ['卡点', '供应商表现'], dashboardHistoryFilters: true, focusedStuckBatch: true, phoneWidth: 320 };
+}
+
+async function checkDashboardAnalyses(manager: Page, stuckUrl: URL): Promise<void> {
+  const sidebar = sidebarNavigation(manager);
+  const dashboardEntry = sidebar.getByRole('link', { name: '管理看板', exact: true, current: 'page' });
+  await dashboardEntry.waitFor();
+  const navigation = manager.getByRole('navigation', { name: '管理看板视图' });
+  const suppliers = navigation.getByRole('link', { name: '供应商表现', exact: true });
+  await suppliers.click();
+  await navigation.getByRole('link', { name: '供应商表现', exact: true, current: 'page' }).waitFor();
+  assertDashboardPeriod(manager, stuckUrl);
+  const supplier = manager.getByRole('button', { name: '合成催货甲厂', exact: true });
+  await supplier.click();
+  const supplierDetails = manager.getByRole('dialog', { name: '合成催货甲厂 · 期间样本', exact: true });
+  await supplierDetails.getByRole('columnheader', { name: '最后实收日', exact: true }).waitFor();
+  assert.equal(new URL(manager.url()).searchParams.get('view'), 'suppliers');
+  await manager.keyboard.press('Escape');
+  await supplierDetails.waitFor({ state: 'hidden' });
+  const workload = navigation.getByRole('link', { name: '采购负荷', exact: true });
+  await workload.click();
+  const workloadHeading = manager.getByRole('heading', { name: '采购负荷', level: 1, exact: true });
+  await workloadHeading.waitFor();
+  assertDashboardPeriod(manager, stuckUrl);
+  await navigation.getByRole('link', { name: '协调总览', exact: true }).click();
+  const risk = manager.getByRole('link', { name: '查看排期', exact: true });
+  await risk.waitFor();
+  const overview = manager.url();
+  await risk.click();
+  const riskHeading = manager.getByRole('heading', { name: '排期任务进度', level: 1, exact: true });
+  await riskHeading.waitFor();
+  await dashboardEntry.waitFor();
+  const allLaneSchedule = new URL(stuckUrl);
+  allLaneSchedule.searchParams.delete('lane');
+  assertDashboardPeriod(manager, allLaneSchedule);
+  await manager.goBack();
+  await manager.waitForURL(overview);
+  await risk.and(manager.locator(':focus')).waitFor();
+  assertDashboardPeriod(manager, stuckUrl);
+  await manager.goForward();
+  await riskHeading.waitFor();
+  assertDashboardPeriod(manager, allLaneSchedule);
 }
 
 function assertDashboardPeriod(page: Page, expected: URL): void {
@@ -347,9 +366,12 @@ async function open(role: Role, path: string, landing = path) {
   let signedIn = false;
   const session = ++nextSession;
   const signedInTodayReads = new Set<string>();
+  const retiredReportRequests: string[] = [];
   devtools.on('Network.requestWillBeSent', ({ requestId, request }) => {
     const url = new URL(request.url);
-    if (signedIn && url.origin === origin.origin && url.pathname === todayPath && request.method === 'GET') signedInTodayReads.add(requestId);
+    if (url.origin !== origin.origin) return;
+    if (signedIn && url.pathname === todayPath && request.method === 'GET') signedInTodayReads.add(requestId);
+    if (/^\/api\/v1\/(?:dashboard\/management-meeting|reports)(?:\/|$)/u.test(url.pathname)) retiredReportRequests.push(url.pathname);
   });
   devtools.on('Network.loadingFailed', ({ requestId }) => { signedInTodayReads.delete(requestId); });
   devtools.on('Network.responseReceived', ({ requestId, response }) => {
@@ -387,44 +409,67 @@ async function open(role: Role, path: string, landing = path) {
   assert.equal(login.status(), 200);
   await page.waitForURL(new URL(landing, origin).href);
   if (queue) assert.equal(queue.status(), 200);
-  return { page, entry, devtools };
+  return { page, entry, devtools, retiredReportRequests };
 }
 
-async function checkManagementNavigation({ manager, lead, buyer, reviewer, reportPath }: {
+async function checkManagementNavigation({ manager, lead, buyer, reviewer }: {
   readonly manager: Page;
+  readonly lead: Page;
+  readonly buyer: Page;
+  readonly reviewer: Page;
+}) {
+  const dashboard = new URL('/dashboard', origin).href;
+  const retired = ['/dashboard?view=meeting&store=dafuyan&weekStart=2026-11-23#previous', '/reports?weekStart=2026-11-23#history'] as const;
+  const modules = ['协调总览', '供应商表现', '采购负荷'];
+  await lead.getByRole('heading', { name: '协调总览', exact: true }).waitFor();
+  for (const path of retired) {
+    await manager.goto(new URL(path, origin).href);
+    await manager.waitForURL(dashboard);
+    await manager.getByRole('heading', { name: '协调总览', exact: true }).waitFor();
+    await assertManagementEntry(sidebarNavigation(manager));
+    await assertDashboardViews(manager, modules);
+  }
+  await lead.setViewportSize({ width: 320, height: 780 });
+  await lead.getByRole('button', { name: '打开菜单', exact: true }).click();
+  await assertManagementEntry(sidebarNavigation(lead.getByRole('dialog', { name: '导航', exact: true })));
+  await lead.keyboard.press('Escape');
+  await assertDashboardViews(lead, modules);
+
+  for (const [page, path] of [[buyer, retired[0]], [reviewer, retired[1]]] as const) {
+    const denied = new URL(path, origin).href;
+    await page.goto(denied);
+    await page.getByRole('heading', { name: '这个角色看不到这页。', exact: true }).waitFor();
+    assert.equal(page.url(), denied);
+  }
+  return { manager: ['/home', '/dashboard'], leadHome: '/dashboard', modules, retired, phoneWidth: 320 };
+}
+
+async function assertManagementEntry(menu: Locator): Promise<void> {
+  await menu.getByRole('link', { name: '管理看板', exact: true, current: 'page' }).waitFor();
+  assert.equal(await menu.getByRole('button', { name: '管理看板', exact: true }).count(), 0);
+}
+
+async function assertDashboardViews(page: Page, expected: readonly string[]): Promise<void> {
+  const links = page.getByRole('navigation', { name: '管理看板视图' }).getByRole('link');
+  assert.deepEqual(await links.allTextContents(), expected);
+}
+
+async function checkHistoricalReport({ lead, buyer, reviewer, reportPath }: {
   readonly lead: Page;
   readonly buyer: Page;
   readonly reviewer: Page;
   readonly reportPath: string;
 }) {
-  await manager.goto(new URL(reportPath, origin).href);
-  const sidebar = sidebarNavigation(manager);
-  const current = sidebar.locator('[aria-current="page"]');
-  const bottlenecks = await sidebarLink(sidebar, '管理看板', '卡点');
-  await bottlenecks.click();
-  await manager.waitForURL(new URL('/dashboard', origin).href);
-  await bottlenecks.and(current).waitFor();
-  const weekly = sidebar.getByRole('link', { name: '周报（待开发）', exact: true });
-  await weekly.click();
-  await manager.waitForURL(new URL('/reports', origin).href);
-  await weekly.and(current).waitFor();
-  assert.equal(await manager.getByRole('main').getByRole('tab').count(), 0);
-  await manager.getByRole('button', { name: '生成全店周报', exact: true }).waitFor();
-
-  await lead.locator(`a[href="${reportPath}"]`).waitFor();
-  assert.equal(await lead.getByRole('button', { name: '生成全店周报', exact: true }).count(), 0);
   await lead.goto(new URL(reportPath, origin).href);
+  await lead.getByRole('heading', { name: '周报详情', exact: true }).waitFor();
+  const breadcrumb = lead.getByRole('navigation', { name: '当前位置' });
+  assert.deepEqual(await breadcrumb.getByRole('link').allTextContents(), ['周报详情']);
   const download = lead.waitForEvent('download');
   await lead.getByRole('button', { name: '导出 Excel', exact: true }).click();
   assert.match((await download).suggestedFilename(), /\.xlsx$/);
-  await lead.setViewportSize({ width: 320, height: 780 });
-  await lead.getByRole('button', { name: '打开菜单', exact: true }).click();
-  const menu = lead.getByRole('dialog', { name: '导航', exact: true });
-  const phoneReport = menu.getByRole('link', { name: '周报（待开发）', exact: true }).and(menu.locator('[aria-current="page"]'));
-  await phoneReport.waitFor();
   await lead.goto(new URL(reportPath + '/print', origin).href);
   await lead.getByRole('heading', { name: '管理周会 · 达肤妍', exact: true }).waitFor();
-  assert.equal(await lead.getByRole('navigation', { name: '管理视图' }).count(), 0);
+  assert.equal(await sidebarNavigation(lead).count(), 0);
   await checkReportPaper(lead);
 
   const forbidden = { name: '这个角色看不到这页。', exact: true };
@@ -433,7 +478,7 @@ async function checkManagementNavigation({ manager, lead, buyer, reviewer, repor
   await reviewer.goto(new URL(reportPath, origin).href);
   await reviewer.getByRole('heading', forbidden).waitFor();
   await reviewer.goto(new URL('/progress', origin).href);
-  return { manager: ['/dashboard', '/reports', reportPath], leadHome: '/reports', phoneWidth: 320, deniedRoles: ['buyer', 'reviewer'] };
+  return { reportPath, export: 'xlsx', printed: true, deniedRoles: ['buyer', 'reviewer'] };
 }
 
 async function checkReportPaper(page: Page) {
@@ -549,7 +594,7 @@ async function checkMobileOrders(page: Page) {
       assert.ok(await checkbox.isChecked());
       await checkbox.uncheck();
     }
-    for (const field of fields) assert.ok(await fits(field), '320 像素下识别订单的字段必须完整在单元格内');
+    for (const field of fields) assert.equal(await textClipping(field), null, '320 像素下识别订单的字段必须完整在单元格内');
     checks.push({ po, code: line.itemCodeRaw, distinguishedByLineId: line.duplicate });
   }
   assert.ok(await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth));
@@ -559,13 +604,14 @@ async function checkMobileOrders(page: Page) {
   const queryBeforePreview = new URL(page.url()).search;
   await page.getByRole('button', { name: '预览', exact: true }).first().click();
   const preview = page.getByRole('dialog', { name: po + ' 预览', exact: true });
-  await preview.getByText('订单行摘要', { exact: true }).waitFor();
-  const amount = preview.getByText('90,000', { exact: true }).first();
+  await preview.getByRole('heading', { name: '订单行资料', exact: true }).waitFor();
+  const quantity = preview.locator('dl > div').filter({ has: page.getByText('订单量', { exact: true }) });
+  const amount = quantity.getByText('90,000 件', { exact: true });
   const amounts: { viewport: number; lines: number }[] = [];
   for (const viewport of [320, 390]) {
     await page.setViewportSize({ width: viewport, height: 780 });
     await page.screenshot({ path: join(out, 'mobile-order-preview-' + viewport + '.png'), animations: 'disabled' });
-    assert.ok(await fits(amount), '手机预览里的数量需要完整可见');
+    assert.equal(await textClipping(amount), null, viewport + ' 像素下手机预览里的数量需要完整可见');
     const lines = await amount.evaluate((element: BrowserElement) => {
       const range = element.ownerDocument.createRange();
       range.selectNodeContents(element);
@@ -586,48 +632,46 @@ async function checkLineColumns(page: Page) {
   await page.goto(address.href);
   const phaseHeader = page.getByRole('columnheader', { name: '阶段', exact: true }).first();
   const dueHeader = page.getByRole('columnheader', { name: '到货', exact: true });
-  const display = page.getByRole('button', { name: /^显\s*示$/ });
-  const columns = page.getByRole('button', { name: '列', exact: true });
+  const display = page.getByRole('button', { name: '显示设置', exact: true });
+  const menu = page.getByRole('menu', { name: '显示设置', exact: true });
   const exportLink = page.getByRole('link', { name: '导出 Excel', exact: true });
   const mobile = [];
   for (const width of [320, 340, 341, 390, 767]) {
     await page.setViewportSize({ width, height: 720 });
     await phaseHeader.waitFor();
     await dueHeader.waitFor({ state: width > 340 ? 'visible' : 'hidden' });
-    assert.equal(await columns.isVisible(), false);
     await display.click();
-    const menu = page.locator('.ant-popover').filter({ has: exportLink });
-    await menu.getByText('舒适', { exact: true }).waitFor();
-    assert.equal(await menu.getByRole('checkbox').count(), 0, `${width} 像素手机显示菜单使用固定列`);
+    await menu.getByRole('menuitemradio', { name: '舒适', exact: true }).waitFor();
+    assert.equal(await menu.getByRole('menuitemcheckbox').count(), 0, `${width} 像素手机显示菜单使用固定列`);
+    await page.keyboard.press('Escape');
     const headers = await downloadLineHeaders(page, exportLink);
     assert.deepEqual(headers, width > 340
       ? ['采购单号', '品名', '阶段', '下一到货', '卡了几天']
       : ['采购单号', '品名', '阶段', '卡了几天']);
     mobile.push({ width, headers });
-    await display.click();
   }
 
   await page.setViewportSize({ width: 768, height: 720 });
-  await columns.click();
-  const menu = page.locator('.ant-popover:not(.ant-popover-hidden)');
-  const phase = menu.getByRole('checkbox', { name: '阶段', exact: true });
-  const phaseLabel = menu.getByText('阶段', { exact: true });
+  await display.press('ArrowDown');
+  const phase = menu.getByRole('menuitemcheckbox', { name: '阶段', exact: true });
   await phase.waitFor();
-  assert.equal(await display.isVisible(), false);
-  assert.equal(await phase.isChecked(), false);
+  assert.equal(await phase.getAttribute('aria-checked'), 'false');
   await phaseHeader.waitFor({ state: 'hidden' });
-  await phaseLabel.click();
+  await phase.press('Space');
   await page.waitForURL((url) => !url.searchParams.has('hide'));
   await phaseHeader.waitFor();
-  assert.equal(await phase.isChecked(), true);
+  assert.equal(await phase.getAttribute('aria-checked'), 'true');
+  await page.keyboard.press('Escape');
+  await phase.waitFor({ state: 'hidden' });
+  await display.and(page.locator(':focus')).waitFor();
   const shown = await downloadLineHeaders(page, exportLink);
   assert.ok(shown.includes('阶段'));
-  await phase.waitFor({ state: 'hidden' });
-  await columns.click();
-  await phaseLabel.click();
+  await display.click();
+  await phase.click();
   await page.waitForURL((url) => url.searchParams.get('hide') === 'stage');
   await phaseHeader.waitFor({ state: 'hidden' });
-  assert.equal(await phase.isChecked(), false);
+  assert.equal(await phase.getAttribute('aria-checked'), 'false');
+  await page.keyboard.press('Escape');
   const hidden = await downloadLineHeaders(page, exportLink);
   assert.deepEqual(hidden, shown.filter((header) => header !== '阶段'));
   assert.ok(hidden.includes('采购单号'));
@@ -686,7 +730,7 @@ async function checkNavigation(page: Page) {
   assert.equal((await sidebarItemPaint(back)).focusStyle, 'solid');
   await back.hover();
   assert.equal((await sidebarItemPaint(back)).focusStyle, 'solid');
-  await desktopSidebar.getByRole('link', { name: '当前进度', exact: true }).hover();
+  await desktopSidebar.getByRole('link', { name: '新品开发', exact: true }).hover();
   await back.and(focused).waitFor();
   assert.equal((await sidebarItemPaint(back)).focusStyle, 'solid');
   assert.equal((await sidebarItemPaint(back)).selectionBorder, '0px');
@@ -704,6 +748,8 @@ async function checkNavigation(page: Page) {
   await toggle.press('Enter');
   const navigation = page.getByRole('dialog', { name: '导航', exact: true });
   const mobileSidebar = sidebarNavigation(navigation);
+  await (await sidebarLink(mobileSidebar, '计划与新品', '新品开发')).waitFor();
+  assert.equal(await mobileSidebar.getByRole('link', { name: '当前进度', exact: true }).count(), 0);
   await sidebarRoot(mobileSidebar);
   const link = mobileSidebar.getByRole('link', { name: '跟进中心', exact: true });
   await link.waitFor();
@@ -1475,7 +1521,7 @@ async function saveOtherBatchView(page: Page): Promise<string> {
 async function openOrderSummary(page: Page) {
   const [response] = await Promise.all([
     page.waitForResponse((item) => new URL(item.url()).pathname === '/api/v1/lines/summary'),
-    page.getByRole('button', { name: '筛选结果概览', exact: true, expanded: false }).click(),
+    page.getByRole('button', { name: '查看分布', exact: true, expanded: false }).click(),
   ]);
   await page.getByRole('group', { name: '跟进中心筛选结果指标', exact: true }).waitFor();
   return response;
@@ -1525,32 +1571,39 @@ function readDeliveryBatchCount(): number {
   return Number(output);
 }
 
-async function fits(field: Locator) {
+async function textClipping(field: Locator) {
   await field.waitFor();
   return field.evaluate((node: BrowserElement) => {
     const range = node.ownerDocument.createRange();
     range.selectNodeContents(node);
-    const cell = node.closest('th, td');
-    if (cell === null) return false;
+    const cell = node.closest('th, td, dd');
+    if (cell === null) return '没有找到文本字段的单元格';
     const bounds = cell.getBoundingClientRect();
-    let top = bounds.top;
-    let bottom = bounds.bottom;
+    // Range 字体盒可以越过 dd 的行盒而不被裁切；纵向检查真正的裁切边界。
+    let top = cell.tagName === 'DD' ? 0 : bounds.top;
+    let bottom = cell.tagName === 'DD' ? node.ownerDocument.documentElement.clientHeight : bounds.bottom;
     let left = Math.max(0, bounds.left);
     let right = Math.min(node.ownerDocument.documentElement.clientWidth, bounds.right);
-    for (let element: BrowserElement | null = node; element !== null && element !== cell; element = element.parentElement) {
+    for (let element: BrowserElement | null = node; element !== null; element = element.parentElement) {
       const style = globalThis.getComputedStyle(element);
-      const rect = element.getBoundingClientRect();
-      if (style.overflowX !== 'visible') {
-        left = Math.max(left, rect.left);
-        right = Math.min(right, rect.right);
+      if (style.overflowX !== 'visible' || style.overflowY !== 'visible') {
+        const rect = element.getBoundingClientRect();
+        if (style.overflowX !== 'visible') {
+          left = Math.max(left, rect.left + element.clientLeft);
+          right = Math.min(right, rect.left + element.clientLeft + element.clientWidth);
+        }
+        if (style.overflowY !== 'visible') {
+          top = Math.max(top, rect.top + element.clientTop);
+          bottom = Math.min(bottom, rect.top + element.clientTop + element.clientHeight);
+        }
       }
-      if (style.overflowY !== 'visible') {
-        top = Math.max(top, rect.top);
-        bottom = Math.min(bottom, rect.bottom);
-      }
+      // 门户抽屉固定在视口上，不受外层页面的滚动锁裁切。
+      if (style.position === 'fixed') break;
     }
-    const rects = [...range.getClientRects()];
-    return rects.length > 0 && rects.every((rect) => rect.left >= left - 1 && rect.right <= right + 1
-      && rect.top >= top - 1 && rect.bottom <= bottom + 1);
+    const rects = [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0);
+    if (rects.length === 0) return '文本没有可见边界';
+    const outside = rects.find((rect) => rect.left < left - 1 || rect.right > right + 1
+      || rect.top < top - 1 || rect.bottom > bottom + 1);
+    return outside ? JSON.stringify({ text: node.textContent, outside: outside.toJSON(), allowed: { left, right, top, bottom } }) : null;
   });
 }

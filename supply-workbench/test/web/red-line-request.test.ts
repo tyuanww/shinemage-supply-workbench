@@ -6,26 +6,33 @@ import { sampleRow } from './party-preview-fixture.js';
 
 afterEach(resetDom);
 
-it('筛选发起新请求时清空旧结果，迟到的订单列表不会覆盖新筛选', async () => {
+it('连续改筛选时保留最后成功的订单供加载占位，迟到的订单列表不会覆盖新筛选', async () => {
   installFetch();
   const view = mount(element(DeskRequest));
   try {
+    expect(calls).toHaveLength(1);
     fulfill({ urlPart: 'q=first', status: 200, body: pageWith('先前订单') });
-    await waitFor(() => textOf('output') === '先前订单');
+    await waitFor(() => textOf('#current') === '先前订单');
 
     click(button('切换筛选'));
-    expect(textOf('output')).toBe('pending');
+    expect(textOf('#current')).toBe('pending');
+    expect(textOf('#previous')).toBe('先前订单');
+    expect(calls).toHaveLength(1);
     const earlier = calls.find((call) => call.url.includes('q=second'));
     if (earlier === undefined) throw new Error('没有第二次筛选请求');
 
     click(button('切换筛选'));
     expect(earlier.signal?.aborted).toBe(true);
+    expect(textOf('#current')).toBe('pending');
+    expect(textOf('#previous')).toBe('先前订单');
+    expect(calls).toHaveLength(2);
     fulfill({ urlPart: 'q=third', status: 200, body: pageWith('当前订单') });
-    await waitFor(() => textOf('output') === '当前订单');
+    await waitFor(() => textOf('#current') === '当前订单');
+    expect(textOf('#previous')).toBe('');
 
     earlier.resolve(new Response(JSON.stringify(pageWith('迟到的订单')), { status: 200 }));
     await settle();
-    expect(textOf('output')).toBe('当前订单');
+    expect(textOf('#current')).toBe('当前订单');
   } finally {
     act(() => view.unmount());
   }
@@ -37,7 +44,8 @@ function DeskRequest() {
   return element('div', {
     children: [
       element('button', { key: 'change', children: '切换筛选', onClick: () => setQuery(query === 'first' ? 'second' : 'third') }),
-      element('output', { key: 'result', children: result.kind === 'ready' ? result.rows[0]?.nameRaw : result.kind }),
+      element('output', { key: 'current', id: 'current', children: result.kind === 'ready' ? result.rows[0]?.nameRaw : result.kind }),
+      element('output', { key: 'previous', id: 'previous', children: result.kind === 'pending' ? result.previous?.rows[0]?.nameRaw : null }),
     ],
   });
 }

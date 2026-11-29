@@ -34,6 +34,7 @@ export function linesQueryOf(query: unknown, actorId: string): LinesQuery {
     missingInLatestImport: flag(raw.missingInLatestImport),
     confirmedFrom: text(raw.confirmedFrom),
     confirmedTo: text(raw.confirmedTo),
+    includeDeliveryRequirements: flag(raw.includeDeliveryRequirements),
     importBatchId: text(raw.importBatchId),
     page: numberOf(raw.page),
     pageSize: numberOf(raw.pageSize),

@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import type { WorkItem } from '../../apps/web/src/features/today/index.js';
 import { installDrawerDom } from './task-status-drawer-dom.ts';
 
 installDrawerDom();
@@ -58,10 +59,13 @@ function exchangeOnly(item: Exchange): Exchange {
   return { url: item.url, method: item.method, body: item.body };
 }
 
-export function detail(input: { readonly id: string; readonly title: string; readonly status: string; readonly dependenciesIn?: readonly unknown[] }): unknown {
+export function detail(input: {
+  readonly id: string; readonly title: string; readonly status: string; readonly kind?: WorkItem['kind'];
+  readonly dependenciesIn?: readonly unknown[];
+}): unknown {
   return {
     item: {
-      id: input.id, subjectType: 'standalone', subjectId: null, kind: 'task', title: input.title,
+      id: input.id, subjectType: 'standalone', subjectId: null, kind: input.kind ?? 'task', title: input.title,
       ownerUserId: null, ownerName: null, counterpartyPartyId: null, counterpartyRole: null, counterpartyName: null,
       plannedStart: '2026-11-17', plannedEnd: '2026-11-17', status: input.status, priority: 'normal', source: 'manual',
       parentId: null, version: 3, overdueDays: null, orderLine: null, batch: null,
@@ -79,7 +83,7 @@ export type DrawerHandle = {
   unmount(): Promise<void>;
   click(label: string): Promise<void>;
   isDisabled(label: string): boolean | null;
-  selected(): string | null;
+  heading(): string;
   tag(): string;
   text(): string;
 };
@@ -119,10 +123,8 @@ function drawerHandle(input: { readonly react: ReactModule; readonly root: Root;
     isDisabled(label) {
       return findButton(label)?.disabled ?? null;
     },
-    selected() {
-      const selected = document.querySelector('input[type="radio"]:checked');
-      const text = selected?.closest('label')?.textContent?.replace(/\s+/g, '') ?? '';
-      return text === '' ? null : text;
+    heading() {
+      return document.querySelector('[role="dialog"] h1')?.textContent ?? '';
     },
     tag() {
       return document.querySelector('.ant-tag')?.textContent?.replace(/\s+/g, '') ?? '';

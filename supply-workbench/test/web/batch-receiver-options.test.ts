@@ -26,7 +26,7 @@ it('新增批次可按名称选择下一页工厂，并保留预置仓且主体�
     requested.push(`${url.pathname}${url.search}`);
     return Response.json(partyPage(url));
   });
-  const view = mount(memoryRouter(element(LineRecordDrawer, { detail: detail(), onReload: () => undefined }), '/lines/line-1?drawer=create'));
+  const view = mount(memoryRouter(element(LineRecordDrawer, { detail: detail(), onReload: async () => undefined }), '/lines/line-1?drawer=create'));
   try {
     await waitFor(() => requested.includes('/api/v1/parties?role=factory&pageSize=200&page=2'));
     expect(document.body.textContent).toContain(preset.displayName);
@@ -39,7 +39,7 @@ it('新增批次可按名称选择下一页工厂，并保留预置仓且主体�
     const selected = listOptions(LAST_LABEL)[0];
     if (!(selected instanceof HTMLElement)) throw new Error('没有第二页工厂选项');
     click(selected);
-    click(button('确认'));
+    click(button('新增批次'));
     await waitFor(() => savedBody !== null);
     expect(savedBody).toMatchObject({ receiverPartyId: factory.id, plannedQty: 10 });
   } finally {
@@ -73,6 +73,7 @@ function detail(): OrderLineDetail {
     factoryReports: { inTransit: [], shipments: [], stock: [], schedule: [], demand: [], packagingCombo: [] },
     exceptions: [],
     followUps: [],
+    latestBatchPromises: {},
   };
 }
 

@@ -1,14 +1,9 @@
-import { Card, Empty, Flex, Select } from 'antd';
-import { type ProcurementStore } from '@sw/contracts';
+import { ProcurementStoreSchema, type ProcurementStore } from '@sw/contracts';
 import { deliveryBuyerOf, deliveryStoreOf, homeDeliveryRiskOf, useFollowUpSearch } from '../../features/follow-up/index.js';
-import { space } from '../../theme/tokens.js';
+import { FilterSelect } from '../../shared/ui/filter-select.js';
 import { DeliveryRiskOrders } from './delivery-risk-orders.js';
 import { ProgressCurrent } from './progress-current.js';
-import { progressFilterStyle } from './store-order.js';
 import { storeLabels, withProgressScope, withProgressStore } from './store-query.js';
-
-const storeOptions = Object.entries(storeLabels).map(([value, label]) => ({ value, label }));
-const buyerOptions = [{ value: 'all', label: '全部事项' }, { value: 'mine', label: '我的事项' }];
 
 export function DeliveryOrders() {
   const [params, setParams] = useFollowUpSearch();
@@ -17,30 +12,51 @@ export function DeliveryOrders() {
 
   const store = deliveryStoreOf(params);
   const buyer = deliveryBuyerOf(params);
-  const onStore = (value: ProcurementStore) => {
+  const filters = <DeliveryScopeFields store={store} buyer={buyer} onStore={(value) => {
     const next = withProgressStore(params.toString(), value);
     next.delete('lane');
     setParams(next);
-  };
-  const onBuyer = (value: 'all' | 'mine') => {
-    const next = withProgressScope(params.toString(), value === 'mine');
+  }} onBuyer={(isMine) => {
+    const next = withProgressScope(params.toString(), isMine);
     next.delete('buyer');
     setParams(next);
-  };
-  const filters = <>
-    <Select<ProcurementStore> aria-label="店铺" value={store} placeholder="请选择店铺"
-      options={storeOptions} style={progressFilterStyle} onChange={onStore} />
-    <Select<'all' | 'mine'> aria-label="事项范围" value={buyer} placeholder="请选择事项范围"
-      options={buyerOptions} style={progressFilterStyle} onChange={onBuyer} />
-  </>;
+  }} />;
   if (store !== null && buyer !== null) {
-    return <ProgressCurrent store={store} isMine={buyer === 'mine'} filters={filters} origin="delivery" />;
+    return <ProgressCurrent store={store} isMine={buyer === 'mine'} filters={filters} />;
   }
 
+  return <div className="delivery-workspace">
+    <section aria-label="店铺交付筛选" className="delivery-surface">
+      <div className="delivery-controls-main">{filters}</div>
+      <div className="delivery-empty">当前条件无法用于成品交付。请在上方选择店铺或事项范围。</div>
+    </section>
+  </div>;
+}
+
+function DeliveryScopeFields({ store, buyer, onStore, onBuyer }: {
+  readonly store: ProcurementStore | null;
+  readonly buyer: 'all' | 'mine' | null;
+  readonly onStore: (store: ProcurementStore) => void;
+  readonly onBuyer: (isMine: boolean) => void;
+}) {
   return <>
-    <Card size="small" style={{ marginBottom: space[3] }}>
-      <Flex gap={space[2]} wrap align="center" role="group" aria-label="店铺交付筛选">{filters}</Flex>
-    </Card>
-    <Empty description="当前条件无法用于成品交付。请在上方选择店铺或事项范围。" />
+    <label className="delivery-field">
+      <span>店铺</span>
+      <FilterSelect name="store" aria-label="店铺" value={store ?? ''} onChange={(event) => {
+        const selection = ProcurementStoreSchema.safeParse(event.currentTarget.value);
+        if (selection.success) onStore(selection.data);
+      }}>
+        {store === null ? <option value="" disabled>请选择店铺</option> : null}
+        {Object.entries(storeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </FilterSelect>
+    </label>
+    <label className="delivery-field">
+      <span>范围</span>
+      <FilterSelect name="scope" aria-label="事项范围" value={buyer ?? ''} onChange={(event) => onBuyer(event.currentTarget.value === 'mine')}>
+        {buyer === null ? <option value="" disabled>请选择事项范围</option> : null}
+        <option value="all">全部事项</option>
+        <option value="mine">我的事项</option>
+      </FilterSelect>
+    </label>
   </>;
 }

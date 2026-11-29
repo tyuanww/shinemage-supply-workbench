@@ -1,3 +1,36 @@
+.batch-source-groups {
+  display: grid;
+  gap: 16px;
+}
+
 .batch-source-group {
   overflow-wrap: anywhere;
+}
+
+.batch-source-group h4,
+.batch-source-group p {
+  margin: 0;
+}
+
+.batch-source-group h4 {
+  font-size: 0.875rem;
+  margin-block-end: 8px;
+}
+
+.batch-source-rows {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.batch-source-rows li {
+  display: grid;
+  gap: 8px;
+}
+
+.batch-source-rows li + li {
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--sw-color-border);
 }

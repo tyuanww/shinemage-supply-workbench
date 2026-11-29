@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import type { Page } from '../node_modules/.pnpm/node_modules/playwright/index.js';
+import { checkMissingOrderReturn, checkOrderQueryHistory } from './follow-up-order-history-acceptance.ts';
 import { sidebarNavigation, sidebarRoot } from './sidebar.ts';
 
 export async function checkFollowUpOrderQuery({ page, origin, out, po, materialCode, warehouse }: {
@@ -29,6 +30,7 @@ export async function checkFollowUpOrderQuery({ page, origin, out, po, materialC
   await order.waitFor();
   assert.equal(await order.getAttribute('href'), orderPath);
   const orderRoute = decodeURIComponent(orderPath);
+  const historySource = { page, po, orderPath: new URL(orderPath, origin).pathname };
   assert.equal(new URL(page.url()).searchParams.has('lane'), false);
 
   const batchPath = new URL('/api/v1' + orderPath + '/batches', origin);
@@ -53,9 +55,11 @@ export async function checkFollowUpOrderQuery({ page, origin, out, po, materialC
     await batch.press('Enter');
     await page.waitForURL((url) => decodeURIComponent(url.pathname) === orderRoute && url.searchParams.get('focusBatch') === second.id);
     const batchDetails = page.getByRole('region', { name: '批次', exact: true });
-    await batchDetails.getByText(/^2 · .*确认 2099-11-27$/u).waitFor();
-    await page.waitForFunction(() => document.activeElement?.matches('li[tabindex="-1"]') === true
-      && document.activeElement.textContent?.includes('2 · 已确认 · 确认 2099-11-27') === true);
+    const focusedBatch = batchDetails.locator('li[tabindex="-1"]:focus');
+    await focusedBatch.getByRole('heading', { name: '第 2 批', exact: true }).waitFor();
+    await focusedBatch.getByText('已确认', { exact: true }).waitFor();
+    const confirmation = focusedBatch.locator('dl > div').filter({ has: page.getByText('采购确认到货日', { exact: true }) });
+    await confirmation.getByText('2099-11-27', { exact: true }).waitFor();
     await batchDetails.getByRole('button', { name: '回查第 2 批原表', exact: true }).press('Enter');
     const source = batchDetails.getByRole('region', { name: '采购表 · 本单参考', exact: true });
     await source.getByRole('link', { name: /po-master-procurement\.xlsx.*达肤妍项目进度表.*第 5 行/u }).waitFor();
@@ -67,8 +71,10 @@ export async function checkFollowUpOrderQuery({ page, origin, out, po, materialC
     await page.waitForURL((url) => url.pathname === '/lines' && url.searchParams.get('q') === materialCode);
     await page.waitForFunction((text) => document.activeElement?.textContent === text, po);
     assert.equal(await search.inputValue(), materialCode);
+    await checkOrderQueryHistory({ ...historySource, batchId: second.id });
   }
 
+  await checkMissingOrderReturn(historySource);
   await page.reload();
   await order.waitFor();
   assert.equal(await search.inputValue(), materialCode);
@@ -78,7 +84,8 @@ export async function checkFollowUpOrderQuery({ page, origin, out, po, materialC
   await page.getByText(/没有符合条件的订单行/u).waitFor();
   assert.equal(await order.count(), 0);
   await page.setViewportSize({ width: 1440, height: 900 });
-  return { po, materialCode, batch: second.seq, plan, widths: [1440, 320], sourceEvidence: true, returnFocus: true, explicitFinishedLane: true };
+  return { po, materialCode, batch: second.seq, plan, widths: [1440, 320], sourceEvidence: true, returnFocus: true,
+    historyReturn: true, refreshedHistoryReturn: true, previewHistoryReturn: true, missingOrderFallback: true, explicitFinishedLane: true };
 }
 
 async function readBatchPlan(page: Page, path: URL, id: string) {

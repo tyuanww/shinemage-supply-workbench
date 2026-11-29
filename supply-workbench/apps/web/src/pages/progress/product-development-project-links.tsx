@@ -1,26 +1,31 @@
 import { Typography } from 'antd';
+import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import type { ProductDevelopmentProject } from '@sw/contracts';
 import { DevelopmentCoordinationTag, DevelopmentFollowUpValue } from './product-development-progress.js';
 import { coordinationReasons, displayedProjectStages, projectStage, registeredFollowUpFacts, type DevelopmentCoordination } from './product-development-workflow.js';
 import { storeLabels } from './store-query.js';
 
-type ProjectLinkKind = 'list' | 'follow-up';
+type ProjectLinkKind = 'list' | 'follow-up' | 'card';
 
 export function developmentProjectLinkId(id: string, kind: ProjectLinkKind = 'list'): string {
   return `development-project-${kind}:${id}`;
 }
 
-export function DevelopmentProjectLink({ id, title, to, kind = 'list' }: {
+export function DevelopmentProjectLink({ id, title, to, kind = 'list', children, describedBy }: {
   readonly id: string;
   readonly title: string;
   readonly to: { readonly search: string };
   readonly kind?: ProjectLinkKind;
+  readonly children?: ReactNode;
+  readonly describedBy?: string;
 }) {
   const { state } = useLocation();
   const origin = typeof state === 'object' && state !== null ? state : {};
   return <Link id={developmentProjectLinkId(id, kind)} to={to} state={{ ...origin, developmentProjectOrigin: kind }} preventScrollReset
-    className="development-project-link development-list-project-link" aria-label={`打开项目 ${title}`}>打开项目</Link>;
+    className="development-project-link development-list-project-link" aria-label={`${kind === 'card' ? '查看项目详情' : '打开项目'} ${title}`} aria-describedby={describedBy}>
+    {children ?? (kind === 'card' ? '查看项目详情' : '打开项目')}
+  </Link>;
 }
 
 export function DevelopmentProjectFollowUps({ entries, projectPath }: {

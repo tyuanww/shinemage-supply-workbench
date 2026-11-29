@@ -8,7 +8,7 @@ export const scheduleRiskLabel = '排期任务进度';
 
 const RISK_KEYS = ['preset', 'from', 'to', 'lane', 'dimension', 'groupPage', 'risk', 'riskGroup', 'riskPage', 'scheduleReturn'] as const;
 const SCHEDULE_KEYS = ['view', 'store', 'scale', 'from', 'ownerUserId', 'supplierPartyId', 'factoryPartyId', 'status',
-  'scheduleLine', 'scheduleBatch', 'scheduleBatchEntry', 'procurementTask', 'planScope', 'planSearch', 'planDisplay', 'planOrderPage',
+  'scheduleLine', 'scheduleBatch', 'scheduleBatchEntry', 'procurementTask', 'planScope', 'planSearch', 'planDisplay', 'planKind', 'planOrderPage',
   'planSelected', 'planRiskOnly', 'weeklyBucket', 'developmentProject', 'developmentNode', 'planEntry'] as const;
 const TASK_PARENT = 'taskParent';
 

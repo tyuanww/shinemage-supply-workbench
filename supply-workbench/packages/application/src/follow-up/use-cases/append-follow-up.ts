@@ -1,5 +1,5 @@
 import { isOpenBatch, type EntityId, type FollowUp } from '@sw/domain';
-import type { AddFollowUpInput } from '../views.js';
+import type { AddFollowUpInput } from '../record-views.js';
 import type { Actor } from '../../shared/actor.js';
 import type { UnitOfWorkStores } from '../../ports/unit-of-work.js';
 import { ValidationFailedError } from '../../shared/errors.js';
@@ -13,7 +13,7 @@ type AppendInput = {
   readonly id: EntityId;
 };
 
-export async function appendFollowUp(tx: UnitOfWorkStores, ctx: AppendInput): Promise<void> {
+export async function appendFollowUp(tx: UnitOfWorkStores, ctx: AppendInput): Promise<FollowUp> {
   const text = requiredText(ctx.input.text, 'text');
   const { line, batch } = await assertLineRefs(tx, ctx.input);
   if (ctx.input.nextFollowUpAt !== undefined) {
@@ -29,6 +29,7 @@ export async function appendFollowUp(tx: UnitOfWorkStores, ctx: AppendInput): Pr
   await tx.audit.record(
     auditOf({ action: 'follow_up.create', subject: row, ctx: { actor: ctx.actor, at: ctx.at, entity: '跟进记录' } }),
   );
+  return row;
 }
 
 function followUpOf(ctx: AppendInput, text: string): FollowUp {

@@ -54,7 +54,7 @@ it('管理看板原入口使用指定日期，下钻同一任务只读详情，�
   expect(modal?.textContent).toContain('阻塞');
   expect(modal?.textContent).toContain('PO-X');
   expect(modal?.textContent).not.toContain('取消任务');
-  expect(modal?.querySelector('[aria-label="更改任务状态"]')).toBeNull();
+  expect(modal?.querySelector('[aria-label="任务操作"]')).toBeNull();
   const order = new URL(findLink('打开订单行').href);
   expect(order.pathname).toBe('/lines/line-1');
   expect(order.searchParams.get('focusBatch')).toBe('batch-1');
@@ -127,7 +127,7 @@ it('排期筛选用于指标、分组和详情，并可经前置任务分层返�
   await waitFor(() => calls.some(({ url }) => url === priorUrl));
   await act(() => fulfill({ urlPart: priorUrl, status: 200, body: { item: prior, events: [], dependenciesIn: [], dependenciesOut: [] } }));
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain(prior.title);
-  expect(document.querySelector('[aria-label="更改任务状态"]')).toBeNull();
+  expect(document.querySelector('[aria-label="任务操作"]')).toBeNull();
   click(findLink('返回上一项任务'));
   await resolveOriginal();
   click(findLink('返回排期任务进度'));
@@ -165,6 +165,38 @@ it('默认报告周期和第 2 页分组一起进入返回地址，任务组仍�
   expect(returned.get('preset')).toBe('recent-month');
   expect(returned.get('from')).toBe(from);
   expect(returned.get('to')).toBe(to);
+});
+
+it('从负责人的阻塞数只打开该人的阻塞任务，详情返回恢复相同筛选', async () => {
+  const active = { ...task, id: 'active-same-owner', title: '同一人的进行中任务', status: 'in_progress' };
+  const other = { ...task, id: 'blocked-other-owner', title: '另一人的阻塞任务', ownerUserId: 'owner-2', ownerName: '负责人乙' };
+  const report = { ...project, total: 3, blocked: 2, byOwner: [
+    { ...project.byOwner[0], total: 2, itemIds: [active.id, task.id] },
+    { ...project.byOwner[0], key: other.ownerUserId, label: other.ownerName, itemIds: [other.id] },
+  ], details: { ...project.details, tasks: [{ item: active, overdue: false }, { item: task, overdue: true }, { item: other, overdue: false }] } };
+  open('/progress/schedule?lens=risk&preset=custom&from=2026-11-05&to=2026-11-15&dimension=owner', ['manager']);
+  const fulfillReport = async () => {
+    await waitFor(() => calls.some(({ url }) => url === riskUrl));
+    await act(() => fulfill({ urlPart: riskUrl, status: 200, body: report }));
+  };
+  await fulfillReport();
+  click(button('查看负责人 负责人甲的任务'));
+  const headings = [...document.querySelectorAll('[role="dialog"] h3')].map(({ textContent }) => textContent);
+  expect(headings).toEqual(['阻塞 1', '进行中 1']);
+  click(button('关闭排期任务清单'));
+  click(button('查看负责人 负责人甲的 1 项阻塞任务'));
+  expect(findOptionalLink(active.title)).toBeUndefined();
+  expect(findOptionalLink(other.title)).toBeUndefined();
+  click(findLink(task.title));
+  await waitFor(() => calls.some(({ url }) => url === originalTaskUrl));
+  await act(() => fulfill({ urlPart: originalTaskUrl, status: 200, body: { item: task, events: [], dependenciesIn: [], dependenciesOut: [] } }));
+  click(findLink('返回排期任务进度'));
+  await fulfillReport();
+  expect(riskQueryOfProbe().get('riskGroup')).toBe('owner:owner-1');
+  expect(riskQueryOfProbe().get('risk')).toBe('blocked');
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain('负责人 · 负责人甲 · 阻塞任务');
+  expect(findOptionalLink(active.title)).toBeUndefined();
+  expect(findLink(task.title)).toBeDefined();
 });
 
 it.each([

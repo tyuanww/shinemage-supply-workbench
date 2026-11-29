@@ -1,5 +1,5 @@
 export const planningLabels = { orders: '订单与任务排期', development: '新品开发' } as const;
-export const currentProgressPath = '/progress/current';
+export const legacyCurrentProgressPath = '/progress/current';
 export type PlanningEntry = keyof typeof planningLabels;
 export type PlanningScope = PlanningEntry | 'all';
 export type ProgressView = 'current' | 'schedule' | 'development';

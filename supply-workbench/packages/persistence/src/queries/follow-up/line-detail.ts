@@ -1,5 +1,5 @@
 import { procurementScheduleDates, procurementScheduleItems } from '../plan/procurement-schedule.js';
-import { and, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { isOwnerAccount } from '@sw/application';
 import type { ExceptionView, FollowUpView, OrderLineDetail } from '@sw/application';
@@ -31,13 +31,15 @@ export async function lineDetail(read: Read, { lineId, store }: { readonly lineI
   if (line === undefined) throw new NotFoundError('订单行', lineId);
   const activeIds = await activeFactoryBatchIds(read.db);
   const world = await loadRelations(read.db, { lines: [line], activeFactoryBatchIds: activeIds });
-  const [codes, snapshot, batches, reports, exceptionRows, followRows, procurement, progress, procurementSchedule, pendingBuyerName] = await Promise.all([
+  const [codes, snapshot, batches, reports, exceptionRows, followRows, batchPromises, procurement, progress, procurementSchedule, pendingBuyerName] = await Promise.all([
     codesOf(read.db, line.itemId),
     snapshotOf({ db: read.db, snapshotId: line.currentSnapshotId, now: read.clock.now() }),
     batchViews(read, lineId),
     reportsOf(read.db, { lineId, activeIds: [...activeIds] }),
     read.db.select().from(exceptions).where(eq(exceptions.orderLineId, lineId)),
-    read.db.select().from(followUps).where(eq(followUps.orderLineId, lineId)),
+    read.db.select().from(followUps).where(eq(followUps.orderLineId, lineId))
+      .orderBy(desc(followUps.createdAt), desc(followUps.id)).limit(FOLLOW_UP_LIMIT),
+    latestBatchPromises(read.db, lineId),
     procurementDetail(read.db, { line, store: store === 'all' ? undefined : store }),
     store === undefined || line.lane !== 'finished' ? undefined : storeProgressOf(read.db, [lineId]),
     scheduleOfLine(read.db, line),
@@ -47,7 +49,7 @@ export async function lineDetail(read: Read, { lineId, store }: { readonly lineI
   const visibleShipmentIds = new Set([...reports.shipments, ...evidence.archivedShipmentSources].map(({ id }) => id));
   const batchDetails = batches.map((batch) => batchWithVisibleShipmentSources(batch, visibleShipmentIds));
   const storeProgress = progress?.get(lineId);
-  return { ...(pendingBuyerName === null ? {} : { pendingBuyerName }), line: { ...(storeProgress === undefined ? {} : { storeProgress }), ...toRow({ line, world, clock: read.clock, timeZone: read.timeZone }), unit: line.unit, purchaseOrderId: line.purchaseOrderId, itemId: line.itemId, cancelledAt: line.cancelledAt, cancelReason: line.cancelReason }, po: poOf(world, line.purchaseOrderId), codes, snapshot, batches: batchDetails, factoryReports: reports, ...evidence, exceptions: exceptionRows.map(exceptionView), followUps: latest(followRows), ...(procurement === undefined ? {} : { procurement }), ...(procurementSchedule === undefined ? {} : { procurementSchedule }) };
+  return { ...(pendingBuyerName === null ? {} : { pendingBuyerName }), line: { ...(storeProgress === undefined ? {} : { storeProgress }), ...toRow({ line, world, clock: read.clock, timeZone: read.timeZone }), unit: line.unit, purchaseOrderId: line.purchaseOrderId, itemId: line.itemId, cancelledAt: line.cancelledAt, cancelReason: line.cancelReason }, po: poOf(world, line.purchaseOrderId), codes, snapshot, batches: batchDetails, factoryReports: reports, ...evidence, exceptions: exceptionRows.map(exceptionView), followUps: followRows.map(followView), latestBatchPromises: batchPromises, ...(procurement === undefined ? {} : { procurement }), ...(procurementSchedule === undefined ? {} : { procurementSchedule }) };
 }
 
 async function pendingBuyerNameOf(input: { readonly db: AppDatabase; readonly lineId: string; readonly buyerId: string | null; readonly buyers: ListWorld['users'] }): Promise<string | null> {
@@ -251,8 +253,13 @@ function exceptionView(row: typeof exceptions.$inferSelect): ExceptionView {
   return { id: row.id, orderLineId: row.orderLineId, batchId: row.batchId, type: oneOf(EXCEPTION_TYPES, row.type), note: row.note, status: oneOf(EXCEPTION_STATUSES, row.status), openedBy: row.openedBy, closedBy: row.closedBy, closedAt: row.closedAt, closeNote: row.closeNote };
 }
 
-function latest(rows: readonly (typeof followUps.$inferSelect)[]): FollowUpView[] {
-  return [...rows].sort((left, right) => right.createdAt.localeCompare(left.createdAt)).slice(0, FOLLOW_UP_LIMIT).map(followView);
+async function latestBatchPromises(db: AppDatabase, lineId: string): Promise<OrderLineDetail['latestBatchPromises']> {
+  const rows = await db.selectDistinctOn([followUps.batchId], { batchId: deliveryBatches.id, text: followUps.text })
+    .from(followUps)
+    .innerJoin(deliveryBatches, and(eq(deliveryBatches.id, followUps.batchId), eq(deliveryBatches.orderLineId, followUps.orderLineId)))
+    .where(and(eq(followUps.orderLineId, lineId), eq(followUps.kind, 'promise')))
+    .orderBy(followUps.batchId, desc(followUps.createdAt), desc(followUps.id));
+  return Object.fromEntries(rows.map(({ batchId, text }) => [batchId, text]));
 }
 
 function followView(row: typeof followUps.$inferSelect): FollowUpView {

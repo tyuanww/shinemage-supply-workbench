@@ -1,11 +1,11 @@
 import { EntityIdSchema, ProcurementStoreSchema } from '@sw/contracts';
 import { createContext, useContext, type ReactNode } from 'react';
-import { Link, useInRouterContext, useLocation, useMatch } from 'react-router';
+import { Link, matchPath, useInRouterContext, useLocation, useMatch } from 'react-router';
 import { STUCK_BATCH_PARAM, STUCK_RETURN_PARAM, stuckOrderFocus, stuckReturnAddress } from '../../../features/performance/index.js';
-import { currentProgressPath, planningLabels, planningScope, planningSectionOf, schedulePath, scheduleWorkspaceBack } from '../../../features/progress/index.js';
+import { planningLabels, planningScope, planningSectionOf, schedulePath, scheduleWorkspaceBack } from '../../../features/progress/index.js';
 import { useCan } from '../../../shared/actor.js';
 import { detailReturnState } from '../../../shared/hooks/detail-return-focus.js';
-import { businessToday, deliveryBackAddress, followUpAddress, useFollowUpSearch } from '../../../features/follow-up/index.js';
+import { businessToday, deliveryBackAddress, followUpAddress, legacyProgressDeliveryAddress, useFollowUpSearch } from '../../../features/follow-up/index.js';
 import { IMPORT_RETURN_PARAM, importFollowUpCandidate, importFollowUpScope, useImportReturnTemplateContext } from '../../../features/imports/index.js';
 import { legacyPersonalPath, TODAY_BATCH_RETURN_PARAM, todayArrivalsPath, todayBatchRecordFocus } from '../../../features/today/index.js';
 import { HOME_RISK_RETURN_PARAM, homeRiskBackAddress, homeRiskLineFocus } from '../../director-home/home-location.js';
@@ -66,11 +66,12 @@ function copyImportStore(from: URLSearchParams, to: URLSearchParams) {
 }
 
 function RoutedLineDetailLink({ href, search, children, isScoped }: LineDetailLinkProps & { readonly isScoped: boolean }) {
-  const { state } = useLocation();
+  const { key, pathname, state } = useLocation();
   const origin = isScoped ? readImportBatchOriginState(state) : undefined;
   const originalLine = new URL(href, 'https://workbench.invalid').pathname.split('/').at(-1);
   const lineDeskOriginId = originalLine === undefined ? undefined : decodeURIComponent(originalLine);
-  return <Link to={href} state={{ lineDeskSearch: search, lineDeskOriginId, ...origin }}>{children}</Link>;
+  const entry = matchPath('/lines', pathname) === null ? undefined : { lineDeskEntryKey: key };
+  return <Link to={href} state={{ lineDeskSearch: search, lineDeskOriginId, ...origin, ...entry }}>{children}</Link>;
 }
 
 type PlanningReturnState = NonNullable<ReturnType<typeof detailReturnState>> & { readonly scheduleTaskOrigin?: unknown };
@@ -170,7 +171,7 @@ function legacyProgressBack(search: string, state: unknown): DetailBack {
   const params = new URLSearchParams(search);
   const view = params.get('view');
   if (view === 'schedule' || (view !== 'current' && params.has('scheduleLine'))) return scheduleBack(params, state);
-  return { to: params.size === 0 ? currentProgressPath : `${currentProgressPath}?${params}`, label: '返回当前进度' };
+  return { to: legacyProgressDeliveryAddress(params), label: '返回按店铺交付' };
 }
 
 function scheduleBack(params: URLSearchParams, state: unknown): DetailBack {

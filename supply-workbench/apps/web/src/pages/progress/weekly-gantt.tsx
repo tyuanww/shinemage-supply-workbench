@@ -2,6 +2,7 @@ import { Button, Tag, Tooltip, Typography } from 'antd';
 import { diffDays, type LocalDate } from '@sw/domain';
 import type { ScheduleWindow } from '../../features/progress/index.js';
 import { shortDate } from '../../features/today/index.js';
+import { formatQuantity } from '../../shared/ui/format.js';
 import { statusColor } from '../../theme/tokens.js';
 import { dateInWindow, planningPointLabel, pointPosition, weeklyDeliveryStatus, type PlanningGroup, type PlanningPoint, type PlanningRow } from './planning-rows.js';
 import './weekly-gantt.css';
@@ -50,11 +51,11 @@ type WeeklyRecord = {
   readonly row: PlanningRow; readonly window: ScheduleWindow; readonly today: LocalDate;
 };
 
-export function WeeklyGanttRecord({ row, window, today, id, warningId, onOpen }: WeeklyRecord & {
-  readonly id: string; readonly warningId: string; readonly onOpen: () => void;
+export function WeeklyGanttRecord({ row, window, today, id, warningId, onOpen, isOrderGrouped }: WeeklyRecord & {
+  readonly id: string; readonly warningId: string; readonly onOpen: () => void; readonly isOrderGrouped: boolean;
 }) {
   const title = weeklyGanttTitle(row);
-  const [product, subject] = recordTitles(row);
+  const [product, subject] = isOrderGrouped ? [row.title] : recordTitles(row);
   const { primary, secondary } = recordStatus(row, today);
   const color = statusColor[primary.tone];
   return <Tooltip title={[title, row.when].filter(Boolean).join(' · ')} trigger={['hover', 'focus']}>
@@ -65,23 +66,44 @@ export function WeeklyGanttRecord({ row, window, today, id, warningId, onOpen }:
         {subject === undefined ? null : <span className="weekly-gantt-subject"> · {subject}</span>}
         <Tag variant="filled" style={{ color: color.text, background: color.bg }}>{primary.label}</Tag>
       </span>
-      <WeeklyGanttRecordMeta {...{ row, window, today }} secondaryStatus={secondary} />
+      <WeeklyGanttRecordMeta {...{ row, window, today }} secondaryStatus={secondary} isOrderGrouped={isOrderGrouped} />
     </Button>
   </Tooltip>;
 }
 
-function WeeklyGanttRecordMeta({ row, window, today, secondaryStatus }: WeeklyRecord & { readonly secondaryStatus: string | null }) {
-  const previous = carriedConfirmedDate(row, { window, today });
-  const next = row.nextRiskOn !== undefined && !dateInWindow(row.nextRiskOn, window) ? row.nextRiskOn : null;
-  const po = row.orderIdentity?.po;
+function batchBalance({ source }: PlanningRow): string | null {
+  if (source.kind !== 'batch' || source.batch.kind !== 'order') return null;
+  const { outstandingQty, unit } = source.batch.facts;
+  if (source.batch.status === 'cancelled') return null;
+  if (outstandingQty === null) return '欠收待核实';
+  if (outstandingQty === 0) return '已收齐';
+  return `待收 ${formatQuantity(outstandingQty)} ${unit ?? '（单位待核）'}`;
+}
+
+function WeeklyGanttRecordMeta({ row, window, today, secondaryStatus, isOrderGrouped }: WeeklyRecord & {
+  readonly secondaryStatus: string | null; readonly isOrderGrouped: boolean;
+}) {
+  const balance = batchBalance(row);
+  const po = isOrderGrouped ? null : row.orderIdentity?.po;
   const notes = [
     po == null ? null : <span key="po" className="weekly-gantt-po">{po}</span>,
     secondaryStatus === null ? null : <span key="status">{secondaryStatus}</span>,
+    balance === null ? null : <span key="balance">{balance}</span>,
+    ...weeklyRecordFlags({ row, window, today }),
+  ].filter((note) => note !== null);
+  return notes.length === 0 ? null : <span className="planning-row-meta weekly-gantt-row-meta">{notes}</span>;
+}
+
+function weeklyRecordFlags({ row, window, today }: WeeklyRecord) {
+  const previous = carriedConfirmedDate(row, { window, today });
+  const next = row.nextRiskOn !== undefined && !dateInWindow(row.nextRiskOn, window) ? row.nextRiskOn : null;
+  const hasDateConflict = row.source.kind === 'batch' && row.source.batch.kind === 'order' && row.source.batch.facts.conflict !== null;
+  return [
+    hasDateConflict ? <span key="date-conflict" className="planning-warning">交期冲突</span> : null,
     previous === null ? null : <span key="confirmed">采购确认 <time dateTime={previous}>{shortDate(previous, today)}</time></span>,
     next === null ? null : <span key="next">下周风险 <time dateTime={next}>{shortDate(next, today)}</time></span>,
     hasDependencyConflict(row) ? <span key="conflict" className="planning-warning">依赖冲突</span> : null,
-  ].filter((note) => note !== null);
-  return notes.length === 0 ? null : <span className="planning-row-meta weekly-gantt-row-meta">{notes}</span>;
+  ];
 }
 
 function hasDependencyConflict(row: PlanningRow): boolean {

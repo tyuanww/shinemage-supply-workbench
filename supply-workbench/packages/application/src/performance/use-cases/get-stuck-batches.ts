@@ -19,7 +19,7 @@ import {
 import type { GetStuckBatches, GetStuckBatchesDeps } from '../boundary.js';
 import type { BatchDeliveryFacts, PerformanceFacts } from '../../ports/performance-read-model.js';
 import type { NamedPerson, StuckBuckets, StuckDashboard, StuckItem, StuckQuery } from '../views.js';
-import { loadScoped } from './scope.js';
+import { loadScoped, scopedBatches } from './scope.js';
 import { authorize } from '../../shared/authorize.js';
 
 const PAGE_SIZE = 50;
@@ -44,8 +44,9 @@ export const makeGetStuckBatches =
   };
 
 function dashboardOf(facts: PerformanceFacts, query: StuckQuery): StuckDashboard {
-  const asOf = facts.kpi.today;
-  const scoped = facts.kpi.batches
+  const kpi = query.supplierPartyId === undefined ? facts.kpi : scopedBatches(facts.kpi, query.supplierPartyId);
+  const asOf = kpi.today;
+  const scoped = kpi.batches
     .filter((batch) => isListed(batch, query.stage) && (query.card !== 'overdue' || isCurrentlyOverdue(batch, asOf)))
     .flatMap((batch) => itemOf(batch, facts))
     .filter((item) => query.bucket === undefined || stuckBucket(item.daysInStage) === query.bucket);
@@ -55,8 +56,8 @@ function dashboardOf(facts: PerformanceFacts, query: StuckQuery): StuckDashboard
   const offset = (page - 1) * PAGE_SIZE;
   return {
     asOf,
-    kpis: kpisOf(facts.kpi),
-    distribution: distributionOf(facts.kpi.batches, asOf),
+    kpis: kpisOf(kpi),
+    distribution: distributionOf(kpi.batches, asOf),
     causeCounts: causeCountsOf(scoped),
     total,
     page,

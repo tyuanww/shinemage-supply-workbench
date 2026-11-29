@@ -47,6 +47,7 @@ export const LinesQuerySchema = strictObject({
   missingInLatestImport: optional(z.boolean()),
   confirmedFrom: optional(LocalDateSchema),
   confirmedTo: optional(LocalDateSchema),
+  includeDeliveryRequirements: optional(z.boolean()),
   importBatchId: optional(z.string()),
   page: optional(z.number()),
   pageSize: optional(z.number()),

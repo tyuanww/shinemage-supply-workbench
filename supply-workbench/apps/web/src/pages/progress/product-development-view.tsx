@@ -107,35 +107,47 @@ function DevelopmentProjectWorkspace({ data, selected, open, navigation, hasFilt
   readonly reload: () => void;
 }) {
   const { project } = selected;
-  const { view, projectPath, write, clear, save, selectedRow } = navigation;
+  const { view, write, clear, selectedRow } = navigation;
   return <>
-    <Card size="small" className="development-project-banner">
-      <div className="development-project-banner-navigation">
-        <ProjectBack to={projectPath(null)} />
-        {project.canManage ? <Flex wrap gap={space[1]}>
-          <DevelopmentEditModal key={`progress:${project.id}:${project.progressVersion ?? 0}`} title="编辑项目进度" onSaved={() => save({ projectId: project.id })}>
-            {(saved) => <DevelopmentProjectProgressForm project={project} saved={saved} />}
-          </DevelopmentEditModal>
-          <DevelopmentEditModal key={project.id} title="新增开发节点" onSaved={(nodeId) => save({ projectId: project.id, nodeId })}>
-            {(saved) => <NodeForm project={project} users={data.users} businessDate={data.businessDate} saved={saved} />}
-          </DevelopmentEditModal>
-        </Flex> : null}
-      </div>
-      <div className="development-project-banner-identity">
-        <span className="planning-heading-icon" aria-hidden="true"><ProjectOutlined /></span>
-        <div>
-          <Typography.Title level={2}>{project.title}</Typography.Title>
-          <Typography.Text type="secondary">{storeLabels[project.store]} · 项目负责人 {project.productLeadName ?? '待核对'}</Typography.Text>
-        </div>
-      </div>
-    </Card>
-    <DevelopmentProjectProgressCard project={project} today={data.businessDate} />
-    <Card size="small" className="development-project-nodes" title="开发节点" extra={<ViewSwitch aria-label="项目节点视图" options={projectViews} value={view}
-          onChange={(value) => write('developmentView', value === 'board' ? null : value)} />}>
-      {hasFilters ? <Button type="link" onClick={clear}>清除筛选</Button> : null}
-      <ProjectNodes {...{ selected, open, view, period, selectedRow, reload }} today={data.businessDate} />
-    </Card>
+    <ProjectBanner {...{ project, data, navigation }} />
+    <div className="development-project-layout">
+      <Card size="small" className="development-project-nodes" title="开发节点" extra={<ViewSwitch aria-label="项目节点视图" options={projectViews} value={view}
+            onChange={(value) => write('developmentView', value === 'board' ? null : value)} />}>
+        {hasFilters ? <Button type="link" onClick={clear}>清除筛选</Button> : null}
+        <ProjectNodes {...{ selected, open, view, period, selectedRow, reload }} today={data.businessDate} />
+      </Card>
+      <aside className="development-project-information" aria-label="项目状态与来源">
+        <DevelopmentProjectProgressCard project={project} today={data.businessDate} />
+      </aside>
+    </div>
   </>;
+}
+
+function ProjectBanner({ project, data, navigation: { projectPath, save } }: {
+  readonly project: DevelopmentProjectView['project'];
+  readonly data: Pick<ProductDevelopment, 'users' | 'businessDate'>;
+  readonly navigation: Pick<ReturnType<typeof developmentNavigation>, 'projectPath' | 'save'>;
+}) {
+  return <Card size="small" className="development-project-banner">
+    <div className="development-project-banner-navigation">
+      <ProjectBack to={projectPath(null)} />
+      {project.canManage ? <Flex wrap gap={space[1]}>
+        <DevelopmentEditModal key={`progress:${project.id}:${project.progressVersion ?? 0}`} title="编辑项目进度" onSaved={() => save({ projectId: project.id })}>
+          {(saved) => <DevelopmentProjectProgressForm project={project} saved={saved} />}
+        </DevelopmentEditModal>
+        <DevelopmentEditModal key={project.id} title="新增开发节点" onSaved={(nodeId) => save({ projectId: project.id, nodeId })}>
+          {(saved) => <NodeForm project={project} users={data.users} businessDate={data.businessDate} saved={saved} />}
+        </DevelopmentEditModal>
+      </Flex> : null}
+    </div>
+    <div className="development-project-banner-identity">
+      <span className="planning-heading-icon" aria-hidden="true"><ProjectOutlined /></span>
+      <div>
+        <Typography.Title level={2}>{project.title}</Typography.Title>
+        <Typography.Text type="secondary">{storeLabels[project.store]} · 项目负责人 {project.productLeadName ?? '待核对'}</Typography.Text>
+      </div>
+    </div>
+  </Card>;
 }
 
 function ProjectNodes({ selected, view, open, period, today, selectedRow, reload }: {
@@ -184,16 +196,17 @@ function MissingProject({ isRefreshing, back }: { readonly isRefreshing: boolean
 
 function useDevelopmentProjectFocus(selected: string | undefined) {
   const { state } = useLocation();
-  const returnOrigin = typeof state === 'object' && state !== null && state.developmentProjectOrigin === 'follow-up' ? 'follow-up' : 'list';
-  const previous = useRef(selected);
+  const origin = state?.developmentProjectOrigin;
+  const returnOrigin = origin === 'card' || origin === 'follow-up' ? origin : 'list';
+  const previous = useRef({ selected, origin: returnOrigin });
   const overview = useRef<HTMLDivElement>(null);
   const project = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const before = previous.current;
-    previous.current = selected;
-    if (before === selected) return;
-    const target = selected === undefined && before !== undefined
-      ? document.getElementById(developmentProjectLinkId(before, returnOrigin)) ?? overview.current
+    if (before.selected === selected) return;
+    previous.current = { selected, origin: returnOrigin };
+    const target = selected === undefined && before.selected !== undefined
+      ? document.getElementById(developmentProjectLinkId(before.selected, before.origin)) ?? overview.current
       : project.current;
     target?.focus();
   }, [returnOrigin, selected]);

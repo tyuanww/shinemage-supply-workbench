@@ -20,7 +20,12 @@ export function pagesFor(input: { readonly total: number; readonly pageSize: num
   return Array.from({ length: count }, (_unused, index) => index + 1);
 }
 
-type ProgressLinesScope = { readonly store: ProcurementStore; readonly isMine: boolean; readonly signal?: AbortSignal };
+type ProgressLinesScope = {
+  readonly store: ProcurementStore;
+  readonly isMine: boolean;
+  readonly includeDeliveryRequirements?: boolean;
+  readonly signal?: AbortSignal;
+};
 
 export async function loadProgressLines(scope: ProgressLinesScope): Promise<readonly OrderLineRow[]> {
   const first = await readLinePage(1, scope);
@@ -29,9 +34,10 @@ export async function loadProgressLines(scope: ProgressLinesScope): Promise<read
   return [...first.items, ...rest.flatMap((listed) => listed.items)];
 }
 
-function readLinePage(page: number, { store, isMine, signal }: ProgressLinesScope) {
+function readLinePage(page: number, { store, isMine, includeDeliveryRequirements, signal }: ProgressLinesScope) {
   const params = new URLSearchParams({ lane: 'finished', store, page: String(page), pageSize: String(PROGRESS_PAGE_SIZE) });
   if (isMine) params.set('buyer', 'me');
+  if (includeDeliveryRequirements === true) params.set('includeDeliveryRequirements', 'true');
   return read({ name: 'lines', query: params.toString(), ...(signal === undefined ? {} : { signal }) });
 }
 
@@ -39,7 +45,7 @@ export async function loadProgress(
   input: { readonly store: ProcurementStore; readonly isMine: boolean; readonly current: number; readonly latest: () => number; readonly setData: (data: ProgressData) => void; readonly setNotes: (notes: Readonly<Record<string, string>>) => void; readonly setError: (message: string) => void },
 ) { const { current, latest, setData, setNotes, setError } = input;
   try {
-    const [lines, today] = await Promise.all([loadProgressLines(input), read({ name: 'today', scope: 'all' })]);
+    const [lines, today] = await Promise.all([loadProgressLines({ ...input, includeDeliveryRequirements: true }), read({ name: 'today', scope: 'all' })]);
     if (current !== latest()) return;
     const actions = await progressActionSource(today);
     if (current !== latest()) return;

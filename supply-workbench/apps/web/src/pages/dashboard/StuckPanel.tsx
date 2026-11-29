@@ -1,5 +1,7 @@
-import { Button, Collapse, Empty, Flex, Table, Tag, Typography, type TableColumnType } from 'antd';
-import { useRef, type ReactNode, type Ref } from 'react';
+import { Table, type TableColumnType } from 'antd';
+import { ArrowUpRight } from 'lucide-react';
+import { useLayoutEffect, useRef, type ReactNode, type Ref } from 'react';
+import { useNavigationType } from 'react-router';
 import type { StuckDashboard } from '@sw/contracts';
 import { batchStatusLabel } from '@sw/domain';
 import { formatQuantity, formatTableDate } from '../../shared/ui/format.js';
@@ -8,38 +10,33 @@ import {
   STUCK_BUCKETS,
   stuckView,
   type DashboardPatch,
-  type StuckBucket,
   type DashboardQuery,
   type StuckFilters,
   type StuckTableRow,
   type StuckView,
 } from '../../features/performance/index.js';
-import {
-  dwellColor,
-  fontSize,
-  rowComfort,
-  space,
-  text,
-  topBar,
-} from '../../theme/tokens.js';
+import { topBar } from '../../theme/tokens.js';
 import { useShellViewport } from '../../features/shell/index.js';
-import { MetricStrip, StackedBarChart, type MetricItem } from '../../shared/ui/analytics.js';
-import { surfaceStyle } from '../../shared/ui/page.js';
 import { StuckSelection, stuckTriggerId, useStuckSelection } from './StuckSelection.js';
 import { mobileStuckColumns } from './stuck-mobile.js';
 import { CAUSE_LABEL, CauseFilter, SourceLinks } from './cause-filter.js';
+import { CoordinationSummary, type CoordinationOverview } from './CoordinationSummary.js';
+import { PriorityMetrics } from './PriorityMetrics.js';
+import './stuck-panel.css';
 
+type StuckScope = StuckFilters & { readonly supplierPartyId?: string | null };
 type SearchHandler = (patch: DashboardPatch) => void;
 type TextKey = 'stageLabel' | 'name' | 'waiting' | 'owner';
 
-const CLEAR_FILTERS: StuckFilters = { stage: null, bucket: null, cause: null, card: null };
+const CLEAR_BATCH_FILTERS: StuckFilters = { stage: null, bucket: null, cause: null, card: null };
+const CLEAR_FILTERS: StuckScope = { ...CLEAR_BATCH_FILTERS, supplierPartyId: null };
 
-const CARDS = [
-  { key: 'overdue', label: '逾期', tone: 'danger', filters: { ...CLEAR_FILTERS, card: 'overdue' } },
-  { key: 'awaitingDate', label: '待确认日期', tone: 'warning', filters: { ...CLEAR_FILTERS, stage: 'awaiting_date' } },
-  { key: 'openBatches', label: '开放批次', tone: 'neutral', filters: CLEAR_FILTERS },
-  { key: 'shippedNotReceived', label: '已发待收', tone: 'info', filters: { ...CLEAR_FILTERS, stage: 'shipped' } },
-] satisfies readonly { key: keyof StuckDashboard['kpis']; label: string; tone: MetricItem['tone']; filters: StuckFilters }[];
+const BATCH_FILTERS = [
+  { key: 'openBatches', label: '全部开放批次', filters: CLEAR_BATCH_FILTERS },
+  { key: 'awaitingDate', label: '待确认日期', filters: { ...CLEAR_BATCH_FILTERS, stage: 'awaiting_date' } },
+  { key: 'shippedNotReceived', label: '已发待收', filters: { ...CLEAR_BATCH_FILTERS, stage: 'shipped' } },
+  { key: 'overdue', label: '逾期', filters: { ...CLEAR_BATCH_FILTERS, card: 'overdue' } },
+] as const;
 
 export function StuckPanel(props: {
   readonly data: StuckDashboard;
@@ -47,130 +44,150 @@ export function StuckPanel(props: {
   readonly isUpdating: boolean;
   readonly onSearch: SearchHandler;
   readonly now: Date;
+  readonly overview: CoordinationOverview | undefined;
 }) {
-  const { data, query, onSearch, isUpdating } = props;
+  const { data, query, onSearch, isUpdating, overview } = props;
   const isPhone = useShellViewport().band === 'phone';
-  const listRef = useRef<HTMLElement>(null);
+  const listRef = useStuckListFocus(query.supplierPartyId);
+  const supplierName = selectedSupplierName(query.supplierPartyId, overview);
   const { batchId, select } = useStuckSelection({ list: listRef, requestedPage: query.page, displayedPage: isUpdating ? undefined : data.page });
   const stuck = stuckView({ items: data.items, distribution: data.distribution, stage: query.stage, bucket: query.bucket });
   const filterList = (patch: DashboardPatch) => {
     onSearch(patch);
     listRef.current?.focus();
   };
-  const filters = <Flex vertical gap={space[3]}>
-    <CauseFilter counts={data.causeCounts} cause={query.cause} onSearch={filterList} />
-    <CardRow kpis={data.kpis} filters={query} onSearch={filterList} />
-  </Flex>;
   const selection = <StuckSelection batchId={batchId} data={data} rows={stuck.rows} now={props.now}
     isUpdating={isUpdating || (batchId !== null && data.page !== query.page)} listRef={listRef} onClose={() => select(null)} />;
   return (
-    <Flex vertical gap={space[3]}>
-      {isPhone ? <Collapse size="small" styles={{ header: { minBlockSize: rowComfort } }}
-        items={[{ key: 'filters', label: '卡点指标与原因筛选', children: filters }]} /> : filters}
-      <StuckList ref={listRef} data={data} query={query} rows={stuck.rows} isUpdating={isUpdating} now={props.now} isPhone={isPhone}
-        selection={selection} onSearch={onSearch} onClear={() => filterList(CLEAR_FILTERS)}
-        onOpen={(batch) => select(batch.batchId, data.page === query.page ? undefined : data.page)} />
-      <DwellChart dwell={stuck.dwell} onSearch={filterList} />
+    <div className="stuck-board">
+      {overview === undefined ? null : <PriorityMetrics data={data} schedule={overview.schedule} query={query} onSearch={filterList} />}
+      <div className="stuck-board__results" data-has-overview={overview !== undefined}>
+        <StuckList ref={listRef} data={data} query={query} rows={stuck.rows} isUpdating={isUpdating} now={props.now} isPhone={isPhone}
+          supplierName={supplierName} selection={selection} onSearch={onSearch} onClear={() => filterList(CLEAR_FILTERS)}
+          showOverdueFilter={overview === undefined}
+          onOpen={(batch) => select(batch.batchId, data.page === query.page ? undefined : data.page)} />
+        <div className="stuck-board__rail">
+          {overview === undefined ? null : <CoordinationSummary overview={overview} query={query} asOf={data.asOf} />}
+          <DwellTable dwell={stuck.dwell} onSearch={filterList} />
+        </div>
+      </div>
       <SourceLinks key={data.asOf} asOf={data.asOf} />
-    </Flex>
-  );
-}
-
-function StuckList({ ref, data, query, rows, isUpdating, now, isPhone, selection, onSearch, onClear, onOpen }: {
-  readonly ref: Ref<HTMLElement>;
-  readonly data: StuckDashboard;
-  readonly query: StuckFilters;
-  readonly rows: readonly StuckTableRow[];
-  readonly isUpdating: boolean;
-  readonly now: Date;
-  readonly isPhone: boolean;
-  readonly selection: ReactNode;
-  readonly onSearch: SearchHandler;
-  readonly onClear: () => void;
-  readonly onOpen: (row: StuckTableRow) => void;
-}) {
-  return <section ref={ref} aria-label="卡点明细" tabIndex={-1} style={{ ...surfaceStyle(), scrollMarginBlockStart: topBar + space[2] }}>
-    <Flex vertical gap={space[1]}>
-      <Flex vertical gap={space[1]} style={{ padding: `${space[2]}px ${space[2]}px 0` }}>
-        <Typography.Title level={2} style={{ margin: 0 }}>
-          卡点清单{isUpdating ? '' : `（${formatQuantity(data.total)} 批）`}
-        </Typography.Title>
-        <StuckFilter filters={query} onClear={onClear} />
-      </Flex>
-      {selection}
-      {data.total === 0 && !isUpdating ? <Empty description="当前筛选没有卡点" /> : (
-        <StuckTable rows={isUpdating ? [] : rows} page={data.page} pageSize={data.pageSize}
-          total={data.total} isUpdating={isUpdating} now={now} onSearch={onSearch} isPhone={isPhone} onOpen={onOpen} />
-      )}
-    </Flex>
-  </section>;
-}
-
-function CardRow(props: {
-  readonly kpis: StuckDashboard['kpis'];
-  readonly filters: StuckFilters;
-  readonly onSearch: SearchHandler;
-}) {
-  return <MetricStrip ariaLabel="卡点批次指标" items={CARDS.map(({ key, label, tone, filters }) => ({
-    key, label, tone, value: props.kpis[key],
-    action: { isActive: sameFilters(filters, props.filters), select: () => props.onSearch({ ...filters, page: 1 }) },
-  }))} />;
-}
-
-function sameFilters(left: StuckFilters, right: StuckFilters): boolean {
-  return left.stage === right.stage && left.bucket === right.bucket && left.cause === right.cause && left.card === right.card;
-}
-
-function DwellChart(props: {
-  readonly dwell: StuckView['dwell'];
-  readonly onSearch: SearchHandler;
-}) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: space[2] }}>
-      <Typography.Title level={2} style={{ margin: 0 }}>
-        各阶段卡了几天
-      </Typography.Title>
-      <Typography.Text style={{ color: text.tertiary, fontSize: fontSize.meta }}>每条横条表示该阶段内部的批次占比。选择天数档可筛选卡点清单。</Typography.Text>
-      <StackedBarChart
-        ariaLabel="各批次阶段停留天数分布"
-        scale="composition"
-        showValues
-        rows={props.dwell.map((row) => ({
-          key: row.stage,
-          label: row.label,
-          segments: row.blocks.map((block) => ({
-            key: block.bucket,
-            label: `${block.bucket} 天`,
-            value: block.count,
-            fill: dwellColor[block.bucket],
-            isActive: block.isActive,
-          })),
-          onSelect: (bucket) => { const selected = bucketOf(bucket); if (selected !== undefined) props.onSearch({ ...CLEAR_FILTERS, stage: row.stage, bucket: selected, page: 1 }); },
-        }))}
-      />
     </div>
   );
 }
 
-function bucketOf(value: string): StuckBucket | undefined {
-  return STUCK_BUCKETS.find((bucket) => bucket === value);
+function useStuckListFocus(supplierPartyId: DashboardQuery['supplierPartyId']) {
+  const listRef = useRef<HTMLElement>(null);
+  const previousSupplier = useRef<DashboardQuery['supplierPartyId']>(undefined);
+  const navigation = useNavigationType();
+  useLayoutEffect(() => {
+    if (supplierPartyId === previousSupplier.current) return;
+    previousSupplier.current = supplierPartyId;
+    const list = listRef.current;
+    if (navigation === 'POP') {
+      if (list === document.activeElement) list?.blur();
+    } else if (supplierPartyId !== undefined) list?.focus();
+  }, [supplierPartyId, navigation]);
+  return listRef;
 }
 
-function StuckFilter(props: { readonly filters: StuckFilters; readonly onClear: () => void }) {
-  if (sameFilters(props.filters, CLEAR_FILTERS)) return null;
+function selectedSupplierName(id: DashboardQuery['supplierPartyId'], overview: CoordinationOverview | undefined): string | null {
+  return overview?.suppliers.state.loaded?.suppliers.find(({ partyId }) => partyId === id)?.displayName ?? null;
+}
+
+function StuckList({ ref, data, query, rows, isUpdating, now, isPhone, supplierName, selection, onSearch, onClear, onOpen, showOverdueFilter }: {
+  readonly ref: Ref<HTMLElement>;
+  readonly data: StuckDashboard;
+  readonly query: StuckScope;
+  readonly rows: readonly StuckTableRow[];
+  readonly isUpdating: boolean;
+  readonly now: Date;
+  readonly isPhone: boolean;
+  readonly supplierName: string | null;
+  readonly selection: ReactNode;
+  readonly showOverdueFilter: boolean;
+  readonly onSearch: SearchHandler;
+  readonly onClear: () => void;
+  readonly onOpen: (row: StuckTableRow) => void;
+}) {
+  return <section ref={ref} aria-label="卡点明细" tabIndex={-1} className="stuck-surface stuck-list" style={{ scrollMarginBlockStart: topBar + 12 }}>
+    <header className="stuck-list__header">
+      <div>
+        <h2>卡点清单{isUpdating ? '' : `（${formatQuantity(data.total)} 批）`}</h2>
+        <p>快照日期 <time dateTime={data.asOf}>{data.asOf}</time></p>
+      </div>
+      <CauseFilter counts={data.causeCounts} cause={query.cause} onSearch={onSearch} isSupplierScoped={query.supplierPartyId != null} />
+    </header>
+    <div aria-busy={isUpdating}>
+      <BatchFilters kpis={data.kpis} filters={query} onSearch={onSearch} showOverdue={showOverdueFilter} />
+      <StuckFilter filters={query} supplierName={supplierName} onClear={onClear} />
+      {selection}
+      {data.total === 0 && !isUpdating ? <p className="stuck-list__empty">当前筛选没有卡点</p> : (
+        <StuckTable rows={rows} page={data.page} pageSize={data.pageSize} asOf={data.asOf}
+          total={data.total} isUpdating={isUpdating} now={now} onSearch={onSearch} isPhone={isPhone} onOpen={onOpen} />
+      )}
+    </div>
+  </section>;
+}
+
+function BatchFilters(props: {
+  readonly kpis: StuckDashboard['kpis'];
+  readonly filters: StuckScope;
+  readonly onSearch: SearchHandler;
+  readonly showOverdue: boolean;
+}) {
+  const options = BATCH_FILTERS.filter(({ key }) => props.showOverdue || key !== 'overdue');
+  return <div role="group" aria-label="卡点批次筛选" className="stuck-batch-filters">
+    {options.map(({ key, label, filters }) => <button key={key} type="button"
+      aria-pressed={sameBatchFilters(filters, props.filters)} onClick={() => props.onSearch({ ...filters, page: 1 })}>
+      {label}{key === 'openBatches' ? null : <span>{formatQuantity(props.kpis[key])} 批</span>}
+    </button>)}
+  </div>;
+}
+
+function sameBatchFilters(left: StuckFilters, right: StuckFilters): boolean {
+  return left.stage === right.stage && left.bucket === right.bucket && left.cause === right.cause && left.card === right.card;
+}
+
+function DwellTable(props: {
+  readonly dwell: StuckView['dwell'];
+  readonly onSearch: SearchHandler;
+}) {
   return (
-    <Flex align="center" wrap gap={space[1]}>
-      <Tag>当前筛选 {filterText(props.filters)}</Tag>
-      <Button type="link" onClick={props.onClear}>显示全部</Button>
-    </Flex>
+    <section className="stuck-surface stuck-dwell" aria-labelledby="stuck-dwell-heading">
+      <h2 id="stuck-dwell-heading">阶段停留</h2>
+      <p>选择批次数筛选清单</p>
+      <table aria-label="各批次阶段停留天数分布">
+        <thead><tr><th scope="col">阶段</th>{STUCK_BUCKETS.map((bucket) => <th key={bucket} scope="col">{bucket} 天</th>)}</tr></thead>
+        <tbody>{props.dwell.map((row) => <tr key={row.stage}>
+          <th scope="row">{row.label}</th>
+          {row.blocks.map(({ bucket, count, isActive }) => <td key={bucket}>
+            {count === 0 ? <span className="stuck-dwell__zero">0</span> : <button type="button" aria-pressed={isActive}
+              aria-label={`${row.label} ${bucket} 天 ${formatQuantity(count)} 批`}
+              onClick={() => props.onSearch({ ...CLEAR_BATCH_FILTERS, stage: row.stage, bucket, page: 1 })}>{formatQuantity(count)}</button>}
+          </td>)}
+        </tr>)}</tbody>
+      </table>
+    </section>
   );
 }
 
-function filterText(input: StuckFilters): string {
+function StuckFilter(props: { readonly filters: StuckScope; readonly supplierName: string | null; readonly onClear: () => void }) {
+  if (props.filters.supplierPartyId == null && sameBatchFilters(props.filters, CLEAR_BATCH_FILTERS)) return null;
+  return (
+    <div className="stuck-list__filter">
+      <span className="stuck-badge">当前筛选 {filterText(props.filters, props.supplierName)}</span>
+      <button className="stuck-link" type="button" onClick={props.onClear}>显示全部</button>
+    </div>
+  );
+}
+
+function filterText(input: StuckScope, supplierName: string | null): string {
   const stage = input.stage === null ? '' : batchStatusLabel(input.stage);
   const bucket = input.bucket === null ? '' : `${input.bucket} 天`;
   const cause = input.cause === null ? '' : CAUSE_LABEL[input.cause];
-  return [input.card === 'overdue' ? '逾期' : '', stage, bucket, cause].filter((part) => part !== '').join(' · ');
+  const supplier = input.supplierPartyId == null ? '' : `供应商 ${supplierName ?? '已选主体'}`;
+  return [input.card === 'overdue' ? '逾期' : '', supplier, stage, bucket, cause].filter((part) => part !== '').join(' · ');
 }
 
 function StuckTable(props: {
@@ -179,6 +196,7 @@ function StuckTable(props: {
   readonly pageSize: number;
   readonly total: number;
   readonly isUpdating: boolean;
+  readonly asOf: string;
   readonly isPhone: boolean;
   readonly now: Date;
   readonly onSearch: SearchHandler;
@@ -188,7 +206,7 @@ function StuckTable(props: {
   return (
     <Table<StuckTableRow>
       size="small"
-      loading={props.isUpdating}
+      loading={{ spinning: props.isUpdating, delay: 200 }}
       pagination={{
         current: props.page,
         pageSize: props.pageSize,
@@ -199,7 +217,7 @@ function StuckTable(props: {
         onChange: (page) => props.onSearch({ page }),
       }}
       rowKey="batchId"
-      columns={stuckColumns({ now: props.now, isPhone, onOpen: props.onOpen })}
+      columns={stuckColumns({ now: props.now, asOf: props.asOf, isPhone, isUpdating: props.isUpdating, onOpen: props.onOpen })}
       dataSource={[...props.rows]}
       {...(isPhone ? {} : { scroll: { x: 'max-content' as const }, sticky: { offsetHeader: topBar } })}
     />
@@ -207,22 +225,24 @@ function StuckTable(props: {
 }
 
 function stuckColumns(input: {
-  readonly now: Date; readonly isPhone: boolean; readonly onOpen: (row: StuckTableRow) => void;
+  readonly now: Date; readonly asOf: string; readonly isPhone: boolean; readonly isUpdating: boolean;
+  readonly onOpen: (row: StuckTableRow) => void;
 }): TableColumnType<StuckTableRow>[] {
   const openBatch = (row: StuckTableRow) => {
     const batch = row.batchSeq === undefined ? '' : `第 ${row.batchSeq} 批`;
     const label = ['查看卡点明细', row.po === EM_DASH ? row.name : row.po, batch].filter(Boolean).join(' ');
     return (
-      <Button id={stuckTriggerId(row.batchId)} type="link" size="small" aria-label={label} aria-haspopup="dialog"
-        style={{ maxWidth: '100%', paddingInline: 0, height: 'auto', minHeight: input.isPhone ? 44 : 24, alignItems: 'start',
-          justifyContent: 'center', textAlign: 'start', whiteSpace: 'normal', flexDirection: input.isPhone ? 'column' : 'row', gap: input.isPhone ? 0 : space[0] }}
+      <button id={stuckTriggerId(row.batchId)} className="stuck-link stuck-list__batch" type="button" aria-label={label} aria-haspopup="dialog"
+        disabled={input.isUpdating}
         onClick={() => input.onOpen(row)}>
-        <Typography.Text style={{ color: 'inherit', maxWidth: '100%', overflowWrap: 'anywhere' }}>{row.po === EM_DASH ? '查看' : row.po}</Typography.Text>
-        {batch === '' ? null : <Typography.Text type="secondary" style={{ flexShrink: 0 }}>{batch}</Typography.Text>}
-      </Button>
+        <span>{row.po === EM_DASH ? '查看' : row.po}</span>
+        {batch === '' ? null : <small>{batch}</small>}
+        <ArrowUpRight aria-hidden="true" size={12} />
+      </button>
     );
   };
-  if (input.isPhone) return mobileStuckColumns({ now: input.now, openBatch });
+  const renderConfirmed = (value: string) => <ConfirmedDate value={value} now={input.now} asOf={input.asOf} />;
+  if (input.isPhone) return mobileStuckColumns({ openBatch, renderConfirmed });
   return [
     textColumn('阶段', 'stageLabel'),
     {
@@ -240,9 +260,7 @@ function stuckColumns(input: {
     {
       title: '确认到货',
       dataIndex: 'confirmed',
-      render: (value: string) => (
-        <DashText value={value === EM_DASH ? value : formatTableDate({ iso: value, now: input.now })} />
-      ),
+      render: renderConfirmed,
     },
   ];
 }
@@ -253,8 +271,13 @@ function textColumn(title: string, dataIndex: TextKey): TableColumnType<StuckTab
 
 function DashText(props: { readonly value: string }) {
   return (
-    <span style={{ color: props.value === EM_DASH ? text.tertiary : text.primary }}>
-      {props.value}
-    </span>
+    <span className={props.value === EM_DASH ? 'stuck-muted' : undefined}>{props.value}</span>
   );
+}
+
+function ConfirmedDate({ value, now, asOf }: { readonly value: string; readonly now: Date; readonly asOf: string }) {
+  if (value === EM_DASH) return <DashText value={value} />;
+  return <span className={value < asOf ? 'stuck-overdue' : undefined}>
+    <time dateTime={value}>{formatTableDate({ iso: value, now })}</time>{value < asOf ? ' · 逾期' : null}
+  </span>;
 }

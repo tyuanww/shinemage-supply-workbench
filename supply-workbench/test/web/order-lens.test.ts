@@ -2,15 +2,26 @@ import { describe, expect, it } from 'vitest';
 import { localDate } from '../../packages/domain/src/index.js';
 import { readDesk } from '../../apps/web/src/features/follow-up/index.js';
 import {
-  dailyDeliveryParams, deliveryBackAddress, deliveryBuyerOf, deliveryStoreOf, homeDeliveryRiskAddress, homeDeliveryRiskOf, orderLensOf, switchOrderLens,
+  dailyDeliveryParams, deliveryBackAddress, deliveryBuyerOf, deliveryStoreOf, homeDeliveryRiskAddress, homeDeliveryRiskOf, legacyProgressDeliveryAddress, orderLensOf, switchOrderLens,
 } from '../../apps/web/src/features/follow-up/line-list/order-lens-query.js';
 import { deliveryRiskReasons } from '../../apps/web/src/features/follow-up/line-list/delivery-risk.js';
 import { followUpAddress, followUpParams } from '../../apps/web/src/features/follow-up/line-list/follow-up-address.js';
 import { followUpFeishuReturn } from '../../apps/web/src/features/follow-up/line-list/follow-up-login.js';
 import { arrivalEvidenceLink, readLineDetailBack } from '../../apps/web/src/pages/lines/detail/desk-navigation.js';
+import { readLineDeskBackId } from '../../apps/web/src/pages/lines/list/desk-return-focus.js';
 import { clearFiltersAddress, saveAddress, viewAddress } from '../../apps/web/src/pages/lines/list/view-bar.js';
 
 describe('跟进中心订单查法', () => {
+  it('迁移当前进度的筛选、分页和行上下文，含重复的展开行', () => {
+    const legacy = new URLSearchParams('view=current&store=dafuyan&scope=mine&oa=OA%2B01&drill=stage%3Ano_batch&stay=8-14&page=2&pageSize=100&openLine=a%3A1&openLine=b%3A2&focusLine=b%3A2&lens=risk&importBatchId=stale');
+    const delivery = new URL(legacyProgressDeliveryAddress(legacy), 'https://workbench.invalid');
+    expect(delivery.pathname).toBe('/lines');
+    expect(orderLensOf(delivery.searchParams)).toBe('delivery');
+    expect(deliveryBuyerOf(delivery.searchParams)).toBe('mine');
+    expect(delivery.searchParams.toString()).toBe('store=dafuyan&scope=mine&oa=OA%2B01&drill=stage%3Ano_batch&stay=8-14&page=2&pageSize=100&openLine=a%3A1&openLine=b%3A2&focusLine=b%3A2&lens=delivery');
+    expect(legacyProgressDeliveryAddress(new URLSearchParams('store=unknown&scope=unknown'))).toBe('/lines?lens=delivery');
+  });
+
   it('分别恢复查单和店铺筛选，查单照常用显式线别及页码', () => {
     const initial = new URLSearchParams({ lane: 'finished', q: 'PO20261117009103', store: 'dafuyan', page: '2', view: 'saved' });
     const delivery = switchOrderLens(initial, 'delivery');
@@ -85,6 +96,19 @@ describe('跟进中心订单查法', () => {
     const back = readLineDetailBack({ lineId: 'manual', params: new URLSearchParams(),
       state: { lineDeskSearch: search }, canReadDashboard: false, canReadImports: true });
     expect(back).toEqual({ to: '/lines?' + new URLSearchParams(search), label: '返回跟进中心', state: { lineDeskFocus: 'manual' } });
+  });
+
+  it('浏览器后退只恢复当前历史项直接打开的订单行', () => {
+    const landed = { key: 'query-a', index: 3 };
+    const detail = { pathname: '/lines/manual', index: 4,
+      state: { lineDeskEntryKey: 'query-a', lineDeskOriginId: 'manual' } };
+    expect(readLineDeskBackId({ ...landed, departure: detail })).toBe('manual');
+    expect(readLineDeskBackId({ ...landed, departure: { ...detail, index: 2 } })).toBeNull();
+    expect(readLineDeskBackId({ ...landed, departure: { ...detail, index: 5 } })).toBeNull();
+    expect(readLineDeskBackId({ ...landed, key: 'query-b', departure: detail })).toBeNull();
+    expect(readLineDeskBackId({ ...landed, departure: { ...detail, pathname: '/products/manual' } })).toBeNull();
+    expect(readLineDeskBackId({ ...landed, departure: { ...detail, state: { lineDeskOriginId: 'manual' } } })).toBeNull();
+    expect(readLineDeskBackId({ ...landed, departure: undefined })).toBeNull();
   });
 
   it('明确的物料线、无效店铺及负责人筛选需要重新选择范围', () => {

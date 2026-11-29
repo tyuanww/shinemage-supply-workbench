@@ -3,6 +3,7 @@ import type { ProductDevelopment, ProductDevelopmentNode } from '../../packages/
 import { entityId, localDate, orderLineId } from '../../packages/domain/src/index.js';
 import { emptyScheduleFilters, scheduleWindow } from '../../apps/web/src/features/progress/index.js';
 import type { WorkItem } from '../../apps/web/src/features/today/index.js';
+import { planningKindResults, readPlanningKind } from '../../apps/web/src/pages/progress/planning-kind-filter.js';
 import { planningGroups } from '../../apps/web/src/pages/progress/planning-rows.js';
 import { lineDetailBack, orderScheduleAddress } from '../../apps/web/src/pages/lines/detail/desk-navigation.js';
 
@@ -62,6 +63,16 @@ it('用正式 OA 关联组织同一结果，查询匹配关联的节点、任务
   ]);
 });
 
+it('按事项类型筛选时保留原分组，同一条记录在两个分组只计一次', () => {
+  const groups = projectRows({ items: [{ ...task('gate', order), kind: 'milestone' }, task('prepare', unrelatedOrder)] });
+  const extra = groups.flatMap(({ rows }) => rows.filter(({ source }) => source.kind === 'batch'));
+  const overlapping = [...groups, { key: 'risk', title: '风险批次', meta: '', rows: extra }];
+  const { visible, counts } = planningKindResults(overlapping, 'batch');
+  expect(visible.map(({ rows }) => rows.map(({ id }) => id))).toEqual([['batch:batch-1'], ['batch:batch-1']]);
+  expect(counts).toEqual({ all: 4, batch: 1, development: 1, follow_up: 0, milestone: 1, task: 1 });
+  expect(planningKindResults(overlapping, readPlanningKind('旧链接')).visible).toEqual(overlapping);
+});
+
 it('项目要求、采购确认和已核实实收使用各自日期，不把报发日期或汇总数量画成实际收货点', () => {
   const groups = projectRows();
   expect(groups[0]?.rows.find((row) => row.source.kind === 'development')?.points).toEqual([{ kind: 'requirement', date: tuesday }]);
@@ -85,7 +96,7 @@ it('从正式订单行恢复新品入口和排期查询', () => {
 
 it('订单详情区分旧排期和当前进度返回，并保留重新打开排期时的筛选', () => {
   const legacy = (progress: string) => lineDetailBack({ progress, state: null, lineId: 'line-1' });
-  expect(legacy('store=dafuyan&scope=mine')).toEqual({ to: '/progress/current?store=dafuyan&scope=mine', label: '返回当前进度' });
+  expect(legacy('store=dafuyan&scope=mine')).toEqual({ to: '/lines?store=dafuyan&scope=mine&lens=delivery', label: '返回按店铺交付' });
   expect(legacy('view=schedule&scheduleLine=line-1&from=2026-11-09')?.to).toBe('/progress/schedule?view=schedule&scheduleLine=line-1&from=2026-11-09');
   const params = new URLSearchParams({
     backToSchedule: 'planEntry=development&planScope=development&scale=month&from=2026-11-09&planSearch=原筛选&developmentNode=old-node',

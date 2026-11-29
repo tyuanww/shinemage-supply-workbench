@@ -1,42 +1,52 @@
-import { Alert, Button, Drawer, Skeleton, Table, type TableColumnType } from 'antd';
+import { Alert, Button, Drawer, Skeleton, Table } from 'antd';
 import type { BuyerDrillView } from '@sw/contracts';
+import type { LocalDate } from '@sw/domain';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
-import { loadBuyerDrill, type BuyerDrillSelection } from '../../features/performance/index.js';
-import { apiErrorMessage } from '../../shared/api/client.js';
+import { createPath, Link, useLocation } from 'react-router';
+import { EM_DASH, loadBuyerDrill, PERFORMANCE_DETAIL_PAGE_PARAM, PERFORMANCE_LANE_LABEL, type BuyerDrillSelection } from '../../features/performance/index.js';
+import { failureText, readFailureOf } from '../../shared/api/reads.js';
+import { useDetailFocusLinks, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
 import { drawerWide } from '../../theme/tokens.js';
+import { usePerformancePagination } from './performance-pagination.js';
 
 type Load =
   | { readonly kind: 'loading' }
   | { readonly kind: 'error'; readonly message: string }
   | { readonly kind: 'ready'; readonly data: BuyerDrillView };
 
-const pagination = { pageSize: 15, hideOnSinglePage: true, showSizeChanger: false };
-const scroll = { x: 'max-content' };
+type OverdueBatch = Extract<BuyerDrillView, { kind: 'overdue' }>['items'][number];
+type UnassignedException = Extract<BuyerDrillView, { kind: 'unassigned-exceptions' }>['items'][number];
 
-export function BuyerDrillDrawer({ selection, isOpen, onClose, onHidden }: {
+export function BuyerDrillDrawer({ selection, today, onClose }: {
   readonly selection: BuyerDrillSelection;
-  readonly isOpen: boolean;
-  readonly onHidden: () => void;
+  readonly today: LocalDate;
   readonly onClose: () => void;
 }) {
   const [revision, setRevision] = useState(0);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
+  const [isShown, setShown] = useState(false);
+  useDetailReturnFocus(isShown && load.kind === 'ready', { allowContainerFocus: true });
+
   useEffect(() => {
-    if (!isOpen) return;
     const request = new AbortController();
-    void loadBuyerDrill({ selection, signal: request.signal })
-      .then((data) => { if (!request.signal.aborted) setLoad({ kind: 'ready', data }); })
-      .catch((error: unknown) => {
-        if (!request.signal.aborted) setLoad({ kind: 'error', message: apiErrorMessage(error) ?? '明细没有载入' });
-      });
+    void loadBuyerDrill({ selection, signal: request.signal }).then(
+      (data) => { if (!request.signal.aborted) setLoad({ kind: 'ready', data }); },
+      (error: unknown) => {
+        if (request.signal.aborted) return;
+        const failure = readFailureOf(error);
+        setLoad({ kind: 'error', message: failure === null ? '明细没有载入' : failureText(failure) });
+      },
+    );
     return () => request.abort();
-  }, [selection, isOpen, revision]);
+  }, [selection, revision]);
+
   const title = selection.kind === 'overdue' ? `${selection.buyerName} · 逾期批次` : '未归属开放异常';
+  const lane = selection.kind === 'overdue' ? selection.lane : 'all';
   return (
-    <Drawer title={title} size={`min(${drawerWide}px, 100vw)`} focusable={{ trap: true, focusTriggerAfterClose: true }} open={isOpen}
-      onClose={onClose} afterOpenChange={(visible) => { if (!visible) onHidden(); }}>
-      {load.kind === 'loading' ? <Skeleton active /> :
+    <Drawer open title={title} size={`min(${drawerWide}px, 100vw)`} focusable={{ trap: true, focusTriggerAfterClose: false }}
+      onClose={onClose} afterOpenChange={setShown}>
+      <p className="dashboard-performance-muted">{PERFORMANCE_LANE_LABEL[lane]} · 截至 {today}</p>
+      {load.kind === 'loading' ? <div role="status" aria-label="正在读取采购负荷明细"><Skeleton active /></div> :
         load.kind === 'error' ? <Alert type="error" showIcon title={load.message} action={<Button onClick={() => {
           setLoad({ kind: 'loading' });
           setRevision((value) => value + 1);
@@ -46,31 +56,37 @@ export function BuyerDrillDrawer({ selection, isOpen, onClose, onHidden }: {
   );
 }
 
-type DrillItem = BuyerDrillView['items'][number];
-
-const po: TableColumnType<DrillItem> = { title: '单号', render: (_value: unknown, row) => row.poRaw ?? '—' };
-const product: TableColumnType<DrillItem> = { title: '品名', render: (_value: unknown, row) => row.nameRaw ?? '—' };
-const followUp: TableColumnType<DrillItem> = {
-  title: '跟进',
-  render: (_value: unknown, row) => row.orderLineId === null ? '—' : <Link to={`/lines/${encodeURIComponent(row.orderLineId)}`}>打开订单行</Link>,
-};
-
 function DrillTable({ data }: { readonly data: BuyerDrillView }) {
-  const columns: readonly TableColumnType<DrillItem>[] = data.kind === 'overdue' ? [
-    { ...po, rowScope: 'row' }, product,
-    { title: '批次', dataIndex: 'id' },
-    { title: '确认到货日', render: (_value: unknown, row) => ('confirmedOn' in row ? row.confirmedOn : null) ?? '—' },
-    { title: '跟进', render: (_value, row) => row.orderLineId === null ? '—' :
-      <Link to={`/lines/${encodeURIComponent(row.orderLineId)}?focusBatch=${encodeURIComponent(row.id)}`}>打开订单行</Link> },
-  ] : [
-    po, product,
-    { title: '异常', render: (_value: unknown, row) => 'note' in row ? <span style={{ display: 'block', maxWidth: 260, overflowWrap: 'anywhere' }}>{row.note}</span> : '—' },
-    followUp,
-  ];
-  const unit = data.kind === 'overdue' ? '批' : '条';
-  return (
-    <Table<DrillItem> size="small" rowKey="id" title={() => `共 ${data.items.length} ${unit}`}
-      columns={[...columns]} dataSource={data.items} pagination={pagination} scroll={scroll}
-      locale={{ emptyText: data.kind === 'overdue' ? '当前没有逾期批次' : '当前没有未归属开放异常' }} />
-  );
+  const pagination = usePerformancePagination({ total: data.items.length, pageSize: 15, parameter: PERFORMANCE_DETAIL_PAGE_PARAM });
+  const isOverdue = data.kind === 'overdue';
+  return <>
+    <p className="dashboard-performance-muted">共 {data.items.length} {isOverdue ? '批' : '条'}</p>
+    <div role="region" aria-label={isOverdue ? '逾期批次清单' : '未归属开放异常清单'} tabIndex={0} className="dashboard-performance-scroll">
+      {isOverdue ? <Table<OverdueBatch> className="dashboard-performance-table" size="small" rowKey="id" dataSource={data.items}
+        pagination={pagination} locale={{ emptyText: '当前没有逾期批次' }} columns={[
+          { title: '采购单与批次', rowScope: 'row', render: (_, row) => <OrderCell lineId={row.orderLineId}
+            batchId={row.id} rowId={row.id} po={row.poRaw} name={row.nameRaw} /> },
+          { title: '确认到货日', dataIndex: 'confirmedOn', render: (date: LocalDate | null) => date ?? EM_DASH },
+        ]} /> : <Table<UnassignedException> className="dashboard-performance-table" size="small" rowKey="id" dataSource={data.items}
+        pagination={pagination} locale={{ emptyText: '当前没有未归属开放异常' }} columns={[
+          { title: '采购单与批次', rowScope: 'row', render: (_, row) => <OrderCell lineId={row.orderLineId}
+            batchId={row.batchId} rowId={row.id} po={row.poRaw} name={row.nameRaw} /> },
+          { title: '异常记录', dataIndex: 'note' },
+        ]} />}
+    </div>
+  </>;
+}
+
+function OrderCell({ lineId, batchId, rowId, po, name }: {
+  readonly lineId: string | null; readonly batchId: string | null; readonly rowId: string;
+  readonly po: string | null; readonly name: string | null;
+}) {
+  const sourcePath = createPath(useLocation());
+  const focusLink = useDetailFocusLinks();
+  const query = batchId === null ? '' : `?${new URLSearchParams({ focusBatch: batchId })}`;
+  return <>
+    {lineId === null ? po ?? EM_DASH : <Link to={`/lines/${encodeURIComponent(lineId)}${query}`}
+      {...focusLink(sourcePath, `buyer-drill:${rowId}`)}>{po ?? '打开订单'}</Link>}
+    <span className="dashboard-performance-item-hint">{name ?? EM_DASH}{batchId === null ? null : ` · 批次 ${batchId}`}</span>
+  </>;
 }

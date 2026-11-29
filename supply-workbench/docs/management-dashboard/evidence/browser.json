@@ -1,0 +1,84 @@
+{
+  "kpis": "逾期\n1批\n待确认日期\n1批\n开放批次 \n4批\n已发待收\n1批",
+  "desktop-list": {
+    "width": 1440,
+    "height": 900,
+    "firstBatchTop": 429,
+    "firstBatchBottom": 453,
+    "overflow": 0
+  },
+  "desktop-distribution": {
+    "width": 1440,
+    "height": 900,
+    "firstBatchTop": 938,
+    "firstBatchBottom": 962,
+    "overflow": 0
+  },
+  "distributionFilter": "?lane=finished&stage=partially_received&bucket=0-3",
+  "desktop-return": {
+    "batch": "ui-demo-batch-chase",
+    "restoredSearch": "?lane=finished&card=overdue&stuckBatch=ui-demo-batch-chase",
+    "focus": "stuck-batch:ui-demo-batch-chase"
+  },
+  "list-1280": {
+    "width": 1280,
+    "height": 900,
+    "firstBatchTop": 421,
+    "firstBatchBottom": 445,
+    "overflow": 0
+  },
+  "list-1920": {
+    "width": 1920,
+    "height": 900,
+    "firstBatchTop": 429,
+    "firstBatchBottom": 453,
+    "overflow": 0
+  },
+  "phone-dark-list": {
+    "width": 390,
+    "height": 844,
+    "firstBatchTop": 588,
+    "firstBatchBottom": 634,
+    "overflow": 0
+  },
+  "phone-dark-distribution": {
+    "width": 390,
+    "height": 844,
+    "firstBatchTop": 1324,
+    "firstBatchBottom": 1370,
+    "overflow": 0
+  },
+  "phone-return": {
+    "batch": "ui-demo-batch-chase",
+    "restoredSearch": "?lane=finished&card=overdue&stuckBatch=ui-demo-batch-chase",
+    "focus": "stuck-batch:ui-demo-batch-chase"
+  },
+  "empty": "物料线 / 当前筛选没有卡点",
+  "sources": {
+    "sameForBothLanes": true,
+    "text": "来源汇总\n按各来源当前数据统计\n缺负责人 5\n缺工厂关联 0\n供应商别名待审 0\n缺确认日期 1\n异常未关闭 0\n停留 15 天以上 0\n产品缺 BOM 2\n工厂出货未关联 0\n主数据项由审核人或管理员办理"
+  },
+  "meetingToReport": {
+    "path": "/reports",
+    "week": "2026-11-23"
+  },
+  "reportVersions": {
+    "reportCount": 3,
+    "historicalId": "01a226c4-22e8-7e0b-8df2-0262e4bbcd71",
+    "xlsxDownloaded": true
+  },
+  "roles": {
+    "managerReads": [
+      200,
+      200,
+      200,
+      200
+    ],
+    "leadGenerate": 403,
+    "buyerReads": [
+      403,
+      403
+    ],
+    "buyerPages": "403 提示"
+  }
+}

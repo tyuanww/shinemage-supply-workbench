@@ -7,6 +7,7 @@ export const DELIVERY_QUERY_PARAM = 'deliveryQuery';
 const ORDER_QUERY_PARAM = 'orderQuery';
 const RISK_DATE = 'riskDate';
 const RISK_LINE = 'riskLine';
+const legacyProgressKeys = ['store', 'scope', 'oa', 'drill', 'stay', 'page', 'pageSize', 'openLine', 'focusLine'];
 
 type DeliveryRisk = {
   readonly store: ProcurementStore;
@@ -95,8 +96,15 @@ export function dailyDeliveryParams(params: URLSearchParams): URLSearchParams {
   return next;
 }
 
-export function deliveryBackAddress(search: string): string {
+export function deliveryBackAddress(search: string | URLSearchParams): string {
   const params = new URLSearchParams(search);
   params.set('lens', 'delivery');
   return followUpAddress('/lines', params);
+}
+
+export function legacyProgressDeliveryAddress(search: URLSearchParams): string {
+  const params = new URLSearchParams([...search].filter(([key]) => legacyProgressKeys.includes(key)));
+  if (!ProcurementStoreSchema.safeParse(params.get('store')).success) params.delete('store');
+  if (params.get('scope') !== 'mine' && params.get('scope') !== 'all') params.delete('scope');
+  return deliveryBackAddress(params);
 }

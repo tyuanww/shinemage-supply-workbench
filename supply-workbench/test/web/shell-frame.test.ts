@@ -12,7 +12,6 @@ import { LineDetailPage } from '../../apps/web/src/pages/lines/detail/LineDetail
 import { LineDetailNavigationProvider } from '../../apps/web/src/pages/lines/detail/desk-navigation.js';
 import { LineListPage } from '../../apps/web/src/pages/lines/list/LineListPage.js';
 import { LoginPage } from '../../apps/web/src/pages/login/LoginPage.js';
-import { ProgressPage } from '../../apps/web/src/pages/progress/ProgressPage.js';
 import { ReportPrintPage } from '../../apps/web/src/pages/reports/ReportPages.js';
 import { TodayPage } from '../../apps/web/src/pages/today/TodayPage.js';
 
@@ -73,7 +72,6 @@ describe('壳标记', () => {
     { pathname: '/today?view=schedule', label: '今日排期', href: '/today?group=schedule' },
     { pathname: '/progress', label: '订单与任务排期', href: '/progress/schedule' },
     { pathname: '/progress?view=development', label: '新品开发', href: '/progress/development' },
-    { pathname: '/progress/current?store=dafuyan&scope=mine', label: '当前进度', href: '/progress/current?store=dafuyan&amp;scope=mine' },
     { pathname: '/progress/schedule?planScope=development', label: '新品开发', href: '/progress/development' },
     { pathname: '/progress/development?planScope=all', label: '订单与任务排期', href: '/progress/schedule' },
   ])('侧栏为 $pathname 下钻并标记当前页签 $label', ({ pathname, label, href }) => {
@@ -84,6 +82,11 @@ describe('壳标记', () => {
       expect(current).toContain('aria-current="page"');
       expect(html).toContain('aria-label="返回主导航"');
     }
+  });
+
+  it('按店铺交付选中跟进中心', () => {
+    const delivery = atPath({ pathname: '/lines?lens=delivery&store=dafuyan', pattern: '*', element: sidebar(false, buyerView().nav) });
+    expect(anchor(delivery, '/lines')).toContain('aria-current="page"');
   });
 
   it('侧栏从订单排期进入新品时保留店铺，采用新品默认周期', () => {
@@ -168,11 +171,11 @@ describe('壳标记', () => {
 });
 
 describe('页标题', () => {
-  it('当前进度保留唯一的语义标题，标题行不占版面', () => {
-    const html = inRouter(h(ProgressPage, { view: 'current' }));
+  it('按店铺交付保留跟进中心的语义标题，标题行不占版面', () => {
+    const html = atPath({ pathname: '/lines?lens=delivery', pattern: '*', element: h(LineListPage, null) });
     expect(headingCount(html)).toBe(1);
     expect(html).toContain('shell-page');
-    expect(html).toMatch(/<h1[^>]*clip-path:inset\(50%\)[^>]*>当前进度<\/h1>/);
+    expect(html).toMatch(/<h1[^>]*clip-path:inset\(50%\)[^>]*>跟进中心<\/h1>/);
   });
 
   it('登录保留一级标题，不进壳页面', () => {

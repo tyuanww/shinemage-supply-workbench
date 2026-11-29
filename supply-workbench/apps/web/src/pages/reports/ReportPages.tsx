@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router';
-import { Alert, Button, Card, Flex, Form, Input, Result, Skeleton, Tag, Typography } from 'antd';
-import { FeishuPublishResultSchema, WeeklyReportDetailSchema, WeeklyReportListItemSchema, WeeklyReportSchema, listResponseSchema, type WeeklyReportDetail, type WeeklyReportListItem } from '@sw/contracts';
+import { useParams } from 'react-router';
+import { Alert, Button, Card, Flex, Result, Skeleton, Tag, Typography } from 'antd';
+import { FeishuPublishResultSchema, WeeklyReportDetailSchema, type WeeklyReportDetail } from '@sw/contracts';
 import { apiDownload, apiErrorMessage, apiGet, apiSend } from '../../shared/api/client.js';
 import { feishuButton } from '../../features/reporting/index.js';
 import { useCanWrite } from '../../shared/actor.js';
 import { WorkbenchPage } from '../../shared/ui/page.js';
 import type { UiNotice } from '../../shared/ui/notice.js';
 import { space } from '../../theme/tokens.js';
-import { ReportHistory } from './report-history.js';
 import { ReportSections } from './report-sections.js';
 import './reports.css';
 
@@ -21,99 +20,6 @@ const fileSchema = {
     return { success: true as const, data: { fileId: value.fileId, fileName: value.fileName } };
   },
 };
-const REPORT_WEEK_INPUT_ID = 'report-week-start';
-
-export function ReportListPage() {
-  const [items, setItems] = useState<readonly WeeklyReportListItem[]>([]);
-  const [message, setMessage] = useState<UiNotice | null>(null);
-  // Render the actionable form in SSR snapshots; the first browser effect
-  // switches to loading while the list request is in flight.
-  const [isLoaded, setLoaded] = useState(true);
-  const [loadError, setLoadError] = useState('');
-  const canGenerate = useCanWrite('reports.generate');
-  const load = () => {
-    setLoaded(false);
-    setLoadError('');
-    setMessage(null);
-    void loadList(setItems, setMessage).then((ok) => {
-      if (!ok) setLoadError('检查登录或网络后重试。');
-    }).catch(() => {
-      setLoadError('检查登录或网络后重试。');
-    }).finally(() => setLoaded(true));
-  };
-  useEffect(() => { load(); }, []);
-  let body;
-  if (!isLoaded) {
-    body = <Skeleton active paragraph={{ rows: 8 }} />;
-  } else if (loadError !== '') {
-    body = <Result
-      status="error"
-      title="周报列表没有读出来"
-      subTitle={loadError}
-      extra={<Button type="primary" onClick={load}>重试</Button>}
-    />;
-  } else {
-    body = <ReportListBody items={items} message={message} setItems={setItems} setMessage={setMessage} canGenerate={canGenerate} />;
-  }
-  return (
-    <WorkbenchPage title="周报">
-      {body}
-    </WorkbenchPage>
-  );
-}
-
-function ReportListBody(props: {
-  readonly items: readonly WeeklyReportListItem[];
-  readonly message: UiNotice | null;
-  readonly setItems: (items: readonly WeeklyReportListItem[]) => void;
-  readonly setMessage: (message: UiNotice | null) => void;
-  readonly canGenerate: boolean;
-}) {
-  const { items, message, canGenerate } = props;
-  return (
-    <Flex vertical gap={space[3]} className="report-workspace">
-      {message === null ? null : <Alert type={message.kind} showIcon title={message.text} />}
-      {canGenerate ? <ReportForm setItems={props.setItems} setMessage={props.setMessage} /> : null}
-      <ReportHistory items={items} {...(canGenerate ? { onFocusWeek: () => document.getElementById(REPORT_WEEK_INPUT_ID)?.focus() } : {})} />
-    </Flex>
-  );
-}
-
-function ReportForm({ setItems, setMessage }: {
-  readonly setItems: (items: readonly WeeklyReportListItem[]) => void;
-  readonly setMessage: (message: UiNotice | null) => void;
-}) {
-  const [params] = useSearchParams();
-  const requestedWeekStart = params.get('weekStart');
-  const initialWeekStart = requestedWeekStart !== null && isMondayIso(requestedWeekStart) ? requestedWeekStart : undefined;
-  const [isCreating, setCreating] = useState(false);
-  function submit({ weekStart }: { readonly weekStart: string }): void {
-    if (isCreating) return;
-    setCreating(true);
-    void createReport({ weekStart, setItems, setMessage }).finally(() => setCreating(false));
-  }
-  return <Card className="report-compose">
-    <Typography.Title level={2} style={{ marginTop: 0 }}>生成周报</Typography.Title>
-    <Form<{ readonly weekStart: string }>
-      layout="vertical"
-      key={requestedWeekStart}
-      initialValues={{ weekStart: initialWeekStart }}
-      scrollToFirstError={{ focus: true }}
-      onFinish={submit}
-      style={{ maxWidth: 560 }}
-    >
-      <Form.Item name="weekStart" label="周一" htmlFor={REPORT_WEEK_INPUT_ID} extra="选择报表起始周的周一" validateFirst rules={[
-        { required: true, message: '请选择周一日期。' },
-        { validator: (_rule, value: unknown) => typeof value === 'string' && isMondayIso(value) ? Promise.resolve() : Promise.reject(new Error('报表起始日必须是周一。')) },
-      ]}>
-        <Input id={REPORT_WEEK_INPUT_ID} type="date" style={{ width: 160, maxWidth: '100%' }} />
-      </Form.Item>
-      <Form.Item style={{ marginBottom: 0 }}>
-        <Button type="primary" htmlType="submit" loading={isCreating} disabled={isCreating}>生成全店周报</Button>
-      </Form.Item>
-    </Form>
-  </Card>;
-}
 
 export function ReportDetailPage() {
   const params = useParams();
@@ -208,19 +114,6 @@ export function FeishuPublish(props: {
   );
 }
 
-async function loadList(setItems: (items: readonly WeeklyReportListItem[]) => void, setMessage: (message: UiNotice | null) => void): Promise<boolean> {
-  try {
-    const listed = await apiGet('/api/v1/reports/weekly', listResponseSchema(WeeklyReportListItemSchema));
-    setItems(listed.items);
-    return true;
-  } catch (error) {
-    const message = apiErrorMessage(error);
-    if (message === undefined) throw error;
-    setMessage({ kind: 'error', text: message });
-    return false;
-  }
-}
-
 async function loadOne({ id, setReport, setMessage }: { readonly id: string; readonly setReport: (report: WeeklyReportDetail | null) => void; readonly setMessage: (message: UiNotice | null) => void }): Promise<boolean> {
   try {
     setReport(await apiGet(`/api/v1/reports/weekly/${encodeURIComponent(id)}`, WeeklyReportDetailSchema));
@@ -263,28 +156,6 @@ async function publish(input: {
   } finally {
     input.setPublishing(false);
   }
-}
-
-async function createReport({ weekStart, setItems, setMessage }: { readonly weekStart: string; readonly setItems: (items: readonly WeeklyReportListItem[]) => void; readonly setMessage: (message: UiNotice | null) => void }) {
-  try {
-    await apiSend({ path: '/api/v1/reports/weekly', method: 'POST', body: { weekStart }, schema: WeeklyReportSchema });
-    setMessage({ kind: 'info', text: '已生成' });
-    await loadList(setItems, setMessage);
-  } catch (error) {
-    const message = apiErrorMessage(error);
-    if (message === undefined) throw error;
-    setMessage({ kind: 'error', text: message });
-  }
-}
-
-export function isMondayIso(value: string): boolean {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (match === null) return false;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day && date.getUTCDay() === 1;
 }
 
 async function download({ id, format, setMessage }: { readonly id: string; readonly format: 'xlsx' | 'pdf'; readonly setMessage: (message: UiNotice | null) => void }) {

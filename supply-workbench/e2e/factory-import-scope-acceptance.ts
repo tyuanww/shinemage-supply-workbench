@@ -327,7 +327,7 @@ async function checkSharedOrderView(page: Page, shared: URL) {
   assert.deepEqual((await lines.json()).items.map((row: { po: { poRaw: string } }) => row.po.poRaw).sort(), storeOrderPos);
   const [summary] = await Promise.all([
     page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/lines/summary'),
-    page.getByRole('button', { name: '筛选结果概览', exact: true }).click(),
+    page.getByRole('button', { name: '查看分布', exact: true }).click(),
   ]);
   assert.equal((await summary.json()).total, storeOrderPos.length);
   await assertFactoryScopeExport(page, address);

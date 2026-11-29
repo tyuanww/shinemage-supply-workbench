@@ -217,7 +217,7 @@ function writePaths(): readonly string[] {
   const found = new Set<string>();
   for (const file of walk(fileURLToPath(new URL('../../apps/web/src', import.meta.url)))) {
     if (file.includes('/shared/api/')) continue;
-    const source = readFileSync(file, 'utf8');
+    const source = readFileSync(file, 'utf8').replace(/apiGet(?:WithSignal)?\(\{\s*path:\s*(?:`[^`]*`|'[^']*')/g, '');
     for (const match of source.matchAll(/path:\s*`(\/api\/v1\/[^`]*)`/g)) found.add(headOf(match[1] ?? ''));
     for (const match of source.matchAll(/path:\s*'(\/api\/v1\/[^']*)'/g)) found.add(match[1] ?? '');
     for (const match of source.matchAll(/apiDelete\(\s*`(\/api\/v1\/[^`]*)`/g)) found.add(headOf(match[1] ?? ''));

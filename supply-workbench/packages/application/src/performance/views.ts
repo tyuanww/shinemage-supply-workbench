@@ -109,6 +109,7 @@ export type StuckQuery = PeriodQuery & {
   readonly bucket?: StuckBucket;
   readonly cause?: StuckCause;
   readonly card?: 'overdue';
+  readonly supplierPartyId?: string;
   readonly page?: number;
 };
 export type SupplierQuery = PeriodQuery & { readonly partyId?: string | undefined };

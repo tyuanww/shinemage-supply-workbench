@@ -10,6 +10,23 @@ const WEB_ROOT = fileURLToPath(new URL('../../apps/web', import.meta.url));
 const requireWeb = createRequire(new URL('../../apps/web/package.json', import.meta.url));
 
 const adminKitNativeTags = new Map<string, readonly string[]>([
+  ['src/features/performance/DashboardChrome.tsx', ['input', 'select']],
+  ['src/pages/dashboard/BuyerPanel.tsx', ['button', 'h2']],
+  ['src/pages/dashboard/CoordinationSummary.tsx', ['button', 'h2']],
+  ['src/pages/dashboard/PriorityMetrics.tsx', ['button', 'h2']],
+  ['src/pages/dashboard/StuckPanel.tsx', ['button', 'h2', 'table']],
+  ['src/pages/dashboard/StuckSelection.tsx', ['button', 'h2']],
+  ['src/pages/dashboard/SupplierPanel.tsx', ['button', 'h2']],
+  ['src/pages/dashboard/SupplierTrend.tsx', ['button', 'h2']],
+  ['src/pages/dashboard/cause-filter.tsx', ['button', 'h2', 'select']],
+  ['src/pages/lines/list/LineListPage.tsx', ['h2']],
+  ['src/pages/lines/list/line-filters.tsx', ['button', 'form', 'input']],
+  ['src/pages/lines/list/line-summary.tsx', ['button']],
+  ['src/pages/members/MembersPage.tsx', ['button', 'h2', 'input', 'table']],
+  ['src/pages/progress/delivery-week-picker.tsx', ['button']],
+  ['src/pages/progress/delivery-workspace-results.tsx', ['button', 'select', 'table']],
+  ['src/pages/progress/delivery-workspace.tsx', ['button', 'details', 'h2', 'input']],
+  ['src/shared/ui/filter-select.tsx', ['select']],
   ['src/pages/products/ProductCreatePage.tsx', ['h1', 'h2', 'button', 'form', 'input']],
   ['src/pages/products/product-create-media.tsx', ['h2', 'button', 'input']],
   ['src/pages/products/product-packaging-gallery.tsx', ['button']],

@@ -1,7 +1,7 @@
 import {
-  AlertOutlined, ApartmentOutlined, BarsOutlined, CalendarOutlined, CarryOutOutlined, ClockCircleOutlined,
-  FileTextOutlined, HistoryOutlined, IdcardOutlined, ImportOutlined, LeftOutlined, LinkOutlined, ProfileOutlined,
-  RightOutlined, ShopOutlined, TagsOutlined, TeamOutlined, UnorderedListOutlined, UserSwitchOutlined,
+  ApartmentOutlined, BarsOutlined, CalendarOutlined, CarryOutOutlined,
+  HistoryOutlined, ImportOutlined, LeftOutlined, LinkOutlined, ProfileOutlined,
+  RightOutlined, ShopOutlined, TagsOutlined, UnorderedListOutlined, UserSwitchOutlined,
 } from '@ant-design/icons';
 import { Button, Tooltip, Typography } from 'antd';
 import {
@@ -9,7 +9,7 @@ import {
   type Ref,
 } from 'react';
 import { Link, useLocation } from 'react-router';
-import { currentProgressPath, schedulePath } from '../features/progress/index.js';
+import { schedulePath } from '../features/progress/index.js';
 import type { NavPath, NavRow } from '../features/shell/index.js';
 import { todayArrivalsPath } from '../features/today/index.js';
 import type { NavDestination } from '../shared/page-manifest.js';
@@ -199,13 +199,6 @@ const destinationGlyphs = new Map<string, ReactNode>([
   ['/today?group=schedule', <CalendarOutlined />],
   [schedulePath, <CalendarOutlined />],
   ['/progress/development', <ApartmentOutlined />],
-  [currentProgressPath, <BarsOutlined />],
-  ['/dashboard', <AlertOutlined />],
-  ['/dashboard?view=suppliers', <ShopOutlined />],
-  ['/dashboard?view=buyers', <IdcardOutlined />],
-  [`${schedulePath}?lens=risk`, <ClockCircleOutlined />],
-  ['/dashboard?view=meeting', <TeamOutlined />],
-  ['/reports', <FileTextOutlined />],
   ['/products?view=showcase', <ShopOutlined />],
   ['/products?view=table', <UnorderedListOutlined />],
   ['/imports', <ImportOutlined />],

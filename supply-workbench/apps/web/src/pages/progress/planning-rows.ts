@@ -131,7 +131,7 @@ function orderFields(order: OrderLineRow | undefined): readonly (string | null)[
   return order === undefined ? [] : planningOrderFields(order);
 }
 
-function linkedLine(item: WorkItem): string | null {
+export function linkedLine(item: WorkItem): string | null {
   return item.orderLine?.id ?? item.batch?.orderLineId ?? (item.subjectType === 'order_line' ? item.subjectId : null);
 }
 
@@ -274,7 +274,7 @@ function planningBatchRows({ context, matches, filters, deliveryBatches, deliver
     const row = batchRow(batch, context);
     if (row.points.length === 0) return [];
     const group = linked === undefined ? { key: `order:${batch.orderLineId}`, title: batch.orderName ?? '订单排期',
-      meta: orderFields(order).filter(Boolean).slice(0, 1).join('') } : projectGroup(linked.project);
+      meta: [order === undefined ? null : progressOrderRef(order), batch.kind === 'order' ? batch.po : null].filter(Boolean).join(' · ') } : projectGroup(linked.project);
     return [{ group, row }];
   });
 }
@@ -286,6 +286,7 @@ function batchRow(batch: PlanningBatch, { window, today }: Context): PlanningRow
   const points = markers.filter((point) => dateInWindow(point.date, window));
   const dates = batch.kind === 'order' ? points.filter((point) => point.kind === 'received') : points;
   return { id: `batch:${batch.id}`, source: { kind: 'batch', batch }, title: `要货批次 ${batch.seq}`,
+    ...(batch.kind === 'order' ? { orderIdentity: { product: batch.orderName, po: batch.po ?? null } } : {}),
     meta: batch.kind === 'order' ? '' : [batch.owner, developmentBatchQuantity(batch)].filter(Boolean).join(' · '),
     when: dates.map((point) => `${planningPointLabel[point.kind]} ${shortDate(point.date, today)}`).join(' · '),
     status: planningBatchStatus(batch), bar: null, points,

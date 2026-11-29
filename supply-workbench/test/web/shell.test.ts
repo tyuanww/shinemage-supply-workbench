@@ -12,8 +12,8 @@ import {
   type TodayFacts,
 } from '../../apps/web/src/features/shell/index.js';
 
-const HIDDEN = ['/home', '/master', '/settings', '/dashboard', '/reports'];
-const NAV_LABELS = '首页,今日事项,计划与新品,跟进中心,管理看板,产品档案,导入与审核';
+const HIDDEN = ['/home', '/master', '/settings', '/dashboard', '/reports', '/members'];
+const NAV_LABELS = '首页,今日事项,计划与新品,跟进中心,管理看板,成员,产品档案,导入与审核';
 
 function counts(values: readonly [number, number, number, number]): QueueFacts {
   const [aliases, codes, links, multiName] = values;
@@ -132,9 +132,9 @@ describe('首页和主数据角标', () => {
     expect(home(['buyer', 'manager'], counts([0, 0, 0, 0])).home).toBe('/home');
   });
 
-  it('负责人进周报，侧栏共用管理看板入口', () => {
+  it('负责人默认进管理看板卡点', () => {
     const view = home(['lead'], { kind: 'unknown' });
-    expect(view.home).toBe('/reports');
+    expect(view.home).toBe('/dashboard');
     expect(view.nav.map((item) => item.label)).toContain('管理看板');
     expect(view.nav.map((item) => item.label)).not.toContain('周报');
     expect(view.nav.map((item) => item.to)).not.toContain('/imports');

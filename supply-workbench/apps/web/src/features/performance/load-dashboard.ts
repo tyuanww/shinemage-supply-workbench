@@ -5,54 +5,46 @@ import {
   type SupplierKpiRow,
 } from '@sw/contracts';
 import type { LocalDate } from '@sw/domain';
-import { apiGet } from '../../shared/api/client.js';
+import { apiGetWithSignal } from '../../shared/api/client.js';
 import type { BuyerInput } from './model/buyers.js';
 import type { DashboardLane } from './model/query.js';
 import type { SupplierInput, WeekInput } from './model/suppliers.js';
 
 export type LoadDashboardInput = {
+  readonly view: 'suppliers' | 'buyers';
   readonly from: LocalDate;
   readonly to: LocalDate;
   readonly lane: DashboardLane;
 };
 
 export type DashboardLoad = {
+  readonly view: 'suppliers';
   readonly suppliers: readonly SupplierInput[];
   readonly supplierUnassigned?: ReturnType<typeof SupplierDashboardSchema.parse>['unassigned'];
+} | {
+  readonly view: 'buyers';
   readonly buyers: readonly BuyerInput[];
   readonly buyerLane: DashboardLane;
   readonly unassignedExceptions: number | null;
 };
 
-export async function loadDashboard(input: LoadDashboardInput): Promise<DashboardLoad> {
+export function loadDashboard(input: LoadDashboardInput & { readonly view: 'suppliers' }, signal?: AbortSignal): Promise<Extract<DashboardLoad, { view: 'suppliers' }>>;
+export function loadDashboard(input: LoadDashboardInput & { readonly view: 'buyers' }, signal?: AbortSignal): Promise<Extract<DashboardLoad, { view: 'buyers' }>>;
+export function loadDashboard(input: LoadDashboardInput, signal?: AbortSignal): Promise<DashboardLoad>;
+export async function loadDashboard(input: LoadDashboardInput, signal?: AbortSignal): Promise<DashboardLoad> {
   const query = apiQuery(input);
-  const [suppliers, buyers] = await Promise.all([
-    apiGet(`/api/v1/dashboard/suppliers?${query}`, SupplierDashboardSchema),
-    apiGet(`/api/v1/dashboard/buyers?${query}`, BuyerLoadDashboardSchema),
-  ]);
-  return toLoad({ suppliers: suppliers.rows, supplierUnassigned: suppliers.unassigned, buyers: buyers.rows, buyerLane: input.lane, unassignedExceptions: buyers.unassignedExceptions });
+  if (input.view === 'suppliers') {
+    const dashboard = await apiGetWithSignal({ path: `/api/v1/dashboard/suppliers?${query}`, schema: SupplierDashboardSchema, ...(signal === undefined ? {} : { signal }) });
+    return { view: 'suppliers', suppliers: dashboard.rows.map(supplierInput), supplierUnassigned: dashboard.unassigned };
+  }
+  const dashboard = await apiGetWithSignal({ path: `/api/v1/dashboard/buyers?${query}`, schema: BuyerLoadDashboardSchema, ...(signal === undefined ? {} : { signal }) });
+  return { view: 'buyers', buyers: dashboard.rows.map(buyerInput), buyerLane: input.lane, unassignedExceptions: dashboard.unassignedExceptions };
 }
 
 function apiQuery(input: LoadDashboardInput): string {
   const params = new URLSearchParams({ from: input.from, to: input.to });
   if (input.lane !== 'all') params.set('lane', input.lane);
   return params.toString();
-}
-
-function toLoad(input: {
-  readonly suppliers: readonly SupplierKpiRow[];
-  readonly supplierUnassigned?: ReturnType<typeof SupplierDashboardSchema.parse>['unassigned'];
-  readonly buyers: readonly BuyerLoadRow[];
-  readonly buyerLane: DashboardLane;
-  readonly unassignedExceptions: number | null;
-}): DashboardLoad {
-  return {
-    suppliers: input.suppliers.map(supplierInput),
-    supplierUnassigned: input.supplierUnassigned,
-    buyers: input.buyers.map(buyerInput),
-    buyerLane: input.buyerLane,
-    unassignedExceptions: input.unassignedExceptions,
-  };
 }
 
 function supplierInput(row: SupplierKpiRow): SupplierInput {

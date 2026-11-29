@@ -1,8 +1,8 @@
-import { Select, Typography } from 'antd';
+import { Typography } from 'antd';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { DeliveryDetailLink } from './delivery-detail-link.js';
-import type { OrderLineRow, ProcurementStore, StoreProgressMaterial } from '@sw/contracts';
+import type { OrderLineRow, StoreProgressMaterial } from '@sw/contracts';
 import { procurementOaReferences } from '@sw/domain';
 import { useCan } from '../../shared/actor.js';
 import { space } from '../../theme/tokens.js';
@@ -27,51 +27,20 @@ export function matchingOa(line: OrderLineRow | undefined, oa: string | null): b
   return oa === null || oaKeys(line).includes(oa);
 }
 
-export function ProgressOaFilter(props: {
-  readonly lines: readonly (OrderLineRow | undefined)[];
-  readonly value: string | null;
-  readonly onChange: (value: string | null) => void;
-}) {
-  const keys = [...new Set(props.lines.flatMap(oaKeys))].sort();
-  return (
-    <Select
-      aria-label="OA 需求"
-      value={props.value ?? ''}
-      options={[{ value: '', label: '全部 OA' }, ...keys.map((key) => ({ value: key, label: key === UNKNOWN_OA ? '未关联 OA' : key }))]}
-      showSearch={{ optionFilterProp: 'label' }}
-      style={progressFilterStyle}
-      onChange={(value) => props.onChange(value === '' ? null : value)}
-    />
-  );
+export function progressOaOptions(lines: readonly (OrderLineRow | undefined)[]) {
+  const keys = [...new Set(lines.flatMap(oaKeys))].sort();
+  return [{ value: '', label: '全部 OA' }, ...keys.map((key) => ({ value: key, label: key === UNKNOWN_OA ? '未关联 OA' : key }))];
 }
 
-export type ProgressOrderOrigin = 'progress' | 'delivery';
-
-export function scopedLineLink(id: string, { search, store, focusLine, focusBatch }: {
-  readonly search: string;
-  readonly store: ProcurementStore | undefined;
-  readonly focusLine?: string;
-  readonly focusBatch?: string;
-}): string {
-  const fromProgress = new URLSearchParams(search);
-  if (focusLine !== undefined) fromProgress.set('focusLine', focusLine);
-  const params = new URLSearchParams({ backToProgress: fromProgress.toString() });
-  if (store !== undefined) params.set('store', store);
-  if (focusBatch !== undefined) params.set('focusBatch', focusBatch);
-  return `/lines/${encodeURIComponent(id)}?${params.toString()}`;
-}
-
-export function StoreOrderDetails({ line, search, origin = 'progress' }: {
+export function StoreOrderDetails({ line, search }: {
   readonly line: OrderLineRow | undefined;
   readonly search: string;
-  readonly origin?: ProgressOrderOrigin;
 }) {
   const canReadImport = useCan('imports.read');
   const progress = line?.storeProgress;
   if (line === undefined || progress === undefined) return null;
-  const detail = (id: string, children: ReactNode) => origin === 'delivery'
-    ? <DeliveryDetailLink id={id} search={search} store={progress.store} focusKey={`delivery:${line.id}:${id}`}>{children}</DeliveryDetailLink>
-    : <Link to={scopedLineLink(id, { search, store: progress.store, focusLine: line.id })}>{children}</Link>;
+  const detail = (id: string, children: ReactNode) =>
+    <DeliveryDetailLink id={id} search={search} store={progress.store} focusKey={`delivery:${line.id}:${id}`}>{children}</DeliveryDetailLink>;
   return (
     <section aria-label="成品与关联采购事项" style={{ overflowWrap: 'anywhere' }}>
       <p>

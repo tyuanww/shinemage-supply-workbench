@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>跟进中心 · SHINEMAGE Supply</title>
+  <link rel="stylesheet" href="prototype.css">
+  <script defer src="prototype.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">跳到跟进中心</a>
+  <div class="shell">
+    <aside class="sidebar" aria-label="工作台导航">
+      <a class="brand" href="#/lines" data-return>
+        <img data-brand-image="brand-symbol.png" alt="" width="30" height="30">
+        <span><img data-brand-image="brand-wordmark.png" alt="SHINE MAGE" width="89"><small>Supply</small></span>
+      </a>
+      <nav class="sidebar-nav" aria-label="当前工作区"><a href="#/lines" data-return aria-current="page"><i class="icon list" aria-hidden="true"></i>跟进中心</a></nav>
+      <div class="account"><span class="avatar" aria-hidden="true">甲</span><div><strong>采购甲</strong><small>采购</small></div></div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <img class="mobile-brand" data-brand-image="brand-symbol.png" alt="SHINE MAGE Supply" width="28" height="28">
+        <nav class="breadcrumb" aria-label="当前位置" id="breadcrumb"></nav>
+        <div class="topbar-end"><span class="mobile-account">采购甲</span><button type="button" id="theme" class="ghost theme-button" aria-pressed="false">深色</button></div>
+      </header>
+      <main id="main" tabindex="-1">
+        <div class="comparison" aria-label="原型布局对照">
+          <span class="comparison-label">布局原型</span>
+          <div class="segmented" role="group" aria-label="布局方案">
+            <button type="button" data-layout="a" aria-pressed="true">A 全宽列表</button>
+            <button type="button" data-layout="b" aria-pressed="false">B 主从分栏</button>
+          </div>
+          <span class="sample-label">合成数据 · 演示日期 2026-11-29</span>
+        </div>
+        <section id="list-view" aria-labelledby="list-title">
+          <h1 id="list-title" class="sr-only">跟进中心</h1>
+          <form class="filters panel" id="filters" role="search" aria-label="订单行筛选">
+            <div class="search-field">
+              <i class="icon search" aria-hidden="true"></i>
+              <label for="query" class="sr-only">搜索单号 / 品名 / 编码</label>
+              <input id="query" name="q" type="search" placeholder="搜索单号 / 品名 / 编码" autocomplete="off">
+              <button type="submit" class="primary">搜索</button>
+            </div>
+            <div class="filter-group">
+              <label for="lane" class="sr-only">订单线别</label>
+              <select name="lane" id="lane"><option value="all">全部线别</option><option value="finished">成品线</option><option value="material">物料线</option></select>
+              <label for="stage" class="sr-only">阶段</label>
+              <select name="stage" id="stage"><option value="all">全部阶段</option><option value="partially_received">部分收货</option><option value="awaiting_shipment">待发货</option><option value="awaiting_receipt">待收货</option><option value="awaiting_date">待确认日期</option><option value="no_batch">未建要货</option></select>
+              <label class="check-filter"><input name="overdueOnly" type="checkbox">只看逾期</label>
+            </div>
+            <button type="button" id="clear" class="ghost clear-filter" hidden>清空筛选</button>
+          </form>
+          <div class="results-layout" id="results-layout">
+            <section class="panel results" aria-labelledby="results-title" id="results" tabindex="-1">
+              <div class="result-bar" id="result-bar">
+                <h2 id="results-title">订单行 <span id="count" role="status"></span></h2>
+                <div class="result-actions" id="result-actions">
+                  <details class="column-settings" id="column-settings">
+                    <summary><i class="icon columns" aria-hidden="true"></i>列设置</summary>
+                    <fieldset id="column-options"><legend class="sr-only">显示列</legend></fieldset>
+                  </details>
+                </div>
+                <div class="selection-actions" id="selection-actions" hidden>
+                  <p id="selection-count" role="status"></p>
+                  <button type="button" class="ghost" id="clear-selection">取消选择</button>
+                </div>
+              </div>
+              <div class="list-content" id="list-content"></div>
+            </section>
+            <aside class="panel inspector" id="inspector" aria-label="订单行预览" hidden></aside>
+          </div>
+        </section>
+        <div id="detail-view" hidden></div>
+        <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+      </main>
+    </div>
+  </div>
+  <dialog id="preview-dialog" class="drawer" aria-labelledby="preview-title"></dialog>
+  <dialog id="note-dialog" class="drawer drawer-note" aria-labelledby="note-title">
+    <header class="drawer-header"><h1 id="note-title">记跟进</h1><button class="close" type="button" data-close="note-dialog" aria-label="关闭记跟进">×</button></header>
+    <form id="note-form" class="note-form">
+      <div class="drawer-body">
+        <p class="scope-note" id="note-scope"></p>
+        <label for="note-text">跟进内容 <span aria-hidden="true">*</span></label>
+        <textarea id="note-text" name="text" required maxlength="500" rows="5" autofocus aria-describedby="note-hint"></textarea>
+        <p class="muted" id="note-hint">演示记录保存在当前页面，刷新后清除。</p>
+      </div>
+      <footer class="drawer-footer"><button type="button" data-close="note-dialog">取消</button><button type="submit" class="primary">保存（演示）</button></footer>
+    </form>
+  </dialog>
+</body>
+</html>

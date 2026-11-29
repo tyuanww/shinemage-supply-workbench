@@ -8,8 +8,8 @@ export const makeAddFollowUp =
     authorize(actor, 'records.write');
     const at = deps.clock.now();
     const followUpId = deps.ids.next();
-    await deps.uow.run(async (tx) => {
-      await appendFollowUp(tx, { input, actor, at, id: followUpId });
-    });
-    return { followUpId };
+    const row = await deps.uow.run((tx) => appendFollowUp(tx, { input, actor, at, id: followUpId }));
+    const { id, orderLineId, batchId, kind, text, partyId, createdBy, nextFollowUpAt } = row;
+    return { followUpId, followUp: { id, orderLineId, batchId, kind, text, partyId, createdBy,
+      ...(nextFollowUpAt === undefined ? {} : { nextFollowUpAt }) } };
   };

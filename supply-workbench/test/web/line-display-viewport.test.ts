@@ -11,16 +11,13 @@ import { shellQuery } from '../../apps/web/src/features/shell/use-viewport.js';
 const requireWeb = createRequire(path.join(process.cwd(), 'apps/web/package.json'));
 const COLUMNS = readDesk('lane=finished').columns;
 
-it('340 和 341 用显示菜单，390 和 767 仍是手机，768 用列和导出', () => {
-  expect(compact(renderAt(340))).toContain('显示');
-  expect(compact(renderAt(340))).not.toContain('>列<');
-  expect(compact(renderAt(341))).toContain('显示');
-  expect(compact(renderAt(390))).toContain('显示');
-  expect(compact(renderAt(767))).toContain('显示');
-  const desk = renderAt(768);
-  expect(compact(desk)).toContain('导出Excel');
-  expect(desk).toContain('>列<');
-  expect(compact(desk)).not.toContain('显示');
+it('手机和桌面都用显示设置，768 保留导出入口', () => {
+  for (const width of [340, 341, 390, 767, 768]) {
+    const html = renderAt(width);
+    expect(compact(html)).toContain('显示设置');
+    expect(html).not.toContain('>列<');
+  }
+  expect(compact(renderAt(768))).toContain('导出Excel');
 });
 
 it('340 导出列去掉下一到货，341 保留，768 用桌面列序', () => {

@@ -137,7 +137,7 @@ export function readLatestNotes(api: FollowUpApi, req: FastifyRequest) {
 export async function createFollowUp(api: FollowUpApi, req: FastifyRequest): Promise<FollowUpView> {
   const actor = requireActor(req);
   const created = await api.followUp(parse(CreateFollowUpRequestSchema, req.body), actor);
-  return followOf(await api.getDetail({ lineId: parse(CreateFollowUpRequestSchema, req.body).orderLineId }, actor), created.followUpId);
+  return created.followUp;
 }
 
 export async function openException(api: FollowUpApi, req: FastifyRequest): Promise<ExceptionView> {
@@ -188,12 +188,6 @@ function recordOf({ batch, kind, id }: { readonly batch: BatchView; readonly kin
   if (kind === 'receipt') return receiptOf(batch, id);
   if (batch.deliveryNote === null || batch.deliveryNote.id !== id) throw new HttpError({ code: 'NOT_FOUND', message: '送货单不存在', details: { entity: '送货单', id } });
   return batch.deliveryNote;
-}
-
-function followOf(detail: Awaited<ReturnType<FollowUpApi['getDetail']>>, id: string): FollowUpView {
-  const found = detail.followUps.find((row) => row.id === id);
-  if (found === undefined) throw new HttpError({ code: 'NOT_FOUND', message: '跟进不存在', details: { entity: '跟进', id } });
-  return found;
 }
 
 function exceptionOf(detail: Awaited<ReturnType<FollowUpApi['getDetail']>>, id: string): ExceptionView {

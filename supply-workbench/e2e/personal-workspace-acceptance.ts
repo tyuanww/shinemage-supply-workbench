@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { Page, Response } from '../node_modules/.pnpm/node_modules/playwright/index.js';
+import type { Locator, Page, Response } from '../node_modules/.pnpm/node_modules/playwright/index.js';
 import { sidebarLink, sidebarNavigation } from './sidebar.ts';
 
 const workspace = '/today';
@@ -116,12 +116,23 @@ async function checkScheduledReceipt({ buyer, origin, expectReceiptFailure }: {
   await checkReceipt.click();
   await buyer.waitForURL(target.href);
   const batches = buyer.getByRole('region', { name: '批次', exact: true });
-  await batches.getByText('未发 6,000 件 · 待收 3,000 件 · 实收 1,000 件', { exact: true }).waitFor();
-  await batches.getByRole('button', { name: '登记收货', exact: true }).click();
+  await checkBatchQuantities(batches, ['6,000 件', '3,000 件', '1,000 件']);
+  const recordReceipt = batches.getByRole('button', { name: '登记收货', exact: true });
+  await recordReceipt.press('Enter');
+  const receiptDialog = buyer.getByRole('dialog', { name: '登记收货', exact: true });
+  await receiptDialog.getByText('HZ09-0001', { exact: true }).waitFor();
+  await receiptDialog.getByText('第 1 批', { exact: true }).waitFor();
+  await receiptDialog.getByText('3,000 件', { exact: true }).waitFor();
+  await buyer.keyboard.press('Escape');
+  await receiptDialog.waitFor({ state: 'hidden' });
+  await recordReceipt.and(buyer.locator(':focus')).waitFor();
+
+  await recordReceipt.press('Enter');
   const receiptUrl = new URL(batchPath + '/receipts', origin);
   expectReceiptFailure?.(receiptUrl.pathname);
   await checkReceiptRetry(buyer, receiptUrl);
-  await batches.getByText('未发 6,000 件 · 待收 2,250 件 · 实收 1,750 件', { exact: true }).waitFor();
+  await checkBatchQuantities(batches, ['6,000 件', '2,250 件', '1,750 件']);
+  await recordReceipt.and(buyer.locator(':focus')).waitFor();
   await buyer.getByRole('link', { name: '返回个人工作台', exact: true }).click();
   await buyer.waitForURL(drawerUrl);
   await checkReceipt.and(buyer.locator(':focus')).waitFor();
@@ -144,7 +155,10 @@ async function checkReceiptRetry(buyer: Page, url: URL) {
   const quantity = dialog.getByRole('spinbutton', { name: '数量', exact: true });
   const date = dialog.getByLabel('收货日', { exact: true });
   const evidence = dialog.getByLabel('收货及归批依据', { exact: true });
-  const confirmation = dialog.getByRole('button', { name: /^确\s*认$/ });
+  const confirmation = dialog.getByRole('button', { name: '登记收货', exact: true });
+  await confirmation.click();
+  await quantity.and(buyer.locator(':focus')).waitFor();
+  assert.equal(await quantity.getAttribute('aria-invalid'), 'true');
   const receivedOn = await date.inputValue();
   await quantity.fill('750');
   await evidence.fill('合成验收·第二车签收');
@@ -155,7 +169,7 @@ async function checkReceiptRetry(buyer: Page, url: URL) {
 
   const [failure] = await Promise.all([buyer.waitForResponse(isReceiptResponse), confirmation.click()]);
   assert.equal(failure.status(), 503);
-  await dialog.getByRole('alert').filter({ hasText: '可以重新确认' }).waitFor();
+  await dialog.getByRole('alert').filter({ hasText: '可以重新提交' }).waitFor();
   assert.equal(await quantity.inputValue(), '750');
   assert.equal(await date.inputValue(), receivedOn);
   assert.equal(await evidence.inputValue(), '合成验收·第二车签收');
@@ -164,7 +178,16 @@ async function checkReceiptRetry(buyer: Page, url: URL) {
   const [success] = await Promise.all([buyer.waitForResponse(isReceiptResponse), confirmation.click()]);
   assert.equal(success.status(), 200);
   assert.deepEqual(success.request().postDataJSON(), failure.request().postDataJSON());
+  const attemptKey = failure.request().headers()['idempotency-key'];
+  assert.ok(attemptKey);
+  assert.equal(success.request().headers()['idempotency-key'], attemptKey);
   await dialog.waitFor({ state: 'hidden' });
+}
+
+async function checkBatchQuantities(batches: Locator, [unshipped, inTransit, received]: readonly [string, string, string]) {
+  for (const [label, text] of [['未发', unshipped], ['在途待收', inTransit], ['实收', received]] as const) {
+    await batches.locator('dl > div').filter({ has: batches.page().getByText(label, { exact: true }) }).getByText(text, { exact: true }).waitFor();
+  }
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

@@ -1,0 +1,22 @@
+.workbook-file {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+  max-inline-size: 100%;
+  padding: .5rem .75rem;
+  border: 1px solid var(--sw-color-border);
+  border-radius: .5rem;
+  background: var(--sw-color-background-surface);
+  color: var(--sw-color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.workbook-file svg {
+  flex: none;
+  color: var(--sw-color-success-text);
+}
+
+.workbook-file small {
+  display: block;
+  color: var(--sw-color-text-secondary);
+}

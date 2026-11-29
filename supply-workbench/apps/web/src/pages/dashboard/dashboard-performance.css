@@ -1,0 +1,210 @@
+.dashboard-supplier-layout,
+.dashboard-buyer-layout {
+  display: grid;
+  min-inline-size: 0;
+  gap: 12px;
+}
+
+.dashboard-supplier-layout {
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1180px) {
+  .dashboard-supplier-layout {
+    grid-template-columns: minmax(0, 1.8fr) minmax(280px, 1fr);
+  }
+}
+
+.dashboard-performance-panel {
+  min-inline-size: 0;
+  padding: var(--sw-card-inset);
+}
+
+.dashboard-performance-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-block-end: 12px;
+}
+
+.dashboard-performance-heading h2 {
+  margin: 0;
+  color: var(--sw-color-text-primary);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.dashboard-performance-heading p,
+.dashboard-performance-note,
+.dashboard-performance-muted,
+.dashboard-performance-item-hint,
+.dashboard-supplier-chart figcaption,
+.dashboard-supplier-week-label {
+  color: var(--sw-color-text-secondary);
+  font-size: 13px;
+}
+
+.dashboard-performance-heading p,
+.dashboard-performance-note p {
+  margin: 0;
+}
+
+.dashboard-performance-note {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-block: 12px 0;
+}
+
+.dashboard-performance-table .ant-table-cell {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-performance-table .ant-table-tbody > tr > th[scope='row'] {
+  font-weight: 550;
+}
+
+.dashboard-performance-link {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--sw-color-brand-800);
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-performance-link:hover {
+  text-decoration: underline;
+}
+
+.dashboard-performance-link:focus-visible,
+.dashboard-performance-scroll:focus-visible {
+  outline: 2px solid var(--sw-color-primary-hover);
+  outline-offset: 2px;
+}
+
+.dashboard-performance-number[data-tone='missing'],
+.dashboard-performance-number[data-tone='sample'] {
+  color: var(--sw-color-text-secondary);
+}
+
+.dashboard-performance-scroll {
+  min-inline-size: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+.dashboard-performance-scroll .ant-table {
+  min-inline-size: 360px;
+}
+
+.dashboard-performance-item-hint {
+  display: block;
+  margin-block-start: 2px;
+  font-size: 12px;
+}
+
+.dashboard-performance-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 126px), 1fr));
+  gap: 8px 12px;
+  margin-block: 0 12px;
+}
+
+.dashboard-performance-figures dt {
+  color: var(--sw-color-text-secondary);
+  font-size: 12px;
+}
+
+.dashboard-performance-figures dd {
+  margin-inline-start: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-supplier-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dashboard-supplier-control .ant-select {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.dashboard-supplier-chart {
+  margin: 12px 4px 0;
+}
+
+.dashboard-supplier-week-label,
+.dashboard-supplier-weeks li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.dashboard-supplier-week-label {
+  margin-block: 12px 4px;
+}
+
+.dashboard-supplier-weeks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-supplier-weeks li {
+  min-block-size: 30px;
+  padding-block: 2px;
+  border-block-start: 1px solid var(--sw-color-border);
+}
+
+.dashboard-buyer-count {
+  display: flex;
+  flex-direction: column;
+  align-items: end;
+  gap: 3px;
+}
+
+.dashboard-buyer-bar {
+  inline-size: clamp(26px, 5vw, 56px);
+  block-size: 4px;
+  border-radius: 2px;
+  background: var(--sw-color-background-muted);
+}
+
+.dashboard-buyer-bar > span {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--sw-color-brand-600);
+}
+
+.dashboard-buyer-overdue {
+  color: var(--sw-color-danger-text);
+  font-weight: 650;
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .dashboard-performance-link {
+    min-block-size: 32px;
+    min-inline-size: 24px;
+  }
+
+  .dashboard-performance-table .ant-table-tbody .ant-table-cell {
+    padding-block: 4px;
+  }
+
+  .dashboard-supplier-weeks li {
+    min-block-size: 36px;
+  }
+}

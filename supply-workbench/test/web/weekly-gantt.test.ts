@@ -62,6 +62,26 @@ it('订单周甘特同日的采购确认与实际收货分别打开同一批次�
   }
 });
 
+it('月时间轴只在批次行显示批次号、状态和待收数量，可从行名打开同一批次', () => {
+  const month = { from: localDate('2026-11-01'), to: localDate('2026-11-30') };
+  const groups = planningGroups({ scope: 'orders', items: [], orders: [], development: null,
+    selectedBatches: [], deliveryBatches: [partial, upcoming], window: month, today, filters: emptyScheduleFilters(), query: '', conflicts: {} });
+  const onOpen = vi.fn();
+  const root = mount(element(PlanningTimeline, { groups, window: month, today, scale: 'month', isList: false, selectedRow: null, onOpen }));
+  try {
+    const row = batchTrigger('partial');
+    expect(row.textContent).toContain('要货批次 1');
+    expect(row.textContent).toContain('待收 6,000 件');
+    expect(row.textContent).not.toMatch(/10,000|4,000|采购甲|原交期/);
+    expect(batchTrigger('upcoming').textContent).toContain('欠收待核实');
+    click(row);
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kind: 'batch', batch: expect.objectContaining({ id: 'partial' }) }), row.id);
+  } finally {
+    act(() => root.unmount());
+    resetDom();
+  }
+});
+
 it('订单周甘特在行内保留窗外风险或逾期确认日，没进入观察周的日期不生成图内标记', () => {
   const current = renderGantt([risk]);
   try {

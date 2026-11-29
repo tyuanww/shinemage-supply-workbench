@@ -1,5 +1,5 @@
-import { Alert, Button, Flex, Select, Typography } from 'antd';
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { Alert } from 'antd';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { apiGetWithSignal } from '../../shared/api/client.js';
 import { failureText, readFailureOf } from '../../shared/api/reads.js';
@@ -7,9 +7,6 @@ import { BottleneckSummarySchema, type BottleneckSummary, type StuckCauseCounts,
 import { BOTTLENECK_CAUSES, type BottleneckCause, type DashboardPatch } from '../../features/performance/index.js';
 import { useCan } from '../../shared/actor.js';
 import { formatQuantity } from '../../shared/ui/format.js';
-import { fontSize, space, text } from '../../theme/tokens.js';
-
-const groupStyle: CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: space[1] };
 const BOTTLENECK_SUMMARY_PATH = '/api/v1/dashboard/bottlenecks';
 
 type SourceState =
@@ -31,18 +28,26 @@ export const CAUSE_LABEL: Record<BottleneckCause, string> = {
 export function CauseFilter(props: {
   readonly counts: StuckCauseCounts;
   readonly cause: BottleneckCause | null;
+  readonly isSupplierScoped?: boolean;
   readonly onSearch: (patch: DashboardPatch) => void;
 }): ReactNode {
+  const input = useId();
   const options = [
     { value: '', label: '全部原因' },
     ...BOTTLENECK_CAUSES.map((cause) => ({ value: cause, label: `${CAUSE_LABEL[cause]} ${formatQuantity(props.counts[cause])}` })),
   ];
   return (
-    <Flex align="center" wrap gap={space[1]} role="group" aria-label="当前卡点清单">
-      <Select<BottleneckCause | ''> aria-label="卡点原因" value={props.cause ?? ''} virtual={false}
-        options={options} style={{ minWidth: 168 }} onChange={(cause) => props.onSearch({ cause: cause === '' ? null : cause })} />
-      <Typography.Text style={{ color: text.tertiary, fontSize: fontSize.meta }}>按当前阶段、停留天数和逾期筛选的全部批次统计</Typography.Text>
-    </Flex>
+    <div className="stuck-cause" role="group" aria-label="当前卡点清单">
+      <label htmlFor={input}>卡点原因</label>
+      <select id={input} value={props.cause ?? ''} aria-describedby={`${input}-scope`}
+        onChange={(event) => {
+          const value = event.currentTarget.value;
+          props.onSearch({ cause: BOTTLENECK_CAUSES.find((cause) => cause === value) ?? null });
+        }}>
+        {options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+      </select>
+      <small id={`${input}-scope`}>按当前线别{props.isSupplierScoped ? '、供应商' : ''}、阶段、停留天数和逾期统计</small>
+    </div>
   );
 }
 
@@ -72,16 +77,14 @@ export function SourceLinks({ asOf }: { readonly asOf: StuckDashboard['asOf'] })
     setRevision((value) => value + 1);
   };
   return (
-    <div role="group" aria-label="来源汇总" aria-busy={state.kind === 'loading'} style={{ display: 'grid', gap: space[1] }}>
-      <div style={{ ...groupStyle, gap: space[2] }}>
-        <Typography.Text strong>来源汇总</Typography.Text>
-        <Typography.Text type="secondary">按各来源当前数据统计</Typography.Text>
-        {state.kind === 'loading' ? <Typography.Text type="secondary">正在读取来源汇总…</Typography.Text> : null}
-        {state.kind === 'empty' ? <Typography.Text type="secondary">暂无来源数据</Typography.Text> : null}
-        {state.kind === 'ready' ? <SourceCategories categories={state.categories} /> : null}
-      </div>
+    <div role="group" aria-label="来源汇总" aria-busy={state.kind === 'loading'} className="stuck-surface stuck-sources">
+      <h2>跨线别来源汇总</h2>
+      <p className="stuck-muted">按各来源当前数据统计</p>
+      {state.kind === 'loading' ? <p className="stuck-muted" role="status">正在读取来源汇总…</p> : null}
+      {state.kind === 'empty' ? <p className="stuck-muted">暂无来源数据</p> : null}
+      {state.kind === 'ready' ? <SourceCategories categories={state.categories} /> : null}
       {state.kind === 'error' ? <Alert type="error" showIcon title="来源汇总没有读出来" description={state.message}
-        action={<Button size="small" onClick={retry}>重试来源汇总</Button>} /> : null}
+        action={<button className="stuck-link" type="button" onClick={retry}>重试来源汇总</button>} /> : null}
     </div>
   );
 }
@@ -95,13 +98,13 @@ function SourceCategories({ categories }: { readonly categories: BottleneckSumma
   };
   const hasMasterSources = categories.some((category) => isMasterHref(category.href));
   return <>
-    {categories.map((category) => {
+    <ul className="stuck-sources__links">{categories.map((category) => {
       const label = `${category.label} ${formatQuantity(category.count)}`;
       const href = category.href.split(/[?#]/, 1)[0];
       const isAccessible = Object.entries(accessible).some(([path, isAllowed]) => path === href && isAllowed);
-      return isAccessible ? <Link key={category.key} to={category.href}>{label}</Link> : <span key={category.key}>{label}</span>;
-    })}
-    {!canOpenMaster && hasMasterSources ? <Typography.Text type="secondary">主数据项由审核人或管理员办理</Typography.Text> : null}
+      return <li key={category.key}>{isAccessible ? <Link to={category.href}>{label}</Link> : <span>{label}</span>}</li>;
+    })}</ul>
+    {!canOpenMaster && hasMasterSources ? <p className="stuck-muted">主数据项由审核人或管理员办理</p> : null}
   </>;
 }
 

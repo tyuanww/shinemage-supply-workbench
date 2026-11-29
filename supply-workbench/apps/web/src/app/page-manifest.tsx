@@ -3,8 +3,11 @@ import { catalogViewOf } from '../pages/products/product-catalog-url.js';
 import { settingsSection, settingsSectionLabels } from '../pages/settings/settings-section.js';
 import { productSection, productSectionLabels } from '../pages/products/product-section.js';
 import type { ReactNode } from 'react';
-import { currentProgressPath, isScheduleRiskAddress, planningLabels, planningScope, planningSectionOf, progressViewOf, type PlanningEntry } from '../features/progress/index.js';
+import { Navigate, useSearchParams } from 'react-router';
+import { orderLensOf } from '../features/follow-up/index.js';
+import { isScheduleRiskAddress, legacyCurrentProgressPath, planningLabels, planningScope, planningSectionOf, progressViewOf, scheduleRiskLabel, type PlanningEntry } from '../features/progress/index.js';
 import { SETTINGS_PATH, type NavPath, type NavRoute, type PageGate } from '../shared/page-manifest.js';
+import { COORDINATION_VIEW_LABELS, coordinationViewOf } from '../pages/dashboard/coordination-links.js';
 import { DashboardPage } from '../pages/dashboard/DashboardPage.js';
 import { DirectorHomePage } from '../pages/director-home/DirectorHomePage.js';
 import { ImportBatchPage } from '../pages/imports/ImportBatchPage.js';
@@ -12,10 +15,11 @@ import { ImportCenter } from '../pages/imports/ImportCenter.js';
 import { LineDetailPage } from '../pages/lines/detail/LineDetailPage.js';
 import { LineListPage } from '../pages/lines/list/LineListPage.js';
 import { MasterPage, PartyPage } from '../pages/master/MasterPage.js';
+import { MembersPage } from '../pages/members/MembersPage.js';
 import { ProductCreatePage } from '../pages/products/ProductCreatePage.js';
 import { ProductDetailPage, ProductListPage } from '../pages/products/ProductPages.js';
 import { ProgressPage } from '../pages/progress/ProgressPage.js';
-import { ReportDetailPage, ReportListPage, ReportPrintPage } from '../pages/reports/ReportPages.js';
+import { ReportDetailPage, ReportPrintPage } from '../pages/reports/ReportPages.js';
 import { SettingsPage } from '../pages/settings/SettingsPage.js';
 import { TodayPage } from '../pages/today/TodayPage.js';
 import { PersonalWorkspacePage } from '../pages/personal-workspace/PersonalWorkspacePage.js';
@@ -50,13 +54,14 @@ export const PAGE_MANIFEST: readonly PageManifestEntry[] = [
   { path: '/today', nav: { label: '今日事项' }, gate: 'always', breadcrumb: todayBreadcrumb, element: <TodayPage /> },
   { path: '/today/personal', nav: null, gate: 'always', menuParent: '/today', element: <PersonalWorkspacePage /> },
   { path: '/progress', nav: { label: '计划与新品' }, gate: 'always', breadcrumb: progressBreadcrumb, element: <ProgressPage /> },
-  { path: currentProgressPath, nav: null, gate: 'always', menuParent: '/progress', breadcrumb: '当前进度', element: <ProgressPage view="current" /> },
-  { path: '/progress/schedule', nav: null, gate: 'always', menuParent: '/progress', breadcrumb: (params) => params.get('lens') === 'risk' ? [] : [planningBreadcrumb(params, 'orders')], element: <ProgressPage view="schedule" /> },
+  { path: legacyCurrentProgressPath, nav: null, gate: 'always', element: <ProgressPage view="current" /> },
+  { path: '/progress/schedule', nav: null, gate: 'always', menuParent: '/progress', breadcrumb: (params) => params.get('lens') === 'risk' ? [scheduleRiskLabel] : [planningBreadcrumb(params, 'orders')], element: <ProgressPage view="schedule" /> },
   { path: '/progress/development', nav: null, gate: 'always', menuParent: '/progress', breadcrumb: (params) => [planningBreadcrumb(params, 'development')], element: <ProgressPage view="development" /> },
-  { path: '/lines', nav: { label: '跟进中心' }, gate: 'always', element: <LineListPage /> },
+  { path: '/lines', nav: { label: '跟进中心' }, gate: 'always', breadcrumb: (params) => orderLensOf(params) === 'delivery' ? ['按店铺交付'] : [], element: <LineListPage /> },
   { path: '/lines/:id', nav: null, breadcrumb: '订单行详情', element: <ProductOriginReturn><LineDetailPage /></ProductOriginReturn> },
-  { path: '/dashboard', nav: { label: '管理看板' }, gate: 'oversight', element: <DashboardPage /> },
-  { path: '/reports', nav: null, gate: 'oversight', menuParent: '/dashboard', element: <ReportListPage /> },
+  { path: '/dashboard', nav: { label: '管理看板' }, gate: 'oversight', breadcrumb: dashboardBreadcrumb, element: <DashboardEntry /> },
+  { path: '/members', nav: { label: '成员' }, gate: 'oversight', element: <MembersPage /> },
+  { path: '/reports', nav: null, gate: 'oversight', element: <Navigate to="/dashboard" replace /> },
   { path: '/reports/:id', nav: null, breadcrumb: '周报详情', gate: 'oversight', element: <ReportDetailPage /> },
   { path: '/reports/:id/print', nav: null, gate: 'oversight', standalone: true, element: <ReportPrintPage /> },
   { path: '/parties/:id', nav: null, breadcrumb: '主体详情', element: <PartyPage /> },
@@ -69,10 +74,20 @@ export const PAGE_MANIFEST: readonly PageManifestEntry[] = [
   { path: SETTINGS_PATH, nav: null, breadcrumb: (params) => ['系统设置', settingsSectionLabels[settingsSection(params).activeKey]], gate: 'admin', element: <SettingsPage /> },
 ];
 
+function DashboardEntry() {
+  const [params] = useSearchParams();
+  if (params.get('view') === 'meeting') return <Navigate to="/dashboard" replace />;
+  return <DashboardPage />;
+}
+
+function dashboardBreadcrumb(params: URLSearchParams): readonly string[] {
+  return [COORDINATION_VIEW_LABELS[coordinationViewOf(params.get('view'))]];
+}
+
 function progressBreadcrumb(params: URLSearchParams): readonly string[] {
   const view = progressViewOf(params.get('view'));
-  if (view === 'current') return ['当前进度'];
-  if (isScheduleRiskAddress('/progress', params.toString())) return [];
+  if (view === 'current') return [];
+  if (isScheduleRiskAddress('/progress', params.toString())) return [scheduleRiskLabel];
   return [planningBreadcrumb(params, view === 'development' ? 'development' : 'orders')];
 }
 

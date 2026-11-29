@@ -27,6 +27,7 @@ import type { ExceptionView, FollowUpView } from './record-views.js';
 import type { FactoryReportOf, ItemCodeView } from '../master-data/index.js';
 
 export type { BuyerFilter, LineSummary, LinesQuery } from './line-query.js';
+export type { AddFollowUpInput, AddFollowUpsInput } from './record-views.js';
 
 export type OrderLineRow = {
   readonly id: string;
@@ -45,6 +46,7 @@ export type OrderLineRow = {
   readonly factoryDeliveredQty: Provenanced<number>;
   readonly stage: LineStage;
   readonly nextDue: { readonly batchId: string; readonly dateBuyerConfirmed: LocalDate | null; readonly overdueDays: number | null; readonly dateFactoryRequired: LocalDate | null } | null;
+  readonly deliveryRequirements?: readonly { readonly batchId: string; readonly seq: number; readonly dateFactoryRequired: LocalDate }[];
   readonly daysInStage: number;
   readonly buyer: UserRef | null;
   readonly statusReported: string | null;
@@ -180,6 +182,7 @@ export type OrderLineDetail = {
   };
   readonly exceptions: readonly ExceptionView[];
   readonly followUps: readonly FollowUpView[];
+  readonly latestBatchPromises: Readonly<Record<string, string>>;
   readonly procurement?: ProcurementLineDetail;
   readonly procurementSchedule?: import('../ports/procurement-schedule.js').ProcurementScheduleView;
 };
@@ -289,15 +292,6 @@ export type VoidRecordInput = {
   readonly reason: string;
 };
 
-export type AddFollowUpInput = {
-  readonly orderLineId: OrderLineId;
-  readonly batchId?: DeliveryBatchId;
-  readonly kind: FollowUpKind;
-  readonly text: string;
-  readonly nextFollowUpAt?: string | null;
-  readonly partyId?: EntityId;
-};
-export type AddFollowUpsInput = { readonly items: readonly AddFollowUpInput[] };
 export type OpenExceptionInput = {
   readonly orderLineId: OrderLineId;
   readonly batchId?: DeliveryBatchId;

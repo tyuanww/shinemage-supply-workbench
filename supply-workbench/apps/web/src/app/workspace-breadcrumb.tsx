@@ -9,6 +9,7 @@ import { purchaseRecordParam } from '../pages/products/product-edit-url.js';
 import { productSection } from '../pages/products/product-section.js';
 import { settingsSection } from '../pages/settings/settings-section.js';
 import { useActorRoles, useCan } from '../shared/actor.js';
+import { detailReturnState } from '../shared/hooks/detail-return-focus.js';
 import { writeUrlState } from '../shared/hooks/url-state.js';
 import { destinationHref, navigationSelection, parentDestinationHref, type NavSelection } from './navigation-destinations.js';
 import { PAGE_MANIFEST, type PageManifestEntry } from './page-manifest.js';
@@ -92,7 +93,10 @@ function navigationCrumbs({ active, hasPageLabels, context }: {
   const { row, destination } = active;
   const { page, location } = context;
   const href = parentDestinationHref({ active, location });
-  const parent = href === undefined ? { label: row.label } : { label: row.label, target: parentTarget(context, href) };
+  const parent = {
+    label: row.label,
+    ...(href === undefined ? {} : { target: navigationParentTarget(context, href) }),
+  };
   if (destination === undefined || (hasPageLabels && (page.nav !== null || row.to === '/progress'))) return [parent];
   return [parent, { label: destination.label, target: parentTarget(context, destinationHref({ row, destination, location })) }];
 }
@@ -123,6 +127,11 @@ function openPage(location: Pick<Location, 'pathname' | 'search'>, { roles, canS
   return canSeeRisk || !isScheduleRiskAddress(page.path, location.search) ? page : undefined;
 }
 
+function navigationParentTarget(context: TrailContext, fallback: string): Target | null {
+  const { pathname, search, state } = context.location;
+  return isScheduleRiskAddress(pathname, search) ? dashboardRiskParent(state, fallback) : parentTarget(context, fallback);
+}
+
 function parentTarget({ page, location, line }: TrailContext, fallback: string): Target | null {
   if (page.path === '/lines/:id' && fallback === '/lines') return lineParentTarget(line);
   if (page.path === '/products' && fallback === '/products') return { to: showcaseCatalogHref(location.search) };
@@ -131,11 +140,31 @@ function parentTarget({ page, location, line }: TrailContext, fallback: string):
   return { to: fallback };
 }
 
+function dashboardRiskParent(state: unknown, fallback: string): Target {
+  const to = dashboardReturnPath(state);
+  if (to === undefined) return { to: fallback };
+  const returnState = detailReturnState(state, to);
+  return returnState === undefined ? { to: fallback } : { to, state: returnState, restoreSourceFocus: true };
+}
+
+function dashboardReturnPath(state: unknown): string | undefined {
+  if (typeof state !== 'object' || state === null || !('detailOrigin' in state)) return undefined;
+  const origin = state.detailOrigin;
+  if (typeof origin !== 'object' || origin === null || !('detailPath' in origin)) return undefined;
+  const path = origin.detailPath;
+  return typeof path === 'string' && (path === '/dashboard' || path.startsWith('/dashboard?')) ? path : undefined;
+}
+
 function lineParentTarget(line: LineNavigation): Target | null {
   if (line === null) return { to: '/lines' };
   const { back, membership } = line;
-  if (back !== null && splitAddress(back.to).pathname === '/lines') {
-    return { to: back.to, state: back.state, restoreSourceFocus: back.state !== undefined };
+  if (back !== null) {
+    const { pathname, search } = splitAddress(back.to);
+    if (pathname === '/lines') {
+      const params = new URLSearchParams(search);
+      const hasLegacyFocus = params.get('lens') === 'delivery' && params.has('focusLine');
+      return { to: back.to, state: back.state, restoreSourceFocus: back.state !== undefined || hasLegacyFocus };
+    }
   }
   if (back === null && (membership.isCheckingImportMembership || membership.isCheckingImportSource)) return null;
   return { to: '/lines' };

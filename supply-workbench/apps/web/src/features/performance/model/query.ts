@@ -22,7 +22,7 @@ import {
 export { DASHBOARD_PRESETS, STUCK_BUCKETS, STUCK_CAUSES as BOTTLENECK_CAUSES };
 export type { DashboardPreset, StuckBucket, StuckCause as BottleneckCause };
 
-export const DASHBOARD_VIEWS = ['stuck', 'suppliers', 'buyers', 'project', 'meeting'] as const;
+export const DASHBOARD_VIEWS = ['stuck', 'suppliers', 'buyers', 'project'] as const;
 export type DashboardView = (typeof DASHBOARD_VIEWS)[number];
 
 export const DASHBOARD_LANES = ['all', 'finished', 'material'] as const;
@@ -36,6 +36,7 @@ export type StuckFilters = {
 };
 
 export type DashboardQuery = StuckFilters & {
+  readonly supplierPartyId?: string;
   readonly preset: DashboardPreset;
   readonly from: LocalDate;
   readonly to: LocalDate;
@@ -45,6 +46,7 @@ export type DashboardQuery = StuckFilters & {
 };
 
 export type DashboardPatch = Partial<StuckFilters> & {
+  readonly supplierPartyId?: string | null;
   readonly preset?: DashboardPreset;
   readonly from?: string;
   readonly to?: string;
@@ -56,6 +58,7 @@ export type DashboardPatch = Partial<StuckFilters> & {
 type ListedView = Exclude<DashboardView, 'stuck'>;
 
 type SparseUrl = StuckFilters & {
+  readonly supplierPartyId: string | null;
   readonly preset: DashboardPreset | null;
   readonly from: LocalDate | null;
   readonly to: LocalDate | null;
@@ -78,6 +81,7 @@ export function dashboardQuery(search: string, now: Date): DashboardQuery {
     bucket: url.bucket,
     cause: url.cause,
     card: url.card,
+    ...(url.supplierPartyId === null ? {} : { supplierPartyId: url.supplierPartyId }),
     page: url.page,
   };
 }
@@ -107,6 +111,7 @@ function readSparse(search: string): SparseUrl {
     bucket: readMember(params.get('bucket'), STUCK_BUCKETS),
     cause: readMember(params.get('cause'), STUCK_CAUSES),
     card: readMember(params.get('card'), ['overdue']),
+    supplierPartyId: params.get('supplierPartyId') || null,
     page: readPage(params.get('page')),
   };
 }
@@ -192,9 +197,11 @@ function applyPatch(input: {
     bucket: applyOptional(ranged.bucket, input.patch.bucket),
     cause: applyOptional(ranged.cause, input.patch.cause),
     card: applyOptional(ranged.card, input.patch.card),
+    supplierPartyId: applyOptional(ranged.supplierPartyId, input.patch.supplierPartyId),
   };
   const hasChanged = filters.lane !== ranged.lane || filters.stage !== ranged.stage ||
-    filters.bucket !== ranged.bucket || filters.cause !== ranged.cause || filters.card !== ranged.card;
+    filters.bucket !== ranged.bucket || filters.cause !== ranged.cause || filters.card !== ranged.card ||
+    filters.supplierPartyId !== ranged.supplierPartyId;
   return {
     ...ranged,
     ...filters,
@@ -264,10 +271,11 @@ function writeSparse(url: SparseUrl): string {
   return params.toString();
 }
 
-export function appendStuckFilters(params: URLSearchParams, input: StuckFilters & { readonly page: number }): void {
+export function appendStuckFilters(params: URLSearchParams, input: StuckFilters & { readonly page: number; readonly supplierPartyId?: string | null }): void {
   if (input.stage !== null) params.append('stage', input.stage);
   if (input.bucket !== null) params.append('bucket', input.bucket);
   if (input.cause !== null) params.append('cause', input.cause);
   if (input.card !== null) params.append('card', input.card);
+  if (input.supplierPartyId != null) params.append('supplierPartyId', input.supplierPartyId);
   if (input.page > 1) params.append('page', String(input.page));
 }
