@@ -12,7 +12,7 @@ const TESTKIT = 'packages/testkit/src/contracts/import-template.ts';
 const PARSED_ROWS = 'packages/application/src/ports/parsed-rows.ts';
 
 it('flow 不再穷尽列出全部模板', () => {
-  expect(mentioned(FLOW)).toEqual(['product-archive-v1']);
+  expect(mentioned(FLOW)).toEqual(['factory-progress-v1', 'product-archive-v1']);
   expect(read(FLOW).includes('switch (input.template)')).toBe(false);
   expect(read(PARSED_ROWS)).toContain('Exclude<TemplateId');
   expect(read(TESTKIT)).toContain('rowIdentities(parsed)');
@@ -20,7 +20,9 @@ it('flow 不再穷尽列出全部模板', () => {
 
 it('采购总表和工厂表提交结果没有直接查单入口，其他模板保留后续操作', () => {
   expect(labels(committed({ template: 'po-master-v1', pendingAliases: 0 }))).toEqual([]);
-  expect(labels(committed({ template: 'factory-progress-v1', pendingAliases: 0 }))).toEqual([]);
+  const factory = committed({ template: 'factory-progress-v1', pendingAliases: 0 });
+  expect(labels(factory)).toEqual(['查看工厂待处理队列']);
+  expect(labels({ ...factory, canReviewAliases: false })).toEqual([]);
   expect(labels(committed({ template: 'product-archive-v1', pendingAliases: 2 }))).toEqual(['去审核 2 个新主体', '去产品档案']);
   expect(labels(committed({ template: 'bom-v1', pendingAliases: 0 }))).toEqual([]);
   expect(labels(committed({ template: 'owner-map-v1', pendingAliases: 1 }))).toEqual(['去审核 1 个新主体']);
