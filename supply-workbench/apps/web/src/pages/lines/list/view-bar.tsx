@@ -230,7 +230,7 @@ function ColumnControl(props: { readonly columns: readonly ColumnView[]; readonl
   const hidden = new Set(props.hiddenKeys);
   return (
     <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger asChild><Button>列</Button></DropdownMenu.Trigger>
+      <DropdownMenu.Trigger className="line-desk-column-trigger">列</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="line-desk-column-menu" align="end" sideOffset={4} collisionPadding={8} loop>
           {hideableColumns(props.columns).map((column) => (

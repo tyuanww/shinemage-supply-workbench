@@ -163,6 +163,27 @@
   gap: 8px;
 }
 
+.line-desk-column-trigger {
+  min-block-size: 32px;
+  padding-inline: 14px;
+  border: 1px solid var(--sw-color-control-border);
+  border-radius: 6px;
+  background: var(--sw-color-background-surface);
+  color: var(--sw-color-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.line-desk-column-trigger:is(:hover, [data-state="open"]) {
+  border-color: var(--sw-color-primary-hover);
+  color: var(--sw-color-primary-hover);
+}
+
+.line-desk-column-trigger:focus-visible {
+  outline: 2px solid var(--sw-color-primary-hover);
+  outline-offset: 2px;
+}
+
 .line-desk-column-menu {
   z-index: 9;
   min-inline-size: 10rem;
