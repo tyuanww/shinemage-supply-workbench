@@ -16,6 +16,7 @@ import { ImportConflictPortal } from './ImportConflictPortal.js';
 import { commitSummary, ImportCommitPanel, type CommitRequest } from './import-commit-panel.js';
 import { readImportConflictDrawer, writeImportConflictDrawer } from './import-conflict-drawer-url.js';
 import { ProcurementPreview } from './ProcurementPreview.js';
+import { StandaloneProcurementPreview } from './StandaloneProcurementPreview.js';
 import { ConfirmedArrivalPreview } from './ConfirmedArrivalPreview.js';
 import { OwnerMapPreview } from './OwnerMapPreview.js';
 import { BomImportPreview, bomCommitFailureText, canCommitBom } from './BomImportPreview.js';
@@ -95,7 +96,7 @@ function ImportBatchReady(props: ImportBatchReadyProps) {
       <ImportWorkflow stage={summary.status} />
       <Flex vertical gap={space[3]}>
         <BatchOverview summary={summary} />
-        {summary.hasProcurementPreview === true ? <ProcurementPreview key={id} summary={summary} /> : null}
+        {summary.hasProcurementPreview === true ? <ProcurementPreview key={id} summary={summary} /> : <StandaloneProcurementPreview key={id} summary={summary} />}
         <TemplatePreview key={id} summary={summary} />
         <ImportBatchReview {...props} canEdit={canEdit} canReviewAliases={canReviewAliases} />
         {summary.status === 'parsed' || isReplay ? null :
