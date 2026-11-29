@@ -48,7 +48,6 @@ export async function commitPoComponents(input: ComponentCommit): Promise<void> 
     observations.push({ ...result, finishedLineIds: result.materialLineId === null ? [] : finishedLineIds, identityKey: item.identity?.key ?? null, fact: procurementSourceFact(item.fact), importBatchId: ctx.batch.id });
   }
   await repo.recordObservations(observations);
-  await repo.recordFile({ fileId: ctx.batch.fileId, importBatchId: ctx.batch.id });
 }
 
 function assessFact(fact: ProcurementPreviewFact): AssessedFact {

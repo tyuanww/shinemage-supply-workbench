@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, it } from 'vitest';
 import { directorBrands } from '@sw/persistence';
-import { ImportBatchSummarySchema } from '@sw/contracts';
+import { ImportBatchSummarySchema, listResponseSchema, OrderLineRowSchema } from '@sw/contracts';
 import { must, openProcurementImport, procurementImportClient } from './helpers/procurement-import.js';
 
 const original = readFileSync(new URL('../../../fixtures/synthetic/po-master-procurement.xlsx', import.meta.url));
@@ -45,6 +45,25 @@ withProcurementImport('重传决定不能进入当前成品和总排期来源', 
   expect((await finishedRow(api, restored.id)).action).toBe('update');
   expect((await api.commit(restored)).statusCode).toBe(200);
   expect((await api.detail(lineId)).line.qtyOrdered).toBe(100);
+});
+
+withProcurementImport('只有采购总表的工作簿改名重传时复用首次发布', async ({ api }) => {
+  const source = XLSX.read(original);
+  const rows = XLSX.utils.sheet_to_json(source.Sheets[master], { header: 1 }).slice(0, 2);
+  const plain = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(plain, XLSX.utils.aoa_to_sheet(rows), master);
+  const bytes: Buffer = XLSX.write(plain, { type: 'buffer', bookType: 'xlsx' });
+  const first = await api.upload('master-only.xlsx', bytes);
+  expect(ImportBatchSummarySchema.parse((await api.commit(first)).json())).toMatchObject({ status: 'committed' });
+  const lineList = listResponseSchema(OrderLineRowSchema);
+  const afterFirst = lineList.parse(await api.lines('lane=finished'));
+  const replay = await api.upload('master-only-copy.xlsx', bytes);
+  const response = await api.commit(replay);
+  expect(response.statusCode, response.body).toBe(200);
+  expect(ImportBatchSummarySchema.parse(response.json())).toMatchObject({ status: 'discarded', procurementReplayOf: first.id });
+  const afterReplay = lineList.parse(await api.lines('lane=finished'));
+  expect(afterReplay.page.total).toBe(afterFirst.page.total);
+  expect(afterReplay.items.map(({ id }) => id)).toEqual(afterFirst.items.map(({ id }) => id));
 });
 
 withProcurementImport('过期的无变化预览不能覆盖成品来源和日期', async ({ api }) => {

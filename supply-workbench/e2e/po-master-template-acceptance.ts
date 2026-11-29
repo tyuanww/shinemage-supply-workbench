@@ -44,7 +44,12 @@ export async function checkPoMasterTemplate(scenario: Scenario) {
   const lineId = await readImportedLine({ page, origin, batch: firstBatch });
   const replayBatch = await importWorkbook({ page, origin, file, action: '不变' });
   assert.notEqual(replayBatch, firstBatch);
-  assert.equal(await readImportedLine({ page, origin, batch: replayBatch }), lineId);
+  const replay = await page.request.get(new URL('/api/v1' + replayBatch, origin).href);
+  assert.ok(replay.ok());
+  assert.equal((await replay.json()).procurementReplayOf, firstBatch.split('/').at(-1));
+  await page.getByRole('link', { name: '查看原导入批次', exact: true }).press('Enter');
+  await page.waitForURL((url) => url.pathname === firstBatch);
+  assert.equal(await readImportedLine({ page, origin, batch: firstBatch }), lineId);
   const link = page.getByRole('link', { name: sample.po, exact: true });
   await page.goto(new URL('/lines?lane=finished&q=' + sample.po, origin).href);
   await link.waitFor();
@@ -106,7 +111,8 @@ async function importWorkbook({ page, origin, file, action }: { readonly page: P
   await page.getByText('待确认 · 共 1 行 · ' + action + ' 1 行', { exact: true }).waitFor();
   await page.getByText('完整快照', { exact: true }).waitFor();
   await page.getByRole('button', { name: '确认导入', exact: true }).click();
-  await page.getByText('已提交 · 共 1 行 · ' + action + ' 1 行', { exact: true }).waitFor();
+  const result = action === '新建' ? '已提交 · 共 1 行 · 新建 1 行' : '已复用原批次的发布结果';
+  await page.getByText(result, { exact: true }).waitFor();
   return new URL(page.url()).pathname;
 }
 
