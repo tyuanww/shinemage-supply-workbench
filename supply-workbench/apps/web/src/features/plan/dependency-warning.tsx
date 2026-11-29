@@ -3,7 +3,6 @@ import type { WorkItemPredecessor } from '@sw/contracts';
 import { hasWorkItemDependencyConflict } from '@sw/domain';
 import type { ReactNode } from 'react';
 import type { WorkItemDetail } from '../today/index.js';
-import { space } from '../../theme/tokens.js';
 
 export function predecessorWarningText(predecessor: WorkItemPredecessor): string {
   return `${predecessor.title}${predecessorWarningSuffix(predecessor)}`;
@@ -32,7 +31,6 @@ export function TaskDependencyWarning({ detail, predecessorLink }: {
           {predecessorLink === undefined ? predecessor.title : predecessorLink(predecessor)}
           {predecessorWarningSuffix(predecessor)}
         </span>)}</>}
-      style={{ marginBottom: space[3] }}
     />
   );
 }

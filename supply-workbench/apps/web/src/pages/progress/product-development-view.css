@@ -225,3 +225,23 @@
 @media (max-width: 360px) {
   .development-view-controls .ant-segmented-item-label { padding-inline: 8px; }
 }
+
+.development-project-sort { min-inline-size: 9.2rem; max-inline-size: 100%; }
+.development-project-identity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+}
+.development-project-symbol {
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: var(--ant-border-radius);
+  color: var(--ant-color-primary-text);
+  background: var(--ant-color-primary-bg);
+}
+@media (pointer: coarse), (max-width: 767px) {
+  .development-project-sort { min-block-size: 44px; }
+}

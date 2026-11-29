@@ -22,7 +22,7 @@ it.each(['desktop', 'phone'] as const)('管理项目清单按正式 ID 打开同
   const milestone = developmentNode({ title: '检查样品', from: '2026-11-21', to: '2026-11-23' });
   const first = project([milestone]);
   const second = { ...project([]), id: entityId('other-project'), store: 'yiling' as const, canManage: false };
-  const search = 'developmentPeriod=month&developmentMonth=2026-11&developmentLead=product-lead&planSearch=合成项目';
+  const search = 'developmentOverview=projects&developmentPeriod=month&developmentMonth=2026-11&developmentLead=product-lead&planSearch=合成项目';
   const open = vi.fn();
   function Workspace() {
     const [params, update] = useHostSearch();
@@ -50,6 +50,51 @@ it.each(['desktop', 'phone'] as const)('管理项目清单按正式 ID 打开同
   expect(Object.fromEntries(new URL(back.href).searchParams)).toEqual(Object.fromEntries(new URLSearchParams(search)));
   click(back);
   expect(document.activeElement?.id).toBe(chosen.id);
+});
+
+it('桌面默认显示时间议题图，日期点和项目卡打开对应记录，返回原卡', () => {
+  installMatchMedia();
+  const sample = developmentNode({ title: '确认包装', from: '2026-11-23', to: '2026-11-23' });
+  const projects = [project([sample])];
+  const open = vi.fn();
+  function Workspace() {
+    const [params, update] = useHostSearch();
+    return element(DevelopmentWorkspace, { data: { projects, businessDate: today, canCreateProject: false, users: [] },
+      availableProjects: projects, store: 'all', params, update, open, closeDevelopment: vi.fn(), reload: vi.fn(), isManagement: true, isMine: false });
+  }
+  mounted = mount(memoryRouter(element(Workspace), '/progress/development'));
+  expect(document.querySelector('h2')?.textContent).toBe('新品开发仪表盘');
+  expect(document.querySelector('aside .dashboard-status-list')?.textContent).toBe('计划中1');
+  expect(document.querySelectorAll('.dashboard-people li')).toHaveLength(1);
+  const point = document.querySelector<HTMLButtonElement>('button.planning-point');
+  if (!point) throw new Error('未显示单日项目要求');
+  click(point);
+  expect(open).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ node: sample }), point.id);
+  const card = document.querySelector<HTMLAnchorElement>('aside[aria-label="排期摘要"] [aria-label="项目速览"] a');
+  if (!card) throw new Error('未显示当前项目');
+  expect(card.closest('section')?.previousElementSibling?.textContent).toContain('开发节点状态');
+  click(card);
+  const back = [...document.querySelectorAll('a')].find((link) => link.textContent?.trim() === '返回项目');
+  if (!back) throw new Error('未显示返回入口');
+  click(back);
+  expect(document.activeElement?.id).toBe(card.id);
+});
+
+it('桌面我的项目按项目要求日排列，原表日期待核对的项目保留在末尾', () => {
+  installMatchMedia();
+  const base = project([]);
+  const projects = ['2026-12-10', undefined, '2026-12-01'].map((date, index) => ({
+    ...base, id: entityId(`project-${index}`), title: `新品 ${index}`,
+    progress: { confirmedStage: null, requirement: date === undefined ? { raw: '月底' } : { raw: date, date: localDate(date) } },
+  }));
+  function Workspace() {
+    const [params, update] = useHostSearch();
+    return element(DevelopmentWorkspace, { data: { projects, businessDate: today, canCreateProject: false, users: [] },
+      availableProjects: projects, store: 'all', params, update, open: vi.fn(), closeDevelopment: vi.fn(), reload: vi.fn(), isManagement: false, isMine: true });
+  }
+  mounted = mount(memoryRouter(element(Workspace), '/progress/development?developmentSort=requirement'));
+  expect([...document.querySelectorAll('table a')].map((link) => link.textContent)).toEqual(['新品 2', '新品 0', '新品 1']);
+  expect(document.querySelector('table tbody tr:last-child')?.textContent).toContain('待核对原表');
 });
 
 function installPhoneMatchMedia() {

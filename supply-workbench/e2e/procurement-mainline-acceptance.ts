@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { URLSearchParams } from 'node:url';
 import type { ManagementDecision, ManagementMeeting, WeeklyReport } from '../packages/contracts/src/index.ts';
 import type { Locator, Page, Request } from '../node_modules/.pnpm/node_modules/playwright/index.js';
-import { sidebarLink, sidebarNavigation } from './sidebar.ts';
+import { sidebarLink, sidebarNavigation, sidebarRoot } from './sidebar.ts';
 
 const finishedPo = 'PO20261117009001';
 const finishedName = '测试成品水';
@@ -18,57 +18,59 @@ type Scenario = { readonly origin: URL; readonly out: string };
 
 export async function checkStoreSchedule({ page, manager, origin, out }: Scenario & { readonly page: Page; readonly manager: Page }) {
   await manager.goto(new URL('/progress/schedule', origin).href);
-  const currentEntry = sidebarNavigation(manager).getByRole('link', { name: '当前进度', exact: true });
-  await currentEntry.click();
-  await manager.waitForURL(new URL('/progress/current', origin).href);
-  await currentEntry.and(manager.locator('[aria-current="page"]')).waitFor();
-  const current = manager.getByRole('region', { name: '当前进度表', exact: true });
+  const navigation = sidebarNavigation(manager);
+  await sidebarRoot(navigation);
+  const followUpEntry = navigation.getByRole('link', { name: '跟进中心', exact: true });
+  await followUpEntry.click();
+  await manager.getByRole('radio', { name: '按店铺交付', exact: true }).press('Space');
+  await manager.waitForURL(new URL('/lines?lens=delivery', origin).href);
+  await followUpEntry.and(manager.locator('[aria-current="page"]')).waitFor();
+  const current = manager.getByRole('region', { name: '按店铺交付结果', exact: true });
   const finished = current.getByRole('link', { name: finishedName, exact: true });
-  await select(manager.getByRole('combobox', { name: '店铺', exact: true }), manager, storeName);
+  const storeFilter = manager.getByRole('combobox', { name: '店铺', exact: true });
+  await storeFilter.selectOption(store);
   await finished.waitFor();
   const breadcrumb = manager.locator('header').getByRole('navigation', { name: '当前位置' });
-  await breadcrumb.getByText('计划与新品', { exact: true }).waitFor();
-  await breadcrumb.getByText('当前进度', { exact: true }).waitFor();
-  const filters = manager.getByRole('group', { name: '当前进度筛选' });
+  await breadcrumb.getByText('跟进中心', { exact: true }).waitFor();
+  await breadcrumb.getByText('按店铺交付', { exact: true }).waitFor();
+  const filters = manager.getByRole('region', { name: '店铺交付筛选' });
+  const table = await current.getByRole('table').last().boundingBox();
+  const viewport = manager.viewportSize();
+  assert.ok(table && viewport);
+  assert.ok(table.x + table.width <= viewport.width, '店铺交付表格应容纳在桌面可视范围');
+  assert.ok(table.y < viewport.height, '桌面首屏应能看到订单清单');
+
+  const week = filters.getByLabel('所在周');
+  await week.fill('2000-01-05');
+  await manager.waitForURL((url) => url.searchParams.get('deliveryWeek') === '2000-01-03');
+  assert.equal(await week.inputValue(), '2000-01-03');
+  const expected = manager.getByRole('group', { name: '交付范围' }).getByRole('button', { name: /^当周应到/u });
+  await expected.click();
+  await manager.waitForURL((url) => url.searchParams.get('deliveryView') === 'expected');
+  await current.getByRole('status').and(current.getByText('匹配 0 行', { exact: true })).waitFor();
+  await current.getByRole('button', { name: '清空筛选' }).click();
+  await manager.waitForURL((url) => url.searchParams.get('deliveryWeek') === '2000-01-03' && !url.searchParams.has('deliveryView'));
+  await filters.getByRole('button', { name: '回到本周' }).click();
+  await manager.waitForURL((url) => !url.searchParams.has('deliveryWeek'));
+
+  await filters.getByText('更多筛选', { exact: true }).click();
   const oa = await filters.getByRole('combobox', { name: 'OA 需求' }).boundingBox();
   const stay = filters.getByRole('combobox', { name: '停留天数' });
   const days = await stay.boundingBox();
-  const table = await current.getByRole('table').last().boundingBox();
-  const viewport = manager.viewportSize();
-  assert.ok(oa && days && table && viewport);
-  assert.ok(days.x > oa.x && table.y > days.y, 'OA、停留天数和表格的位置应从筛选条到结果');
-  assert.ok(table.x + table.width <= viewport.width, '当前进度表格应容纳在桌面可视范围');
-  assert.ok(table.y < viewport.height, '桌面首屏应能看到订单清单');
-  const progressStages = manager.getByRole('group', { name: '按进度阶段筛选' });
-  const denominator = manager.getByText(/^[\d,]+ 条订单行$/u);
-  await denominator.waitFor();
-  assert.equal(await current.getByText(/^(进行中|共|匹配) [\d,]+ 行$/u).count(), 0);
-  const noBatch = progressStages.getByRole('button', { name: /^待建批次 / });
-  const stageCount = (await noBatch.innerText()).match(/待建批次 ([\d,]+) 行/u)?.[1];
-  assert.ok(stageCount);
-  await noBatch.click();
-  await progressStages.getByRole('button', { name: /^待建批次 /, pressed: true }).waitFor();
-  await current.getByRole('status').and(current.getByText(`匹配 ${stageCount} 行`, { exact: true })).waitFor();
-  await denominator.waitFor();
-  assert.equal(new URL(manager.url()).searchParams.get('drill'), 'stage:no_batch');
-  await select(stay, manager, '15+ 天');
-  await manager.locator('.ant-select-dropdown:visible').last().waitFor({ state: 'hidden' });
-  await filters.getByTitle('15+ 天', { exact: true }).waitFor();
-  const selected = new URL(manager.url()).searchParams;
-  assert.equal(selected.get('stay'), '15+');
-  assert.equal(selected.get('drill'), 'stage:no_batch');
-  const clear = filters.getByRole('button', { name: '清除下钻' });
-  await manager.bringToFront();
-  await clear.focus();
-  await manager.keyboard.press('Enter');
-  await clear.and(manager.locator('[aria-disabled="true"]')).waitFor();
-  const cleared = new URL(manager.url()).searchParams;
-  assert.equal(cleared.get('drill'), null);
-  assert.equal(cleared.get('stay'), '15+');
-  assert.equal(await clear.evaluate((button) => button === document.activeElement), true);
-  await select(stay, manager, '全部停留');
+  const belowFilters = await current.getByRole('table').last().boundingBox();
+  assert.ok(oa && days && belowFilters);
+  assert.ok(days.x > oa.x && belowFilters.y > days.y, 'OA、停留天数和表格的位置应从筛选条到结果');
+  const stage = filters.getByRole('combobox', { name: '订单阶段' });
+  await stage.selectOption('stage:no_batch');
+  await manager.waitForURL((url) => url.searchParams.get('drill') === 'stage:no_batch');
+  await current.getByRole('status').and(current.getByText(/^匹配 [1-9][\d,]* 行$/u)).waitFor();
+  await stay.selectOption('15+');
+  await manager.waitForURL((url) => url.searchParams.get('stay') === '15+' && url.searchParams.get('drill') === 'stage:no_batch');
+  const clear = current.getByRole('button', { name: '清空筛选' });
+  await clear.press('Enter');
+  await manager.waitForURL((url) => url.searchParams.get('store') === store && !url.searchParams.has('drill') && !url.searchParams.has('stay'));
   await finished.waitFor();
-  await select(manager.getByRole('combobox', { name: '店铺', exact: true }), manager, otherStoreName);
+  await storeFilter.selectOption({ label: otherStoreName });
   await current.getByText('所选范围没有进行中的成品订单行。', { exact: true }).waitFor();
   assert.equal(await finished.count(), 0);
 
@@ -121,6 +123,7 @@ export async function checkStoreSchedule({ page, manager, origin, out }: Scenari
   await page.waitForURL(scheduleUrl);
   await stageDetail.getByText(finishedPo + ' · ' + finishedName, { exact: true }).waitFor();
   await checkScheduleWindow(page, origin, out);
+  await checkNarrowMonthAxis(page, origin);
   await page.goto(new URL('/today', origin).href);
   const scheduleTab = page.getByRole('main').getByRole('tab', { name: '今日排期', exact: true });
   await scheduleTab.press('Enter');
@@ -145,7 +148,7 @@ async function checkScheduleWindow(page: Page, origin: URL, out: string) {
   const gantt = page.getByRole('region', { name: '排期甘特图' });
   const production = gantt.getByRole('button', { name: `${finishedName} · 生产 · 任务计划`, exact: false }).and(gantt.locator('.planning-interval'));
   const borderStyles = () => production.evaluate((bar) => {
-    const css = getComputedStyle(bar, '::after');
+    const css = getComputedStyle(bar);
     return [css.borderLeftStyle, css.borderRightStyle, css.borderTopStyle, css.borderBottomStyle];
   });
   await dateRange.and(page.getByText(/11-23 至 (?:2026-)?11-29$/u)).waitFor();
@@ -165,6 +168,27 @@ async function checkScheduleWindow(page: Page, origin: URL, out: string) {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
   await page.screenshot({ path: join(out, 'procurement-schedule-320.png'), animations: 'disabled' });
   await page.setViewportSize(desktop);
+}
+
+async function checkNarrowMonthAxis(page: Page, origin: URL) {
+  const phone = await page.context().newPage();
+  try {
+    await phone.setViewportSize({ width: 320, height: 800 });
+    await phone.clock.setFixedTime(new Date('2026-11-29T02:00:00+08:00'));
+    const url = new URL('/progress/schedule?from=2026-11-29&scale=month&planDisplay=gantt', origin);
+    await phone.goto(url.href);
+    const gantt = phone.getByRole('region', { name: '排期甘特图' });
+    const today = gantt.locator('time[datetime="2026-11-29"] .planning-axis-date');
+    const end = gantt.locator('time[datetime="2026-11-30"] .planning-axis-date');
+    await today.waitFor();
+    await end.waitFor();
+    const todayBounds = await today.boundingBox();
+    const endBounds = await end.boundingBox();
+    assert.ok(todayBounds && endBounds && endBounds.y + endBounds.height <= todayBounds.y, '窄屏月底应同时看清日期和今天');
+    assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 320);
+  } finally {
+    await phone.close();
+  }
 }
 
 async function checkScheduleTaskContext({ page, manager, origin, out }: Scenario & { readonly page: Page; readonly manager: Page }) {
@@ -251,7 +275,8 @@ async function checkScheduleRisk({ manager, origin, out, predecessor, fromItemId
       await riskTask.click();
       await manager.waitForURL((url) => url.searchParams.get('drawer') === 'task:' + fromItemId && url.searchParams.get('taskMode') === 'read');
       const task = manager.getByRole('dialog', { name: new RegExp(predecessor) });
-      await task.getByText('状态', { exact: true }).waitFor();
+      await task.getByText('阻塞', { exact: true }).waitFor();
+      assert.equal(await task.getByRole('group', { name: '任务操作' }).count(), 0);
       const returnControl = action === 'close' ? task.locator('.ant-drawer-footer').getByRole('button', { name: '关闭', exact: true })
         : task.getByRole('link', { name: '返回排期任务进度', exact: true });
       await returnControl.click();
@@ -802,17 +827,14 @@ async function fillDate(input: Locator, date: string) {
 }
 
 export async function checkOrderLineNote({ page, manager, origin, out }: Scenario & { readonly page: Page; readonly manager: Page }) {
-  const progress = new URL(`/progress/current?store=${store}&drill=stage%3Ano_batch`, origin);
+  const progress = new URL(`/lines?store=${store}&drill=stage%3Ano_batch&lens=delivery`, origin);
   await page.goto(progress.href);
-  const current = page.getByRole('region', { name: '当前进度表', exact: true });
+  const current = page.getByRole('region', { name: '按店铺交付结果', exact: true });
   const row = current.getByRole('row').filter({ has: page.getByRole('link', { name: finishedName, exact: true }) });
-  const product = row.getByRole('link', { name: finishedName, exact: true });
   const detail = row.getByRole('link', { name: '查看订单行详情', exact: true });
   await detail.waitFor();
   const order = new URL(await detail.getAttribute('href') ?? '', origin);
   const lineId = decodeURIComponent(order.pathname.split('/').at(-1) ?? '');
-  const returnToProgress = new URL(progress.href);
-  returnToProgress.searchParams.set('focusLine', lineId);
   assert.equal(order.searchParams.get('store'), store);
   const line = await page.request.get(new URL('/api/v1' + order.pathname, origin).href);
   assert.ok(line.ok());
@@ -836,21 +858,24 @@ export async function checkOrderLineNote({ page, manager, origin, out }: Scenari
     orderLineId: lineId, kind: 'note', text: newNote,
   });
   await note.getByText(newNote, { exact: true }).waitFor();
-  await page.getByRole('link', { name: '返回当前进度', exact: true }).click();
-  await page.waitForURL(returnToProgress.href);
+  await page.getByRole('link', { name: '返回按店铺交付', exact: true }).click();
+  await page.waitForURL(progress.href);
   await row.getByText(newNote, { exact: true }).waitFor();
-  await product.and(page.locator('a:focus')).waitFor();
+  await detail.and(page.locator('a:focus')).waitFor();
   assert.equal(await row.getByText(oldNote, { exact: true }).count(), 0);
 
   await page.setViewportSize({ width: 320, height: 800 });
   const mobileProduct = page.getByRole('link', { name: `${finishedPo} ${finishedName}`, exact: true });
   const mobileRow = current.getByRole('row').filter({ has: mobileProduct });
-  await mobileRow.getByRole('button', { name: '展开行', exact: true }).click();
+  await mobileRow.getByRole('button', { name: '展开来源', exact: true }).click();
+  await page.waitForURL((url) => url.searchParams.getAll('openLine').includes(lineId));
+  const mobileProgress = page.url();
   await current.getByText(newNote, { exact: true }).scrollIntoViewIfNeeded();
   assert.equal(await current.getByRole('textbox').count(), 0);
   await page.screenshot({ path: join(out, 'order-line-note-mobile.png'), animations: 'disabled' });
+  const mobileOrder = new URL(await mobileProduct.getAttribute('href') ?? '', origin);
   await mobileProduct.click();
-  await page.waitForURL(order.href);
+  await page.waitForURL(mobileOrder.href);
   await note.getByText(newNote, { exact: true }).waitFor();
   await textbox.fill('这条草稿属于成品');
   const material = page.getByRole('region', { name: '关联采购事项', exact: true }).locator('a[href^="/lines/"]').first();
@@ -862,12 +887,29 @@ export async function checkOrderLineNote({ page, manager, origin, out }: Scenari
   await page.getByText('订单行 ' + materialId, { exact: false }).waitFor();
   await textbox.waitFor();
   assert.equal(await textbox.inputValue(), '', '切换到物料后不应带入成品订单行的草稿');
-  await page.getByRole('link', { name: '返回当前进度', exact: true }).click();
-  await page.waitForURL(returnToProgress.href);
+  await page.getByRole('link', { name: '返回原订单', exact: true }).click();
+  await page.waitForURL(mobileOrder.href);
+  await material.and(page.locator('a:focus')).waitFor();
+  await page.getByRole('link', { name: '返回按店铺交付', exact: true }).click();
+  await page.waitForURL(mobileProgress);
+  await mobileProduct.and(page.locator('a:focus')).waitFor();
   await page.setViewportSize({ width: 1440, height: 900 });
 
+  const legacyReturn = new URLSearchParams({ view: 'current', store, drill: 'stage:no_batch', openLine: lineId, focusLine: lineId });
+  const legacyOrder = new URL(order.pathname, origin);
+  legacyOrder.searchParams.set('backToProgress', legacyReturn.toString());
+  await page.goto(legacyOrder.href);
+  const legacyTarget = new URL('/lines', origin);
+  legacyReturn.delete('view');
+  legacyReturn.set('lens', 'delivery');
+  legacyTarget.search = legacyReturn.toString();
+  await page.getByRole('navigation', { name: '当前位置' }).getByRole('link', { name: '跟进中心', exact: true }).click();
+  await page.waitForURL(legacyTarget.href);
+  await row.getByRole('link', { name: finishedName, exact: true }).and(page.locator('a:focus')).waitFor();
+  await current.getByRole('region', { name: '成品与关联采购事项', exact: true }).waitFor();
+
   await manager.goto(progress.href);
-  const managerRow = manager.getByRole('region', { name: '当前进度表', exact: true }).getByRole('row').filter({ hasText: finishedName });
+  const managerRow = manager.getByRole('region', { name: '按店铺交付结果', exact: true }).getByRole('row').filter({ hasText: finishedName });
   await managerRow.getByRole('link', { name: finishedName, exact: true }).waitFor();
   assert.equal(await managerRow.getByText(newNote, { exact: true }).count(), 0);
   await managerRow.getByRole('link', { name: finishedName, exact: true }).click();

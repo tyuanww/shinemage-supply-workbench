@@ -1,0 +1,97 @@
+.issue-map-scroll {
+  container-type: inline-size;
+  padding: 2px 16px 12px;
+}
+.planning-gantt.issue-map, .planning-gantt.issue-map.weekly-gantt {
+  --planning-record-width: clamp(160px, 24cqi, 232px);
+  inline-size: 100%;
+  min-inline-size: 520px;
+  align-items: stretch;
+}
+.issue-map :is(.planning-axis-record, .planning-axis-day) {
+  border: 0;
+  min-block-size: 38px;
+  background: var(--ant-color-bg-container);
+  font-weight: 500;
+  color: var(--ant-color-text-secondary);
+}
+.issue-map .planning-axis-record { padding-inline: 0 8px; z-index: 1; }
+.issue-map .planning-axis-day { position: relative; flex-direction: row; overflow: visible; }
+.issue-map .planning-axis-date { display: none; white-space: nowrap; font-size: 12px; }
+.issue-map .planning-axis-day[data-tick=true] .planning-axis-date,
+.issue-map .planning-axis-day[data-today=true] .planning-axis-date { display: inline; }
+.issue-map .planning-axis-weekday { display: none; }
+.issue-map .planning-axis-day[data-today=true] { background: none; box-shadow: none; color: var(--ant-color-primary-text); }
+.issue-map .planning-axis-day[data-today=true]::after {
+  position: absolute; content: ''; inset-block-end: 0; border: 4px solid transparent; border-block-start-color: currentColor;
+}
+@container (width < 52rem) {
+  .planning-gantt.issue-map[data-scale=month] .planning-axis-day[data-near-today=true] {
+    min-block-size: 52px;
+  }
+  .planning-gantt.issue-map[data-scale=month] .planning-axis-day[data-near-today=true] .planning-axis-date {
+    align-self: start;
+    margin-block-start: 2px;
+  }
+  .planning-gantt.issue-map[data-scale=month]:has(.planning-axis-day[data-near-today=true])
+    .planning-axis-day[data-today=true] .planning-axis-date {
+    align-self: end;
+    margin-block-end: 8px;
+  }
+}
+.issue-map .planning-group.ant-btn, .development-gantt .issue-map .planning-group-heading {
+  min-block-size: 28px; padding-block: 2px; background: var(--ant-color-fill-quaternary); border: 0;
+}
+.issue-map .planning-group-title { position: static; background: transparent; font-size: 12px; }
+.issue-map .planning-group-meta { font-size: 12px; }
+.issue-map .planning-row-heading {
+  min-block-size: 57px;
+  border: 0;
+  padding-inline: 0 10px;
+}
+.issue-map .planning-record-link.ant-btn { padding-inline: 2px; }
+.issue-map .planning-record-link.ant-btn .planning-row-title > strong { text-decoration: none; }
+.issue-map .planning-track {
+  position: relative;
+  min-block-size: 57px;
+  padding-block: 5px;
+  border: 0;
+  background-image: none;
+}
+.issue-map .planning-track::before {
+  content: ''; position: absolute; inset-inline: 0; inset-block-start: 50%;
+  border-block-start: 1px solid var(--ant-color-border-secondary);
+}
+.issue-map .planning-today-line { background: var(--ant-color-text-tertiary); z-index: 1; }
+.planning-gantt.issue-map .issue-interval-lane { min-block-size: 38px; }
+.planning-gantt.issue-map .issue-interval.ant-btn {
+  display: flex; align-items: center; gap: 6px;
+  container: issue-interval / inline-size;
+  block-size: 36px; inset-block: 1px auto;
+  overflow: hidden; box-sizing: border-box; border: 1px solid; border-radius: 22px;
+  padding-inline: min(7px, 1%); z-index: 1; text-align: start;
+  color: var(--ant-color-text); box-shadow: 0 1px 2px var(--ant-color-fill-secondary);
+}
+.issue-map .issue-interval.ant-btn::after { content: none; }
+.issue-map .issue-interval[data-cut-start=true] { border-start-start-radius: 4px; border-end-start-radius: 4px; border-inline-start-style: dashed; }
+.issue-map .issue-interval[data-cut-end=true] { border-start-end-radius: 4px; border-end-end-radius: 4px; border-inline-end-style: dashed; }
+.issue-person-initial {
+  display: inline-grid; flex: none; place-items: center;
+  inline-size: 26px; block-size: 26px; border-radius: 50%; font-size: 12px; font-weight: 600;
+  color: var(--ant-color-primary-text); background: var(--ant-color-primary-bg);
+  border: 1px solid var(--ant-color-primary-border);
+}
+.issue-interval .issue-person-initial { inline-size: 21px; block-size: 21px; font-size: 12px; }
+.issue-interval-copy { display: grid; gap: 1px; min-inline-size: 0; line-height: 1.15; text-align: start; }
+.issue-interval-copy :is(strong, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.issue-interval-copy strong { font-size: 12px; }
+.issue-interval-copy small { font-size: 12px; color: var(--ant-color-text-secondary); }
+@container issue-interval (width < 82px) {
+  .issue-interval-copy { display: none; }
+}
+.issue-map .planning-point.ant-btn { block-size: 28px; padding: 2px; z-index: 1; background: var(--ant-color-bg-container); }
+.issue-map .weekly-gantt-points { z-index: 1; }
+@media (forced-colors: active) {
+  .issue-map .issue-interval.ant-btn, .issue-person-initial { border-color: ButtonText; }
+  .issue-map .planning-today-line { background: CanvasText; }
+}

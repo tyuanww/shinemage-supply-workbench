@@ -134,8 +134,13 @@ function parentTarget({ page, location, line }: TrailContext, fallback: string):
 function lineParentTarget(line: LineNavigation): Target | null {
   if (line === null) return { to: '/lines' };
   const { back, membership } = line;
-  if (back !== null && splitAddress(back.to).pathname === '/lines') {
-    return { to: back.to, state: back.state, restoreSourceFocus: back.state !== undefined };
+  if (back !== null) {
+    const { pathname, search } = splitAddress(back.to);
+    if (pathname === '/lines') {
+      const params = new URLSearchParams(search);
+      const hasLegacyFocus = params.get('lens') === 'delivery' && params.has('focusLine');
+      return { to: back.to, state: back.state, restoreSourceFocus: back.state !== undefined || hasLegacyFocus };
+    }
   }
   if (back === null && (membership.isCheckingImportMembership || membership.isCheckingImportSource)) return null;
   return { to: '/lines' };

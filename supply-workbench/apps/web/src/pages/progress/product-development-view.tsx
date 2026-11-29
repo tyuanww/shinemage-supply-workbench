@@ -196,7 +196,8 @@ function MissingProject({ isRefreshing, back }: { readonly isRefreshing: boolean
 
 function useDevelopmentProjectFocus(selected: string | undefined) {
   const { state } = useLocation();
-  const returnOrigin = typeof state === 'object' && state !== null && state.developmentProjectOrigin === 'follow-up' ? 'follow-up' : 'list';
+  const origin = state?.developmentProjectOrigin;
+  const returnOrigin = origin === 'card' || origin === 'follow-up' ? origin : 'list';
   const previous = useRef(selected);
   const overview = useRef<HTMLDivElement>(null);
   const project = useRef<HTMLDivElement>(null);

@@ -1,4 +1,4 @@
-import { AppstoreOutlined, ClockCircleOutlined, FilterOutlined, InboxOutlined, ShoppingOutlined, ToolOutlined } from '@ant-design/icons';
+import { AppstoreOutlined, ClockCircleOutlined, InboxOutlined, ShoppingOutlined, ToolOutlined } from '@ant-design/icons';
 import { Button, Card, Dropdown, Empty, Flex, Select, Timeline, Typography } from 'antd';
 import { useId, useState, type ReactNode } from 'react';
 import { WorkItemStatusSchema } from '@sw/contracts';
@@ -10,6 +10,10 @@ import { DevelopmentGantt, isDevelopmentPlanInPeriod } from './product-developme
 import { DevelopmentPeriodControls, DevelopmentSearch } from './product-development-controls.js';
 import { needsDevelopmentReply } from './product-development-forecast.js';
 import { DevelopmentProjectFollowUps } from './product-development-project-links.js';
+import { developmentOverviewViews, ProjectSortPicker, readProjectSort, sortedProjects, type OverviewView } from './product-development-list-controls.js';
+import { DashboardProjects, DevelopmentDashboardRail } from './development-dashboard.js';
+import type { ProductDevelopment } from '@sw/contracts';
+import { Folders, ListChecks, SlidersHorizontal } from 'lucide-react';
 import { DevelopmentProjectList } from './product-development-project-list.js';
 import { PlanningMetric } from './weekly-delivery-summary.js';
 import {
@@ -19,13 +23,6 @@ import {
 import type { OpenDevelopmentNode } from './product-development-nodes.js';
 import { coordinationItems, coordinationParty, coordinationStatus, displayedProjectStages, projectStageFilter, type ProjectStageFilter } from './product-development-workflow.js';
 
-type OverviewView = 'list' | 'gantt';
-const projectViews = [
-  { label: '明细', value: 'list' }, { label: '甘特图', value: 'gantt' },
-] satisfies { readonly label: string; readonly value: OverviewView }[];
-const managementProjectViews = [
-  { label: '项目清单', value: 'list' }, { label: '甘特图', value: 'gantt' },
-] satisfies typeof projectViews;
 const managementModes = [{ label: '项目进度', value: 'progress' }, { label: '需要协调', value: 'coordination' }];
 const stageKeys: readonly ProjectStageFilter[] = ['development', 'ordered', 'received', 'review'];
 const stages = stageKeys.map((value) => ({ value, label: displayedProjectStages[value] }));
@@ -37,6 +34,7 @@ const stageIcons = {
 } satisfies Record<ProjectStageFilter, ReactNode>;
 
 type Overview = {
+  readonly data: Pick<ProductDevelopment, 'users'>;
   readonly filters: DevelopmentFilters;
   readonly open: OpenDevelopmentNode;
   readonly period: DevelopmentPeriod;
@@ -79,34 +77,43 @@ export function DevelopmentOverview(props: Overview): ReactNode {
   const { write, params } = props;
   const { band } = useShellViewport();
   const isPhone = band === 'phone';
-  const requestedView = params.get('developmentOverview');
   const { isCoordinating, stage, waiting, scoped, queue, results } = selectProjects(props);
-  const view = requestedView === 'cards' ? 'list' : projectViews.find(({ value }) => value === requestedView)?.value
-    ?? (props.isManagement || isPhone ? 'list' : 'gantt');
+  const requested = params.get('developmentOverview') ?? (params.has('developmentSort') ? 'projects' : null);
+  const { view, options } = developmentOverviewViews({ ...props, requested, isPhone, isCoordinating });
   const hasSecondaryFilters = filtersInUse({ ...props, stage, waiting });
   const hasFilters = hasSecondaryFilters || hasDevelopmentFilters(props.filters);
-  return <>
-    <OverviewToolbar {...props} {...{ isCoordinating, isPhone, stage, waiting, queue, hasSecondaryFilters, view }} count={results.length} />
-    {isPhone || isCoordinating ? null : <StageSummary projects={scoped} {...{ stage, write }} />}
+  const isDashboard = view === 'gantt' && !isCoordinating;
+  const content = <>
+    <OverviewToolbar {...props} {...{ isCoordinating, isPhone, stage, waiting, queue, hasSecondaryFilters, view, options, isDashboard }} count={results.length} />
+    {(isDashboard || !isPhone) && !isCoordinating && <StageSummary projects={scoped} {...{ stage, write }} />}
     <section className="development-result-surface" aria-label="新品项目结果">
       <OverviewResults {...props} projects={results} {...{ isCoordinating, view, hasFilters }} waitingParty={waiting} />
     </section>
   </>;
+  return isDashboard ? <div className="planning-dashboard-layout planning-dashboard-layout--development">
+    <div className="planning-dashboard-main">{content}</div>
+    <DevelopmentDashboardRail projects={results} users={props.data.users} period={props.period}>
+      <DashboardProjects projects={results} projectPath={props.projectPath} showList={() => write('developmentOverview', 'projects')} />
+    </DevelopmentDashboardRail>
+  </div> : content;
 }
 
-function OverviewToolbar({ count, view, ...props }: OverviewFilterProps & { readonly count: number; readonly view: OverviewView }) {
+function OverviewToolbar({ count, view, options, isDashboard, ...props }: OverviewFilterProps & ReturnType<typeof developmentOverviewViews> & { readonly count: number; readonly isDashboard: boolean }) {
   const { write, isCoordinating } = props;
-  const presentation = <ViewSwitch aria-label="新品项目视图" options={props.isManagement && !isCoordinating ? managementProjectViews : projectViews} value={view}
-    onChange={(value) => write('developmentOverview', value)} />;
+  const presentation = <>
+    <ViewSwitch<OverviewView> aria-label="新品项目视图" options={options} value={view} onChange={(value) => write('developmentOverview', value)} />
+    {view === 'projects' ? <ProjectSortPicker value={readProjectSort(props.params.get('developmentSort'))} write={write} /> : null}
+  </>;
   const heading = <>
     <span className="planning-heading-icon" aria-hidden="true"><AppstoreOutlined /></span>
     <Flex align="baseline" wrap gap={8}>
-      <Typography.Title level={2}>{props.isMine ? '我的项目' : '新品项目'}</Typography.Title>
+      <Typography.Title level={2}>{isDashboard ? '新品开发仪表盘' : props.isMine ? '我的项目' : '新品项目'}</Typography.Title>
       <Typography.Text type="secondary" className="development-project-count" role="status">{count} 个项目</Typography.Text>
     </Flex>
   </>;
   const management = props.isManagement ? <ViewSwitch aria-label="新品管理视图" options={managementModes}
     value={isCoordinating ? 'coordination' : 'progress'} onChange={(value) => write('developmentFocus', value)} /> : null;
+  if (isDashboard) return <OverviewFilters {...props} {...{ heading, management, presentation }} isDashboard />;
   return <Card size="small" className="development-toolbar">
     <OverviewFilters {...props} {...{ heading, management, presentation }} />
   </Card>;
@@ -122,28 +129,42 @@ type OverviewFilterProps = Overview & {
 };
 
 function OverviewFilters({ filters, period, storePicker, isManagement, projects, write, isCoordinating, isPhone, stage, waiting, queue, today,
-  hasSecondaryFilters, createAction, heading, management, presentation }: OverviewFilterProps & {
+  hasSecondaryFilters, createAction, heading, management, presentation, isDashboard }: OverviewFilterProps & {
+    readonly isDashboard?: boolean;
     readonly heading: ReactNode;
     readonly management: ReactNode;
     readonly presentation: ReactNode;
   }) {
   const id = useId();
   const [isFiltersOpen, setFiltersOpen] = useState(false);
+  const search = <DevelopmentSearch value={filters.keyword} onSearch={(value) => write('planSearch', value || null)} />;
+  const toggle = <Button className="development-filter-toggle" aria-expanded={isFiltersOpen} aria-controls={id}
+    aria-description={hasSecondaryFilters ? '已应用筛选' : undefined} type={hasSecondaryFilters ? 'primary' : 'default'}
+    icon={<SlidersHorizontal size={16} />} onClick={() => setFiltersOpen((value) => !value)}>{isDashboard ? '筛选项目' : '筛选'}</Button>;
   return <>
-    <div className="development-toolbar-header">
-      <div className="development-overview-heading">{heading}</div>
-      {createAction}
-    </div>
-    <div className="development-toolbar-controls">
-      <div className="development-view-controls">{management}{presentation}</div>
-      <DevelopmentPeriodControls {...{ period, write, isPhone }} actions={<div className="development-quick-actions">
-        <DevelopmentSearch value={filters.keyword} onSearch={(value) => write('planSearch', value || null)} />
-        <Button className="development-filter-toggle" aria-expanded={isFiltersOpen} aria-controls={id}
-          aria-description={hasSecondaryFilters ? '已应用筛选' : undefined} type={hasSecondaryFilters ? 'primary' : 'default'}
-          icon={<FilterOutlined aria-hidden />} onClick={() => setFiltersOpen((value) => !value)}>筛选</Button>
-      </div>} />
-    </div>
-    <div className="development-filters" id={id} hidden={!isFiltersOpen}>
+    {isDashboard ? <>
+      <div className="dashboard-page-heading"><div className="development-overview-heading">{heading}</div>
+        <DevelopmentPeriodControls {...{ period, write, isPhone }} actions={search} /></div>
+      <div className="dashboard-shortcuts">
+        <Button icon={<Folders size={17} />} onClick={() => write('developmentOverview', 'projects')}>项目清单</Button>
+        {isManagement ? <Button icon={<ListChecks size={17} />} onClick={() => write('developmentFocus', 'coordination')}>需要协调</Button>
+          : <Button icon={<ListChecks size={17} />} onClick={() => write('developmentOverview', 'list')}>节点明细</Button>}
+        {toggle}{createAction}
+      </div>
+    </> : <>
+      <div className="development-toolbar-header"><div className="development-overview-heading">{heading}</div>{createAction}</div>
+      <div className="development-toolbar-controls"><div className="development-view-controls">{management}{presentation}</div>
+        <DevelopmentPeriodControls {...{ period, write, isPhone }} actions={<div className="development-quick-actions">{search}{toggle}</div>} />
+      </div>
+    </>}
+    <SecondaryFilters {...{ id, isFiltersOpen, storePicker, filters, isManagement, projects, write, stage, waiting, queue, today, isCoordinating }} />
+  </>;
+}
+
+function SecondaryFilters({ id, isFiltersOpen, storePicker, filters, isManagement, projects, write, stage, waiting, queue, today, isCoordinating }:
+  Pick<OverviewFilterProps, 'storePicker' | 'filters' | 'isManagement' | 'projects' | 'write' | 'stage' | 'waiting' | 'queue' | 'today' | 'isCoordinating'> &
+  { readonly id: string; readonly isFiltersOpen: boolean }) {
+  return <div className="development-filters" id={id} hidden={!isFiltersOpen}>
       {storePicker}
       {isManagement ? <Select aria-label="项目负责人" placeholder="全部负责人" value={filters.productLead} allowClear
         options={groupDevelopmentByLead(projects).map((lead) => ({ value: lead.id, label: lead.name }))}
@@ -155,8 +176,7 @@ function OverviewFilters({ filters, period, storePicker, isManagement, projects,
         options={WorkItemStatusSchema.options.map((value) => ({ value, label: workItemStatusLabel(value) }))}
         onChange={(status) => write('status', status ?? null)} />
       {filters.nodeOwner === null ? null : <Button onClick={() => write('ownerUserId', null)}>清除节点负责人筛选</Button>}
-    </div>
-  </>;
+    </div>;
 }
 
 function WaitingFilter({ waiting, queue, write, today }: Pick<Overview, 'write' | 'today'> & {
@@ -192,7 +212,7 @@ function StageSummary({ projects, stage, write }: Pick<Overview, 'projects' | 'w
   </div>;
 }
 
-function OverviewResults({ projects, period, projectPath, open, today, clear, params, isManagement, isCoordinating, view, hasFilters, waitingParty }: Overview & {
+function OverviewResults({ projects, period, projectPath, open, today, clear, params, isCoordinating, view, hasFilters, waitingParty }: Overview & {
   readonly isCoordinating: boolean;
   readonly view: OverviewView;
   readonly hasFilters: boolean;
@@ -203,8 +223,8 @@ function OverviewResults({ projects, period, projectPath, open, today, clear, pa
       {hasFilters ? <Button onClick={clear}>清除筛选</Button> : null}
     </Empty>
   </Card>;
-  if (isManagement && !isCoordinating && view === 'list') {
-    return <DevelopmentProjectList {...{ projects, projectPath, open, today }} />;
+  if (view === 'projects') {
+    return <DevelopmentProjectList projects={sortedProjects(projects, readProjectSort(params.get('developmentSort')))} {...{ projectPath, open, today }} />;
   }
   return <OverviewTimeline {...{ projects, period, today, open, projectPath, isCoordinating, waitingParty }}
     selectedRow={params.get('planSelected')} presentation={view} />;
@@ -215,12 +235,13 @@ function OverviewTimeline({ projects, period, today, open, projectPath, isCoordi
     readonly isCoordinating: boolean;
     readonly waitingParty: string | null;
     readonly selectedRow: string | null;
-    readonly presentation: OverviewView;
+    readonly presentation: Exclude<OverviewView, 'projects'>;
   }) {
   const { scheduled, projectIssues } = ganttProjects({ projects, today, waitingParty, isCoordinating });
   return <>
     <DevelopmentProjectFollowUps entries={projectIssues.filter(({ item }) => item.decision.kind === 'management')} projectPath={projectPath} />
-    {scheduled.length === 0 ? null : <Card size="small" className="planning-record-card development-gantt-surface" classNames={{ body: 'planning-record-body' }}>
+    {scheduled.length === 0 ? null : <Card size="small" className="planning-record-card development-gantt-surface"
+      title={presentation === 'gantt' ? <Typography.Title level={3}>开发时间轴</Typography.Title> : undefined} classNames={{ header: 'planning-record-header', body: 'planning-record-body' }}>
       <DevelopmentGantt projects={scheduled} {...{ period, today, open, selectedRow, isCoordinating, presentation, projectPath }} />
     </Card>}
     <DevelopmentProjectFollowUps entries={projectIssues.filter(({ item }) => item.decision.kind !== 'management')} projectPath={projectPath} />

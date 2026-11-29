@@ -173,7 +173,7 @@ async function importOneConfirmedDate({ page, origin, book, secondBatchId, expec
   await target.press('Enter');
   await page.waitForURL((url) => url.pathname === `/lines/${lineId}` && url.searchParams.get('focusBatch') === secondBatchId);
   await page.getByRole('region', { name: '批次', exact: true }).getByRole('listitem')
-    .filter({ hasText: /^2 ·/u }).and(page.locator(':focus')).waitFor();
+    .filter({ has: page.getByRole('heading', { name: '第 2 批', exact: true }) }).and(page.locator(':focus')).waitFor();
   await page.getByRole('link', { name: '返回导入批次', exact: true }).press('Enter');
   await page.waitForURL(sourceUrl);
   await target.and(page.locator(':focus')).waitFor();

@@ -22,7 +22,7 @@ export function DeliveryOrders() {
     setParams(next);
   }} />;
   if (store !== null && buyer !== null) {
-    return <ProgressCurrent store={store} isMine={buyer === 'mine'} filters={filters} origin="delivery" />;
+    return <ProgressCurrent store={store} isMine={buyer === 'mine'} filters={filters} />;
   }
 
   return <div className="delivery-workspace">

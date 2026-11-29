@@ -141,7 +141,11 @@ function LinePreviews(props: {
         search={shownPreview.preservedSearch}
         isOpen={props.preview !== null}
         onClose={() => keepPlace(props.setParams, writeFollowUpPreview({ search: props.search, session: null }))}
-        onAfterClose={props.onAfterPreviewClose}
+        onAfterClose={() => {
+          if (props.preview !== null) return;
+          setLastPreview(null);
+          props.onAfterPreviewClose();
+        }}
       />}
       {partyDrawer({ party: props.party, search: props.search, setParams: props.setParams })}
     </>

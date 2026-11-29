@@ -61,7 +61,7 @@
 .development-project-priority .ant-btn > span { min-inline-size: 0; }
 .planning-record-card { min-inline-size: 0; }
 .planning-record-card > .planning-record-header { min-block-size: 0; padding: 12px 16px; }
-.planning-record-header h2.ant-typography { margin: 0; font-size: 16px; }
+.planning-record-header :is(h2, h3).ant-typography { margin: 0; font-size: 16px; }
 .planning-record-card > .planning-record-body { padding: 0; }
 .planning-empty.ant-empty { margin: 12px; }
 .planning-empty .ant-empty-image { display: none; }
@@ -196,4 +196,52 @@
 }
 @media (max-width: 400px) {
   .planning-sections .section-tabs-extra { margin-inline-start: 8px; padding-block-end: 4px; }
+}
+
+.planning-kind-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 12px;
+  border-block-end: 1px solid var(--ant-color-border-secondary);
+}
+.planning-kind-filter .ant-btn { gap: 6px; padding-inline: 8px; }
+.planning-kind-filter .ant-btn[aria-pressed=true] {
+  background: var(--ant-color-primary-bg);
+  color: var(--ant-color-primary-text);
+  font-weight: 600;
+}
+.planning-kind-count {
+  min-inline-size: 1.5em;
+  padding-inline: 4px;
+  border-radius: var(--ant-border-radius-sm);
+  background: var(--ant-color-fill-tertiary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+@media (pointer: coarse), (max-width: 767px) {
+  .planning-kind-filter .ant-btn { min-block-size: 44px; }
+}
+.planning-task-summary {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) minmax(5rem, 12%) minmax(9rem, 16%) minmax(5rem, auto);
+  align-items: center;
+  gap: 6px 16px;
+}
+.planning-task-identity, .planning-task-date, .planning-task-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+}
+.planning-task-identity > svg, .planning-task-date > svg { flex: none; color: var(--ant-color-text-secondary); }
+.planning-task-identity > span { display: grid; }
+.planning-task-owner, .planning-task-date { color: var(--ant-color-text-secondary); font-size: 12px; }
+.planning-task-date { font-variant-numeric: tabular-nums; }
+.planning-task-state { flex-wrap: wrap; justify-content: end; }
+@media (max-width: 767px) {
+  .planning-task-summary { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; }
+  .planning-task-state { grid-area: 1 / 2; }
+  .planning-task-date { grid-area: 2 / 1; }
+  .planning-task-owner { grid-area: 2 / 2; text-align: end; }
 }

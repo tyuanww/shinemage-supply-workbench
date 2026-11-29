@@ -1,8 +1,8 @@
 import { useState, type Key, type ReactNode, type RefObject } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link } from 'react-router';
 import { CalendarClock, CalendarDays, ChevronDown, ClipboardCheck, ClockArrowUp, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { localDate, weekStart, type LocalDate } from '@sw/domain';
-import { businessToday } from '../../features/follow-up/index.js';
+import { businessToday, useFollowUpSearch } from '../../features/follow-up/index.js';
 import { matchesProgressDrill, PROGRESS_STAYS, progressDrillKey, progressDrillLabel, readProgressDrill, type ProgressDrill, type ProgressInsight, type ProgressRow, type ProgressStay } from '../../features/progress/index.js';
 import { FilterSelect } from '../../shared/ui/filter-select.js';
 import { formatQuantity } from '../../shared/ui/format.js';
@@ -50,7 +50,7 @@ type DeliveryWorkspaceProps = {
 };
 
 export function DeliveryWorkspace(props: DeliveryWorkspaceProps) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useFollowUpSearch();
   const period = deliveryPeriod(params.get('deliveryWeek'), localDate(businessToday(undefined, props.now)));
   const view = DELIVERY_VIEWS.find((item) => item === params.get('deliveryView'));
   const orders = deliveryOrders({ data: props.data, rows: props.scopedRows, period });

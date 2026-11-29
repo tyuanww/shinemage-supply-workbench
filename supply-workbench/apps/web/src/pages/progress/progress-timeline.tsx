@@ -1,5 +1,5 @@
 import { CaretDownOutlined, CaretRightOutlined, RightOutlined } from '@ant-design/icons';
-import { Button, Tag, Tooltip, Typography } from 'antd';
+import { Button, Tag, Typography } from 'antd';
 import { Fragment, useState, type ReactNode } from 'react';
 import { addDays, diffDays, type LocalDate } from '@sw/domain';
 import { predecessorWarningText } from '../../features/plan/index.js';
@@ -10,6 +10,8 @@ import { statusColor } from '../../theme/tokens.js';
 import { weeklySupplierText, type OrderBatchFacts, type WeeklyOrderDelivery } from './planning-batches.js';
 import { planningRowTriggerId } from './planning-navigation.js';
 import { dateInWindow, planningPointLabel, pointPosition, weeklyActionLabel, weeklyDeliveryStatus, type PlanningGroup, type PlanningPoint, type PlanningRow, type PlanningSource } from './planning-rows.js';
+import { IssueMapInterval } from './issue-map-record.js';
+import './issue-map.css';
 import { compactWeeklyGroups, WeeklyGanttLegend, WeeklyGanttPoints, WeeklyGanttRecord, weeklyGanttTitle } from './weekly-gantt.js';
 
 type OpenRow = (source: PlanningSource, triggerId: string) => void;
@@ -22,7 +24,7 @@ type TimelineProps = {
   readonly selectedRow: string | null;
   readonly renderRowFacts?: ((row: PlanningRow) => ReactNode) | undefined;
   readonly renderListContent?: ((row: PlanningRow) => ReactNode) | undefined;
-  readonly compactWeek?: boolean;
+  readonly compactWeek?: boolean | undefined;
 };
 
 export function PlanningTimeline(props: TimelineProps & {
@@ -55,9 +57,9 @@ export function PlanningTimeline(props: TimelineProps & {
     {props.legend ?? (props.compactWeek
       ? <WeeklyGanttLegend groups={groups} elapsedDeadlineLabel={elapsedLabel} />
       : <PlanningLegend elapsedDeadlineLabel={elapsedLabel} />)}
-    <div className="planning-gantt-scroll" role="region" aria-label={props.ganttLabel ?? '排期甘特图'} tabIndex={0}>
-      <div className={props.compactWeek ? 'planning-gantt weekly-gantt' : 'planning-gantt'} data-scale={props.scale}
-        style={{ gridTemplateColumns: `var(--planning-record-width) repeat(${days.length}, minmax(${props.scale === 'week' ? 64 : 32}px, 1fr))` }}>
+    <div className="planning-gantt-scroll issue-map-scroll" role="region" aria-label={props.ganttLabel ?? '排期甘特图'} tabIndex={0}>
+      <div className={props.compactWeek ? 'planning-gantt issue-map weekly-gantt' : 'planning-gantt issue-map'} data-scale={props.scale}
+        style={{ gridTemplateColumns: `var(--planning-record-width) repeat(${days.length}, minmax(0, 1fr))` }}>
         <TimelineAxis days={days} recordLabel={props.recordLabel} />
         {rows}
       </div>
@@ -66,11 +68,16 @@ export function PlanningTimeline(props: TimelineProps & {
 }
 
 function TimelineAxis({ days, recordLabel }: { readonly days: ReturnType<typeof scheduleDays>; readonly recordLabel: string | undefined }) {
+  const today = days.findIndex((day) => day.isToday);
+  const isBoundary = (index: number) => index === 0 || index === days.length - 1;
+  const showTick = (index: number) => isBoundary(index) || days.length < 10
+    || (index % 7 === 0 && days.length - index > 3 && (today < 0 || Math.abs(index - today) > 2));
   return <>
     <div className="planning-axis-record">{recordLabel}</div>
-    {days.map((day) => <time key={day.date} dateTime={day.date} className="planning-axis-day" data-today={day.isToday}
+    {days.map((day, index) => <time key={day.date} dateTime={day.date} className="planning-axis-day" data-today={day.isToday} data-tick={showTick(index)}
+      data-near-today={today >= 0 && isBoundary(index) && Math.abs(index - today) === 1}
       aria-current={day.isToday ? 'date' : undefined}>
-      <span className="planning-axis-date">{day.label}</span>
+      <span className="planning-axis-date">{day.isToday ? '今天' : day.label}</span>
       <span className="planning-axis-weekday">{day.isToday ? '今天' : `周${day.weekday}`}</span>
     </time>)}
   </>;
@@ -233,23 +240,34 @@ function GanttRow({ row, window, today, onOpen, selectedRow, renderRowFacts, com
   const intervalId = `${id}-interval`;
   const compactIntervalLabel = compactWeek && row.bar !== null ? weeklyIntervalLabel(row, { bar: row.bar, today }) : null;
   return <>
-    <div className="planning-row-heading" data-selected={row.id === selectedRow}>
-      {compactWeek ? <WeeklyGanttRecord {...{ row, window, today, id, warningId }} onOpen={() => openRow(id)} />
-        : <Button id={id} type="link" className="planning-record-link" onClick={() => openRow(id)} title={row.when}>
+    <GanttHeading {...{ row, window, today, id, warningId, selectedRow, compactWeek, renderRowFacts }} onOpen={() => openRow(id)} />
+    <div className="planning-track" style={{ backgroundSize: `${100 / ((diffDays(window.to, window.from) + 1))}% 100%` }}>
+      {current === null ? null : <span className="planning-today-line" style={{ insetInlineStart: `${current}%` }} aria-hidden="true" />}
+      {row.bar === null ? null : <IssueMapInterval id={intervalId} row={row} bar={row.bar} onOpen={() => openRow(intervalId)}
+        warningId={warningId} compactLabel={compactIntervalLabel} />}
+      {compactWeek ? <WeeklyGanttPoints {...{ row, window, id }} onOpen={openRow} />
+        : row.points.map((point) => {
+          const trigger = `${id}-point-${point.date}-${point.kind}`;
+          return <Point key={trigger} id={trigger} point={point} window={window} today={today} title={row.title} onOpen={() => openRow(trigger)} />;
+        })}
+    </div>
+  </>;
+}
+
+function GanttHeading({ row, window, today, id, warningId, selectedRow, compactWeek, renderRowFacts, onOpen }:
+  Pick<TimelineProps, 'window' | 'today' | 'selectedRow' | 'compactWeek' | 'renderRowFacts'> &
+    { readonly row: PlanningRow; readonly id: string; readonly warningId: string; readonly onOpen: () => void }) {
+  const order = row.source.kind === 'batch' && row.source.batch.kind === 'order' ? row.source.batch : null;
+  const hasCompactRecord = compactWeek || order !== null;
+  return <div className="planning-row-heading" data-selected={row.id === selectedRow}>
+      {hasCompactRecord ? <WeeklyGanttRecord {...{ row, window, today, id, warningId }} onOpen={onOpen} isOrderGrouped={order !== null && order.node === undefined && !compactWeek} />
+        : <Button id={id} type="link" className="planning-record-link" onClick={onOpen} title={row.when}>
           <RowContent row={row} today={today} isList={false} />
           {row.recordDate === undefined ? null : <span className="planning-row-meta">{row.recordDate}</span>}
           {renderRowFacts?.(row)}
         </Button>}
-      <DependencySummary row={row} id={warningId} hidden={compactWeek} />
-    </div>
-    <div className="planning-track" style={{ backgroundSize: `${100 / ((diffDays(window.to, window.from) + 1))}% 100%` }}>
-      {current === null ? null : <span className="planning-today-line" style={{ insetInlineStart: `${current}%` }} aria-hidden="true" />}
-      {row.bar === null ? null : <Interval id={intervalId} row={row} bar={row.bar} onOpen={() => openRow(intervalId)}
-        warningId={warningId} compactLabel={compactIntervalLabel} />}
-      {compactWeek ? <WeeklyGanttPoints {...{ row, window, id }} onOpen={openRow} />
-        : row.points.map((point) => <Point key={`${point.kind}:${point.date}`} point={point} window={window} today={today} />)}
-    </div>
-  </>;
+      <DependencySummary row={row} id={warningId} hidden={hasCompactRecord} />
+    </div>;
 }
 
 function weeklyIntervalLabel(row: PlanningRow, { bar, today }: { readonly bar: NonNullable<PlanningRow['bar']>; readonly today: LocalDate }) {
@@ -267,29 +285,14 @@ function weeklyIntervalLabel(row: PlanningRow, { bar, today }: { readonly bar: N
   return `${title} · 任务计划 ${row.when}`;
 }
 
-function Interval({ id, row, bar, onOpen, warningId, compactLabel }: {
-  readonly id: string; readonly row: PlanningRow; readonly bar: NonNullable<PlanningRow['bar']>; readonly onOpen: () => void; readonly warningId: string;
-  readonly compactLabel: string | null;
-}) {
-  const title = `${row.title} ${bar.label}`;
-  const status = row.source.kind === 'task' && row.status.label !== bar.label ? row.status.label : null;
-  const details = row.source.kind === 'batch' ? [row.title, row.when] : [title, row.when, status];
-  const button = <Button id={id} type="text" className="planning-interval" style={{
-    insetInlineStart: `calc(${bar.leftPercent}% + 3px)`, width: `calc(${bar.widthPercent}% - 6px)`,
-  }} aria-label={compactLabel ?? title} aria-describedby={row.dependencyConflicts?.length ? warningId : undefined}
-    data-kind={row.source.kind === 'batch' ? 'overdue-delivery' : 'plan'} data-cut-start={bar.isCutStart} data-cut-end={bar.isCutEnd}
-    title={compactLabel === null ? details.filter(Boolean).join(' · ') : undefined} onClick={onOpen} />;
-  return <div className="planning-mark-lane">{compactLabel === null ? button
-    : <Tooltip title={[compactLabel, row.risk].filter(Boolean).join(' · ')} trigger={['hover', 'focus']}>{button}</Tooltip>}</div>;
-}
-
-function Point({ point, window, today }: { readonly point: PlanningPoint; readonly window: ScheduleWindow; readonly today: LocalDate }) {
+function Point({ point, window, today, id, title, onOpen }: { readonly point: PlanningPoint; readonly window: ScheduleWindow; readonly today: LocalDate;
+  readonly id: string; readonly title: string; readonly onOpen: () => void }) {
   const position = pointPosition(point.date, window);
   return <div className="planning-mark-lane">
-    <span className="planning-point" style={{ insetInlineStart: `${position}%` }} data-align-end={position > 78}>
+    <Button type="text" id={id} aria-label={`${title} · ${planningPointLabel[point.kind]} ${point.date}`} onClick={onOpen} className="planning-point" style={{ insetInlineStart: `${position}%` }} data-align-end={position > 78}>
       <span className={`planning-marker planning-marker-${point.kind}`} aria-hidden="true" />
       <span>{planningPointLabel[point.kind]} <time dateTime={point.date}>{shortDate(point.date, today)}</time></span>
-    </span>
+    </Button>
   </div>;
 }
 

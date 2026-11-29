@@ -2,7 +2,8 @@ import { createRequire } from 'node:module';
 import { expect, it } from 'vitest';
 import { can, type PermissionAction, type Role } from '../../packages/domain/src/index.js';
 import { ActorRoles } from '../../apps/web/src/shared/actor.js';
-import { TaskActionBar } from '../../apps/web/src/features/plan/TaskDrawer.js';
+import { TaskStatusActions } from '../../apps/web/src/features/plan/task-status-controls.js';
+import { idleStatusFlow } from '../../apps/web/src/features/plan/model/task-status-flow.js';
 import { ActionBoard } from '../../apps/web/src/pages/today/ActionBoard.js';
 import { RecordFooter } from '../../apps/web/src/features/today/TodayDrawer.js';
 import { ConflictSaveBar, ImportConflictDrawerFields } from '../../apps/web/src/pages/imports/ImportConflictDrawer.js';
@@ -74,10 +75,11 @@ function showShip(role: Role): string {
 }
 
 function showTask(role: Role): string {
+  const noop = () => undefined;
   return roleMarkup({
     role,
-    type: TaskActionBar,
-    props: { status: 'in_progress', isSaving: false, onClose: () => undefined, onChange: () => undefined },
+    type: TaskStatusActions,
+    props: { status: 'in_progress', change: { flow: idleStatusFlow, request: noop, cancel: noop, commit: noop } },
   });
 }
 

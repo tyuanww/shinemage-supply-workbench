@@ -16,6 +16,7 @@ type PlanningBatchHead = {
 
 export type OrderPlanningBatch = PlanningBatchHead & {
   readonly kind: 'order';
+  readonly po?: string | null;
   readonly facts: OrderBatchFacts;
   readonly node?: NodeSource;
   readonly weeklyDelivery?: WeeklyOrderDelivery;
@@ -81,7 +82,7 @@ function isLater(date: LocalDate | null, deadline: LocalDate | null): boolean {
 
 export function scheduledPlanningBatch(batch: DeliveryScheduleBatch): OrderPlanningBatch {
   return {
-    kind: 'order', id: batch.id, seq: batch.seq, orderLineId: batch.orderLineId, orderName: batch.orderName, status: batch.status,
+    kind: 'order', id: batch.id, seq: batch.seq, orderLineId: batch.orderLineId, orderName: batch.orderName, po: batch.poRaw, status: batch.status,
     receiptDates: batch.receiptDates, timelineConfirmed: batch.confirmed, facts: orderBatchFacts({ ...batch, owner: batch.buyer }),
   };
 }
@@ -93,7 +94,7 @@ export function selectedPlanningBatches(detail: OrderLineDetail): readonly Order
     kind: 'order', id: batch.id, seq: batch.seq, orderLineId: line.id, timelineConfirmed: batch.dateBuyerConfirmed,
     receiptDates: [...new Set(batch.receipts.filter((receipt) => receipt.fulfillment?.kind === 'received' && countsInRecordedQuantity(receipt))
       .map((receipt) => receipt.receivedOn))].sort(),
-    status: batch.status, orderName: line.nameRaw ?? line.po.poRaw,
+    status: batch.status, orderName: line.nameRaw ?? line.po.poRaw, po: line.po.poRaw,
     facts: orderBatchFacts({
       confirmed: batch.dateBuyerConfirmed, firstConfirmed: batch.firstConfirmedDate,
       required: batch.dateFactoryRequired, supplierPromised: batch.dateSupplierPromised,

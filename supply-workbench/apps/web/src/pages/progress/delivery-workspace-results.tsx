@@ -195,7 +195,7 @@ function DeliverySources({ order: { line, quantities }, search, sectionId }: {
         <span>仓库实收 {batchQuantity(quantities, 'receivedQty')}</span>
       </div>}
       {line.storeProgress === undefined ? <p className="delivery-subtext">暂无已关联的店铺来源。</p>
-        : <StoreOrderDetails line={line} search={search} origin="delivery" />}
+        : <StoreOrderDetails line={line} search={search} />}
     </td>
   </tr>;
 }

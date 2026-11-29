@@ -62,7 +62,6 @@ export function FollowUpPreviewDrawer(props: FollowUpPreviewDrawerProps) {
       placement="right"
       size={`min(${drawerWide}px, 100vw)`}
       open={props.isOpen}
-      destroyOnHidden
       classNames={{ body: 'follow-up-preview-body' }}
       focusable={{ trap: true, focusTriggerAfterClose: false }}
       onClose={props.onClose}
