@@ -47,7 +47,18 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    entrypoint: ["bash", "-c", "while true; do bash /backup.sh; sleep 86400; done"]
+    entrypoint:
+      - bash
+      - -c
+      - |
+        while true; do
+          if bash /backup.sh; then
+            sleep 86400
+          else
+            echo 'backup command failed. Retrying in 1 hour.' >&2
+            sleep 3600
+          fi
+        done
 volumes:
   pgdata:
   uploads:

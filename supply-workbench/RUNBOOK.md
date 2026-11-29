@@ -108,6 +108,8 @@ GRANT supply_report_reader TO my_report_login WITH INHERIT TRUE, SET FALSE;
 
 ### 核对恢复后的上传文件
 
+Compose 的 `backup` 服务在备份成功后等待 24 小时。备份失败时，服务记录错误并在 1 小时后重试。用启动该项目时的 Compose 配置运行 `logs --tail 80 backup`，查看失败原因和最近成功的备份时间。检查上传卷、备份卷及 PostgreSQL 后，在独立环境恢复最近的成套备份。
+
 数据库与上传目录恢复到隔离环境后，检查已登记文件、导入原件、采购来源、送货单、产品及版本图片、产品和新品工作簿原件、产品工作簿图片、周报导出。数据库连接沿用 `psql` 的环境变量，上传目录应指向已解包的恢复副本。
 
 ```sh
