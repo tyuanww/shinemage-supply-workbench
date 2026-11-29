@@ -95,7 +95,7 @@ async function saveStarted(input: { readonly tx: StartImportStores; readonly dep
   const started = input.started;
   const parsed = started.parsed.template === 'batch-confirmed-arrival-v1' ? await previewConfirmedArrivals(input.tx, started.parsed) : started.parsed;
   const batch = batchOf({ id: input.batchId, fileId: input.input.fileId, template: input.input.template, factoryPartyId: input.input.factoryPartyId ?? null, coverage: started.coverage.coverage, ...(started.coverage.attestationId === undefined ? {} : { coverageAttestationId: started.coverage.attestationId }), ...(started.parsed.candidateKeyVersion === undefined ? {} : { candidateKeyVersion: started.parsed.candidateKeyVersion }), at: started.at, actorId: input.actor.id, bytes: started.bytes.byteLength, sheets: started.book.sheets.map((sheet) => ({ name: sheet.name, hidden: sheet.hidden })), modifiedAt: started.book.source.modifiedAt ?? null, ignoredSheets: started.facts.ignoredSheets, pendingLinks: started.facts.codeLinks.length, codeLinks: started.facts.codeLinks, fingerprints: started.fingerprints, images: started.images, failure: started.failure });
-  const factoryValidation = parsed.template === 'factory-progress-v1' && started.failure === null ? { factoryRequiredSheetsValidated: true } : {};
+  const factoryValidation = 'requiredSheetIssues' in parsed && started.failure === null ? { factoryRequiredSheetsValidated: true } : {};
   await input.tx.imports.save({ ...batch, fileMeta: { ...batch.fileMeta, ...started.procurement, ...factoryValidation } });
   for (const row of importRowsOf({ batchId: input.batchId, parsed, ids: input.deps.ids })) await input.tx.imports.saveRow(row);
   await input.tx.audit.record(auditOf({ action: 'import.start', subject: { id: input.batchId }, ctx: { actor: input.actor, at: started.at, entity: '导入批次' } }));
@@ -110,7 +110,7 @@ async function rejectUsedAttestation(tx: StartImportStores, attestationId: strin
 
 function structuralFailure(parsed: ParsedImport): string | null {
   const headerError = '表头或必需的表找不到，不能当成导入成功';
-  if (parsed.template === 'factory-progress-v1' && parsed.requiredSheetIssues.length > 0) return headerError;
+  if ('requiredSheetIssues' in parsed && parsed.requiredSheetIssues.length > 0) return headerError;
   const rows = parsedRows(parsed);
   const hasHeaderOnFile = 'fileIssues' in parsed && parsed.fileIssues.some((issue) => issue.code === 'HEADER_NOT_FOUND');
   const hasHeaderOnRow = rows.some((row) => row.skipReason === 'HEADER_NOT_FOUND' || row.issues.some((issue) => issue.code === 'HEADER_NOT_FOUND'));
