@@ -57,6 +57,9 @@ export function ShellNavigation({ navigation, isCollapsed, onExpand, onNavigate 
 
   return (
     <nav ref={focus.region} className="shell-nav" aria-label="主导航" data-level={group === undefined ? 'root' : 'group'}
+      onPointerMoveCapture={(event) => {
+        if (event.pointerType === 'mouse' && !event.currentTarget.hasAttribute('data-pointer')) event.currentTarget.dataset.pointer = '';
+      }}
       onPointerDownCapture={(event) => { event.currentTarget.dataset.pointer = ''; }}>
       {group === undefined ? (
         <RootNavigation rows={rows} activeRow={activeRow} selected={selected} isCollapsed={isCollapsed}

@@ -184,6 +184,7 @@
   text-align: start;
   text-decoration: none;
   cursor: pointer;
+  transition: none;
 }
 
 :is(.shell-nav-item, .shell-nav-back, .shell-nav-close, .shell-sider-collapse)::before {
@@ -222,6 +223,7 @@ button.ant-btn:not(:disabled).shell-nav-item[aria-current]:is(:hover, :active) {
 .shell-nav-item:focus-visible,
 button.ant-btn:not(:disabled):is(.shell-nav-item, .shell-nav-back, .shell-nav-close, .shell-sider-collapse):focus-visible {
   outline: none;
+  transition: none;
 }
 
 .shell-nav:not([data-pointer]) :is(.shell-nav-item, .shell-nav-back):focus-visible::before,

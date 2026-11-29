@@ -670,6 +670,9 @@ async function checkNavigation(page: Page) {
   await sidebarBack(desktopSidebar).and(focused).waitFor();
   const back = sidebarBack(desktopSidebar);
   assert.equal((await sidebarItemPaint(back)).focusStyle, 'solid');
+  await back.hover();
+  assert.equal((await sidebarItemPaint(back)).focusStyle, 'none');
+  assert.equal((await sidebarItemPaint(back)).selectionBorder, '0px');
   await back.click();
   await planning.and(focused).waitFor();
   const pointerReturn = await sidebarItemPaint(planning);
