@@ -13,6 +13,7 @@ import { ImportCenter } from '../pages/imports/ImportCenter.js';
 import { LineDetailPage } from '../pages/lines/detail/LineDetailPage.js';
 import { LineListPage } from '../pages/lines/list/LineListPage.js';
 import { MasterPage, PartyPage } from '../pages/master/MasterPage.js';
+import { MembersPage } from '../pages/members/MembersPage.js';
 import { ProductCreatePage } from '../pages/products/ProductCreatePage.js';
 import { ProductDetailPage, ProductListPage } from '../pages/products/ProductPages.js';
 import { ProgressPage } from '../pages/progress/ProgressPage.js';
@@ -57,6 +58,7 @@ export const PAGE_MANIFEST: readonly PageManifestEntry[] = [
   { path: '/lines', nav: { label: '跟进中心' }, gate: 'always', element: <LineListPage /> },
   { path: '/lines/:id', nav: null, breadcrumb: '订单行详情', element: <ProductOriginReturn><LineDetailPage /></ProductOriginReturn> },
   { path: '/dashboard', nav: { label: '管理看板' }, gate: 'oversight', element: <DashboardEntry /> },
+  { path: '/members', nav: { label: '成员' }, gate: 'oversight', element: <MembersPage /> },
   { path: '/reports', nav: null, gate: 'oversight', element: <Navigate to="/dashboard" replace /> },
   { path: '/reports/:id', nav: null, breadcrumb: '周报详情', gate: 'oversight', element: <ReportDetailPage /> },
   { path: '/reports/:id/print', nav: null, gate: 'oversight', standalone: true, element: <ReportPrintPage /> },

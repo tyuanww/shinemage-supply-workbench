@@ -22,7 +22,7 @@ it('采购打开看板是 403，页面请求没有发出', () => {
   }
 });
 
-it.each(['/dashboard?view=meeting', '/reports', '/reports/r1', '/reports/r1/print', '/REPORTS/r1/print'])('采购和审核人直接打开 %s 时被拒', (path) => {
+it.each(['/dashboard?view=meeting', '/members?view=cards', '/reports', '/reports/r1', '/reports/r1/print', '/REPORTS/r1/print'])('采购和审核人直接打开 %s 时被拒', (path) => {
   for (const role of ['buyer', 'reviewer'] satisfies Role[]) {
     const html = render(path, [role]);
     expect(html).toContain('这个角色看不到这页。');
