@@ -13,6 +13,9 @@ export function withImportWorkbookValidation(executors: Executors, validation: W
   return executors.map((executor) => ({
     ...executor,
     async run(ctx) {
+      if (!hasVerifiedOriginal(ctx.batch)) {
+        throw new ValidationFailedError('这份旧预览缺少原件校验记录，请重新上传并核对预览。', { reason: 'import_workbook_preview_unverified' });
+      }
       if (ctx.batch.template === 'factory-progress-v1' && !hasValidatedStructure(ctx.batch.fileMeta)) {
         await validateLegacyWorkbook({ batch: ctx.batch, ...validation });
       } else if (!await validation.verify(ctx.batch.fileId)) {
@@ -29,6 +32,11 @@ async function validateLegacyWorkbook({ batch, files, workbooks, parse }: Omit<W
   const book = await workbooks.read(bytes, 'factory-progress-v1.xlsx').catch(() => { throw reuploadRequired(); });
   const parsed = parse(book, { factoryPartyId: batch.factoryPartyId, uploadedAt: batch.createdAt });
   if (parsed.requiredSheetIssues.length > 0) throw reuploadRequired();
+}
+
+function hasVerifiedOriginal({ fileId, fileMeta }: ImportBatch): boolean {
+  return typeof fileMeta === 'object' && fileMeta !== null
+    && 'verifiedWorkbookSha256' in fileMeta && fileMeta.verifiedWorkbookSha256 === fileId;
 }
 
 function hasValidatedStructure(fileMeta: unknown): boolean {

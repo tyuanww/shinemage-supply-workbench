@@ -42,6 +42,15 @@ it('文件原件校验失败时提示补传同一份文件，并允许重试确�
   expect(html).not.toContain('disabled=""');
 });
 
+it('旧预览缺少原件校验记录时要求重新预览', () => {
+  const failure = commitFailure(new ApiError('VALIDATION_FAILED', { reason: 'import_workbook_preview_unverified' }));
+  expect(failure).toEqual({ kind: 'expired', message: '这份旧预览缺少原件校验记录。请重新上传并核对预览。' });
+  if (failure === undefined) throw new Error('缺少旧预览提示');
+  const html = markup(ImportCommitPanel, { summary: parsed, request: failure, onCommit: () => undefined });
+  expect(html).toContain('请重新上传并核对预览');
+  expect(html).toContain('disabled=""');
+});
+
 it('厂报预览失效后说明原因并停用确认', () => {
   const failure = commitFailure(new ApiError('STATE_CONFLICT', { state: 'factory_snapshot_preview_changed' }));
   expect(failure).toEqual({ kind: 'expired', message: '这家工厂的生效周报已更新。请重新上传文件并核对差异。' });

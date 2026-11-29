@@ -23,7 +23,11 @@ const commitConflicts = new Map([
 
 export function commitFailure(error: unknown): CommitFailure | undefined {
   const details = error instanceof ApiError ? error.details : undefined;
-  if (detailCode(details, 'reason') === 'import_workbook_unverified') {
+  const reason = detailCode(details, 'reason');
+  if (reason === 'import_workbook_preview_unverified') {
+    return { kind: 'expired', message: '这份旧预览缺少原件校验记录。请重新上传并核对预览。' };
+  }
+  if (reason === 'import_workbook_unverified') {
     return { kind: 'failed', message: '原始文件缺失或校验不一致。请重新上传同一份原文件，再确认导入。' };
   }
   const state = detailCode(details, 'state');
