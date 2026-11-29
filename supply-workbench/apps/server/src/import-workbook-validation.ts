@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type { CommitImportDeps, StartImportDeps, WorkbookLike } from '@sw/application';
 import { ValidationFailedError } from '@sw/application/errors';
 import type { ImportBatch } from '@sw/domain';
@@ -6,23 +5,27 @@ import type { FactoryProgressParsed, ImportParseContext } from '../../../package
 
 type Executors = CommitImportDeps['executors'];
 type WorkbookValidation = Pick<StartImportDeps, 'files' | 'workbooks'> & {
+  readonly verify: (fileId: string) => Promise<boolean>;
   readonly parse: (book: WorkbookLike, context: ImportParseContext) => Pick<FactoryProgressParsed, 'requiredSheetIssues'>;
 };
 
-export function withFactoryWorkbookValidation(executors: Executors, validation: WorkbookValidation): Executors {
-  return executors.map((executor) => executor.template !== 'factory-progress-v1' ? executor : {
+export function withImportWorkbookValidation(executors: Executors, validation: WorkbookValidation): Executors {
+  return executors.map((executor) => ({
     ...executor,
     async run(ctx) {
-      await validateLegacyWorkbook({ batch: ctx.batch, ...validation });
+      if (ctx.batch.template === 'factory-progress-v1' && !hasValidatedStructure(ctx.batch.fileMeta)) {
+        await validateLegacyWorkbook({ batch: ctx.batch, ...validation });
+      } else if (!await validation.verify(ctx.batch.fileId)) {
+        throw new ValidationFailedError('原始文件缺失或校验不一致，请重新上传同一份原文件再提交。', { reason: 'import_workbook_unverified' });
+      }
       return executor.run(ctx);
     },
-  });
+  }));
 }
 
-async function validateLegacyWorkbook({ batch, files, workbooks, parse }: WorkbookValidation & { readonly batch: ImportBatch }): Promise<void> {
-  if (hasValidatedStructure(batch.fileMeta)) return;
+async function validateLegacyWorkbook({ batch, files, workbooks, parse }: Omit<WorkbookValidation, 'verify'> & { readonly batch: ImportBatch }): Promise<void> {
   const bytes = await files.read(batch.fileId);
-  if (bytes === undefined || createHash('sha256').update(bytes).digest('hex') !== batch.fileId) throw reuploadRequired();
+  if (bytes === undefined) throw reuploadRequired();
   const book = await workbooks.read(bytes, 'factory-progress-v1.xlsx').catch(() => { throw reuploadRequired(); });
   const parsed = parse(book, { factoryPartyId: batch.factoryPartyId, uploadedAt: batch.createdAt });
   if (parsed.requiredSheetIssues.length > 0) throw reuploadRequired();

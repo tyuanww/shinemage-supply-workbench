@@ -22,6 +22,8 @@ curl -fsS http://127.0.0.1:8080/api/v1/health
 
 数据库和上传记录保存在本机 Docker 卷。
 
+接入中心发布新批次前核对原件与预览记录中的 SHA-256。若页面提示原件缺失或校验不一致，上传字节一致的原文件后可重试待提交回执。改过内容的文件需要生成新预览。对已生效批次缺件，用[恢复文件校验](#核对恢复后的上传文件)定位引用，再从受控副本找同一摘要的原件。
+
 ## 切换本机端口
 
 如果 `8080` 已占用，把环境变量 `SUPPLY_DEV_PORT` 设为一个空闲端口，例如 `18080`。在每条 Compose 命令的 `-f docker/compose.yml` 后加 `-f docker/compose.local.yml`。该覆盖文件需要 Docker Compose 2.24.4 或更高版本。用新端口打开登录页和健康接口。 [Compose 端口覆盖规则](https://docs.docker.com/reference/compose-file/merge/#replace-value)

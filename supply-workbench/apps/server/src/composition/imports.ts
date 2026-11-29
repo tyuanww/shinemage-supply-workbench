@@ -49,7 +49,7 @@ import { generateBlankTemplate } from '../../../../packages/importers/src/templa
 import { parseFactoryProgress } from '../../../../packages/importers/src/templates/factory-progress-v1/parse.js';
 import { discardStaleImportsTrigger } from '../jobs/discard-stale-imports.js';
 import { hmacCoverageAttestation } from '../import-coverage-attestation.js';
-import { withFactoryWorkbookValidation } from '../factory-workbook-validation.js';
+import { withImportWorkbookValidation } from '../import-workbook-validation.js';
 
 export function register(): never {
   throw new Error('导入路由由 buildHttpApp 挂载');
@@ -67,7 +67,7 @@ export function composeImports(input: { readonly db: AppDatabase; readonly uploa
   const uow = createUnitOfWork(input.db, (tx) => stores(tx));
   const parse = { uow, clock, ids, files, workbooks, templates, ...(input.coverageAttestationSecret === undefined || input.coverageAttestationIssuers === undefined ? {} : { coverageAttestation: hmacCoverageAttestation(input.coverageAttestationSecret, input.coverageAttestationIssuers) }) };
   const queries = importQueries(input.db);
-  const executors = withFactoryWorkbookValidation(importCommitExecutors, { files, workbooks, parse: parseFactoryProgress });
+  const executors = withImportWorkbookValidation(importCommitExecutors, { files, workbooks, verify: files.verify, parse: parseFactoryProgress });
   const commands = importCommands({ db: input.db, clock, uow, executors });
   return {
     detect: (file, actor) => rememberDetected({ db: input.db, parse, clock, file, actor }),

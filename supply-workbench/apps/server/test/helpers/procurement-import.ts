@@ -42,7 +42,7 @@ export async function openProcurementImport(options?: {
       registerTodayRoutes(server, composeToday(config));
     },
   });
-  return { app, handle, close: async () => { await app.close(); await handle.close(); await rm(uploadDir, { recursive: true }); } };
+  return { app, handle, uploadDir, close: async () => { await app.close(); await handle.close(); await rm(uploadDir, { recursive: true }); } };
 }
 
 export async function procurementImportClient(app: HttpApp, handle: AppHandle) {

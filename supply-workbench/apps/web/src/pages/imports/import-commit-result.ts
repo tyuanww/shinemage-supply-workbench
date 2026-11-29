@@ -22,7 +22,11 @@ const commitConflicts = new Map([
 ]);
 
 export function commitFailure(error: unknown): CommitFailure | undefined {
-  const state = error instanceof ApiError ? detailState(error.details) : undefined;
+  const details = error instanceof ApiError ? error.details : undefined;
+  if (detailCode(details, 'reason') === 'import_workbook_unverified') {
+    return { kind: 'failed', message: '原始文件缺失或校验不一致。请重新上传同一份原文件，再确认导入。' };
+  }
+  const state = detailCode(details, 'state');
   const expired = state === undefined ? undefined : factoryPreviewConflicts.get(state);
   if (expired !== undefined) return { kind: 'expired', message: expired };
   const conflict = state === undefined ? undefined : commitConflicts.get(state);
@@ -30,7 +34,8 @@ export function commitFailure(error: unknown): CommitFailure | undefined {
   return message === undefined ? undefined : { kind: 'failed', message };
 }
 
-function detailState(details: unknown): string | undefined {
-  if (typeof details !== 'object' || details === null || !('state' in details)) return undefined;
-  return typeof details.state === 'string' ? details.state : undefined;
+function detailCode(details: unknown, field: 'state' | 'reason'): string | undefined {
+  if (typeof details !== 'object' || details === null) return undefined;
+  const value: unknown = Reflect.get(details, field);
+  return typeof value === 'string' ? value : undefined;
 }

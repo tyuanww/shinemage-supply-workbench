@@ -32,6 +32,16 @@ it('成品预览过期时提示重新上传并核对', () => {
     .toBe('成品来源已被另一批更新。请重新上传文件并核对后再提交。');
 });
 
+it('文件原件校验失败时提示补传同一份文件，并允许重试确认', () => {
+  const failure = commitFailure(new ApiError('VALIDATION_FAILED', { reason: 'import_workbook_unverified' }));
+  expect(failure).toMatchObject({ kind: 'failed', message: expect.stringContaining('重新上传同一份原文件') });
+  if (failure === undefined) throw new Error('缺少原件补传提示');
+  const html = markup(ImportCommitPanel, { summary: parsed, request: failure, onCommit: () => undefined });
+  expect(html).toContain(failure.message);
+  expect(html).toContain('role="alert"');
+  expect(html).not.toContain('disabled=""');
+});
+
 it('厂报预览失效后说明原因并停用确认', () => {
   const failure = commitFailure(new ApiError('STATE_CONFLICT', { state: 'factory_snapshot_preview_changed' }));
   expect(failure).toEqual({ kind: 'expired', message: '这家工厂的生效周报已更新。请重新上传文件并核对差异。' });
