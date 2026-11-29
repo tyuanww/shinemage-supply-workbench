@@ -6,18 +6,42 @@ import type { WorkbookLike, WorkbookReader } from '@sw/application';
 type Sheet = WorkbookLike['sheets'][number];
 const basic = ['产品名称', '项目对接人', '主要事项', '预计入仓时间'] as const;
 const headers: readonly string[] = [...basic, ...SCHEDULE_MILESTONES];
+const workbookAliases = new Map([['产品名', '产品名称'], ['中试原料到货时间', '中式原料到货时间']]);
+const combinedMilestone = '兼稳结束时间';
+const separateMilestones = new Set(['稳定性结束时间', '兼容性结束时间']);
 
-function headerColumns(sheet: Sheet) {
+type Header = { readonly row: number; readonly columns: ReadonlyMap<string, number>; readonly hasDuplicate: boolean };
+
+function readHeader(sheet: Sheet, { row, isXlsx }: { readonly row: number; readonly isXlsx: boolean }): Header {
   const columns = new Map<string, number>();
-  for (let col = 1; col <= 128; col++) {
-    const value = sheet.cell(1, col)?.text.trim();
-    if (value && headers.includes(value)) {
-      if (columns.has(value)) throw new Error('新品排期字段重复');
-      columns.set(value, col);
+  let hasDuplicate = false;
+  for (let col = 1; col <= Math.min(sheet.columnCount, 128); col++) {
+    const cell = sheet.cell(row, col);
+    if (!cell || cell.mergedFrom !== undefined) continue;
+    const label = cell.text.trim();
+    const field = isXlsx ? workbookAliases.get(label) ?? label : label;
+    if (headers.includes(field) || (isXlsx && field === combinedMilestone)) {
+      hasDuplicate ||= columns.has(field);
+      columns.set(field, col);
     }
   }
-  if (headers.some((field) => !columns.has(field))) throw new Error('新品排期缺少必要字段');
-  return columns;
+  return { row, columns, hasDuplicate };
+}
+
+function hasRequiredFields({ columns }: Header) {
+  const hasCombinedMilestone = columns.has(combinedMilestone);
+  return headers.every((field) => columns.has(field) || (hasCombinedMilestone && separateMilestones.has(field)));
+}
+
+function findHeader(sheet: Sheet, kind: WorkbookLike['source']['kind']): Header {
+  const isXlsx = kind === 'xlsx';
+  const first = readHeader(sheet, { row: 1, isXlsx });
+  const second = isXlsx ? readHeader(sheet, { row: 2, isXlsx }) : undefined;
+  if (second && hasRequiredFields(first) && hasRequiredFields(second)) throw new Error('新品排期表头不明确');
+  const header = first.columns.size === 0 ? second ?? first : first;
+  if (header.hasDuplicate) throw new Error('新品排期字段重复');
+  if (!hasRequiredFields(header)) throw new Error('新品排期缺少必要字段');
+  return header;
 }
 
 function displayedCell(sheet: Sheet, address: { row: number; col: number }) {
@@ -31,10 +55,13 @@ function displayedCell(sheet: Sheet, address: { row: number; col: number }) {
 export function scheduleProjects(book: WorkbookLike, brand: string): DirectorProject[] {
   const sheet = book.source.kind === 'csv' ? book.sheets[0] : book.sheets.find((entry) => entry.name === '开发中产品');
   if (!sheet) throw new Error('找不到开发中产品工作表');
-  const columns = headerColumns(sheet);
+  const header = findHeader(sheet, book.source.kind);
   const projects: DirectorProject[] = [];
-  for (let row = 2; row <= sheet.rowCount; row++) {
-    const value = (field: string) => displayedCell(sheet, { row, col: columns.get(field) ?? 0 });
+  for (let row = header.row + 1; row <= sheet.rowCount; row++) {
+    const value = (field: string) => {
+      const col = header.columns.get(field);
+      return col === undefined ? '' : displayedCell(sheet, { row, col });
+    };
     const name = value('产品名称');
     if (!name) continue;
     const milestones = Object.fromEntries(SCHEDULE_MILESTONES.map((key) => [key, value(key)]));
