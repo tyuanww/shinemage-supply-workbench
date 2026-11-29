@@ -14,7 +14,7 @@ function names(module: object, expected: readonly string[]) {
 }
 
 it('platform、today、search 和 performance 的公开入口', () => {
-  names(platform, ['makeListUsers', 'makeCreateUser', 'makeUpdateUser', 'makeGetSettings', 'makeUpdateSettings', 'makeListAuditEntries', 'makeGetFreshness', 'makeReadStoredFile']);
+  names(platform, ['makeListUsers', 'makeCreateUser', 'makeUpdateUser', 'makeGetSettings', 'makeUpdateSettings', 'makeListAuditEntries', 'makeListDataSources', 'makeGetFreshness', 'makeReadStoredFile']);
   names(today, ['makeGetToday']);
   names(search, ['makeSearchEverything']);
   names(performance, ['makeGetStuckBatches', 'makeGetSupplierPerformance', 'makeGetBuyerLoad', 'makeGetBuyerDrill', 'scopedSupplierIds', 'supplierEvents', 'supplierEventFigures']);
