@@ -5,7 +5,6 @@ import { seedDemoFixture } from './procurement-today-acceptance.ts';
 const lineId = 'hz09-line-1';
 const confirmDate = '2024-11-16';
 const readPaths = [`/api/v1/lines/${lineId}`, `/api/v1/lines/${lineId}/timeline`];
-const secondBatchTitle = /^2 · .+ · 确认 2024-11-16$/u;
 
 export async function addStuckSecondBatch(buyer: Page, origin: URL, warehouse: string): Promise<string> {
   const response = await buyer.request.post(new URL(`/api/v1/lines/${lineId}/batches`, origin).href, {
@@ -31,7 +30,10 @@ export async function checkStuckRoundTrip(page: Page, drawer: Locator, batchId: 
     page.waitForURL(target.href),
     order.press('Enter'),
   ]);
-  await page.getByRole('region', { name: '批次', exact: true }).locator('li:focus').getByText(secondBatchTitle).waitFor();
+  const focused = page.getByRole('region', { name: '批次', exact: true }).locator('li:focus');
+  await focused.getByRole('heading', { name: '第 2 批', exact: true }).waitFor();
+  await focused.locator('dl > div').filter({ has: page.getByText('采购确认到货日', { exact: true }) })
+    .getByText(confirmDate, { exact: true }).waitFor();
   for (const name of ['新增批次', '保存确认日', '登记发货', '登记收货']) {
     assert.equal(await page.getByRole('button', { name, exact: true }).count(), 0);
   }

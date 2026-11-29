@@ -53,9 +53,11 @@ export async function checkFollowUpOrderQuery({ page, origin, out, po, materialC
     await batch.press('Enter');
     await page.waitForURL((url) => decodeURIComponent(url.pathname) === orderRoute && url.searchParams.get('focusBatch') === second.id);
     const batchDetails = page.getByRole('region', { name: '批次', exact: true });
-    await batchDetails.getByText(/^2 · .*确认 2099-11-27$/u).waitFor();
-    await page.waitForFunction(() => document.activeElement?.matches('li[tabindex="-1"]') === true
-      && document.activeElement.textContent?.includes('2 · 已确认 · 确认 2099-11-27') === true);
+    const focusedBatch = batchDetails.locator('li[tabindex="-1"]:focus');
+    await focusedBatch.getByRole('heading', { name: '第 2 批', exact: true }).waitFor();
+    await focusedBatch.getByText('已确认', { exact: true }).waitFor();
+    const confirmation = focusedBatch.locator('dl > div').filter({ has: page.getByText('采购确认到货日', { exact: true }) });
+    await confirmation.getByText('2099-11-27', { exact: true }).waitFor();
     await batchDetails.getByRole('button', { name: '回查第 2 批原表', exact: true }).press('Enter');
     const source = batchDetails.getByRole('region', { name: '采购表 · 本单参考', exact: true });
     await source.getByRole('link', { name: /po-master-procurement\.xlsx.*达肤妍项目进度表.*第 5 行/u }).waitFor();

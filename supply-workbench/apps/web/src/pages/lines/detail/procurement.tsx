@@ -1,7 +1,7 @@
-import { useContext, useEffect, useRef, useState, type RefObject } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { Link, createPath, useLocation } from 'react-router';
 import { Alert, Button, Collapse, Descriptions, Form, Input, Typography } from 'antd';
-import { BatchViewSchema, EntityIdSchema, FollowUpViewSchema, type OrderLineDetail } from '@sw/contracts';
+import { BatchViewSchema, EntityIdSchema, FollowUpViewSchema, type BatchView, type OrderLineDetail } from '@sw/contracts';
 import { isNotProvided } from '@sw/domain';
 import { deliveryBackAddress, followUpAddress, useFollowUpSearch } from '../../../features/follow-up/index.js';
 import { IMPORT_RETURN_PARAM, importFollowUpCandidate } from '../../../features/imports/index.js';
@@ -26,7 +26,7 @@ export function ProcurementSection({ detail }: { readonly detail: OrderLineDetai
   if (!hasSection) return links;
   const isComponent = detail.line.origin === 'import_procurement_component';
   return (
-    <section ref={section} tabIndex={-1} aria-label={isComponent ? '采购事项来源' : '关联采购事项'}>
+    <section ref={section} tabIndex={-1} className="line-detail-panel" aria-label={isComponent ? '采购事项来源' : '关联采购事项'}>
       {isComponent ? <ComponentFields line={detail.line} /> : null}
       <ProcurementOa progress={progress} />
       <Typography.Title level={2}>{isComponent ? '关联成品' : '关联采购事项'}</Typography.Title>
@@ -170,17 +170,23 @@ export function OrderLineNote({ lineId, onReload }: { readonly lineId: string; r
     });
     return () => { isCurrent = false; };
   }, [lineId, version]);
-  return <section aria-label="订单行备注">
+  return <section aria-label="订单行备注" className="line-detail-panel line-detail-stack">
     <Typography.Title level={2}>订单行备注</Typography.Title>
     {latest.status === 'failed' ? <Alert type="warning" showIcon title="最新备注没有读出来" action={<Button onClick={refresh}>重试</Button>} /> : null}
-    {latest.status === 'loaded' ? <p role="status" style={{ whiteSpace: 'pre-wrap' }}>{latest.text ?? '暂无订单行备注'}</p> : null}
+    {latest.status === 'loaded' ? <p role="status" className="line-detail-note">{latest.text ?? '暂无订单行备注'}</p> : null}
     <ProcurementFollowUp lineId={lineId} onReload={() => { refresh(); onReload(); }} />
   </section>;
 }
 
-export function ProcurementFollowUp({ lineId, batchId, onReload }: { readonly lineId: string; readonly batchId?: string; readonly onReload: () => void }) {
+export function ProcurementFollowUp({ lineId, batch, onReload }: {
+  readonly lineId: string;
+  readonly batch?: Pick<BatchView, 'id' | 'seq'>;
+  readonly onReload: () => void;
+}) {
+  const fieldId = useId();
   const [draft, setDraft] = useState('');
-  const label = batchId === undefined ? '订单行备注' : '工厂承诺';
+  const label = batch === undefined ? '订单行备注' : '工厂承诺';
+  const scope = batch === undefined ? '备注保存到整条订单行。' : `承诺保存到第 ${batch.seq} 批的跟进记录。`;
   const [isSaving, setSaving] = useState(false);
   const [error, setError] = useState('');
   async function submit() {
@@ -189,7 +195,7 @@ export function ProcurementFollowUp({ lineId, batchId, onReload }: { readonly li
     setSaving(true);
     setError('');
     try {
-      await apiSend({ path: '/api/v1/follow-ups', method: 'POST', body: { orderLineId: lineId, text, ...(batchId === undefined ? { kind: 'note' } : { batchId, kind: 'promise' }) }, schema: FollowUpViewSchema });
+      await apiSend({ path: '/api/v1/follow-ups', method: 'POST', body: { orderLineId: lineId, text, ...(batch === undefined ? { kind: 'note' } : { batchId: batch.id, kind: 'promise' }) }, schema: FollowUpViewSchema });
       setDraft('');
       onReload();
     } catch (caught) {
@@ -199,13 +205,17 @@ export function ProcurementFollowUp({ lineId, batchId, onReload }: { readonly li
     }
   }
   return (
-    <>
-      <Form layout="inline" onFinish={() => { void submit(); }}>
-        <Input aria-label={label} placeholder={batchId === undefined ? '填写订单行备注' : '例如周五发 5,000 件'} value={draft} disabled={isSaving} onChange={(event) => setDraft(event.target.value)} style={{ maxWidth: 420 }} />
-        <Button htmlType="submit" disabled={draft.trim() === ''} loading={isSaving}>{batchId === undefined ? '保存备注' : '记工厂承诺'}</Button>
-      </Form>
-      {error === '' ? null : <Alert type="error" showIcon title={error} />}
-    </>
+    <Form className="line-detail-follow-up" layout="vertical" onFinish={() => { void submit(); }} aria-labelledby={`${fieldId}-label`}>
+      {error === '' ? null : <Alert id={`${fieldId}-error`} type="error" showIcon title={error} />}
+      <div>
+        <label id={`${fieldId}-label`} htmlFor={fieldId}>{label}</label>
+        <p id={`${fieldId}-scope`} className="line-fact-muted">{scope}</p>
+      </div>
+      <Input.TextArea id={fieldId} rows={batch === undefined ? 3 : 2} value={draft} disabled={isSaving}
+        aria-describedby={error === '' ? `${fieldId}-scope` : `${fieldId}-scope ${fieldId}-error`}
+        onChange={(event) => setDraft(event.target.value)} />
+      <Button htmlType="submit" type={batch === undefined ? 'primary' : 'default'} disabled={draft.trim() === ''} loading={isSaving}>{batch === undefined ? '保存备注' : '记工厂承诺'}</Button>
+    </Form>
   );
 }
 
