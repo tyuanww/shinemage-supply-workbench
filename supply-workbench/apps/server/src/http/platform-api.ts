@@ -4,6 +4,7 @@ import type {
   GetSettings,
   ListAuditEntries,
   ListUsers,
+  ReadStoredFile,
   UpdateSettings,
   UpdateUser,
 } from '@sw/application';
@@ -18,7 +19,7 @@ export type PlatformApi = {
   readonly updateUser: UpdateUser;
   readonly listAudit: ListAuditEntries;
   readonly getFreshness: GetFreshness;
-  readonly files: { read(id: string, actor: SessionUser): Promise<Uint8Array | undefined> };
+  readonly files: { readonly read: ReadStoredFile };
 };
 
 export type Actor = SessionUser;

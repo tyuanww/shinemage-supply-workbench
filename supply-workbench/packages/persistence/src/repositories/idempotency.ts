@@ -1,7 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 import { StateConflictError } from '@sw/application/errors';
+import type { UnitOfWork } from '../../../application/src/ports/unit-of-work.js';
 import type { AppDatabase } from '../client.js';
+import { requireDatabase } from '../require-database.js';
+import { createUnitOfWork, type StoreBuilder } from '../unit-of-work.js';
 import { commandIdempotency } from '../schema/platform.js';
 
 export type DurableMutationResult = { readonly importBatchId: string };
@@ -63,6 +66,24 @@ export async function completeCommand(input: { readonly db: AppDatabase; readonl
 
 export async function releaseCommand(db: AppDatabase, id: string): Promise<void> {
   await db.delete(commandIdempotency).where(pendingClaim(id));
+}
+
+export function importCommandUnitOfWork<TStores extends object>(input: {
+  readonly db: AppDatabase;
+  readonly uow: UnitOfWork<TStores>;
+  readonly stores: StoreBuilder<TStores>;
+  readonly now: () => string;
+}, { claimId, result }: { readonly claimId?: string | undefined; readonly result: DurableMutationResult }): UnitOfWork<TStores> {
+  if (claimId === undefined) return input.uow;
+  return createUnitOfWork({
+    transaction: (run) => input.db.transaction(async (tx) => {
+      const scoped = requireDatabase(tx);
+      await lockCommand(scoped, claimId);
+      const value = await run(tx);
+      await completeCommand({ db: scoped, id: claimId, result, at: input.now() });
+      return value;
+    }),
+  }, input.stores);
 }
 
 function hashPayload(value: unknown): string {

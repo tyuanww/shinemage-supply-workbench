@@ -4,7 +4,7 @@ export { requireDatabase } from './require-database.js';
 export type { AppDatabase, AppHandle, SqlExec } from './client.js';
 export { migrate, currentMigration } from './migrate.js';
 export { databaseHealth } from './health.js';
-export { claimCommand, completeCommand, lockCommand, releaseCommand, type DurableMutationClaim, type DurableMutationResult } from './repositories/idempotency.js';
+export { claimCommand, completeCommand, importCommandUnitOfWork, lockCommand, releaseCommand, type DurableMutationClaim, type DurableMutationResult } from './repositories/idempotency.js';
 export { seed } from './seed.js';
 export { createUnitOfWork } from './unit-of-work.js';
 export type { RollbackJournal, StoreBuilder } from './unit-of-work.js';

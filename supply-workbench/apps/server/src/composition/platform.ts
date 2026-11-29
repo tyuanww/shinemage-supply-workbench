@@ -6,8 +6,10 @@ import {
   makeGetSettings,
   makeListAuditEntries,
   makeListUsers,
+  makeReadStoredFile,
   makeUpdateSettings,
   makeUpdateUser,
+  type ReadStoredFileDeps,
 } from '@sw/application';
 import {
   auditQueries,
@@ -18,6 +20,9 @@ import {
   exceptionRepository,
   followUpRepository,
   freshnessQueries,
+  hasActiveDeliveryNoteFile,
+  hasVisibleProductImageFile,
+  hasWeeklyReportFile,
   orderLineRepository,
   placeholderStores,
   requireDatabase,
@@ -28,7 +33,6 @@ import {
 } from '@sw/persistence';
 import type { PlatformApi } from '../http/platform-api.js';
 import { composeReporting } from './reporting.js';
-import { scopedDownloads, type StoredFileReader } from './downloads.js';
 import { platformTriggers, type JobTrigger } from '../jobs/runner.js';
 import { systemClock } from '../system/clock.js';
 import { systemIds } from '../system/ids.js';
@@ -41,7 +45,7 @@ export function platformHealth(exec: SqlExec): ReturnType<typeof databaseHealth>
   return databaseHealth(exec);
 }
 
-export function composePlatform(input: { readonly db: AppDatabase; readonly timeZone: string; readonly weeklyCron: string | null; readonly files: StoredFileReader; readonly health: PlatformApi['health'] }): { readonly api: PlatformApi; readonly triggers: JobTrigger[] } {
+export function composePlatform(input: { readonly db: AppDatabase; readonly timeZone: string; readonly weeklyCron: string | null; readonly files: ReadStoredFileDeps['files']; readonly health: PlatformApi['health'] }): { readonly api: PlatformApi; readonly triggers: JobTrigger[] } {
   const clock = systemClock(input.timeZone);
   const ids = systemIds();
   const freshness = freshnessQueries(input.db);
@@ -58,7 +62,12 @@ export function composePlatform(input: { readonly db: AppDatabase; readonly time
       updateUser: makeUpdateUser(write),
       listAudit: makeListAuditEntries({ audit: auditQueries(input.db) }),
       getFreshness: makeGetFreshness({ freshness }),
-      files: scopedDownloads(input.db, input.files),
+      files: { read: makeReadStoredFile({
+        files: input.files,
+        hasProductImage: (id) => hasVisibleProductImageFile(input.db, id),
+        hasWeeklyReport: (id) => hasWeeklyReportFile(input.db, id),
+        hasDeliveryNote: (id) => hasActiveDeliveryNoteFile(input.db, id),
+      }) },
     },
     triggers: platformTriggers({
       weeklyCron: input.weeklyCron,

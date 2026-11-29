@@ -37,8 +37,7 @@ import {
   requireDatabase,
   rememberStoredFile,
   claimCommand,
-  completeCommand,
-  lockCommand,
+  importCommandUnitOfWork,
   releaseCommand,
   type AppDatabase,
 } from '@sw/persistence';
@@ -128,17 +127,7 @@ function importCommands(input: ImportCommandWiring): Pick<ImportApi, 'commit' | 
 }
 
 function mutationWrite({ db, clock, uow }: ImportCommandWiring, { claimId, resourceId }: { readonly claimId?: string | undefined; readonly resourceId: string }) {
-  if (claimId === undefined) return { uow, clock };
-  const transaction = createUnitOfWork({
-    transaction: (run) => db.transaction(async (tx) => {
-      const scoped = requireDatabase(tx);
-      await lockCommand(scoped, claimId);
-      const result = await run(tx);
-      await completeCommand({ db: scoped, id: claimId, result: { importBatchId: resourceId }, at: clock.now() });
-      return result;
-    }),
-  }, stores);
-  return { uow: transaction, clock };
+  return { clock, uow: importCommandUnitOfWork({ db, uow, stores, now: () => clock.now() }, { claimId, result: { importBatchId: resourceId } }) };
 }
 
 function stores(tx: unknown): Required<CommitImportStores> {

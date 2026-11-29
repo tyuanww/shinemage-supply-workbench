@@ -7,6 +7,7 @@ import type { UnitOfWork } from '../ports/unit-of-work.js';
 import type { UserRepository } from '../ports/user-repository.js';
 import type { AuditQueries } from '../ports/audit-queries.js';
 import type { FreshnessQueries } from '../ports/freshness-queries.js';
+import type { FileStore } from '../ports/file-store.js';
 import type { ListResult } from '../shared/page.js';
 import type {
   AuditEntryView,
@@ -47,3 +48,11 @@ export type ListAuditEntries = (input: AuditQuery, actor: Actor) => Promise<List
 
 export type GetFreshnessDeps = { readonly freshness: FreshnessQueries };
 export type GetFreshness = (input: NoInput, actor: Actor) => Promise<FreshnessResponse>;
+
+export type ReadStoredFileDeps = {
+  readonly files: Pick<FileStore, 'read'>;
+  readonly hasProductImage: (id: string) => Promise<boolean>;
+  readonly hasWeeklyReport: (id: string) => Promise<boolean>;
+  readonly hasDeliveryNote: (id: string) => Promise<boolean>;
+};
+export type ReadStoredFile = (id: string, actor: Actor) => Promise<Uint8Array | undefined>;
