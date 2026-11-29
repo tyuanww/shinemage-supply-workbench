@@ -1,0 +1,86 @@
+.task-drawer-heading,
+.task-drawer-body,
+.task-drawer-actions,
+.task-drawer-event {
+  display: grid;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.task-drawer-heading,
+.task-drawer-event {
+  gap: 4px;
+}
+
+.task-drawer-heading h1.ant-typography {
+  margin: 0;
+}
+
+.task-drawer-heading .ant-typography-secondary,
+.task-drawer-event time {
+  font-size: var(--ant-font-size-sm, 12px);
+}
+
+.task-drawer-body {
+  gap: 16px;
+}
+
+.task-drawer-summary.ant-card {
+  background: color-mix(in srgb, var(--ant-color-primary-bg) 35%, var(--ant-color-bg-container));
+}
+
+.task-drawer-summary .ant-card-body {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.task-drawer-dates,
+.task-drawer-event time {
+  color: var(--ant-color-text-secondary);
+}
+
+.task-drawer-dates time {
+  color: var(--ant-color-text);
+  font-weight: 600;
+}
+
+.task-drawer-facts {
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--ant-color-border-secondary);
+}
+
+.task-drawer-actions {
+  gap: 8px;
+}
+
+.task-drawer-history h2.ant-typography {
+  margin-block: 0 8px;
+}
+
+.task-drawer-event-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.task-drawer-event time {
+  font-variant-numeric: tabular-nums;
+}
+
+.task-drawer a {
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: 24px;
+  min-block-size: 24px;
+}
+
+@media (pointer: coarse), (max-width: 767px) {
+  .task-drawer .ant-btn,
+  .task-drawer .ant-drawer-close,
+  .task-drawer a {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+}

@@ -57,7 +57,6 @@ export function PlanningResults(props: Results) {
   const isDashboard = props.display === 'gantt';
   const rows = isDashboard ? dashboardRows(visible) : [];
   const records = <>
-    {isDashboard && <div className="dashboard-shortcuts"><PlanningKindFilter counts={counts} selected={props.kind} onChange={props.onKind} /></div>}
     {props.weeklySummary}
     {errors}
     {shouldShowBatchFirst ? null : orderMatches}
@@ -66,7 +65,6 @@ export function PlanningResults(props: Results) {
     {isDashboard && <DashboardOrders rows={rows} open={onOpenOrder} />}
   </>;
   return <section className="planning-results" aria-label="排期结果" aria-busy={resultState === 'loading'}>
-    {isDashboard && <h2 className="dashboard-page-title">订单与任务排期仪表盘</h2>}
     {toolbar({ resultCount, managementLink })}
     {isDashboard ? <div className="planning-dashboard-layout"><div className="planning-dashboard-main">{records}</div>
       {resultState === 'ready' && <OrderDashboardRail rows={rows} />}</div> : records}
@@ -90,8 +88,8 @@ function PlanningRecordCard(props: Pick<Results, 'display' | 'groups' | 'window'
     ]} onChange={onDisplay} />;
   return <article aria-labelledby={titleId}>
     <Card className="planning-record-card" extra={view} classNames={{ header: 'planning-record-header', body: 'planning-record-body' }}
-      title={<Typography.Title id={titleId} level={2}>{display === 'gantt' ? '基于时间的议题图' : '任务、里程碑及批次'}</Typography.Title>}>
-      {display === 'list' && <PlanningKindFilter counts={props.counts} selected={props.kind} onChange={props.onKind} />}
+      title={<Typography.Title id={titleId} level={2}>{display === 'gantt' ? '排期时间轴' : '排期清单'}</Typography.Title>}>
+      <PlanningKindFilter counts={props.counts} selected={props.kind} onChange={props.onKind} />
       {groups.length > 0
         ? <PlanningTimeline key={weeklyBucket ?? 'all'} groups={groups} window={window} today={today} scale={query.scale}
           renderListContent={(row) => row.source.kind === 'task' ? <PlanningTaskSummary row={row} item={row.source.item} /> : null}

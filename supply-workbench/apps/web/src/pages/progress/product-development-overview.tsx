@@ -238,7 +238,7 @@ function OverviewTimeline({ projects, period, today, open, projectPath, isCoordi
   return <>
     <DevelopmentProjectFollowUps entries={projectIssues.filter(({ item }) => item.decision.kind === 'management')} projectPath={projectPath} />
     {scheduled.length === 0 ? null : <Card size="small" className="planning-record-card development-gantt-surface"
-      title={presentation === 'gantt' ? '基于时间的议题图' : undefined} classNames={{ body: 'planning-record-body' }}>
+      title={presentation === 'gantt' ? <Typography.Title level={3}>开发时间轴</Typography.Title> : undefined} classNames={{ header: 'planning-record-header', body: 'planning-record-body' }}>
       <DevelopmentGantt projects={scheduled} {...{ period, today, open, selectedRow, isCoordinating, presentation, projectPath }} />
     </Card>}
     <DevelopmentProjectFollowUps entries={projectIssues.filter(({ item }) => item.decision.kind !== 'management')} projectPath={projectPath} />

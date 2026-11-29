@@ -1,5 +1,5 @@
 import { Button } from 'antd';
-import { FolderKanban } from 'lucide-react';
+import { ChevronRight, FolderKanban } from 'lucide-react';
 import { type ProductDevelopment } from '@sw/contracts';
 import { type IssuePerson } from './issue-map-record.js';
 import { PlanningDashboardRail, type DashboardEvent } from './planning-dashboard-rail.js';
@@ -48,15 +48,19 @@ export function DashboardProjects({ projects, projectPath, showList }: {
   readonly showList: () => void;
 }) {
   if (projects.length === 0) return null;
-  return <section className="dashboard-records" aria-label="当前项目">
-    <header><h3>当前项目 <small>{projects.length} 个</small></h3><Button type="link" onClick={showList}>全部项目</Button></header>
-    <div className="dashboard-card-grid">{projects.slice(0, 4).map(({ project, next }) =>
-      <article key={project.id} className="workbench-surface dashboard-record">
-        <header><FolderKanban size={17} /><strong>{project.title}</strong><DevelopmentProjectStageTag stage={projectStage(project)} /></header>
-        <p>{storeLabels[project.store]} · 项目负责人 {project.productLeadName ?? '待核对'}</p>
-        <div className="dashboard-record-details"><span>下一节点</span><strong>{next?.node.title ?? '所选周期暂无后续节点'}</strong>
-          {next && <time dateTime={next.node.plannedEnd}>{next.node.plannedEnd}</time>}</div>
-        <DevelopmentProjectLink kind="card" id={project.id} title={project.title} to={projectPath(project.id)} />
-      </article>)}</div>
+  return <section className="workbench-surface dashboard-records" aria-label="项目速览">
+    <header><h3>项目速览 <small>{projects.length} 个匹配</small></h3>{projects.length > 4 && <Button type="link" onClick={showList}>查看全部匹配项目</Button>}</header>
+    <ul className="dashboard-record-list">{projects.slice(0, 4).map(({ project, next }) =>
+      <li key={project.id}>
+        <DevelopmentProjectLink kind="card" id={project.id} title={project.title} to={projectPath(project.id)}
+          describedBy={`development-project-preview:${project.id}`}>
+          <FolderKanban size={16} aria-hidden="true" /><strong>{project.title}</strong><ChevronRight size={16} aria-hidden="true" />
+        </DevelopmentProjectLink>
+        <div className="dashboard-record-meta" id={`development-project-preview:${project.id}`}>
+          <DevelopmentProjectStageTag stage={projectStage(project)} />
+          <span>{storeLabels[project.store]} · {project.productLeadName ?? '负责人待核对'}</span>
+          {next && <span>下一节点 {next.node.title} · <time dateTime={next.node.plannedEnd}>{next.node.plannedEnd}</time></span>}
+        </div>
+      </li>)}</ul>
   </section>;
 }

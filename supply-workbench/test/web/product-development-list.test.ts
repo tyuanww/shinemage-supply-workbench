@@ -70,7 +70,7 @@ it('桌面默认显示时间议题图，日期点和项目卡打开对应记录�
   if (!point) throw new Error('未显示单日项目要求');
   click(point);
   expect(open).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ node: sample }), point.id);
-  const card = document.querySelector<HTMLAnchorElement>('[aria-label="当前项目"] a');
+  const card = document.querySelector<HTMLAnchorElement>('[aria-label="项目速览"] a');
   if (!card) throw new Error('未显示当前项目');
   click(card);
   const back = [...document.querySelectorAll('a')].find((link) => link.textContent?.trim() === '返回项目');

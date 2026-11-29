@@ -24,7 +24,7 @@ type TimelineProps = {
   readonly selectedRow: string | null;
   readonly renderRowFacts?: ((row: PlanningRow) => ReactNode) | undefined;
   readonly renderListContent?: ((row: PlanningRow) => ReactNode) | undefined;
-  readonly compactWeek?: boolean;
+  readonly compactWeek?: boolean | undefined;
 };
 
 export function PlanningTimeline(props: TimelineProps & {
@@ -238,15 +238,7 @@ function GanttRow({ row, window, today, onOpen, selectedRow, renderRowFacts, com
   const intervalId = `${id}-interval`;
   const compactIntervalLabel = compactWeek && row.bar !== null ? weeklyIntervalLabel(row, { bar: row.bar, today }) : null;
   return <>
-    <div className="planning-row-heading" data-selected={row.id === selectedRow}>
-      {compactWeek ? <WeeklyGanttRecord {...{ row, window, today, id, warningId }} onOpen={() => openRow(id)} />
-        : <Button id={id} type="link" className="planning-record-link" onClick={() => openRow(id)} title={row.when}>
-          <RowContent row={row} today={today} isList={false} />
-          {row.recordDate === undefined ? null : <span className="planning-row-meta">{row.recordDate}</span>}
-          {renderRowFacts?.(row)}
-        </Button>}
-      <DependencySummary row={row} id={warningId} hidden={compactWeek} />
-    </div>
+    <GanttHeading {...{ row, window, today, id, warningId, selectedRow, compactWeek, renderRowFacts }} onOpen={() => openRow(id)} />
     <div className="planning-track" style={{ backgroundSize: `${100 / ((diffDays(window.to, window.from) + 1))}% 100%` }}>
       {current === null ? null : <span className="planning-today-line" style={{ insetInlineStart: `${current}%` }} aria-hidden="true" />}
       {row.bar === null ? null : <IssueMapInterval id={intervalId} row={row} bar={row.bar} onOpen={() => openRow(intervalId)}
@@ -258,6 +250,22 @@ function GanttRow({ row, window, today, onOpen, selectedRow, renderRowFacts, com
         })}
     </div>
   </>;
+}
+
+function GanttHeading({ row, window, today, id, warningId, selectedRow, compactWeek, renderRowFacts, onOpen }:
+  Pick<TimelineProps, 'window' | 'today' | 'selectedRow' | 'compactWeek' | 'renderRowFacts'> &
+    { readonly row: PlanningRow; readonly id: string; readonly warningId: string; readonly onOpen: () => void }) {
+  const order = row.source.kind === 'batch' && row.source.batch.kind === 'order' ? row.source.batch : null;
+  const hasCompactRecord = compactWeek || order !== null;
+  return <div className="planning-row-heading" data-selected={row.id === selectedRow}>
+      {hasCompactRecord ? <WeeklyGanttRecord {...{ row, window, today, id, warningId }} onOpen={onOpen} isOrderGrouped={order !== null && order.node === undefined && !compactWeek} />
+        : <Button id={id} type="link" className="planning-record-link" onClick={onOpen} title={row.when}>
+          <RowContent row={row} today={today} isList={false} />
+          {row.recordDate === undefined ? null : <span className="planning-row-meta">{row.recordDate}</span>}
+          {renderRowFacts?.(row)}
+        </Button>}
+      <DependencySummary row={row} id={warningId} hidden={hasCompactRecord} />
+    </div>;
 }
 
 function weeklyIntervalLabel(row: PlanningRow, { bar, today }: { readonly bar: NonNullable<PlanningRow['bar']>; readonly today: LocalDate }) {

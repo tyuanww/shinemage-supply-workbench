@@ -1,4 +1,4 @@
-import { Alert, Button, Descriptions, Drawer, Flex, Result, Skeleton } from 'antd';
+import { Alert, Button, Card, Descriptions, Drawer, Flex, Result, Skeleton, Typography } from 'antd';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -7,24 +7,26 @@ import { failureText, readFailureOf } from '../../shared/api/reads.js';
 import { useCanWrite } from '../../shared/actor.js';
 import {
   ownerText,
-  plannedRangeText,
-  supplierText,
   TodayOrderLink, taskParam,
-  workItemSourceLabel,
   type TodayOrderRef,
+  type WorkItem,
   type WorkItemDetail,
-  type WorkItemStatus,
 } from '../today/index.js';
-import { drawerWide, fontSize, space, statusColor } from '../../theme/tokens.js';
+import { drawerWide, space } from '../../theme/tokens.js';
 import { loadWorkItem } from './api.js';
 import { TaskDependencyWarning } from './dependency-warning.js';
 import { WorkItemEventHistory } from './event-history.js';
-import { isStatusLocked, statusFeedback } from './model/task-status-flow.js';
-import { TaskActionBar, TaskStatusEditor } from './task-status-controls.js';
-import { TaskTagView, WorkItemStatusTag } from './task-tag.js';
+import { statusFeedback } from './model/task-status-flow.js';
+import { TaskStatusActions } from './task-status-controls.js';
+import { WorkItemStatusTag } from './task-tag.js';
 import { useTaskStatusChange, type TaskStatusChange } from './use-task-status-change.js';
+import './TaskDrawer.css';
 
-export { TaskActionBar };
+const KIND_LABELS: Readonly<Record<WorkItem['kind'], string>> = {
+  milestone: '里程碑',
+  task: '任务',
+  follow_up: '跟进项',
+};
 
 type DetailLoad =
   | { readonly kind: 'loading' }
@@ -42,13 +44,10 @@ export type TaskDrawerProps = {
 };
 
 export function TaskDrawer(props: TaskDrawerProps): ReactNode {
-  const canWriteRecords = useCanWrite('records.write');
-  const isReadOnly = props.readOnly !== undefined;
-  const canRecord = canWriteRecords && !isReadOnly;
   const data = useTaskDetail({ workItemId: props.workItemId, isOpen: props.isOpen });
-  const ready = data.load.kind === 'ready' ? data.load.detail.item : null;
+  const item = data.load.kind === 'ready' ? data.load.detail.item : null;
   const change = useTaskStatusChange({
-    status: ready === null ? null : ready.status,
+    status: item?.status ?? null,
     workItemId: props.workItemId,
     onReload: data.reload,
     onChanged: props.onChanged,
@@ -56,21 +55,34 @@ export function TaskDrawer(props: TaskDrawerProps): ReactNode {
   return (
     <Drawer
       placement="right"
-      size={isReadOnly ? `min(${drawerWide}px, 100vw)` : drawerWide}
+      size={`min(${drawerWide}px, 100vw)`}
       open={props.isOpen}
       onClose={props.onClose}
-      title={drawerTitle(data.load, canRecord ? '更新任务' : '任务详情')}
-      extra={scheduleLink(props, ready)}
-      footer={footerOf({ status: ready?.status ?? null, change, onClose: props.onClose, readOnly: props.readOnly })}
+      title={<TaskDrawerTitle item={item} />}
+      className="task-drawer"
+      focusable={{ trap: true, focusTriggerAfterClose: true }}
+      footer={<Flex align="center" justify="flex-end" wrap gap={space[2]}>
+        {scheduleLink(props, item)}{props.readOnly?.returnLink}<Button onClick={props.onClose}>关闭</Button>
+      </Flex>}
     >
-      <DrawerBody load={data.load} change={change} onRetry={data.reload} canRecord={canRecord} isReadOnly={isReadOnly}
+      <DrawerBody load={data.load} change={change} onRetry={data.reload} isReadOnly={props.readOnly !== undefined}
         orderLink={props.orderLink} predecessorLink={props.readOnly?.predecessorLink} />
     </Drawer>
   );
 }
 
-function scheduleLink(props: TaskDrawerProps, item: WorkItemDetail['item'] | null): ReactNode {
-  if (props.showScheduleLink !== true || item === null || item.id !== props.workItemId) return null;
+function TaskDrawerTitle({ item }: { readonly item: WorkItem | null }): ReactNode {
+  return <div className="task-drawer-heading">
+    <Typography.Title level={1}>{item?.title ?? '任务详情'}</Typography.Title>
+    {item === null ? null : <Flex align="center" wrap gap={space[2]}>
+      <Typography.Text type="secondary">{KIND_LABELS[item.kind]}</Typography.Text>
+      <WorkItemStatusTag status={item.status} />
+    </Flex>}
+  </div>;
+}
+
+function scheduleLink(props: TaskDrawerProps, item: WorkItem | null): ReactNode {
+  if (props.showScheduleLink !== true || item === null) return null;
   const params = new URLSearchParams({ view: 'schedule', from: item.plannedEnd, drawer: taskParam(item.id) });
   return <Link to={`/progress?${params}`}>在总排期查看此任务</Link>;
 }
@@ -103,7 +115,6 @@ function useTaskDetail(input: { readonly workItemId: string | null; readonly isO
 }
 
 type TaskDetailOptions = {
-  readonly canRecord: boolean;
   readonly isReadOnly: boolean;
   readonly orderLink: TaskDrawerProps['orderLink'];
   readonly predecessorLink: NonNullable<TaskDrawerProps['readOnly']>['predecessorLink'];
@@ -115,91 +126,49 @@ function DrawerBody(props: TaskDetailOptions & { readonly load: DetailLoad; read
   return <TaskDetail {...props} detail={props.load.detail} />;
 }
 
-function TaskDetail({ detail, change, canRecord, isReadOnly, orderLink, predecessorLink }: TaskDetailOptions & { readonly detail: WorkItemDetail; readonly change: TaskStatusChange }): ReactNode {
-  const canReview = useCanWrite('master.review');
-  const item = detail.item;
+function TaskDetail({ detail, change, isReadOnly, orderLink, predecessorLink }: TaskDetailOptions & { readonly detail: WorkItemDetail; readonly change: TaskStatusChange }): ReactNode {
   const feedback = statusFeedback(change.flow);
   return (
-    <>
-      {canRecord ? <Alert style={{ marginBottom: space[3] }} type="info" showIcon title="来源排期任务。改状态后写入事件历史，今日列表和进度总排期同时刷新。" /> : null}
+    <div className="task-drawer-body">
+      <TaskFacts item={detail.item} orderLink={orderLink} />
       <TaskDependencyWarning detail={detail} predecessorLink={predecessorLink} />
-      {feedback === null ? null : <Alert style={{ marginBottom: space[3] }} type={feedback.tone} showIcon title={feedback.text} />}
-      {canRecord ? (
-        <TaskStatusEditor
-          status={item.status}
-          flow={change.flow}
-          onRequest={change.request}
-          onCancel={change.cancel}
-          onCommit={change.commit}
-        />
-      ) : null}
-      <Descriptions
-        size="small"
-        column={1}
-        style={{ marginTop: space[3] }}
-        items={[
-          ...(isReadOnly ? [{ key: 'status', label: '状态', children: <WorkItemStatusTag status={item.status} /> }] : []),
-          { key: 'when', label: '计划起止', children: plannedRangeText(item, item.plannedStart) },
-          { key: 'owner', label: '负责人', children: ownerText(item) },
-          { key: 'supplier', label: '供应商', children: supplierText(item) },
-          { key: 'factory', label: '工厂', children: factoryNode(item, canReview) },
-          { key: 'source', label: '来源', children: workItemSourceLabel(item.source) },
-          { key: 'line', label: '关联订单行', children: lineNode(item, orderLink) },
-        ]}
-      />
-      <EventHistory detail={detail} />
-    </>
+      {feedback === null || isReadOnly ? null : <Alert type={feedback.tone} showIcon title={feedback.text}
+        role={feedback.tone === 'success' ? 'status' : 'alert'} />}
+      {isReadOnly ? null : <TaskStatusActions status={detail.item.status} change={change} />}
+      <WorkItemEventHistory events={detail.events} />
+    </div>
   );
 }
 
-function EventHistory(props: { readonly detail: WorkItemDetail }): ReactNode {
-  return <WorkItemEventHistory events={props.detail.events} />;
+function TaskFacts({ item, orderLink }: { readonly item: WorkItem; readonly orderLink: TaskDrawerProps['orderLink'] }): ReactNode {
+  const canReview = useCanWrite('master.review');
+  const factory = item.factoryName?.trim() || (canReview && (item.orderLine !== null || item.counterpartyRole === 'factory')
+    ? <Link to="/master">去主数据关联工厂</Link> : null);
+  return <Card size="small" variant="borderless" className="task-drawer-summary">
+    <Flex wrap align="baseline" gap={space[2]} className="task-drawer-dates">
+      {item.plannedStart === item.plannedEnd ? <span>计划日期 <time dateTime={item.plannedEnd}>{item.plannedEnd}</time></span> : <>
+        <span>计划开始 <time dateTime={item.plannedStart}>{item.plannedStart}</time></span>
+        <span>计划完成 <time dateTime={item.plannedEnd}>{item.plannedEnd}</time></span>
+      </>}
+    </Flex>
+    <LinkedOrder item={item} orderLink={orderLink} />
+    <Descriptions size="small" column={{ xs: 1, sm: 2 }} colon={false} className="task-drawer-facts" items={[
+      { key: 'owner', label: '负责人', children: ownerText(item) },
+      ...(item.supplierName?.trim() ? [{ key: 'supplier', label: '供应商', children: item.supplierName }] : []),
+      ...(factory === null ? [] : [{ key: 'factory', label: '工厂', children: factory }]),
+    ]} />
+  </Card>;
 }
 
-function factoryNode(item: WorkItemDetail['item'], canReview: boolean): ReactNode {
-  if (item.factoryName !== null) return <span><TaskTagView tag={{ key: 'factory', label: item.factoryName, tone: 'neutral', fill: 'solid' }} /></span>;
-  if (!canReview) return '—';
-  return <span>— <Link to="/master">去主数据关联工厂</Link></span>;
-}
-
-function lineNode(item: WorkItemDetail['item'], orderLink: TaskDrawerProps['orderLink']): ReactNode {
-  if (item.orderLine === null) return '—';
+function LinkedOrder({ item, orderLink }: { readonly item: WorkItem; readonly orderLink: TaskDrawerProps['orderLink'] }): ReactNode {
+  if (item.orderLine === null) return null;
   const order = { lineId: item.orderLine.id, ...(item.batch === null ? {} : { batchId: item.batch.id }) };
+  const label = [item.orderLine.poRaw, item.orderLine.nameRaw, item.batch === null ? null : `第 ${item.batch.seq} 批`].filter(Boolean).join(' · ');
   return (
-    <Flex justify="space-between" gap={space[2]} wrap>
-      <span>{item.orderLine.poRaw ?? '—'} · {item.orderLine.nameRaw ?? '—'}</span>
+    <Flex align="center" gap={space[2]} wrap className="task-drawer-order">
+      <Typography.Text strong>关联订单行</Typography.Text>
+      {label === '' ? null : <span>{label}</span>}
       {orderLink === undefined ? <TodayOrderLink order={order}>打开订单行</TodayOrderLink> : orderLink(order)}
     </Flex>
-  );
-}
-
-function footerOf(input: {
-  readonly status: WorkItemStatus | null; readonly change: TaskStatusChange; readonly onClose: () => void;
-  readonly readOnly: TaskDrawerProps['readOnly'];
-}): ReactNode {
-  if (input.readOnly !== undefined) return <Flex align="center" justify="flex-end" wrap gap={space[2]}>
-    {input.readOnly.returnLink}<Button onClick={input.onClose}>关闭</Button>
-  </Flex>;
-  return (
-    <TaskActionBar
-      status={input.status}
-      isSaving={input.change.flow.kind === 'submitting'}
-      isLocked={isStatusLocked(input.change.flow)}
-      onClose={input.onClose}
-      onChange={input.change.request}
-    />
-  );
-}
-
-function drawerTitle(load: DetailLoad, title: string): ReactNode {
-  if (load.kind !== 'ready') return title;
-  const item = load.detail.item;
-  return (
-    <span>
-      {title}
-      <span style={{ marginLeft: space[1], color: statusColor.neutral.text, fontSize: fontSize.meta }}>
-        {item.title} · {item.orderLine?.poRaw ?? '—'}
-      </span>
-    </span>
   );
 }

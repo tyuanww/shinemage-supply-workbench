@@ -1,5 +1,5 @@
 import { Button } from 'antd';
-import { ArrowUpRight, PackageSearch } from 'lucide-react';
+import { ChevronRight, PackageSearch } from 'lucide-react';
 import { useState } from 'react';
 import { useCan } from '../../shared/actor.js';
 import type { WorkItemStatus } from '../../features/today/index.js';
@@ -59,15 +59,18 @@ export function DashboardOrders({ rows, open }: { readonly rows: readonly Planni
   const orders = relatedOrders(rows);
   if (!canReadOrders || orders.size === 0) return null;
   const shown = [...orders].slice(0, isExpanded ? undefined : 4);
-  return <section className="dashboard-records" aria-label="关联订单">
-    <header><h3>关联订单 <small>{orders.size} 笔</small></h3>{orders.size > 4 ? <Button type="link" onClick={() => setExpanded(!isExpanded)}>{isExpanded ? '收起' : '查看全部订单'}</Button> : null}</header>
-    <div className="dashboard-card-grid">{shown.map(([id, order]) => {
+  return <section className="workbench-surface dashboard-records" aria-label="排期订单">
+    <header><h3>排期订单 <small>{orders.size} 笔</small></h3>{orders.size > 4 ? <Button type="link" aria-expanded={isExpanded} onClick={() => setExpanded(!isExpanded)}>{isExpanded ? '收起订单' : '展开全部订单'}</Button> : null}</header>
+    <ul className="dashboard-record-list">{shown.map(([id, order]) => {
       const trigger = `planning-dashboard-order:${id}`;
-      return <div className="workbench-surface dashboard-record" key={id}>
-        <header><PackageSearch size={17} /><strong>{order.name ?? order.po ?? '成品订单'}</strong></header>
-        <p>{order.po ?? '单号待核对'} · {order.count} 条排期</p>
-        <Button type="link" id={trigger} onClick={() => open(id, trigger)}>查看订单排期 <ArrowUpRight size={14} /></Button>
-      </div>;
-    })}</div>
+      const label = order.name ?? order.po ?? '成品订单';
+      return <li key={id}>
+        <Button type="link" id={trigger} aria-label={`查看订单排期 ${label}`} onClick={() => open(id, trigger)}>
+          <PackageSearch size={16} aria-hidden="true" /><strong>{label}</strong><ChevronRight size={16} aria-hidden="true" />
+        </Button>
+        <div className="dashboard-record-meta">{order.po !== null && order.po !== label ? <span>{order.po}</span> : null}
+          <span>{order.count} 条排期</span></div>
+      </li>;
+    })}</ul>
   </section>;
 }

@@ -28,6 +28,7 @@
   font-variant-numeric: tabular-nums;
 }
 .weekly-gantt-row-meta > :not(.weekly-gantt-po) { flex: none; }
+.weekly-gantt-row-meta { flex-wrap: wrap; gap: 1px 8px; }
 
 .weekly-gantt .planning-track { padding-block: 2px; }
 .weekly-gantt .planning-today-line { pointer-events: none; }
