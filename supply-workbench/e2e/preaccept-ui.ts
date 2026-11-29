@@ -579,8 +579,9 @@ async function checkMobileOrders(page: Page) {
   const queryBeforePreview = new URL(page.url()).search;
   await page.getByRole('button', { name: '预览', exact: true }).first().click();
   const preview = page.getByRole('dialog', { name: po + ' 预览', exact: true });
-  await preview.getByText('订单行摘要', { exact: true }).waitFor();
-  const amount = preview.getByText('90,000', { exact: true }).first();
+  await preview.getByRole('heading', { name: '订单行资料', exact: true }).waitFor();
+  const quantity = preview.locator('dl > div').filter({ has: page.getByText('订单量', { exact: true }) });
+  const amount = quantity.getByText('90,000 件', { exact: true });
   const amounts: { viewport: number; lines: number }[] = [];
   for (const viewport of [320, 390]) {
     await page.setViewportSize({ width: viewport, height: 780 });
@@ -1552,7 +1553,7 @@ async function fits(field: Locator) {
   return field.evaluate((node: BrowserElement) => {
     const range = node.ownerDocument.createRange();
     range.selectNodeContents(node);
-    const cell = node.closest('th, td');
+    const cell = node.closest('th, td, dd');
     if (cell === null) return false;
     const bounds = cell.getBoundingClientRect();
     let top = bounds.top;

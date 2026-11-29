@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CAPABILITY_IDS, CAPABILITY_MANIFEST, WEB_FEATURE_IDS } from '../../packages/contracts/src/index.js';
-import { NAV_ROUTES } from '../../apps/web/src/app/page-manifest.js';
+import { NAV_ROUTES, PAGE_MANIFEST } from '../../apps/web/src/app/page-manifest.js';
 import { validateCapabilities } from './capability-validation.js';
 
 const root = path.resolve(import.meta.dirname, '../..');
@@ -49,9 +49,12 @@ describe('能力清单', () => {
     }
   });
 
-  it('周报能力在管理看板内提供入口', () => {
+  it('历史周报保留受限路由，周报列表退出导航', () => {
     expect(CAPABILITY_MANIFEST.find((entry) => entry.id === 'reporting')?.navLabel).toBeNull();
-    expect(NAV_ROUTES.find((route) => route.matchPaths.includes('/reports'))?.to).toBe('/dashboard');
+    expect(NAV_ROUTES.some((route) => route.matchPaths.includes('/reports'))).toBe(false);
+    for (const path of ['/reports', '/reports/:id', '/reports/:id/print']) {
+      expect(PAGE_MANIFEST.find((route) => route.path === path), path).toMatchObject({ nav: null, gate: 'oversight' });
+    }
   });
 
   it('manifest 本身不依赖框架运行时', () => {

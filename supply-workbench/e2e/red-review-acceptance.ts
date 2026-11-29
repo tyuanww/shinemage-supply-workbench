@@ -116,7 +116,7 @@ async function checkLinePreviewFocus(page: Page, origin: URL): Promise<void> {
   await page.waitForFunction(() => document.activeElement?.textContent?.replace(/\s/g, '') === '预览');
   assert.equal(await trigger.evaluate((element) => element === document.activeElement), true);
   await page.goto(new URL('/lines?q=UI-DEMO-001&drawer=preview&lineId=ui-demo-line-chase', origin).href);
-  await dialog.getByText('订单行摘要', { exact: true }).waitFor();
+  await dialog.getByRole('heading', { name: '订单行资料', exact: true }).waitFor();
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
   await page.waitForFunction(() => document.activeElement?.id === 'line-search-results');
