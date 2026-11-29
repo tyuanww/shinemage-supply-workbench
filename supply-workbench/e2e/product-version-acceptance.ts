@@ -69,7 +69,12 @@ async function readVersions(page: Page, url: URL): Promise<Version[]> {
 
 async function checkReadOnlyHistory(buyer: Page, url: URL) {
   await buyer.goto(url.href);
-  await buyer.getByRole('button', { name: '对比第 1 版', exact: true }).click();
-  await buyer.getByRole('dialog', { name: '版本对比', exact: true }).waitFor();
-  assert.equal(await buyer.getByRole('button', { name: '恢复为新版本', exact: true }).count(), 0);
+  const trigger = buyer.getByRole('button', { name: '对比第 1 版', exact: true });
+  const comparison = buyer.getByRole('dialog', { name: '版本对比', exact: true });
+  await trigger.click();
+  await comparison.waitFor();
+  assert.equal(await comparison.getByRole('button', { name: '恢复为新版本', exact: true }).count(), 0);
+  await comparison.getByRole('button', { name: '关闭版本对比', exact: true }).click();
+  await comparison.waitFor({ state: 'hidden' });
+  await trigger.and(buyer.locator(':focus')).waitFor();
 }
