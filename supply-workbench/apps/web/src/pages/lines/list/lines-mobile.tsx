@@ -16,7 +16,6 @@ export type LineMobileInput = {
   readonly search: string;
   readonly setParams: (next: URLSearchParams, options?: { readonly preventScrollReset: boolean }) => void;
   readonly onOpenParty?: (opened: OpenParty) => void;
-  readonly onPreviewTrigger?: ((element: HTMLElement) => void) | undefined;
 };
 
 export function repeatedMobileIdentityIds(rows: readonly OrderLineRow[]): ReadonlySet<string> {
@@ -118,8 +117,7 @@ function MobileLineIdentity({ row, input }: { readonly row: OrderLineRow; readon
     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: space[0] }}>
       <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{renderLineCell({ column: 'po', row, now: input.now, search: closeFollowUpPreview(input.search).toString() })}</span>
       {parsed.ok ? <Button type="link" size="small" autoInsertSpace={false} style={{ paddingInline: space[0] }}
-        data-line-preview-trigger="" aria-haspopup="dialog" onClick={(event) => {
-        input.onPreviewTrigger?.(event.currentTarget);
+        data-line-preview-trigger="" aria-haspopup="dialog" onClick={() => {
         input.setParams(openFollowUpPreview({ search: input.search, lineId: parsed.value }), { preventScrollReset: true });
       }}>预览</Button> : null}
     </div>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Link, useLocation } from 'react-router';
+import { createSearchParams, Link, useLocation } from 'react-router';
 import { Button, Result, Skeleton } from 'antd';
 import { importBatchOf, loadViews, orderLensOf, presetViews, readDesk, switchOrderLens, useFollowUpSearch, type OrderLens } from '../../../features/follow-up/index.js';
 import { importFollowUpCandidate, ImportReturnTemplateContext, useImportReturnTemplate, useImportReturnTemplateContext } from '../../../features/imports/index.js';
@@ -9,9 +9,7 @@ import { ViewSwitch } from '../../../shared/ui/view-switch.js';
 import { DeliveryOrders } from '../../progress/DeliveryOrders.js';
 import { space, topBar } from '../../../theme/tokens.js';
 import { useCan } from '../../../shared/actor.js';
-import { useCanRestoreEntryFocus } from '../../../shared/hooks/browser-entry-history.js';
 import { importFollowUpReturn, readImportBatchOriginState } from '../../imports/import-source.js';
-import { readReturningLine } from '../detail/desk-navigation.js';
 import { LineAlerts, LineBulkBar } from './actions.js';
 import { loadDeskOwners } from './owners.js';
 import { useDeskLoad } from './use-desk-load.js';
@@ -19,6 +17,7 @@ import { LineViewBar, readDensity, readHiddenColumns, type Density, type SavedVi
 import { LineResultSummary } from './line-summary.js';
 import { LineFilters } from './line-filters.js';
 import { useDeskScrollRestore } from './desk-scroll.js';
+import { lineDeskPreviewOpenState, useLineDeskReturnFocus } from './desk-return-focus.js';
 import { readFollowUpPreview, writeFollowUpPreview } from './follow-up-preview-url.js';
 import { ArrivalDesk } from './arrival-desk.js';
 import { FollowUpPreviewDrawer } from './FollowUpPreviewDrawer.js';
@@ -55,10 +54,7 @@ export function LineListPage() {
 }
 
 function OrderQuery() {
-  const [params, updateParams] = useFollowUpSearch();
-  const location = useLocation();
-  const importOrigin = importFollowUpCandidate(params) === null ? undefined : readImportBatchOriginState(location.state);
-  const setParams: SearchSetter = (next, options) => updateParams(next, importOrigin === undefined ? options : { ...options, state: importOrigin });
+  const { search, setParams, preview } = useOrderQuerySearch();
   const isPhone = useShellViewport().band === 'phone';
   const results = useRef<HTMLDivElement>(null);
   const { users, isOwnerVisible, userId } = useDeskOwners();
@@ -67,15 +63,15 @@ function OrderQuery() {
   const [message, setMessage] = useState('');
   const [reload, setReload] = useState(0);
   const [now] = useState(() => new Date());
-  const search = params.toString(); const desk = readDesk(search);
-  const preview = readFollowUpPreview(search); const party = readPartyPreview(search); const { density, hiddenKeys } = displayPrefs(search);
+  const desk = readDesk(search);
+  const party = readPartyPreview(search);
+  const { density, hiddenKeys } = displayPrefs(search);
   const request = { query: desk.requestQuery, reload };
   const load = useDeskLoad(request);
   const { picked, setPicked } = useDeskSelection(request);
   const refresh = () => setReload((value) => value + 1);
-  const rememberPreviewTrigger = usePreviewTrigger(preview !== null, results);
   const isTemplateSettled = useImportReturnTemplateContext() !== undefined;
-  useDetailReturnFocus({ results, lineId: readReturningLine(location.state), key: location.key, isSettled: isTemplateSettled && load.kind !== 'pending' });
+  const { notice, onAfterPreviewClose } = useLineDeskReturnFocus({ results, preview, load, isTemplateSettled });
   return (
     <>
       <LineFilters search={search} desk={desk} setParams={setParams} isPhone={isPhone}
@@ -84,14 +80,29 @@ function OrderQuery() {
       />
       <LineAlerts skips={skips} setSkips={setSkips} message={message} />
       <DeskResults results={results} reload={reload} load={load} desk={desk} searched={search} setParams={setParams} picked={picked} setPicked={setPicked}
-        density={density} hiddenKeys={hiddenKeys} onPreviewTrigger={rememberPreviewTrigger} onRetry={refresh} now={now}
+        density={density} hiddenKeys={hiddenKeys} notice={notice} onRetry={refresh} now={now}
       >{(summary) => <LineResultBar search={search} desk={desk} setParams={setParams} views={viewChoices(userId)} userId={userId} setMessage={setMessage}
         picked={load.kind === 'ready' ? picked : []} users={users} isOwnerVisible={isOwnerVisible} buyerId={buyerId} setBuyerId={setBuyerId}
         onReload={refresh} setSkips={setSkips} density={density} hiddenKeys={hiddenKeys} summary={summary}
       />}</DeskResults>
-      <LinePreviews preview={preview} party={party} search={search} setParams={setParams} />
+      <LinePreviews preview={preview} party={party} search={search} setParams={setParams} onAfterPreviewClose={onAfterPreviewClose} />
     </>
   );
+}
+
+function useOrderQuerySearch() {
+  const [params, updateParams] = useFollowUpSearch();
+  const { state } = useLocation();
+  const search = params.toString();
+  const preview = readFollowUpPreview(search);
+  const importOrigin = importFollowUpCandidate(params) === null ? undefined : readImportBatchOriginState(state);
+  const setParams: SearchSetter = (next, options) => {
+    const nextParams = createSearchParams(typeof next === 'function' ? next(params) : next);
+    const origin = preview === null ? lineDeskPreviewOpenState(nextParams) : undefined;
+    const nextState = importOrigin === undefined && origin === undefined ? options?.state : { ...importOrigin, ...origin };
+    updateParams(nextParams, { ...options, state: nextState });
+  };
+  return { search, setParams, preview };
 }
 
 function useDeskOwners() {
@@ -100,37 +111,6 @@ function useDeskOwners() {
   const [userId, setUserId] = useState('');
   useEffect(() => { void loadDeskOwners({ setUsers, setUserId, setOwnerVisible }); }, []);
   return { users, isOwnerVisible, userId };
-}
-
-function usePreviewTrigger(isOpen: boolean, results: ResultsRef) {
-  const trigger = useRef<HTMLElement | null>(null);
-  const wasOpen = useRef(false);
-  useEffect(() => {
-    if (isOpen) { wasOpen.current = true; return; }
-    if (!wasOpen.current) return;
-    wasOpen.current = false;
-    const element = trigger.current;
-    trigger.current = null;
-    const frame = window.requestAnimationFrame(() => {
-      if (element?.isConnected === true) element.focus({ preventScroll: true });
-      else results.current?.focus();
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [isOpen, results]);
-  return (element: HTMLElement) => { trigger.current = element; };
-}
-
-function useDetailReturnFocus({ results, lineId, key, isSettled }: { readonly results: ResultsRef; readonly lineId: string | null; readonly key: string; readonly isSettled: boolean }) {
-  const restored = useRef<string | null>(null);
-  const canRestore = useCanRestoreEntryFocus();
-  useEffect(() => {
-    const region = results.current;
-    if (!isSettled || lineId === null || region === null || restored.current === key) return;
-    restored.current = key;
-    if (!canRestore()) return;
-    const row = [...region.querySelectorAll('tr[data-row-key]')].find((candidate) => candidate.getAttribute('data-row-key') === lineId);
-    (row?.querySelector<HTMLElement>('th[scope="row"] a') ?? region).focus();
-  }, [isSettled, key, lineId, results, canRestore]);
 }
 
 function useDeskSelection(request: Parameters<typeof useDeskLoad>[0]) {
@@ -148,6 +128,7 @@ function LinePreviews(props: {
   readonly party: ReturnType<typeof readPartyPreview>;
   readonly search: string;
   readonly setParams: SearchSetter;
+  readonly onAfterPreviewClose: () => void;
 }) {
   const [lastPreview, setLastPreview] = useState(props.preview);
   if (props.preview !== null && props.preview.lineId !== lastPreview?.lineId) setLastPreview(props.preview);
@@ -160,6 +141,7 @@ function LinePreviews(props: {
         search={shownPreview.preservedSearch}
         isOpen={props.preview !== null}
         onClose={() => keepPlace(props.setParams, writeFollowUpPreview({ search: props.search, session: null }))}
+        onAfterClose={props.onAfterPreviewClose}
       />}
       {partyDrawer({ party: props.party, search: props.search, setParams: props.setParams })}
     </>
@@ -175,16 +157,18 @@ function viewChoices(userId: string): readonly SavedView[] {
   return [...presetViews(), ...loadViews(window.localStorage, userId)];
 }
 
-function DeskResults({ results, reload, children, ...body }: Parameters<typeof DeskBody>[0] & {
+function DeskResults({ results, reload, children, notice, ...body }: Parameters<typeof DeskBody>[0] & {
   readonly results: ResultsRef;
   readonly reload: number;
   readonly children: Parameters<typeof LineResultSummary>[0]['children'];
+  readonly notice: string | undefined;
 }) {
   return <div ref={results} id="line-search-results" role="region" aria-label="订单查询结果" tabIndex={-1}
     className="line-desk-results" style={{ ...surfaceStyle(), scrollMarginTop: topBar + space[1] }}>
     <LineResultSummary query={body.desk.requestQuery} reload={reload} total={body.load.kind === 'ready' ? body.load.total : null}>
       {children}
     </LineResultSummary>
+    <div role="status">{notice === undefined ? null : <p className="line-desk-return-notice">{notice}</p>}</div>
     <div className="line-desk-results-body"><DeskBody {...body} /></div>
   </div>;
 }
@@ -199,7 +183,6 @@ type DeskBodyProps = {
   readonly density: Density;
   readonly hiddenKeys: readonly string[];
   readonly onRetry: () => void;
-  readonly onPreviewTrigger: (element: HTMLElement) => void;
   readonly now: Date;
 };
 
@@ -231,7 +214,6 @@ function DeskBody(props: DeskBodyProps) {
           density={props.density}
           hiddenKeys={props.hiddenKeys}
           now={props.now}
-          onPreviewTrigger={props.onPreviewTrigger}
           onOpenParty={(opened) => keepPlace(props.setParams, openPartyPreview({ search: props.searched, opened }))}
         />
       </div>

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import type { Page } from '../node_modules/.pnpm/node_modules/playwright/index.js';
+import { checkMissingOrderReturn, checkOrderQueryHistory } from './follow-up-order-history-acceptance.ts';
 import { sidebarNavigation, sidebarRoot } from './sidebar.ts';
 
 export async function checkFollowUpOrderQuery({ page, origin, out, po, materialCode, warehouse }: {
@@ -29,6 +30,7 @@ export async function checkFollowUpOrderQuery({ page, origin, out, po, materialC
   await order.waitFor();
   assert.equal(await order.getAttribute('href'), orderPath);
   const orderRoute = decodeURIComponent(orderPath);
+  const historySource = { page, po, orderPath: new URL(orderPath, origin).pathname };
   assert.equal(new URL(page.url()).searchParams.has('lane'), false);
 
   const batchPath = new URL('/api/v1' + orderPath + '/batches', origin);
@@ -69,8 +71,10 @@ export async function checkFollowUpOrderQuery({ page, origin, out, po, materialC
     await page.waitForURL((url) => url.pathname === '/lines' && url.searchParams.get('q') === materialCode);
     await page.waitForFunction((text) => document.activeElement?.textContent === text, po);
     assert.equal(await search.inputValue(), materialCode);
+    await checkOrderQueryHistory(historySource);
   }
 
+  await checkMissingOrderReturn(historySource);
   await page.reload();
   await order.waitFor();
   assert.equal(await search.inputValue(), materialCode);
@@ -80,7 +84,8 @@ export async function checkFollowUpOrderQuery({ page, origin, out, po, materialC
   await page.getByText(/没有符合条件的订单行/u).waitFor();
   assert.equal(await order.count(), 0);
   await page.setViewportSize({ width: 1440, height: 900 });
-  return { po, materialCode, batch: second.seq, plan, widths: [1440, 320], sourceEvidence: true, returnFocus: true, explicitFinishedLane: true };
+  return { po, materialCode, batch: second.seq, plan, widths: [1440, 320], sourceEvidence: true, returnFocus: true,
+    historyReturn: true, refreshedHistoryReturn: true, previewHistoryReturn: true, missingOrderFallback: true, explicitFinishedLane: true };
 }
 
 async function readBatchPlan(page: Page, path: URL, id: string) {

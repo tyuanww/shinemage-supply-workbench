@@ -221,3 +221,8 @@
     flex-wrap: wrap;
   }
 }
+.line-desk-return-notice {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  color: var(--sw-color-text-secondary);
+}

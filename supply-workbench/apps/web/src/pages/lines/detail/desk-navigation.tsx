@@ -1,6 +1,6 @@
 import { EntityIdSchema, ProcurementStoreSchema } from '@sw/contracts';
 import { createContext, useContext, type ReactNode } from 'react';
-import { Link, useInRouterContext, useLocation, useMatch } from 'react-router';
+import { Link, matchPath, useInRouterContext, useLocation, useMatch } from 'react-router';
 import { STUCK_BATCH_PARAM, STUCK_RETURN_PARAM, stuckOrderFocus, stuckReturnAddress } from '../../../features/performance/index.js';
 import { currentProgressPath, planningLabels, planningScope, planningSectionOf, schedulePath, scheduleWorkspaceBack } from '../../../features/progress/index.js';
 import { useCan } from '../../../shared/actor.js';
@@ -66,11 +66,12 @@ function copyImportStore(from: URLSearchParams, to: URLSearchParams) {
 }
 
 function RoutedLineDetailLink({ href, search, children, isScoped }: LineDetailLinkProps & { readonly isScoped: boolean }) {
-  const { state } = useLocation();
+  const { key, pathname, state } = useLocation();
   const origin = isScoped ? readImportBatchOriginState(state) : undefined;
   const originalLine = new URL(href, 'https://workbench.invalid').pathname.split('/').at(-1);
   const lineDeskOriginId = originalLine === undefined ? undefined : decodeURIComponent(originalLine);
-  return <Link to={href} state={{ lineDeskSearch: search, lineDeskOriginId, ...origin }}>{children}</Link>;
+  const entry = matchPath('/lines', pathname) === null ? undefined : { lineDeskEntryKey: key };
+  return <Link to={href} state={{ lineDeskSearch: search, lineDeskOriginId, ...origin, ...entry }}>{children}</Link>;
 }
 
 type PlanningReturnState = NonNullable<ReturnType<typeof detailReturnState>> & { readonly scheduleTaskOrigin?: unknown };

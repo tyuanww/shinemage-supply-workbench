@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Drawer, Skeleton, Typography } from 'antd';
 import { batchStatusLabel, followUpKindLabel, isOpenBatch, laneLabel, lineStageLabel, type OrderLineId } from '@sw/domain';
 import { ProcurementStoreSchema, type LineTimeline, type OrderLineDetail, type ProcurementStore } from '@sw/contracts';
@@ -51,6 +51,12 @@ export function FollowUpPreviewDrawer(props: FollowUpPreviewDrawerProps) {
   const store = params.has('importBatchId') ? ProcurementStoreSchema.safeParse(params.get('store')).data : undefined;
   const { isImportMember: isVerifiedImport, isCheckingImportMembership } = useImportLineMember({ params, lineId: props.lineId, enabled: props.isOpen });
   const { state, reload } = usePreviewData({ lineId: props.lineId, isOpen: props.isOpen, store });
+  const title = useRef<HTMLElement>(null);
+  const focusDrawer = () => {
+    const heading = title.current;
+    const dialog = heading?.closest('[role="dialog"]');
+    if (dialog && !dialog.contains(document.activeElement)) heading?.focus({ preventScroll: true });
+  };
   return (
     <Drawer
       placement="right"
@@ -59,8 +65,8 @@ export function FollowUpPreviewDrawer(props: FollowUpPreviewDrawerProps) {
       destroyOnHidden
       focusable={{ trap: true, focusTriggerAfterClose: false }}
       onClose={props.onClose}
-      afterOpenChange={(open) => { if (!open) props.onAfterClose?.(); }}
-      title={<Typography.Title level={1} className="follow-up-preview-title">
+      afterOpenChange={(open) => { if (open) focusDrawer(); else props.onAfterClose?.(); }}
+      title={<Typography.Title level={1} ref={title} tabIndex={-1} className="follow-up-preview-title">
         {state.kind === 'ready' ? `${state.detail.po.poRaw?.trim() || '无单号'} 预览` : '订单行预览'}
       </Typography.Title>}
       footer={<PreviewFooter {...props} isVerifiedImport={isVerifiedImport} isCheckingImportMembership={isCheckingImportMembership} />}
