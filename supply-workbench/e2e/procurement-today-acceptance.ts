@@ -703,7 +703,7 @@ export async function checkFirstBatch({ page, origin, buyer, warehouse }: {
 
   await page.goto(new URL('/today?view=board', origin).href);
   const internal = page.getByRole('region', { name: '内部待办', exact: true });
-  await page.getByRole('radiogroup', { name: '行动板结果' }).getByRole('radio', { name: /^待建批次与排期/ }).click();
+  await page.getByRole('radiogroup', { name: '行动板结果' }).getByText(/^待建批次与排期/).click();
   const link = internal.getByRole('link', { name: '查看订单', exact: true }).and(order);
   await link.click();
   await page.getByRole('link', { name: '返回待建批次', exact: true }).click();
