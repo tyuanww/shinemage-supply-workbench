@@ -158,16 +158,19 @@ export async function checkStoreSchedule({ page, manager, origin, out }: Scenari
   await page.getByRole('tab', { name: '订单与任务排期', selected: true }).waitFor();
   await planning.and(page.locator('[aria-current="page"]')).waitFor();
   const taskContext = await checkScheduleTaskContext({ page, manager, origin, out });
-  return { store, excludedStore: 'yiling', po: finishedPo, stages: ['下单', '齐料', '生产', '交付'], plannedDelivery: '2026-11-26', restoredScale: 'month', todayScheduleLink: true, taskContext };
+  return { store, excludedStore: 'yiling', po: finishedPo, stages: ['下单', '齐料', '生产', '交付'], plannedDelivery: '2026-11-26',
+    restoredScale: 'month', todayScheduleLink: true, coordinatedLoad: true, rightRailReturnFocus: true, taskContext };
 }
 
 async function checkScheduleLoading(page: Page, out: string): Promise<void> {
   const isOrderLookup = (url: URL) => url.pathname === '/api/v1/lines'
     && url.searchParams.get('store') === store && url.searchParams.get('pageSize') === '200';
   const release = Promise.withResolvers<void>();
+  const lookups: Promise<void>[] = [];
   const hold: Parameters<Page['route']>[1] = async (route) => {
-    await release.promise;
-    await route.continue();
+    const resumed = release.promise.then(() => route.continue());
+    lookups.push(resumed);
+    await resumed;
   };
   await page.route(isOrderLookup, hold);
   try {
@@ -184,7 +187,11 @@ async function checkScheduleLoading(page: Page, out: string): Promise<void> {
     await page.screenshot({ path: join(out, 'procurement-schedule-loading.png'), animations: 'disabled' });
   } finally {
     release.resolve();
-    await page.unroute(isOrderLookup, hold);
+    try {
+      await Promise.all(lookups);
+    } finally {
+      await page.unroute(isOrderLookup, hold);
+    }
   }
 }
 
