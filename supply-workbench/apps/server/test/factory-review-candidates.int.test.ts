@@ -32,8 +32,14 @@ it('候选沿用 PO 优先和编码逐级收窄，审核后从采购查到原行
     expect(empty.statusCode, empty.body).toBe(200);
     expect(empty.json()).toMatchObject({ basis: null, items: [], page: { total: 0 } });
 
-    const approved = await app.inject({ method: 'POST', url: '/api/v1/factory-reports/in-transit/' + encodeURIComponent(row.id) + '/link',
-      headers: { cookie: reviewer }, payload: { orderLineId: second, reviewScope: 'pending', reason: '核对流水后选乙' } });
+    const link = { url: '/api/v1/factory-reports/in-transit/' + encodeURIComponent(row.id) + '/link',
+      headers: { cookie: reviewer } };
+    const selected = { orderLineId: second, reviewScope: 'pending' };
+    const missingReason = await app.inject({ ...link, method: 'POST', payload: selected });
+    expect(missingReason.statusCode, missingReason.body).toBe(400);
+    expect((await api.detail(second)).factoryReports.inTransit).toEqual([]);
+
+    const approved = await app.inject({ ...link, method: 'POST', payload: { ...selected, reason: '核对流水后选乙' } });
     expect(approved.statusCode, approved.body).toBe(200);
     expect((await api.detail(second)).factoryReports.inTransit).toMatchObject([{ id: row.id, rowNo: 2, importBatchId: batch.id }]);
     expect((await api.detail(first)).factoryReports.inTransit).toEqual([]);

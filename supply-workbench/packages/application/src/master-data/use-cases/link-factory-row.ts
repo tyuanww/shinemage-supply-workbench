@@ -22,12 +22,13 @@ export const makeLinkFactoryRow =
   (deps: LinkFactoryRowDeps): LinkFactoryRow =>
   async (input, actor) => {
     authorize(actor, 'master.review');
-    const reason = input.reason === undefined ? undefined : requireText(input.reason, '请输入挂接原因');
+    const { reviewScope } = input;
+    const reason = reviewScope === 'pending' || input.reason !== undefined
+      ? requireText(input.reason ?? '', '请输入挂接原因') : undefined;
     const at = deps.clock.now();
     await deps.uow.run(async (tx) => {
       const row = await rowInTable(tx, input);
       const line = await tx.orderLines.get(input.orderLineId);
-      const { reviewScope } = input;
       const result = await tx.factoryReports.linkForReview({
         row, orderLineId: line.id, at, ...(reviewScope === undefined ? {} : { reviewScope }),
       });
