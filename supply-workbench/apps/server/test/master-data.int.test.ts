@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, it } from 'vitest';
 import { devAuth } from '@sw/auth';
-import { FactoryReportRowViewSchema, MultiNameViewSchema, OrderLineDetailSchema } from '@sw/contracts';
+import { FactoryReportRowViewSchema, ImportBatchSummarySchema, MultiNameViewSchema, OrderLineDetailSchema } from '@sw/contracts';
 import { createDb, factoryReportRepository, importBatchRepository, itemCodeRepository, itemNameRepository, itemRepository, migrate, orderLineRepository, partyRepository, purchaseOrderRepository, schema, seed, userDirectory, type SqlExec } from '@sw/persistence';
 import { aParty, aPurchaseOrder, anItem, anOrderLine } from '../../../packages/testkit/src/index.js';
 import { composeImports } from '../src/composition/imports.js';
@@ -43,11 +43,16 @@ it('审核供应商别名后，回填已有订单行的采购单', async () => {
     expect.objectContaining({ id: alias.id, firstSeenImportBatchId: firstBatch }),
     expect.objectContaining({ rawName: '只在第二批的供应商' }),
   ]));
+  const receipt = async (importBatchId: string) => ImportBatchSummarySchema.parse(await imports.get({ importBatchId }, importBuyer));
+  expect((await receipt(firstBatch)).pendingProcurementAliases).toBe(1);
+  expect((await receipt(secondBatch)).pendingProcurementAliases).toBe(2);
   const approved = await app.inject({ method: 'POST', url: `/api/v1/master/aliases/${alias.id}/approve`, headers: { cookie: reviewer }, payload: { createParty: { displayName: supplier, isSupplier: true, isFactory: true } } });
   expect(approved.statusCode).toBe(200);
   expect(await count(handle.exec, `select count(*)::int as total from order_lines ol join purchase_orders po on po.id = ol.purchase_order_id where po.supplier_party_id = '${approved.json().partyId}'`)).toBe(4);
   expect((await scoped(firstBatch)).json().items).toEqual([]);
   expect((await scoped(secondBatch)).json().items).toEqual([expect.objectContaining({ rawName: '只在第二批的供应商' })]);
+  expect((await receipt(firstBatch)).pendingProcurementAliases).toBe(0);
+  expect((await receipt(secondBatch)).pendingProcurementAliases).toBe(1);
   await app.close();
   await handle.close();
   await rm(uploadDir, { recursive: true });
@@ -178,7 +183,7 @@ it('逐行关联工厂在途后回查原表，挂接原因写入有权限的审�
     await importBatchRepository(handle.db).save({
       id: batchId, createdAt: at, updatedAt: at, fileId: entityId('factory-link-test-file'),
       template: 'factory-progress-v1', factoryPartyId: factory.id, status: 'committed',
-      fileMeta: {}, stats: {}, decisions: {}, createdBy: importBuyer.id, committedBy: importBuyer.id,
+      fileMeta: { bytes: 42, pendingLinks: 0 }, stats: {}, decisions: {}, createdBy: importBuyer.id, committedBy: importBuyer.id,
       committedAt: at, rolledBackBy: null, rolledBackAt: null, error: null,
     });
     await factoryReportRepository(handle.db).save({
@@ -258,6 +263,9 @@ it('逐行关联工厂在途后回查原表，挂接原因写入有权限的审�
     });
     expect(invalidSchedule.statusCode).toBe(404);
     expect(await reports.get(oldScheduleId)).toMatchObject({ linkedOrderLineId: null, linkStatus: 'unlinked' });
+    const receipt = await app.inject({ url: '/api/v1/imports/' + batchId, headers: { cookie: buyer } });
+    expect(receipt.statusCode, receipt.body).toBe(200);
+    expect(ImportBatchSummarySchema.parse(receipt.json()).factoryReceipt).toEqual({ publishedRows: 2, pendingRows: 0 });
   } finally {
     await close();
   }

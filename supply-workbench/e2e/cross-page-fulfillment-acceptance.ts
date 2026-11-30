@@ -48,6 +48,6 @@ export async function checkCrossPageFulfillment({ page, origin, buyer, warehouse
   }
   await page.keyboard.press('Escape');
   await drawer.waitFor({ state: 'hidden' });
-  assert.ok(await detail.evaluate((element) => element === document.activeElement));
+  await detail.and(page.locator(':focus')).waitFor();
   return { po, overdueLines: 1, overdueBatch: 2, unshipped: 250, inTransit: 150, received: 200 };
 }

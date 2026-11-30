@@ -31,6 +31,13 @@ it('只在唯一模板完全命中时自动选中，低分和并列交给采购�
   expect(recommendedTemplate([])).toEqual({ kind: 'unselected' });
 });
 
+it('零分候选无法用于预览，正分候选可以手动选定', () => {
+  const choice = { kind: 'selected', template: 'po-master-v1' } satisfies ImportTypeChoice;
+  const noMatch: DetectCandidate = { template: choice.template, score: 0, reasons: ['缺少订单表头'] };
+  expect(canSubmitImport({ choice, candidates: [noMatch], factoryPartyId: null })).toBe(false);
+  expect(canSubmitImport({ choice, candidates: [{ ...noMatch, score: 60 }], factoryPartyId: null })).toBe(true);
+});
+
 it('解析设置显示所选模板，候选的诊断说明默认收起', () => {
   const undecided = markup(ImportTypeChoices, { candidates: tied, choice: { kind: 'unselected' }, onChoose: () => undefined });
   expect(undecided).toContain('识别分数并列，请手动选择');

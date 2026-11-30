@@ -1,8 +1,10 @@
-import { and, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { and, count, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import type { AppDatabase } from '../../client.js';
 import type { ProcurementSubmission } from '../../../../application/src/ports/procurement-preview.js';
 import { importBatches, importRows } from '../../schema/archive.js';
+import { partyAliases } from '../../schema/platform.js';
 import { procurementImportFiles, procurementObservations } from '../../schema/procurement.js';
+import { supplierAliasBatchFilter } from '../master-data/supplier-evidence.js';
 import { isAppliedImportBatch } from './applied-source.js';
 
 export async function procurementSubmission(db: AppDatabase, id: string): Promise<ProcurementSubmission | undefined> {
@@ -25,4 +27,13 @@ export async function procurementSubmission(db: AppDatabase, id: string): Promis
   ]);
   const finished = finishedRows.flatMap(({ orderLineId, ...source }) => orderLineId === null ? [] : [{ ...source, orderLineId }]);
   return { originalBatchId: matched.id, finished, observations };
+}
+
+export async function pendingProcurementAliasCount(db: Pick<AppDatabase, 'select'>, batchId: string): Promise<number> {
+  const batch = await supplierAliasBatchFilter(db, batchId);
+  if (batch === null) throw new Error('采购单回执没有已提交批次');
+  const [result] = await db.select({ total: count() }).from(partyAliases)
+    .where(and(batch, eq(partyAliases.status, 'pending')));
+  if (result === undefined) throw new Error('采购单待审别名计数没有结果');
+  return result.total;
 }

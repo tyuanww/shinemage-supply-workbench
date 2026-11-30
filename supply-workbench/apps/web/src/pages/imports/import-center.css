@@ -13,7 +13,46 @@
   margin-block-end: 0 !important;
 }
 
-@media (max-width: 48rem) {
+.import-upload-grid .import-upload-hint,
+.import-factory-status {
+  margin-block-end: 16px;
+}
+
+.import-upload-result {
+  min-inline-size: 0;
+}
+
+.import-upload-result > *,
+.import-template-links > .ant-btn {
+  max-inline-size: 100%;
+}
+
+.import-upload-setting {
+  inline-size: min(100%, 26rem);
+}
+
+.import-template-links > .ant-btn {
+  white-space: normal;
+  text-align: center;
+}
+
+.import-entry-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 32px;
+}
+
+.import-upload-grid .import-entry-link {
+  margin-block-start: 8px;
+}
+
+@media (max-width: 48rem), (pointer: coarse) {
+  .import-upload-grid :is(.ant-btn, .ant-select, .ant-collapse-header),
+  .import-entry-link {
+    min-block-size: 48px;
+    min-inline-size: 48px;
+  }
+
   .import-upload-grid input.import-factory-attestation {
     min-block-size: 3rem;
     font-size: 1rem;

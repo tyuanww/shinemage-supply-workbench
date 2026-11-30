@@ -891,23 +891,61 @@ async function checkImportRecovery(page: Page) {
     const alert = page.getByRole('alert').filter({ hasText: '无法解析文件' });
     await alert.waitFor();
     assert.match(await alert.innerText(), /更换文件.*重新导出/);
-    assert.ok(await page.getByRole('button', { name: '开始解析', exact: true }).isDisabled());
+    assert.equal(await page.getByRole('button', { name: '预览变更', exact: true }).count(), 0);
   }
+  const wrong = xlsx.utils.book_new();
+  xlsx.utils.book_append_sheet(wrong, xlsx.utils.aoa_to_sheet([['说明', '备注'], ['合成', '错表']]), '备注');
+  const format = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  await input.setInputFiles({ name: '错误表头.xlsx', buffer: xlsx.write(wrong, { type: 'buffer', bookType: 'xlsx' }), mimeType: format });
+  await page.getByText('未识别到可用的导入模板', { exact: true }).waitFor();
+  await page.getByRole('button', { name: '更换文件', exact: true }).waitFor();
   await page.screenshot({ path: join(out, 'import-recovery.png'), animations: 'disabled' });
-  const [recovered] = await Promise.all([
-    page.waitForResponse(detect),
-    input.setInputFiles(fileURLToPath(workbook)),
-  ]);
-  assert.ok(recovered.ok());
-  await page.getByRole('combobox', { name: '导入类型', exact: true }).click();
-  await page.getByRole('listbox').getByRole('option', { name: /^采购订单总表/ }).click();
-  assert.ok(await page.getByRole('button', { name: '开始解析', exact: true }).isEnabled());
-  await page.getByRole('alert').filter({ hasText: '无法解析文件' }).waitFor({ state: 'hidden' });
-  result.checks.importRecovery = { rejectedWorkbooks: malformed.length, replacedWithValidWorkbook: true };
+  await checkUploadReplacement(page, goodWorkbook, format);
+  result.checks.importRecovery = { rejectedWorkbooks: malformed.length, unrecognizedHeaders: true, replacedWithValidWorkbook: true, latePreviewIgnored: true };
+}
+
+async function checkUploadReplacement(page: Page, goodWorkbook: Buffer, mimeType: string) {
+  const staleBook = xlsx.read(goodWorkbook);
+  xlsx.utils.book_append_sheet(staleBook, xlsx.utils.aoa_to_sheet([['测试过期响应']]), '备注');
+  const oldFile = { name: '过时采购表.xlsx', buffer: xlsx.write(staleBook, { type: 'buffer', bookType: 'xlsx' }), mimeType };
+  const start = new URL('/api/v1/imports', origin).href;
+  const oldResponse = Promise.withResolvers<string>();
+  const release = Promise.withResolvers<void>();
+  const routed = Promise.withResolvers<void>();
+  let requests = 0;
+  await page.route(start, async (route) => {
+    if (route.request().method() !== 'POST' || ++requests !== 1) return route.continue();
+    try {
+      const response = await route.fetch();
+      assert.ok(response.ok());
+      oldResponse.resolve((await response.json()).id);
+      await release.promise;
+      await route.fulfill({ response }).catch(() => {});
+    } catch (error) {
+      oldResponse.reject(error);
+    } finally {
+      routed.resolve();
+    }
+  });
+  try {
+    const input = page.locator('input[type="file"]');
+    await input.setInputFiles(oldFile);
+    const oldId = await oldResponse.promise;
+    await input.setInputFiles(fileURLToPath(workbook));
+    await page.waitForURL((url) => /^\/imports\/[^/]+$/u.test(url.pathname) && !url.pathname.endsWith(oldId));
+    const active = page.url();
+    release.resolve();
+    await routed.promise;
+    await page.getByText(workbookName, { exact: true }).waitFor();
+    assert.equal(page.url(), active);
+    assert.equal(requests, 2);
+  } finally {
+    release.resolve();
+    await page.unroute(start);
+  }
 }
 
 async function checkProcurementImport(page: Page): Promise<string> {
-  await page.getByRole('button', { name: '开始解析', exact: true }).click();
   await page.waitForURL(/\/imports\/[^/]+$/);
   const importPath = new URL(page.url()).pathname;
   await page.getByText('采购事项关联预览', { exact: true }).waitFor();
@@ -1022,9 +1060,6 @@ async function checkProcurementReplayReceipt(page: Page, originalPath: string) {
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer: await readFile(workbook),
   });
-  await page.getByRole('combobox', { name: '导入类型', exact: true }).click();
-  await page.getByRole('listbox').getByRole('option', { name: /^采购订单总表/ }).click();
-  await page.getByRole('button', { name: '开始解析', exact: true }).click();
   await page.waitForURL((url) => /^\/imports\/[^/]+$/.test(url.pathname) && url.pathname !== originalPath);
   const replayPath = new URL(page.url()).pathname;
   await page.getByRole('button', { name: '确认导入', exact: true }).click();
@@ -1193,7 +1228,7 @@ async function checkCompletedImportSource(page: Page, drawer: Locator) {
 
 async function checkImportOrderScope(page: Page, importPath: string) {
   const main = page.getByRole('main');
-  await main.getByText(/\d+ 个新主体待审核/u).waitFor();
+  await main.getByText(/\d+ 个供应商别名/u).waitFor();
   assert.equal(await main.getByRole('link', { name: '查看本批可追溯的待审别名', exact: true }).count(), 0);
   assert.equal(await main.getByRole('link', { name: '按总表首批生成待确认批次', exact: true }).count(), 0);
   const trigger = main.getByRole('button', { name: '核对本次导入来源', exact: true });

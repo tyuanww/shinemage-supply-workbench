@@ -30,7 +30,8 @@ export function ImportCommitPanel(props: {
           blockedReason={blockedReason}
           label={confirmationLabel(props.summary)} onCommit={props.onCommit} />
       ) : null}
-      {continuation.kind === 'committed' && !canReviewAliases && pendingAliases > 0 ? <p>{pendingAliases} 个新主体待审核</p> : null}
+      {continuation.kind === 'committed' && props.summary.template !== 'po-master-v1' && !canReviewAliases && pendingAliases > 0
+        ? <p>{pendingAliases} 个新主体待审核</p> : null}
       {continuation.kind === 'committed' ? <StepList steps={continuation.steps} /> : null}
     </>
   );
@@ -79,6 +80,7 @@ function ConfirmGate(props: {
       <Typography.Text id={reasonId} aria-live="polite" {...tone}>{reason}</Typography.Text>
       <Button
         type="primary"
+        className="import-touch-action"
         loading={isPending}
         disabled={isPending || props.disabled || !props.continuation.enabled || props.blockedReason !== undefined}
         aria-describedby={props.blockedReason === undefined ? undefined : reasonId}

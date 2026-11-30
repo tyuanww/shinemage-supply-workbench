@@ -35,7 +35,7 @@ it('BatchView 含 02 第 3.6 节字段和 05 第 4.4 节附加字段', () => {
 });
 
 it('ImportBatchSummary 和 DetectResponse 的字段和 05 第 4.6 节一致', () => {
-  lock<ImportBatchSummary>()(['id', 'template', 'factoryParty', 'status', 'coverage', 'source', 'candidateKeyVersion', 'revision', 'file', 'fileMeta', 'hasProcurementPreview', 'bomPreview', 'procurementReplayOf', 'stats', 'issueGroups', 'ignoredSheets', 'decisions', 'unresolvedConflicts', 'createdBy', 'createdAt', 'committedBy', 'committedAt', 'error']);
+  lock<ImportBatchSummary>()(['id', 'template', 'factoryParty', 'status', 'coverage', 'source', 'candidateKeyVersion', 'revision', 'file', 'fileMeta', 'hasProcurementPreview', 'bomPreview', 'procurementReplayOf', 'pendingProcurementAliases', 'factoryReceipt', 'stats', 'issueGroups', 'ignoredSheets', 'decisions', 'unresolvedConflicts', 'createdBy', 'createdAt', 'committedBy', 'committedAt', 'error']);
   lock<DetectResponse>()(['fileId', 'candidates', 'requiresFactory', 'sheets']);
 });
 

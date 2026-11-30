@@ -19,12 +19,13 @@ const ROLES = ['manager', 'lead', 'buyer', 'reviewer'] as const satisfies readon
 
 const CASES: readonly { readonly marker: string; readonly action: PermissionAction; readonly show: (role: Role) => string }[] = [
   { marker: '按总表生成批次', action: 'lines.write', show: showBulk },
+  { marker: '回填确认日', action: 'records.write', show: showBulk },
   { marker: '已向工厂催单', action: 'records.write', show: showNote },
   { marker: '登记发货', action: 'records.write', show: showShip },
   { marker: '标记完成', action: 'records.write', show: showTask },
   { marker: '取消任务', action: 'records.write', show: showTask },
   { marker: '确 认', action: 'records.write', show: showConfirm },
-  { marker: '开始解析', action: 'imports.write', show: showImport },
+  { marker: '选择文件', action: 'imports.write', show: showImport },
   { marker: '保存当前页', action: 'imports.write', show: showConflict },
   { marker: '选择现有订单行或新建', action: 'imports.write', show: showConflictForm },
   { marker: '写入飞书文档', action: 'reports.generate', show: showFeishu },
@@ -42,7 +43,9 @@ for (const role of ROLES) {
 }
 
 function showBulk(role: Role): string {
-  return roleMarkup({ role, type: LineBulkBar, props: {
+  const react = reactOf();
+  const router = routerOf();
+  const bulk = react.createElement(LineBulkBar, {
     users: [{ id: 'u1', name: '采购甲' }],
     isOwnerVisible: true,
     buyerId: '',
@@ -51,7 +54,8 @@ function showBulk(role: Role): string {
     onReload: () => undefined,
     setMessage: () => undefined,
     setSkips: () => undefined,
-  } });
+  });
+  return markup(ActorRoles, { roles: [role], children: react.createElement(router.MemoryRouter, { children: bulk }) });
 }
 
 function showNote(role: Role): string {

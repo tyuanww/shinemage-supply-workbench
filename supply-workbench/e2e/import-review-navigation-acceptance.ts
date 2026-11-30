@@ -281,7 +281,7 @@ async function checkBuyerNavigation(page: Page, origin: URL): Promise<string> {
   await imports.click();
   await page.waitForURL(new URL('/imports', origin).href);
   await page.getByRole('heading', { name: IMPORT_LABEL, exact: true }).waitFor();
-  await page.getByRole('button', { name: '开始解析', exact: true }).waitFor();
+  await page.getByRole('button', { name: '选择文件', exact: true }).waitFor();
   assert.equal(await sidebarEntries(sidebar).count(), 5);
   assert.equal(await sidebarGroup(sidebar, REVIEW_GROUP_LABEL).count(), 0);
   assert.equal(await sidebar.locator('a[href^="/master"]').count(), 0);
@@ -309,12 +309,8 @@ async function checkKeyboardFilePicker(page: Page): Promise<void> {
   assert.equal(await upload.count(), 1, '只能有一个键盘文件选择入口');
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), upload.press('Enter')]);
   await chooser.setFiles(fileURLToPath(new URL(`../fixtures/synthetic/${WORKBOOK}`, import.meta.url)));
-  await page.getByRole('status').filter({ hasText: `已选文件 ${WORKBOOK}` }).waitFor();
-  await page.getByRole('combobox', { name: '导入类型', exact: true }).waitFor();
-  const replace = page.getByRole('button', { name: '更换文件', exact: true });
-  await replace.focus();
-  await page.keyboard.press('Tab');
-  await page.getByRole('link', { name: '下载采购订单总表模板', exact: true }).and(page.locator(':focus')).waitFor();
+  await page.waitForURL(/\/imports\/[^/]+$/u);
+  await page.getByRole('link', { name: '查看原导入批次', exact: true }).or(page.getByRole('button', { name: '确认导入', exact: true })).waitFor();
 }
 
 async function checkHistoryReturn(page: Page, origin: URL): Promise<void> {
