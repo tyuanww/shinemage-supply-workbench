@@ -155,8 +155,7 @@ async function checkDailyPagination({ page, origin, out, templateId }: {
     await page.goto(daily.href);
     const results = page.getByRole('region', { name: '按店铺交付结果' });
     const orders = results.getByRole('table', { name: '成品交付订单行' }).locator('tr[data-row-key]');
-    await orders.first().waitFor();
-    assert.equal(await orders.count(), 20);
+    await waitForOrderRows(orders, 20);
     const size = results.getByRole('combobox', { name: '每页行数' });
     await size.scrollIntoViewIfNeeded();
     await size.press('ArrowDown');
@@ -165,29 +164,32 @@ async function checkDailyPagination({ page, origin, out, templateId }: {
     await page.screenshot({ path: join(out, 'follow-up-delivery-pager-390.png'), animations: 'disabled' });
     await fifty.click();
     await page.waitForURL((url) => url.searchParams.get('pageSize') === '50');
-    assert.equal(await orders.count(), 50);
+    await waitForOrderRows(orders, 50);
     await results.getByRole('button', { name: '下一页', exact: true }).click();
     await page.waitForURL((url) => url.searchParams.get('page') === '2' && url.searchParams.get('pageSize') === '50');
-    assert.equal(await orders.count(), 15);
+    await waitForOrderRows(orders, 15);
     await page.reload();
-    await orders.first().waitFor();
-    assert.equal(await orders.count(), 15);
+    await waitForOrderRows(orders, 15);
 
     const legacy = new URL('/progress/current?store=dafuyan&pageSize=100', origin);
     await page.goto(legacy.href);
     await page.waitForURL((url) => url.pathname === '/lines' && url.searchParams.get('lens') === 'delivery' && url.searchParams.get('pageSize') === '100');
-    await orders.first().waitFor();
-    assert.equal(await orders.count(), 65);
+    await waitForOrderRows(orders, 65);
     await size.press('ArrowDown');
     await results.getByRole('option', { name: /^20\s*条\/页$/u }).click();
     await page.waitForURL((url) => !url.searchParams.has('pageSize'));
-    assert.equal(await orders.count(), 20);
+    await waitForOrderRows(orders, 20);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
     return { defaultRows: 20, explicitSizes: [50, 100], secondPageRows: 15 };
   } finally {
     await page.unroute(listing, fixture);
     await page.setViewportSize({ width: 1440, height: 900 });
   }
+}
+
+async function waitForOrderRows(orders: Locator, count: number) {
+  await orders.nth(count - 1).waitFor();
+  await orders.nth(count).waitFor({ state: 'detached' });
 }
 
 async function checkRiskPageReturn({ page, daily, today, lineId, batchId }: {
