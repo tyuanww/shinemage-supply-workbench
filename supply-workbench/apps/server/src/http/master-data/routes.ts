@@ -4,6 +4,7 @@ import {
   ApproveCodeRequestSchema,
   CreatePartyRequestSchema,
   EntityIdSchema,
+  FactoryReviewCandidatesSchema,
   MultiNameViewSchema,
   OrderLineDetailSchema,
   OrderLineIdSchema,
@@ -21,10 +22,19 @@ import { wire } from '../wire.js';
 
 const IdParams = z.object({ id: z.string().min(1) }).strict();
 const RowParams = z.object({ table: z.string().min(1), rowId: z.string().min(1) }).strict();
+const LinkRowBody = ReasonRequestSchema.partial().extend({
+  orderLineId: OrderLineIdSchema, approveCodeLink: z.boolean().optional(), reviewScope: z.literal('pending').optional(),
+});
 const CodeParams = z.object({ codeId: z.string().min(1) }).strict();
+const FactoryReviewParams = z.object({
+  kind: z.enum(['in_transit', 'shipment', 'stock', 'schedule', 'demand', 'packaging_combo']),
+  rowId: EntityIdSchema,
+}).strict();
+const FactoryReviewPage = z.object({ importBatchId: EntityIdSchema, page: z.coerce.number().int().positive().default(1) }).strict();
 
 export function registerMasterDataRoutes(app: FastifyInstance, api: MasterApi): void {
   app.get('/api/v1/master/review-queue/counts', async (req) => api.reviewCounts({}, requireActor(req)));
+  app.get('/api/v1/master/factory-review/:kind/:rowId/candidates', async (req) => factoryReviewCandidates(api, req));
   app.get('/api/v1/master/aliases', async (req) => wire(listResponseSchema(PartyAliasViewSchema), await api.listAliases(aliasQuery(req), requireActor(req))));
   app.post('/api/v1/master/aliases/:id/approve', async (req) => afterAlias(api, req));
   app.post('/api/v1/master/aliases/:id/reject', async (req) => afterRejectAlias(api, req));
@@ -43,11 +53,17 @@ export function registerMasterDataRoutes(app: FastifyInstance, api: MasterApi): 
   app.patch('/api/v1/parties/:id', async (req) => afterUpdateParty(api, req));
   app.get('/api/v1/items', async (req) => api.listItems(pageQuery(req), requireActor(req)));
   app.get('/api/v1/items/:id', async (req) => api.getItem({ itemId: idOf(req) }, requireActor(req)));
-  app.get('/api/v1/factory-reports/unlinked', async (req) => api.listUnlinked(pageQuery(req), requireActor(req)));
+  app.get('/api/v1/factory-reports/unlinked', async (req) => api.listUnlinked(reviewPageQuery(req), requireActor(req)));
   app.post('/api/v1/factory-reports/:table/:rowId/link', async (req) => linkRow(api, req));
   app.post('/api/v1/factory-reports/in-transit/:rowId/create-line', async (req) => createFromTransit(api, req));
   app.get('/api/v1/factory-reports/demand', async (req) => api.listDemand(pageQuery(req), requireActor(req)));
   app.get('/api/v1/factory-reports/customer-supplied', async (req) => api.listSupplied(pageQuery(req), requireActor(req)));
+}
+
+async function factoryReviewCandidates(api: MasterApi, req: FastifyRequest) {
+  const actor = requireActor(req);
+  const input = { ...parse(FactoryReviewParams, req.params), ...parse(FactoryReviewPage, req.query) };
+  return wire(FactoryReviewCandidatesSchema, await api.listFactoryReviewCandidates(input, actor));
 }
 
 async function afterAlias(api: MasterApi, req: FastifyRequest) {
@@ -109,8 +125,13 @@ async function afterUpdateParty(api: MasterApi, req: FastifyRequest) {
 async function linkRow(api: MasterApi, req: FastifyRequest) {
   const actor = requireActor(req);
   const params = parse(RowParams, req.params);
-  const body = parse(z.object({ orderLineId: OrderLineIdSchema, approveCodeLink: z.boolean().optional() }).strict(), req.body);
-  return api.linkRow({ table: tableOf(params.table), rowId: params.rowId, orderLineId: body.orderLineId, ...(body.approveCodeLink === undefined ? {} : { approveCodeLink: body.approveCodeLink }) }, actor);
+  const { orderLineId, approveCodeLink: shouldApproveCodeLink, reason, reviewScope } = parse(LinkRowBody, req.body);
+  return api.linkRow({
+    table: tableOf(params.table), rowId: params.rowId, orderLineId,
+    ...(shouldApproveCodeLink === undefined ? {} : { approveCodeLink: shouldApproveCodeLink }),
+    ...(reason === undefined ? {} : { reason }),
+    ...(reviewScope === undefined ? {} : { reviewScope }),
+  }, actor);
 }
 
 async function createFromTransit(api: MasterApi, req: FastifyRequest) {
@@ -146,7 +167,13 @@ function partyField(raw: Record<string, unknown>, key: string): readonly (readon
 function aliasQuery(req: FastifyRequest) {
   const raw = queryOf(req);
   const status = reviewStatus(raw.status);
-  return { ...pageQuery(req), ...(status === undefined ? {} : { status }) };
+  return { ...reviewPageQuery(req), ...(status === undefined ? {} : { status }) };
+}
+
+function reviewPageQuery(req: FastifyRequest) {
+  const value = queryOf(req).importBatchId;
+  const page = pageQuery(req);
+  return value === undefined ? page : { ...page, importBatchId: parse(EntityIdSchema, value) };
 }
 
 function pageQuery(req: FastifyRequest) {

@@ -1,7 +1,7 @@
 import { ISSUE_CODES, type IssueCode } from '@sw/domain';
 import type { ImportExisting, ImportTemplate } from '../../../application/src/ports/import-template.js';
 import type { WorkbookLike } from '../../../application/src/ports/workbook-reader.js';
-import type { BomPayload, ParsedImport, ParsedRow, PoMasterPayload, ProductArchivePayload } from '../../../application/src/ports/parsed-rows.js';
+import type { ParsedImport, ParsedRow, PoMasterPayload, ProductArchivePayload } from '../../../application/src/ports/parsed-rows.js';
 import { expect, it } from 'vitest';
 
 const parseContext = { uploadedAt: '2026-10-12T00:00:00.000Z', factoryPartyId: null };
@@ -41,7 +41,7 @@ export function existingFromParsed(parsed: ParsedImport): ImportExisting {
     return { poMaster: [], factoryFingerprints: [], products: parsed.rows.map(productIdentity), bomKeys: [] };
   }
   if (parsed.template === 'bom-v1') {
-    return { poMaster: [], factoryFingerprints: [], products: [], bomKeys: parsed.rows.map(bomIdentity) };
+    return { poMaster: [], factoryFingerprints: [], products: [], bomKeys: parsed.rows.filter((row) => row.skipReason === null).map((row) => row.payload) };
   }
   if (parsed.template === 'factory-progress-v1') {
     return { poMaster: [], factoryFingerprints: factoryIdentities(parsed), products: [], bomKeys: [] };
@@ -62,10 +62,6 @@ function poIdentity(row: ParsedRow<PoMasterPayload>) {
 
 function productIdentity(row: ParsedRow<ProductArchivePayload>) {
   return { barcodeRaw: row.payload.barcodeRaw.value ?? identityOf(row), keptFields: [] as const };
-}
-
-function bomIdentity(row: ParsedRow<BomPayload>) {
-  return { productBarcodeRaw: row.payload.productBarcodeRaw, partCodeRaw: row.payload.partCodeRaw };
 }
 
 function factoryIdentities(parsed: Extract<ParsedImport, { template: 'factory-progress-v1' }>): readonly string[] {

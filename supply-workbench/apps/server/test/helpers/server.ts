@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { devAuth } from '@sw/auth';
-import { createDb, fileStore, migrate, seed, userDirectory } from '@sw/persistence';
+import { createDb, fileStore, migrate, seed, userDirectory, type AppDatabase } from '@sw/persistence';
 import { composePlatform, platformHealth } from '../../src/composition/platform.js';
 import { buildHttpApp, type HttpApp } from '../../src/http/app.js';
 import { registerPlatformRoutes } from '../../src/http/platform/routes.js';
@@ -21,6 +21,7 @@ const ROLE_USER: Record<Role, string> = {
 
 export async function createTestServer(serveWebDir?: string): Promise<{
   readonly app: HttpApp;
+  readonly db: AppDatabase;
   readonly triggers: readonly JobTrigger[];
   readonly loginAs: (role: Role) => Promise<string>;
   close(): Promise<void>;
@@ -43,6 +44,7 @@ export async function createTestServer(serveWebDir?: string): Promise<{
   });
   return {
     app,
+    db: handle.db,
     triggers: composed.triggers,
     loginAs: (role) => loginAs(app, role),
     close: async () => {

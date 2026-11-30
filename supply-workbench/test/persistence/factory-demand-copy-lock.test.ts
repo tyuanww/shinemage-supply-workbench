@@ -19,7 +19,7 @@ it.skipIf(url === undefined)('快照继承需求行前读取已提交的改挂�
     try {
       const moving = gate();
       const publishLocked = gate();
-      const move = makeLinkFactoryRow(writes(main.db, { afterDemandSave: moving.hold }));
+      const move = makeLinkFactoryRow(writes(main.db, { afterFactoryReviewLink: moving.hold }));
       const publish = makeCommitImport(writes(competing.db, { afterSnapshotSourceLock: publishLocked.hold }));
       const linking = move({ table: 'demand', rowId: seeded.oldReportId, orderLineId: target }, sample.reviewer);
       await Promise.race([linking, moving.entered]);

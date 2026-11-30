@@ -4,6 +4,13 @@ import type { ListResult } from '../shared/page.js';
 
 export type { FactoryRef };
 
+export type FactoryReviewMatchBasis = Extract<LineFactoryMatchBasis, 'po' | 'item_code' | 'barcode'>;
+export type FactoryMatchKeys = {
+  readonly poNorm: string | null;
+  readonly itemCodeNorm: string | null;
+  readonly barcodeNorm: string | null;
+};
+
 export type LineFactoryLinkView = {
   readonly orderLineId: string;
   readonly factory: FactoryRef | null;

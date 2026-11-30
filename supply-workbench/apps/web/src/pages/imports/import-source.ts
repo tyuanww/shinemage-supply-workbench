@@ -4,7 +4,10 @@ import { BATCH_IMPORT_SOURCE, IMPORT_RETURN_PARAM, IMPORT_SOURCE_DRAWER, PROCURE
 import { detailReturnState } from '../../shared/hooks/detail-return-focus.js';
 import { writeUrlState } from '../../shared/hooks/url-state.js';
 
-export const importSourceQuery = { oa: 'previewOa', finished: 'finishedPage', component: 'componentPage', candidate: 'candidatePage', arrival: 'arrivalPage' } as const;
+export const importSourceQuery = {
+  oa: 'previewOa', finished: 'finishedPage', component: 'componentPage', candidate: 'candidatePage',
+  arrival: 'arrivalPage', owner: 'ownerPage', standalone: 'standalonePage',
+} as const;
 export const importPreviewKeys = {
   drawer: null, source: null, candidates: null, ...Object.fromEntries(Object.values(importSourceQuery).map((key) => [key, null])),
 };
@@ -27,7 +30,7 @@ export function readArrivalImportSource(key: string | null) {
 
 export type SourceLocation = { readonly sheetName: string; readonly rowNo: number };
 
-export function importSourceKey(kind: 'finished' | 'component' | 'candidate' | 'arrival', location: SourceLocation) {
+export function importSourceKey(kind: 'finished' | 'component' | 'candidate' | 'arrival' | 'standalone', location: SourceLocation) {
   return JSON.stringify([kind, location.sheetName, location.rowNo]);
 }
 

@@ -3,9 +3,10 @@ import { Button, Flex, Typography, Upload } from 'antd';
 import { SectionGroup } from '../../shared/ui/section.js';
 import { space } from '../../theme/tokens.js';
 
-export function ImportFileSection({ fileName, isStarting, onFile }: {
+export function ImportFileSection({ fileName, isStarting, onFile, showPilotTemplates = true }: {
   readonly fileName: string | null;
   readonly isStarting: boolean;
+  readonly showPilotTemplates?: boolean;
   readonly onFile: (file: File) => void;
 }) {
   const id = useId();
@@ -29,10 +30,10 @@ export function ImportFileSection({ fileName, isStarting, onFile }: {
               : <Typography.Text role="status" style={{ overflowWrap: 'anywhere' }}>已选文件 {fileName}</Typography.Text>}
           </Flex>
         </Upload.Dragger>
-        <Flex gap={space[1]} wrap>
+        {showPilotTemplates ? <Flex gap={space[1]} wrap>
           <Button href="/api/v1/templates/po-master-v1.xlsx">下载采购订单总表模板</Button>
           <Button href="/api/v1/templates/factory-progress-v1.xlsx">下载代工厂空白模板 v1</Button>
-        </Flex>
+        </Flex> : null}
       </Flex>
     </SectionGroup>
   );

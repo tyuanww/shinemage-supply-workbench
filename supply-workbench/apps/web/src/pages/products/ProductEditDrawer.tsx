@@ -105,6 +105,8 @@ function WorkbookStage({ editor, focus, receiptDestination, productId }: {
   return <>
     {read.kind === 'upload' ? <WorkbookUpload editor={editor} createOnly={productId === null} /> : <WorkbookPreview batch={read.batch} productId={productId}
       issueFocus={focus.kind === 'issues' ? focus.bind : null} impactFocus={focus.kind === 'impact' ? focus.bind : null}
+      downloadingOriginal={busy === 'original'}
+      onDownloadOriginal={() => { void editor.downloadOriginal(read.batch); }}
       receiptDestination={receiptDestination} />}
     {busy === 'upload' && <p role="status" className="dossier-note">正在解析工作簿…</p>}
     {busy === 'commit' && <p role="status" className="dossier-note">正在确认此批次…</p>}

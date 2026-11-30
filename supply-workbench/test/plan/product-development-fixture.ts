@@ -22,11 +22,12 @@ export async function setup() {
   const accessCode = 'cg09-test-code';
   const clock = { today: () => localDate('2026-11-19'), now: () => '2026-11-19T00:00:00.000Z' };
   const input = { db: handle.db, timeZone: 'Asia/Shanghai', clock };
+  const uploadDir = await mkdtemp(join(tmpdir(), 'sw-development-fixture-'));
   const app = await buildHttpApp({
     auth: devAuth({ directory: userDirectory(handle.db), accessCode, secret: 'test-secret-product-development-only' }),
     register(server) {
       registerPlanRoutes(server, composePlan(input));
-      registerProductDevelopmentRoutes(server, composeProductDevelopment(input));
+      registerProductDevelopmentRoutes(server, composeProductDevelopment({ ...input, uploadDir, workbookSecret: 'test-secret-product-development-only' }));
       registerReportingRoutes(server, composeReporting({ ...input, secret: 'test-secret-reporting-only' }));
     },
   });
@@ -43,6 +44,10 @@ export async function setup() {
     async close() {
       await app.close();
       await handle.close();
+      await rm(uploadDir, { recursive: true, force: true });
     },
   };
 }
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';

@@ -5,6 +5,7 @@ import { Link, useInRouterContext, useLocation, useSearchParams } from 'react-ro
 import { type GroupMode, type PlanBoardGroup, type PlanLoad, type PlanRow } from '../../features/today/index.js';
 import { border, fontSize, rowComfort, space } from '../../theme/tokens.js';
 import { TaskTagView } from '../../features/plan/index.js';
+import { PLANNER_SHEET_HISTORY } from '../../features/imports/index.js';
 import { useCan } from '../../shared/actor.js';
 import { TodayLoadingCard } from './TodayLoadingCard.js';
 import { TodayGrouping } from './TodayGroup.js';
@@ -96,7 +97,7 @@ function ScheduleFallback(props: ScheduleViewProps): ReactNode {
   if (props.load.kind === 'error') return <Result status="error" title="排期没有读出来" subTitle={props.load.message} extra={<Button type="primary" onClick={props.onRetry}>重试</Button>} />;
   if (props.load.board.kind === 'empty') {
     return <Empty description={props.isMine === true ? '我没有到期的排期任务。' : props.load.board.text}>
-      {canReadImports ? <Button href="/imports">去导入排期里程碑</Button> : null}
+      {canReadImports ? <Button href={PLANNER_SHEET_HISTORY}>查看排产作业表来源</Button> : null}
     </Empty>;
   }
   return null;

@@ -49,47 +49,56 @@ export function versionReadError(error: unknown): string {
   return failure === null ? '请重试。' : failureText(failure);
 }
 
-export function useProductVersions(path: string) {
-  const [state, setState] = useState<Load<ProductVersionList>>({ kind: 'loading' });
-  const [revision, setRevision] = useState(0);
-  const [paging, setPaging] = useState<Load<null>>({ kind: 'ready', value: null });
+type VersionListRead = {
+  readonly request: string;
+  readonly history: Exclude<Load<ProductVersionList>, { readonly kind: 'loading' }>;
+  readonly paging: Load<null>;
+};
+
+const pagingIdle = { kind: 'ready', value: null } satisfies Load<null>;
+
+export function useProductVersions({ path, archiveRevision }: { readonly path: string; readonly archiveRevision: number }) {
+  const [read, setRead] = useState<VersionListRead | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const moreRequest = useRef<AbortController | null>(null);
+  const request = JSON.stringify([path, archiveRevision, attempt]);
+  const current = read?.request === request ? read : null;
 
   useEffect(() => {
     const controller = new AbortController();
     void apiGetWithSignal({ path, schema: ProductVersionListSchema, signal: controller.signal }).then(
-      value => { if (!controller.signal.aborted) setState({ kind: 'ready', value }); },
+      value => { if (!controller.signal.aborted) setRead({ request, history: { kind: 'ready', value }, paging: pagingIdle }); },
       (error: unknown) => {
-        if (!controller.signal.aborted) setState({ kind: 'error', message: versionReadError(error) });
+        if (!controller.signal.aborted) setRead({ request, history: { kind: 'error', message: versionReadError(error) }, paging: pagingIdle });
       },
     );
     return () => { controller.abort(); abortPaging(moreRequest); };
-  }, [path, revision]);
+  }, [path, request]);
 
   function reload() {
     abortPaging(moreRequest);
-    setPaging({ kind: 'ready', value: null });
-    setState({ kind: 'loading' });
-    setRevision(value => value + 1);
+    setAttempt(value => value + 1);
   }
 
   function loadMore() {
-    if (state.kind !== 'ready' || state.value.nextBefore === null || moreRequest.current !== null) return;
+    if (current === null || current.history.kind !== 'ready' || moreRequest.current !== null) return;
+    const { items, nextBefore } = current.history.value;
+    if (nextBefore === null) return;
     const controller = new AbortController();
     moreRequest.current = controller;
     const { signal } = controller;
-    setPaging({ kind: 'loading' });
-    void apiGetWithSignal({ path: `${path}?before=${state.value.nextBefore}`, schema: ProductVersionListSchema, signal }).then(
+    setRead({ ...current, paging: { kind: 'loading' } });
+    void apiGetWithSignal({ path: `${path}?before=${nextBefore}`, schema: ProductVersionListSchema, signal }).then(
       page => {
         if (signal.aborted) return;
-        setState({ kind: 'ready', value: { items: [...state.value.items, ...page.items], nextBefore: page.nextBefore } });
-        setPaging({ kind: 'ready', value: null });
+        const value = { items: [...items, ...page.items], nextBefore: page.nextBefore };
+        setRead({ request, history: { kind: 'ready', value }, paging: pagingIdle });
       },
-      (error: unknown) => { if (!signal.aborted) setPaging({ kind: 'error', message: versionReadError(error) }); },
+      (error: unknown) => { if (!signal.aborted) setRead({ ...current, paging: { kind: 'error', message: versionReadError(error) } }); },
     ).finally(() => { if (moreRequest.current === controller) moreRequest.current = null; });
   }
 
-  return { state, paging, loadMore, reload };
+  return { state: current?.history ?? { kind: 'loading' } satisfies Load<ProductVersionList>, paging: current?.paging ?? pagingIdle, loadMore, reload };
 }
 
 function abortPaging(request: RefObject<AbortController | null>) {

@@ -1,5 +1,5 @@
 import { settingsSection, settingsSectionLabels } from './settings-section.js';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { Alert, Button, Result, Skeleton } from 'antd';
 import {
@@ -17,11 +17,36 @@ import type { UiNotice } from '../../shared/ui/notice.js';
 import { WorkbenchPage } from '../../shared/ui/page.js';
 import { ContentTabs } from '../../shared/ui/view-switch.js';
 import { space } from '../../theme/tokens.js';
+import { DataSourcesPanel } from './DataSourcesPanel.js';
 import { AuditPanel, ThresholdPanel, UsersPanel } from './SettingsPanels.js';
 import { settingsFormCss } from './settings-form-css.js';
 
 export function SettingsPage() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const { activeKey, defaultSection } = settingsSection(params);
+  const isSources = activeKey === 'sources';
+  const { legacy, sections } = useLegacySettings(params.get('entity') ?? '', !isSources);
+  return (
+    <WorkbenchPage title="设置">
+      <style>{settingsFormCss()}</style>
+      <ContentTabs
+        aria-label="设置内容"
+        activeKey={activeKey}
+        onChange={(key) => setParams((previous) => nextSettingsParams({ key, previous, defaultSection }))}
+        items={[
+          ...(['users', 'settings', 'audit'] as const).map((key) => ({
+            key,
+            label: settingsSectionLabels[key],
+            children: <SettingsContent {...legacy}>{sections[key]}</SettingsContent>,
+          })),
+          { key: 'sources', label: settingsSectionLabels.sources, children: isSources ? <DataSourcesPanel /> : null },
+        ]}
+      />
+    </WorkbenchPage>
+  );
+}
+
+function useLegacySettings(entity: string, enabled: boolean) {
   const [users, setUsers] = useState<readonly UserView[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [audit, setAudit] = useState<ListResponse<AuditEntryView> | null>(null);
@@ -30,19 +55,31 @@ export function SettingsPage() {
   // Keep the first render useful for SSR and route snapshots. The effect below
   // immediately moves the page into an explicit loading state in the browser.
   const [loadState, setLoadState] = useState<SettingsLoadState>({ kind: 'ready' });
-  const entity = params.get('entity') ?? '';
   const refresh = () => {
     setLoadState({ kind: 'loading' });
     setMessage(null);
     void load({ entity, setUsers, setSettings, setAudit, setLoadState });
   };
-  useEffect(() => { refresh(); }, [entity]);
-  return (
-    <WorkbenchPage title="设置">
-      <style>{settingsFormCss()}</style>
-      <SettingsContent message={message} loadState={loadState} onRetry={refresh} users={users} refresh={refresh} setMessage={setMessage} settings={settings} setSettings={setSettings} audit={audit} openId={openId} setOpenId={setOpenId} />
-    </WorkbenchPage>
-  );
+  useEffect(() => { if (enabled) refresh(); }, [entity, enabled]);
+  const legacy = { message, loadState, onRetry: refresh };
+  const sections = {
+    users: <UsersPanel users={users} onRefresh={refresh} setMessage={setMessage} />,
+    settings: settings === null ? null : <ThresholdPanel settings={settings} onDone={setSettings} setMessage={setMessage} />,
+    audit: <AuditPanel audit={audit} openId={openId} setOpenId={setOpenId} />,
+  };
+  return { legacy, sections };
+}
+
+function nextSettingsParams({ key, previous, defaultSection }: {
+  readonly key: string;
+  readonly previous: URLSearchParams;
+  readonly defaultSection: string;
+}) {
+  const next = new URLSearchParams(previous);
+  if (key === defaultSection) next.delete('section');
+  else next.set('section', key);
+  if (key !== 'sources') next.delete('source');
+  return next;
 }
 
 type SettingsLoadState =
@@ -50,63 +87,19 @@ type SettingsLoadState =
   | { readonly kind: 'ready' }
   | { readonly kind: 'error'; readonly message: string };
 
-function SettingsContent(input: SettingsSectionsProps & { readonly message: UiNotice | null; readonly loadState: SettingsLoadState; readonly onRetry: () => void }) {
+function SettingsContent(input: {
+  readonly message: UiNotice | null;
+  readonly loadState: SettingsLoadState;
+  readonly onRetry: () => void;
+  readonly children: ReactNode;
+}) {
   return (
     <>
       {input.message === null ? null : <Alert style={{ marginBottom: space[4] }} type={input.message.kind} showIcon title={input.message.text} />}
       {input.loadState.kind === 'loading' ? <Skeleton active paragraph={{ rows: 10 }} /> : null}
       {input.loadState.kind === 'error' ? <Result status="error" title="设置没有读出来" subTitle={input.loadState.message} extra={<Button type="primary" onClick={input.onRetry}>重试</Button>} /> : null}
-      {input.loadState.kind === 'ready' ? <SettingsSections {...input} /> : null}
+      {input.loadState.kind === 'ready' ? input.children : null}
     </>
-  );
-}
-
-type SettingsSectionsProps = {
-  readonly users: readonly UserView[];
-  readonly refresh: () => void;
-  readonly setMessage: (message: UiNotice | null) => void;
-  readonly settings: Settings | null;
-  readonly setSettings: (settings: Settings) => void;
-  readonly audit: ListResponse<AuditEntryView> | null;
-  readonly openId: string | null;
-  readonly setOpenId: (id: string | null) => void;
-};
-
-function SettingsSections(input: SettingsSectionsProps) {
-  const [params, setParams] = useSearchParams();
-  const { activeKey, defaultSection } = settingsSection(params);
-  return (
-    <ContentTabs
-      aria-label="设置内容"
-      activeKey={activeKey}
-      onChange={(key) => setParams((previous) => {
-        const next = new URLSearchParams(previous);
-        if (key === defaultSection) next.delete('section');
-        else next.set('section', key);
-        return next;
-      })}
-      items={[
-        {
-          key: 'users',
-          label: settingsSectionLabels.users,
-          children: <UsersPanel users={input.users} onRefresh={input.refresh} setMessage={input.setMessage} />,
-        },
-        {
-          key: 'settings',
-          label: settingsSectionLabels.settings,
-          children: input.settings === null ? null : (
-            <ThresholdPanel settings={input.settings} onDone={input.setSettings} setMessage={input.setMessage} />
-          ),
-        },
-        {
-          key: 'audit',
-          label: settingsSectionLabels.audit,
-          children: (
-            <AuditPanel audit={input.audit} openId={input.openId} setOpenId={input.setOpenId} />
-          ),
-        },
-      ]}
-    />
   );
 }
 

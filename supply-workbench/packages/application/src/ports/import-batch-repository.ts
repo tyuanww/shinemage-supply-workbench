@@ -1,4 +1,4 @@
-import type { ImportBatch, ImportRow, OrderLine } from '@sw/domain';
+import type { ImportBatch, ImportRow, LocalDate, OrderLine } from '@sw/domain';
 
 export type PoMasterPresenceRow = Pick<OrderLine, 'latestImportPresence' | 'missingInLatestImport'> & {
   readonly id: string;
@@ -22,8 +22,10 @@ export interface ImportBatchRepository {
   listAppliedPoMasterBatches?(): Promise<readonly ImportBatch[]>;
   /** 采购来源订单行当前的在册状态和最近实际应用的采购总表来源。 */
   listPoMasterPresence?(): Promise<readonly PoMasterPresenceRow[]>;
-  /** 同来源、同指纹的任意已提交快照，包括已退休快照。 */
+  /** 同来源、同业务日、同指纹的任意已提交快照，包括已退休快照。 */
   findFactorySnapshotReplay?(batch: ImportBatch): Promise<ImportBatch | undefined>;
+  /** 同日最近已提交版本，或阻止启用日期序列的无来源旧快照。 */
+  findFactoryPeriodHead?(batch: ImportBatch, reportDay: LocalDate): Promise<ImportBatch | undefined>;
   /** 同来源的活动前序快照。旧格式仍按代工厂查找已提交记录。 */
   listFactorySnapshotPredecessors?(batch: ImportBatch): Promise<readonly ImportBatch[]>;
   /** 这一批的行。没有就返回空数组。 */

@@ -13,6 +13,7 @@ import {
   makeListCodes,
   makeListCustomerSupplied,
   makeListDemandRows,
+  makeListFactoryReviewCandidates,
   makeListItems,
   makeListMultiName,
   makeListParties,
@@ -98,7 +99,7 @@ function reviewApi(input: { readonly write: Write; readonly reads: { readonly ma
   };
 }
 
-function catalogApi(input: { readonly db: AppDatabase; readonly write: Write; readonly reads: { readonly master: ReturnType<typeof masterDataQueries> }; readonly master: ReturnType<typeof masterDataQueries>; readonly lines: ReturnType<typeof followUpQueries> }): Pick<MasterApi, 'listParties' | 'getParty' | 'createParty' | 'updateParty' | 'partyView' | 'listItems' | 'getItem' | 'listUnlinked' | 'listDemand' | 'listSupplied' | 'linkRow' | 'lineFromTransit' | 'lineDetail'> {
+function catalogApi(input: { readonly db: AppDatabase; readonly write: Write; readonly reads: { readonly master: ReturnType<typeof masterDataQueries> }; readonly master: ReturnType<typeof masterDataQueries>; readonly lines: ReturnType<typeof followUpQueries> }): Pick<MasterApi, 'listParties' | 'getParty' | 'createParty' | 'updateParty' | 'partyView' | 'listItems' | 'getItem' | 'listUnlinked' | 'listFactoryReviewCandidates' | 'listDemand' | 'listSupplied' | 'linkRow' | 'lineFromTransit' | 'lineDetail'> {
   const { write, reads, master, lines } = input;
   return {
     listParties: makeListParties(reads),
@@ -109,6 +110,7 @@ function catalogApi(input: { readonly db: AppDatabase; readonly write: Write; re
     listItems: makeListItems(reads),
     getItem: makeGetItem(reads),
     listUnlinked: makeListUnlinkedFactoryRows(reads),
+    listFactoryReviewCandidates: makeListFactoryReviewCandidates(reads),
     listDemand: makeListDemandRows(reads),
     listSupplied: makeListCustomerSupplied(reads),
     linkRow: linkReport(input.db, write),

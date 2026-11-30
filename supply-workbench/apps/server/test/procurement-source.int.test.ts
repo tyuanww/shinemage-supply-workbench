@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, it } from 'vitest';
 import { directorBrands } from '@sw/persistence';
-import { ImportBatchSummarySchema } from '@sw/contracts';
+import { ImportBatchSummarySchema, listResponseSchema, OrderLineRowSchema } from '@sw/contracts';
 import { must, openProcurementImport, procurementImportClient } from './helpers/procurement-import.js';
 
 const original = readFileSync(new URL('../../../fixtures/synthetic/po-master-procurement.xlsx', import.meta.url));
@@ -46,6 +46,50 @@ withProcurementImport('重传决定不能进入当前成品和总排期来源', 
   expect((await api.commit(restored)).statusCode).toBe(200);
   expect((await api.detail(lineId)).line.qtyOrdered).toBe(100);
 });
+
+withProcurementImport('只有采购总表的工作簿改名重传时复用首次发布', async ({ api }) => {
+  const bytes = standaloneWorkbook();
+  const first = await api.upload('master-only.xlsx', bytes);
+  expect(ImportBatchSummarySchema.parse((await api.commit(first)).json())).toMatchObject({ status: 'committed' });
+  const lineList = listResponseSchema(OrderLineRowSchema);
+  const afterFirst = lineList.parse(await api.lines('lane=finished'));
+  const replay = await api.upload('master-only-copy.xlsx', bytes);
+  const response = await api.commit(replay);
+  expect(response.statusCode, response.body).toBe(200);
+  expect(ImportBatchSummarySchema.parse(response.json())).toMatchObject({ status: 'discarded', procurementReplayOf: first.id });
+  const afterReplay = lineList.parse(await api.lines('lane=finished'));
+  expect(afterReplay.page.total).toBe(afterFirst.page.total);
+  expect(afterReplay.items.map(({ id }) => id)).toEqual(afterFirst.items.map(({ id }) => id));
+});
+
+it('纯采购总表过期提交回滚，两批并发重传只发布一次', async () => {
+  const { app, handle, close } = await openProcurementImport();
+  try {
+    const api = await procurementImportClient(app, handle);
+    const bytes = standaloneWorkbook();
+    const list = listResponseSchema(OrderLineRowSchema);
+    const before = list.parse(await api.lines('lane=finished'));
+    const a = await api.upload('master-only-a.xlsx', bytes);
+    const b = await api.upload('master-only-b.xlsx', bytes);
+    const rejected = await api.commit(a, { revision: a.revision + 1, key: 'stale-master-confirmation' });
+    expect(rejected.statusCode, rejected.body).toBe(409);
+    expect(list.parse(await api.lines('lane=finished')).page.total).toBe(before.page.total);
+
+    const concurrent = await api.concurrent([() => api.commit(a), () => api.commit(b)]);
+    expect(concurrent.map((response) => response.statusCode)).toEqual([200, 200]);
+    const receipts = concurrent.map((response) => ImportBatchSummarySchema.parse(response.json()));
+    expect(receipts.map(({ status }) => status).sort()).toEqual(['committed', 'discarded']);
+    const winner = must(receipts.find(({ status }) => status === 'committed'));
+    const replay = must(receipts.find(({ status }) => status === 'discarded'));
+    expect(replay.procurementReplayOf).toBe(winner.id);
+    expect(ImportBatchSummarySchema.parse((await api.commit(a)).json())).toEqual(receipts[0]);
+    expect(ImportBatchSummarySchema.parse((await api.commit(b)).json())).toEqual(receipts[1]);
+    const after = list.parse(await api.lines('lane=finished'));
+    expect(after.page.total).toBe(before.page.total + 1);
+  } finally {
+    await close();
+  }
+}, 90_000);
 
 withProcurementImport('过期的无变化预览不能覆盖成品来源和日期', async ({ api }) => {
   const { lineId } = await commitFirst(api);
@@ -206,4 +250,12 @@ function version({ quantity, date, memo }: { readonly quantity: number; readonly
   if (date !== undefined) book.Sheets[master].F2 = { t: 's', v: date };
   if (memo !== undefined) book.Sheets[project].R5 = { t: 's', v: memo };
   return XLSX.write(book, { type: 'buffer', bookType: 'xlsx' });
+}
+
+function standaloneWorkbook(): Buffer {
+  const source = XLSX.read(original);
+  const rows = XLSX.utils.sheet_to_json(source.Sheets[master], { header: 1 }).slice(0, 2);
+  const plain = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(plain, XLSX.utils.aoa_to_sheet(rows), master);
+  return XLSX.write(plain, { type: 'buffer', bookType: 'xlsx' });
 }

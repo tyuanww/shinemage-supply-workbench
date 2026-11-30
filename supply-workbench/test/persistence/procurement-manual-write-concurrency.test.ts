@@ -14,6 +14,11 @@ it.skipIf(url === undefined).each(['source', 'presence'] as const)('导入等待
     await seedLine({ db: main.db, sample, id: sample.lineId, fields: { origin: 'import_po_master', qtyOrdered: 10 } });
     const lines = orderLineRepository(main.db);
     await lines.save({ ...await lines.get(sample.lineId), lane: 'finished' });
+    const presentLine = path === 'source' ? sample.lineId : orderLineId(sample.id + '-still-present');
+    if (presentLine !== sample.lineId) {
+      await seedLine({ db: main.db, sample, id: presentLine, fields: { origin: 'import_po_master', qtyOrdered: 10 } });
+      await lines.save({ ...await lines.get(presentLine), lane: 'finished' });
+    }
     const imports = importBatchRepository(main.db);
     const base = await imports.get(sample.importId);
     const previousId = entityId(sample.importId + '-previous-po');
@@ -22,7 +27,7 @@ it.skipIf(url === undefined).each(['source', 'presence'] as const)('导入等待
     await imports.save({ ...header, id: previousId, fileId: previousId });
     await imports.saveRow(rowOf({ sample, batchId: previousId, qty: 10 }));
     await imports.save({ ...header, id: batchId, fileId: batchId, status: 'parsed', committedAt: null, committedBy: null });
-    if (path === 'source') await imports.saveRow(rowOf({ sample, batchId, qty: 25 }));
+    await imports.saveRow(rowOf({ sample, batchId, qty: 25, targetId: presentLine }));
 
     const paused = gate();
     const commit = makeCommitImport(pausedWrites(main.db, { lineId: sample.lineId, paused }));
@@ -45,7 +50,7 @@ it.skipIf(url === undefined).each(['source', 'presence'] as const)('导入等待
       paused.release();
       await Promise.allSettled([importing.result]);
       await main.exec(`
-        delete from order_line_snapshots where order_line_id = '${sample.lineId}';
+        delete from order_line_snapshots where order_line_id in ('${sample.lineId}', '${presentLine}');
         delete from import_rows where import_batch_id in ('${previousId}', '${batchId}');
         delete from import_batches where id in ('${previousId}', '${batchId}');
       `);

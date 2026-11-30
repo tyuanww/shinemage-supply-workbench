@@ -16,7 +16,9 @@ import { checkFollowUpOrderQuery } from './follow-up-order-query-acceptance.ts';
 import { checkCrossPageFulfillment } from './cross-page-fulfillment-acceptance.ts';
 import { checkFactoryImportScope } from './factory-import-scope-acceptance.ts';
 import { checkFrontendCloseout } from './frontend-closeout-acceptance.ts';
-import { checkAccountLogout, checkEmptyProductArchive, checkImportFactoryDetail, checkImportReviewNavigation } from './import-review-navigation-acceptance.ts';
+import {
+  checkAccountLogout, checkEmptyProductArchive, checkImportFactoryDetail, checkImportReviewNavigation, IMPORT_LABEL, REVIEW_GROUP_LABEL,
+} from './import-review-navigation-acceptance.ts';
 import { checkPersonalWorkspace } from './personal-workspace-acceptance.ts';
 import { checkDirectorHome, checkManagementMeeting, checkOrderLineNote, checkProductDevelopment, checkStoreSchedule } from './procurement-mainline-acceptance.ts';
 import { checkPoMasterTemplate } from './po-master-template-acceptance.ts';
@@ -142,6 +144,7 @@ async function procurementAcceptance(): Promise<void> {
   result.checks.productArchiveImportLink = { buyer: true, manager: false };
   await checkImportRecovery(buyer);
   const importPath = await checkProcurementImport(buyer);
+  result.checks.procurementReplayReceipt = await checkProcurementReplayReceipt(buyer, importPath);
   result.checks.sharedImportScope = await checkSharedImportScope(manager, importPath);
   await checkMobileOrders(buyer);
   await checkLineColumns(buyer);
@@ -181,24 +184,30 @@ async function procurementAcceptance(): Promise<void> {
   result.checks.pageStories = await checkPageStories({ buyer, manager });
   const reviewerMenu = sidebarNavigation(reviewer);
   await sidebarRoot(reviewerMenu);
-  const badge = sidebarGroup(reviewerMenu, '导入与审核').getByText(/^[1-9]\d*\+?$/u);
+  const badge = sidebarGroup(reviewerMenu, REVIEW_GROUP_LABEL).getByText(/^[1-9]\d*\+?$/u);
   await badge.waitFor();
   const visibleCount = (await badge.innerText()).trim();
   assert.match(visibleCount, /^[1-9]\d*\+?$/);
   await devtools.send('Accessibility.enable');
   const { nodes } = await devtools.send('Accessibility.getFullAXTree');
-  const reviewGroup = nodes.find((node) => node.role?.value === 'button' && node.name?.value === '导入与审核');
+  const reviewGroup = nodes.find((node) => node.role?.value === 'button' && node.name?.value === REVIEW_GROUP_LABEL);
   assert.equal(reviewGroup?.description?.value, `${visibleCount} 项待办`);
+  const importEntry = nodes.find((node) => node.role?.value === 'link' && node.name?.value === IMPORT_LABEL);
+  assert.ok(importEntry);
+  assert.equal(importEntry.description?.value, undefined);
   const queueReads = result.network.filter((row) => row.path === queuePath);
   assert.ok(queueReads.length > 0 && queueReads.every(({ role, status }) => role === 'reviewer' && status === 200));
-  result.checks.reviewQueue = { home: '/master', accessibleName: '导入与审核', describedCount: visibleCount, reads: queueReads.length };
+  result.checks.reviewQueue = { home: '/master', accessibleName: REVIEW_GROUP_LABEL, describedCount: visibleCount, reads: queueReads.length };
   const { page: admin } = await open('admin', '/', '/settings');
   result.checks.importReviewNavigation = await checkImportReviewNavigation({ admin, buyer, lead, manager, reviewer, origin });
   result.checks.poMasterTemplate = await checkPoMasterTemplate({ page: buyer, origin, out, xlsx });
   result.checks.confirmedArrivalDownload = await checkConfirmedArrivalDownload({ page: buyer, devtools: buyerDevtools, browser, headless, origin, out, warehouse,
     expectSourceFailure: (path, status) => { expectedFailures.push({ role: 'buyer', path, status }); },
   });
-  result.checks.factoryLinkBoard = await checkFactoryLinkBoard({ reviewer, openAdmin: async () => (await open('admin', '/master?tab=factory-link')).page, origin, out });
+  result.checks.factoryLinkBoard = await checkFactoryLinkBoard({
+    reviewer, openAdmin: async () => (await open('admin', '/master?tab=factory-link')).page, origin, out,
+    expectConflict: (path) => { expectedFailures.push({ role: 'admin', path, status: 409 }); },
+  });
   seedDemoFixture(new URL('../fixtures/demo/frontend-closeout.sql', import.meta.url));
   result.checks.importFactoryDetail = await checkImportFactoryDetail(admin, origin);
   result.checks.frontendCloseout = await checkFrontendCloseout({ page: admin, buyer, manager, origin, out });
@@ -633,6 +642,7 @@ async function checkLineColumns(page: Page) {
   const phaseHeader = page.getByRole('columnheader', { name: '阶段', exact: true }).first();
   const dueHeader = page.getByRole('columnheader', { name: '到货', exact: true });
   const display = page.getByRole('button', { name: '显示设置', exact: true });
+  const listActions = page.getByRole('button', { name: '清单操作', exact: true });
   const menu = page.getByRole('menu', { name: '显示设置', exact: true });
   const exportLink = page.getByRole('link', { name: '导出 Excel', exact: true });
   const mobile = [];
@@ -640,6 +650,8 @@ async function checkLineColumns(page: Page) {
     await page.setViewportSize({ width, height: 720 });
     await phaseHeader.waitFor();
     await dueHeader.waitFor({ state: width > 340 ? 'visible' : 'hidden' });
+    await listActions.waitFor();
+    if (await listActions.getAttribute('aria-expanded') === 'false') await listActions.press('Enter');
     await display.click();
     await menu.getByRole('menuitemradio', { name: '舒适', exact: true }).waitFor();
     assert.equal(await menu.getByRole('menuitemcheckbox').count(), 0, `${width} 像素手机显示菜单使用固定列`);
@@ -652,6 +664,7 @@ async function checkLineColumns(page: Page) {
   }
 
   await page.setViewportSize({ width: 768, height: 720 });
+  await listActions.waitFor({ state: 'hidden' });
   await display.press('ArrowDown');
   const phase = menu.getByRole('menuitemcheckbox', { name: '阶段', exact: true });
   await phase.waitFor();
@@ -1001,6 +1014,32 @@ async function checkProcurementImport(page: Page): Promise<string> {
   return importPath;
 }
 
+async function checkProcurementReplayReceipt(page: Page, originalPath: string) {
+  const filters = 'template=po-master-v1&status=committed';
+  await page.goto(new URL(`/imports?${filters}`, origin).href);
+  await page.locator('input[type="file"]').setInputFiles({
+    name: '采购总表-原样重传.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: await readFile(workbook),
+  });
+  await page.getByRole('combobox', { name: '导入类型', exact: true }).click();
+  await page.getByRole('listbox').getByRole('option', { name: /^采购订单总表/ }).click();
+  await page.getByRole('button', { name: '开始解析', exact: true }).click();
+  await page.waitForURL((url) => /^\/imports\/[^/]+$/.test(url.pathname) && url.pathname !== originalPath);
+  const replayPath = new URL(page.url()).pathname;
+  await page.getByRole('button', { name: '确认导入', exact: true }).click();
+  const replayStatus = page.getByRole('status').filter({ hasText: '已复用原批次的发布结果' });
+  await replayStatus.waitFor();
+  await page.reload();
+  await replayStatus.waitFor();
+  const link = page.getByRole('link', { name: '查看原导入批次', exact: true });
+  await link.press('Enter');
+  await page.waitForURL((url) => url.pathname === originalPath && url.searchParams.get('template') === 'po-master-v1'
+    && url.searchParams.get('status') === 'committed');
+  await page.getByText(/已提交 · 共 \d+ 行/).waitFor();
+  return { originalPath, replayPath, persistedStatus: true, originalReachedByKeyboard: true, historyFiltersPreserved: true };
+}
+
 async function checkDefaultProcurementSource({ page, rowSource, sourceDrawer, importPath }: {
   readonly page: Page; readonly rowSource: Locator; readonly sourceDrawer: Locator; readonly importPath: string;
 }) {
@@ -1155,7 +1194,7 @@ async function checkCompletedImportSource(page: Page, drawer: Locator) {
 async function checkImportOrderScope(page: Page, importPath: string) {
   const main = page.getByRole('main');
   await main.getByText(/\d+ 个新主体待审核/u).waitFor();
-  assert.equal(await main.getByRole('link', { name: /去审核/u }).count(), 0);
+  assert.equal(await main.getByRole('link', { name: '查看本批可追溯的待审别名', exact: true }).count(), 0);
   assert.equal(await main.getByRole('link', { name: '按总表首批生成待确认批次', exact: true }).count(), 0);
   const trigger = main.getByRole('button', { name: '核对本次导入来源', exact: true });
   await trigger.click();
@@ -1275,7 +1314,7 @@ async function checkScopedImportNavigation({ page, importPath, importBatchId }: 
   await sourceLink.and(page.locator(':focus')).waitFor();
   await page.keyboard.press('Escape');
   await sourceTrigger.and(page.locator(':focus')).waitFor();
-  await page.getByRole('link', { name: '返回导入中心', exact: true }).press('Enter');
+  await page.getByRole('link', { name: '返回数据接入', exact: true }).press('Enter');
   await page.waitForURL(historyUrl);
   await historyLink.and(page.locator(':focus')).waitFor();
   await checkImportScopeRouteForms({ page, importPath, importBatchId, savedView });
@@ -1459,7 +1498,7 @@ async function checkImportedArrivalEvidence(page: Page, importPath: string) {
   await source.and(page.locator(':focus')).waitFor();
   await page.keyboard.press('Escape');
   await trigger.and(page.locator(':focus')).waitFor();
-  await page.getByRole('link', { name: '返回导入中心', exact: true }).press('Enter');
+  await page.getByRole('link', { name: '返回数据接入', exact: true }).press('Enter');
   await page.waitForURL(history);
   await historyLink.and(page.locator(':focus')).waitFor();
   const copied = await page.context().newPage();
@@ -1550,14 +1589,16 @@ async function checkImportedNoBatchView(page: Page, matchesScope: (url: URL) => 
 
 async function checkImportReviewLink(page: Page, importPath: string): Promise<void> {
   await page.goto(new URL(importPath, origin).href);
-  const link = page.getByRole('main').getByRole('link', { name: /^去审核 \d+ 个新主体$/u });
+  const link = page.getByRole('main').getByRole('link', { name: '查看本批可追溯的待审别名', exact: true });
   const [queue] = await Promise.all([
     page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/master/aliases'),
     link.click(),
   ]);
   assert.ok(queue.ok());
-  await page.waitForURL((url) => url.pathname === '/master');
-  result.checks.importReviewLink = { target: '/master', aliasesStatus: queue.status() };
+  const batchId = new URL(importPath, origin).pathname.split('/').at(-1);
+  assert.equal(new URL(queue.url()).searchParams.get('importBatchId'), batchId);
+  await page.waitForURL((url) => url.pathname === '/master' && url.searchParams.get('importBatchId') === batchId);
+  result.checks.importReviewLink = { target: '/master', aliasesStatus: queue.status(), batchId };
 }
 
 function readDeliveryBatchCount(): number {

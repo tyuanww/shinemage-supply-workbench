@@ -25,19 +25,27 @@ export async function previewConfirmedArrivals(tx: Pick<UnitOfWorkStores, 'batch
     if (row.action !== 'update') return row;
     const confirmation = confirmationOf(row.payload);
     if (confirmation === null) throw new Error('已解析的确认日行缺少批次或日期');
-    const decision = confirmationDecision(await tx.batches.find(confirmation.batchId), confirmation);
-    if (decision === 'update' || decision === 'unchanged') return { ...row, action: decision };
+    const batch = await tx.batches.find(confirmation.batchId);
+    const compared = batch !== undefined && matchesBatchIdentity(batch, confirmation) && batch.receiverPartyId === confirmation.exportedReceiverPartyId
+      ? { ...row, currentDate: batch.dateBuyerConfirmed }
+      : row;
+    const decision = confirmationDecision(batch, confirmation);
+    if (decision === 'update' || decision === 'unchanged') return { ...compared, action: decision };
     const issue = cellIssue({ code: decision, column: CONFIRMED_ARRIVAL_COLUMNS.date, raw: row.payload.date.raw });
-    return { ...row, action: 'conflict' as const, issues: [...row.issues, issue] };
+    return { ...compared, action: 'conflict' as const, issues: [...row.issues, issue] };
   }));
   return { ...parsed, rows };
 }
 
 export function confirmationDecision(batch: DeliveryBatch | undefined, confirmation: Confirmation): ConfirmationDecision {
   if (batch === undefined) return 'ARRIVAL_BATCH_NOT_FOUND';
-  if (batch.orderLineId !== confirmation.exportedLineId || String(batch.seq) !== confirmation.sequence) return 'ARRIVAL_BATCH_IDENTITY_CHANGED';
+  if (!matchesBatchIdentity(batch, confirmation)) return 'ARRIVAL_BATCH_IDENTITY_CHANGED';
   if (batch.dateBuyerConfirmed === confirmation.date) return 'unchanged';
   return dateUpdateDecision(batch, confirmation);
+}
+
+function matchesBatchIdentity(batch: DeliveryBatch, confirmation: Confirmation): boolean {
+  return batch.orderLineId === confirmation.exportedLineId && String(batch.seq) === confirmation.sequence;
 }
 
 function dateUpdateDecision(batch: DeliveryBatch, confirmation: Confirmation): ConfirmationDecision {

@@ -1,15 +1,15 @@
 import { and, count, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { unionAll, type AnyPgColumn } from 'drizzle-orm/pg-core';
-import type { FactoryReportRowView, LinkedFactoryRow } from '@sw/application';
+import type { FactoryReportRowView, LinkedFactoryRow, UnlinkedQuery } from '@sw/application';
 import { NotFoundError } from '@sw/application/errors';
 import type { AppDatabase } from '../../client.js';
 import { factoryInTransitRows, factoryMaterialDemandRows, factoryPackagingComboRows, factoryScheduleCells, factoryShipmentRows, factoryStockRows } from '../../schema/factory.js';
 import { factoryReportTables } from '../factory-links/report-tables.js';
-import { activeFactoryBatchIds } from '../factory-links/snapshot-scope.js';
+import { activeFactoryBatchIds, isActiveFactoryBatch } from '../factory-links/snapshot-scope.js';
 import { activeActionableFactoryReport } from '../factory-report-actionable.js';
 import { comboOf, demandOf, scheduleOf, shipmentOf, stockOf, transitOf } from '../follow-up/payloads.js';
 
-type ReportFilter = { readonly factoryPartyId?: string; readonly sheet?: string };
+type ReportFilter = Omit<UnlinkedQuery, 'page' | 'pageSize'>;
 
 type LinkKind = LinkedFactoryRow['kind'];
 type ReportIdentity = { readonly id: string; readonly kind: LinkKind };
@@ -25,7 +25,11 @@ type ReportTable = {
 };
 
 export async function listUnlinkedPage(db: AppDatabase, query: ReportFilter & { readonly page: number; readonly pageSize: number }) {
-  const activeIds = [...await activeFactoryBatchIds(db)];
+  const batchId = query.importBatchId;
+  const activeIds = batchId === undefined
+    ? [...await activeFactoryBatchIds(db)]
+    : (await isActiveFactoryBatch(db, batchId) ? [batchId] : []);
+  if (activeIds.length === 0) return { items: [], page: { page: query.page, pageSize: query.pageSize, total: 0 } };
   const report = (kind: LinkKind) => reportKeys(db, { kind, activeIds, query });
   const keys = unionAll(
     report('in_transit'), report('shipment'), report('stock'), report('schedule'), report('demand'), report('packaging_combo'),

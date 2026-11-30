@@ -137,6 +137,13 @@ it('从在途行新建订单行，并挂上这条上报', async () => {
       qtyRequired: 18,
     },
   });
+  const at = '2026-10-12T00:00:00.000Z';
+  await box.memory.stores.imports.save({
+    id: row.importBatchId, createdAt: at, updatedAt: at, fileId: entityId('factory-report-file'),
+    template: 'factory-progress-v1', factoryPartyId: row.factoryPartyId, status: 'committed',
+    fileMeta: {}, stats: {}, decisions: {}, createdBy: buyer.id, committedBy: buyer.id, committedAt: at,
+    rolledBackBy: null, rolledBackAt: null, error: null,
+  });
   await box.memory.stores.factoryReports.save(row);
   await expect(box.createLine({ rowId: row.id, buyerUserId: entityId('未注册采购') }, buyer)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
   expect((await box.memory.stores.factoryReports.get(row.id)).linkedOrderLineId).toBeNull();

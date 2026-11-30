@@ -138,6 +138,7 @@ export {
   CustomerSuppliedRowViewSchema,
   DemandRowViewSchema,
   FactoryReportRowViewSchema,
+  FactoryReviewCandidatesSchema,
   FactoryStockRowViewSchema,
   ItemCodeViewSchema,
   ItemDetailSchema,
@@ -148,6 +149,7 @@ export {
   PartyViewSchema,
   ReviewCountsSchema,
 } from './master-views.js';
+export type { FactoryReviewCandidate, FactoryReviewCandidates } from '@sw/application';
 export type {
   CodeLinkView,
   CustomerSuppliedRowView,
@@ -197,10 +199,7 @@ export {
 export type { PersonalTodayQuery, PersonalTodayResponse, PersonalTodayScope, SearchHit, SearchResult, TodayChaseQuery, TodayChaseRow, TodayFactory, TodayInbox, TodayPageQuery, TodayPageResponse, TodayPaging, TodayQuery, TodayResponse, TodaySort, TodayWorkFilter, TodoItem, TodoItemView } from './today-views.js';
 
 export {
-  AuditEntryViewSchema,
-  SettingsSchema,
-  FeishuPublishResultSchema,
-  UserViewSchema,
+  AuditEntryViewSchema, FeishuPublishResultSchema, SettingsSchema, UserViewSchema,
   WeeklyReportDataSchema,
   WeeklyReportDetailSchema,
   WeeklyReportListItemSchema,
@@ -281,6 +280,8 @@ export type {
   UpdateSettingsRequest,
   UpdateUserRequest,
 } from './requests.js';
+
+export { DataSourcesResponseSchema, type DataSourcesResponse, type DataSourceView } from './data-sources.js';
 
 export * from './plan-views.js';
 export * from './owner-views.js';

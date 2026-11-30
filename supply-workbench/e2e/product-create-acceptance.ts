@@ -133,11 +133,15 @@ async function checkExcelCreation({ page, origin }: { readonly page: Page; reado
 
 async function checkExcelEdit({ page, origin, product }: { readonly page: Page; readonly origin: URL; readonly product: string }) {
   const sku = '合成验收 Excel 更新';
-  await page.goto(new URL(product, origin).href);
+  await page.goto(new URL(`${product}?card=history`, origin).href);
+  const history = page.getByRole('tabpanel', { name: '版本历史', exact: true });
+  await history.getByRole('heading', { name: '第 1 版 · 手工维护', exact: true }).waitFor();
   await page.getByRole('button', { name: '更新此产品', exact: true }).click();
   await importWorkbook({ page, sku, barcode: '0299900000123-2', confirm: '确认更新此产品' });
   await page.getByRole('button', { name: '关闭', exact: true }).click();
+  await history.getByRole('heading', { name: '第 2 版 · Excel 更新', exact: true }).waitFor();
   await page.getByRole('heading', { name: sku, exact: true, level: 1 }).waitFor();
+  await page.getByRole('tab', { name: '档案总览', exact: true }).click();
   const gallery = page.getByRole('region', { name: '包装图片', exact: true });
   await assertImageLoaded(gallery.getByAltText(`${sku} · 外包装`, { exact: true }));
 }

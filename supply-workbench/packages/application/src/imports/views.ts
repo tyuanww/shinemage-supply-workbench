@@ -1,12 +1,15 @@
 import type {
   EntityId,
+  FactoryReportRevision,
   ImportAction,
   ImportStatus,
   IssueCode,
   IssueSeverity,
   ImportCoverage,
+  LocalDate,
   TemplateId,
 } from '@sw/domain';
+import type { BomImportPreview } from '../ports/bom-preview.js';
 import type { DetectCandidate } from '../ports/import-template.js';
 import type { PageQuery } from '../shared/page.js';
 import type { PartyRef, UserRef } from '../shared/refs.js';
@@ -35,6 +38,11 @@ export type ImportBatchSummary = {
     readonly fingerprint: string | null;
     readonly effectiveAt: string | null;
     readonly supersededAt: string | null;
+    readonly reportDay?: LocalDate;
+    readonly historyOnly?: true;
+    readonly isArchivePreview?: true;
+    readonly replayOf?: string;
+    readonly revisionApproval?: FactoryReportRevision;
   };
   readonly candidateKeyVersion?: string;
   readonly revision: number;
@@ -44,6 +52,7 @@ export type ImportBatchSummary = {
     readonly coreXmlModifiedAt: string | null;
   };
   readonly hasProcurementPreview?: boolean;
+  readonly bomPreview?: BomImportPreview;
   readonly procurementReplayOf?: string;
   readonly stats: {
     readonly rows: number;

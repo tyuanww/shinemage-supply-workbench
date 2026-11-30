@@ -1,4 +1,6 @@
+import type { ProductVersionDetail } from '@sw/contracts';
 import { writeUrlState } from '../../shared/hooks/url-state.js';
+import { catalogProductPath } from './product-catalog-url.js';
 import { productSection } from './product-section.js';
 
 export const purchaseRecordParam = 'purchaseRecord';
@@ -30,4 +32,10 @@ export function writeWorkbookBatch(input: {
   readonly batchId: string | null;
 }): URLSearchParams {
   return new URLSearchParams(writeUrlState(input.search, { workbookBatch: input.batchId }));
+}
+
+export function workbookReceiptPath({ id, anchorProductId }: NonNullable<ProductVersionDetail['workbookReceipt']>): string {
+  const path = anchorProductId === null ? '/products' : catalogProductPath(anchorProductId);
+  const search = writeProductEdit({ search: anchorProductId === null ? '' : '?card=history', isOpen: true });
+  return `${path}?${writeWorkbookBatch({ search: search.toString(), batchId: id })}`;
 }

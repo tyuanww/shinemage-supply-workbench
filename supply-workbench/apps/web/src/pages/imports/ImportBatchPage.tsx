@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { Alert, Button, Descriptions, Flex, Typography } from 'antd';
 import { ImportBatchSummarySchema, ProcurementStoreSchema, type ImportBatchSummary } from '@sw/contracts';
-import { IMPORT_ACTIONS, importActionLabel, importStatusLabel, templateIdLabel } from '@sw/domain';
-import { ApiError, apiErrorMessage, apiSend } from '../../shared/api/client.js';
+import { importStatusLabel, templateIdLabel, type FactoryReportRevision } from '@sw/domain';
+import { apiErrorMessage, apiSend } from '../../shared/api/client.js';
 import { useCanWrite } from '../../shared/actor.js';
 import { detailReturnState } from '../../shared/hooks/detail-return-focus.js';
 import { writeUrlState } from '../../shared/hooks/url-state.js';
@@ -11,16 +11,21 @@ import { BATCH_IMPORT_SOURCE, decisionsWithDateDecision, issueGroupText, PROCURE
 import { surfaceStyle, WorkbenchPage } from '../../shared/ui/page.js';
 import { SectionGroup } from '../../shared/ui/section.js';
 import { space } from '../../theme/tokens.js';
-import { ImportBatchBanner, ImportStatusTag } from './import-batch-banner.js';
+import { BatchResult, ImportBatchBanner } from './import-batch-banner.js';
 import { ImportConflictPortal } from './ImportConflictPortal.js';
 import { commitSummary, ImportCommitPanel, type CommitRequest } from './import-commit-panel.js';
+import { commitFailure } from './import-commit-result.js';
 import { readImportConflictDrawer, writeImportConflictDrawer } from './import-conflict-drawer-url.js';
 import { ProcurementPreview } from './ProcurementPreview.js';
+import { StandaloneProcurementPreview } from './StandaloneProcurementPreview.js';
 import { ConfirmedArrivalPreview } from './ConfirmedArrivalPreview.js';
+import { OwnerMapPreview } from './OwnerMapPreview.js';
+import { BomImportPreview, canCommitBom } from './BomImportPreview.js';
 import { useImportBatch } from './use-import-batch.js';
 import { ImportWorkflow } from './import-workflow.js';
 import { ImportSourceButton, ImportSourceDrawer } from './ImportSourceDrawer.js';
 import { importBatchOrigin, importPreviewKeys, useImportSource } from './import-source.js';
+import { OWNER_MAP_IMPORT_VIEW, ownerMapReturn } from './owner-map-return.js';
 
 export function ImportBatchPage() {
   const { id = '' } = useParams();
@@ -31,15 +36,16 @@ function ImportBatchContent({ id }: { readonly id: string }) {
   const location = useLocation();
   const { state } = location;
   const [search, setParams] = useSearchParams();
-  const back = <Link {...importCenterReturn(location)}>返回导入中心</Link>;
+  const back = search.get('view') === OWNER_MAP_IMPORT_VIEW ? ownerMapReturn(importBatchOrigin(state)) : importCenterReturn(location);
   const { load, retry, setSummary } = useImportBatch(id);
   const [request, setRequest] = useState<CommitRequest>({ kind: 'idle' });
   const [reasons, setReasons] = useState<readonly string[]>([]);
   const canImport = useCanWrite('imports.write');
   const canWriteRecords = useCanWrite('records.write');
+  const canWriteLines = useCanWrite('lines.write');
   const browserTitle = load.kind === 'ready' ? `导入批次 · ${load.summary.file.originalName}` : '导入批次';
   return (
-    <WorkbenchPage title="导入批次" browserTitle={browserTitle} action={back}>
+    <WorkbenchPage title="导入批次" browserTitle={browserTitle} action={<Link to={back.to} state={back.state}>{'label' in back ? back.label : '返回数据接入'}</Link>}>
       {load.kind === 'ready' ? <ImportBatchReady
         id={id}
         search={search.toString()}
@@ -50,7 +56,8 @@ function ImportBatchContent({ id }: { readonly id: string }) {
         setRequest={setRequest}
         reasons={reasons}
         setReasons={setReasons}
-        canImport={canImport && (load.summary.template !== 'batch-confirmed-arrival-v1' || canWriteRecords)}
+        canImport={canImport && (load.summary.template !== 'batch-confirmed-arrival-v1' || canWriteRecords)
+          && (load.summary.template !== 'owner-map-v1' || canWriteLines)}
       /> : load.kind === 'loading' ? <p role="status">正在读取导入批次</p> : (
         <Alert type="error" title={load.message} action={<Button onClick={retry}>重试</Button>} />
       )}
@@ -84,40 +91,78 @@ type ImportBatchReadyProps = {
 function ImportBatchReady(props: ImportBatchReadyProps) {
   const { id, summary } = props;
   const canReviewAliases = useCanWrite('master.review');
-  const isArrival = summary.template === 'batch-confirmed-arrival-v1';
-  const isReplay = summary.procurementReplayOf !== undefined;
-  const canEdit = props.canImport && summary.status === 'parsed' && !isReplay;
+  const isReplay = reusedBatchId(summary) !== undefined;
+  const canEdit = props.canImport && summary.status === 'parsed' && !isReplay && canCommitBom(summary);
   return (
     <>
       <ImportWorkflow stage={summary.status} />
       <Flex vertical gap={space[3]}>
         <BatchOverview summary={summary} />
-        {summary.hasProcurementPreview === true ? <ProcurementPreview key={id} summary={summary} /> : null}
-        {isArrival ? <ConfirmedArrivalPreview key={id} summary={summary} /> : null}
+        {summary.hasProcurementPreview === true ? <ProcurementPreview key={id} summary={summary} /> : <StandaloneProcurementPreview key={id} summary={summary} />}
+        <TemplatePreview key={id} summary={summary} />
         <ImportBatchReview {...props} canEdit={canEdit} canReviewAliases={canReviewAliases} />
         {summary.status === 'parsed' || isReplay ? null :
           <ImportBatchReceipt summary={summary} request={props.request} canReviewAliases={canReviewAliases} />}
       </Flex>
-      {canEdit && !isArrival ? <ImportConflictPortal id={id} summary={summary} setSummary={props.setSummary}
+      {canEdit && !needsCorrectedWorkbook(summary.template) ? <ImportConflictPortal id={id} summary={summary} setSummary={props.setSummary}
         isOpen={readImportConflictDrawer(props.search)}
         onClose={() => props.setSearch(writeImportConflictDrawer({ search: props.search, isOpen: false }))} /> : null}
     </>
   );
 }
 
+function TemplatePreview({ summary }: { readonly summary: ImportBatchSummary }) {
+  if (summary.template === 'batch-confirmed-arrival-v1') return <ConfirmedArrivalPreview summary={summary} />;
+  if (summary.template === 'owner-map-v1' && summary.status !== 'failed') return <OwnerMapPreview summary={summary} />;
+  return summary.template === 'bom-v1' ? <BomImportPreview summary={summary} /> : null;
+}
+
 function BatchOverview({ summary }: { readonly summary: ImportBatchSummary }) {
+  const { search, state } = useLocation();
+  const replayOf = reusedBatchId(summary);
   return (
     <div style={{ ...surfaceStyle(), padding: space[3] }}>
       <Descriptions size="small" column={1} styles={{ content: { overflowWrap: 'anywhere' } }}
         items={[
           { key: 'file', label: '文件', children: <Typography.Text strong>{summary.file.originalName}</Typography.Text> },
           ...(summary.factoryParty === null ? [] : [{ key: 'factory', label: '代工厂', children: summary.factoryParty.displayName }]),
+          ...factoryReportDescriptions(summary.source),
+          ...factoryRevisionDescriptions(summary.source?.revisionApproval, { search, state }),
         ]} />
       <ImportBatchBanner template={summary.template} createdAt={summary.createdAt} committedAt={summary.committedAt} coverage={summary.coverage ?? 'full_snapshot'} />
       <BatchResult summary={summary} />
+      {replayOf === undefined ? null : (
+        <Link to={{ pathname: `/imports/${encodeURIComponent(replayOf)}`, search: writeUrlState(search, importPreviewKeys) }}
+          state={state}>查看原导入批次</Link>
+      )}
       {summary.status === 'failed' ? <Alert type="error" showIcon title="解析失败" description={summary.error || undefined} /> : null}
     </div>
   );
+}
+
+function reusedBatchId(summary: ImportBatchSummary) {
+  return summary.procurementReplayOf ?? summary.source?.replayOf;
+}
+
+function factoryReportDescriptions(source: ImportBatchSummary['source']) {
+  const reportDay = source?.reportDay;
+  return [
+    ...(reportDay === undefined ? [] : [{ key: 'report-day', label: '报表业务日', children: <time dateTime={reportDay}>{reportDay}</time> }]),
+    ...(source?.historyOnly === true ? [{ key: 'publication', label: '发布结果', children: '已归档为历史厂报。' }] : []),
+  ];
+}
+
+function factoryRevisionDescriptions(approval: FactoryReportRevision | undefined, location: { readonly search: string; readonly state: unknown }) {
+  if (approval === undefined) return [];
+  const search = writeUrlState(location.search, importPreviewKeys);
+  return [
+    { key: 'replaced-factory', label: '被替代批次', children: (
+      <Link to={{ pathname: `/imports/${encodeURIComponent(approval.replacesBatchId)}`, search }} state={location.state}>查看被替代厂报</Link>
+    ) },
+    { key: 'revision-approver', label: '批准人', children: approval.approvedBy },
+    { key: 'revision-reason', label: '修订理由', children: approval.reason },
+    { key: 'revision-evidence', label: '修订依据', children: approval.evidenceRef },
+  ];
 }
 
 function ImportBatchReceipt({ summary, request, canReviewAliases }: {
@@ -129,7 +174,7 @@ function ImportBatchReceipt({ summary, request, canReviewAliases }: {
   const hasOrderSource = summary.status === 'committed' && ['po-master-v1', 'factory-progress-v1'].includes(summary.template);
   return <SectionGroup title="提交结果">
     <Flex vertical align="start" gap={space[1]} style={{ ...surfaceStyle(), padding: space[3] }}>
-      <ImportCommitPanel summary={commitSummary(summary, canReviewAliases)} request={request} />
+      {summary.source?.historyOnly === true ? null : <ImportCommitPanel summary={commitSummary(summary, canReviewAliases)} request={request} />}
       {hasOrderSource ? <CommittedImportSource summary={summary} /> : null}
     </Flex>
   </SectionGroup>;
@@ -152,19 +197,11 @@ function CommittedImportSource({ summary }: { readonly summary: ImportBatchSumma
         { key: 'template', label: '导入模板', children: templateIdLabel(summary.template) },
         ...(summary.factoryParty === null ? [] : [{ key: 'factory', label: '代工厂', children: summary.factoryParty.displayName }]),
       ],
-      result: { kind: 'scope', importId: summary.id, ...(store === undefined ? {} : { store }) },
+      result: summary.source?.historyOnly === true
+        ? { kind: 'local', text: '此批为历史厂报，保留原始行和批次回执。' }
+        : { kind: 'scope', importId: summary.id, ...(store === undefined ? {} : { store }) },
     } : null} />
   </>;
-}
-
-function BatchResult({ summary }: { readonly summary: ImportBatchSummary }) {
-  const actions = IMPORT_ACTIONS.filter((action) => summary.stats.byAction[action] > 0)
-    .map((action) => `${importActionLabel(action)} ${summary.stats.byAction[action]} 行`);
-  return (
-    <Typography.Paragraph role="status" style={{ marginBlockEnd: 0 }}>
-      <ImportStatusTag status={summary.status} /> · 共 {summary.stats.rows} 行{actions.length === 0 ? '' : ` · ${actions.join(' · ')}`}
-    </Typography.Paragraph>
-  );
 }
 
 function ImportBatchReview({ canEdit, canReviewAliases, summary, ...props }: ImportBatchReadyProps & {
@@ -184,8 +221,8 @@ function ImportBatchReview({ canEdit, canReviewAliases, summary, ...props }: Imp
             void decide({ ...save, decisions: summary.decisions, setReasons: props.setReasons }).finally(() => setDeciding(false));
           }} />
           {props.reasons.map((reason) => <Alert key={reason} type="error" title={reason} />)}
-          {hasConflicts && summary.template === 'batch-confirmed-arrival-v1' ? <Alert type="warning" title="请核对冲突行，修正或重新导出表格后再上传。" /> : null}
-          {canEdit && hasConflicts && summary.template !== 'batch-confirmed-arrival-v1' ? <Button type="primary" disabled={isBusy}
+          {hasConflicts && needsCorrectedWorkbook(summary.template) ? <Alert type="warning" title="请核对冲突行，修正或重新导出表格后再上传。" /> : null}
+          {canEdit && hasConflicts && !needsCorrectedWorkbook(summary.template) ? <Button type="primary" disabled={isBusy}
             onClick={() => props.setSearch(writeImportConflictDrawer({ search: props.search, isOpen: true }))}>处理冲突（{summary.unresolvedConflicts}）</Button> : null}
         </Flex>
       </SectionGroup>}
@@ -198,6 +235,10 @@ function ImportBatchReview({ canEdit, canReviewAliases, summary, ...props }: Imp
   );
 }
 
+
+function needsCorrectedWorkbook(template: ImportBatchSummary['template']) {
+  return template === 'batch-confirmed-arrival-v1' || template === 'owner-map-v1';
+}
 
 function IssueGroups({ summary, canEdit, isDeciding, isBusy, onDecide }: {
   readonly summary: ImportBatchSummary;
@@ -247,37 +288,6 @@ async function decide(input: {
   }
 }
 
-export function commitFailureText(error: unknown): string | undefined {
-  const state = error instanceof ApiError ? detailState(error.details) : undefined;
-  if (state === 'ARRIVAL_CONFIRM_DATE_CHANGED') {
-    return '工作台确认日已变更。请重新导出并核对后再提交。';
-  }
-  if (state === 'ARRIVAL_BATCH_RECEIVER_CHANGED') {
-    return '该批次的收货方已变更。请重新导出并核对后再提交。';
-  }
-  if (state === 'ARRIVAL_BATCH_IDENTITY_CHANGED') {
-    return '批次 ID 与订单行或批次序号不符。请重新导出并核对后再提交。';
-  }
-  if (state === 'ARRIVAL_BATCH_NOT_EDITABLE') {
-    return '该批次已关闭或取消。请重新导出并核对。';
-  }
-  if (state === 'ARRIVAL_BATCH_NOT_FOUND') {
-    return '要货批次已不存在。请重新导出并核对。';
-  }
-  if (state === 'po_master_preview') {
-    return '成品来源已被另一批更新。请重新上传文件并核对后再提交。';
-  }
-  if (state === 'candidate_key') {
-    return '候选键已被另一批提交占用。请重新比对后再提交。';
-  }
-  return apiErrorMessage(error);
-}
-
-function detailState(details: unknown): string | undefined {
-  if (typeof details !== 'object' || details === null || !('state' in details)) return undefined;
-  return typeof details.state === 'string' ? details.state : undefined;
-}
-
 async function commit(input: {
   readonly id: string;
   readonly revision: number;
@@ -292,9 +302,9 @@ async function commit(input: {
       setRequest: input.setRequest,
     });
   } catch (error) {
-    const message = commitFailureText(error);
-    if (message === undefined) throw error;
-    input.setRequest({ kind: 'failed', message });
+    const failure = commitFailure(error);
+    if (failure === undefined) throw error;
+    input.setRequest(failure);
   }
 }
 

@@ -1,8 +1,8 @@
 import { createRequire } from 'node:module';
 import { expect, it } from 'vitest';
 import type { ImportContinuationInput } from '../../apps/web/src/features/imports/index.js';
-import { commitFailureText } from '../../apps/web/src/pages/imports/ImportBatchPage.js';
 import { ImportCommitPanel, type CommitRequest } from '../../apps/web/src/pages/imports/import-commit-panel.js';
+import { commitFailure } from '../../apps/web/src/pages/imports/import-commit-result.js';
 import { ApiError } from '../../apps/web/src/shared/api/client.js';
 import { FactorySelect } from '../../apps/web/src/pages/imports/ImportCenter.js';
 
@@ -10,6 +10,7 @@ const requireWeb = createRequire(new URL('../../apps/web/package.json', import.m
 const CONFLICT = '还有未处理的冲突行。先处理冲突行，再确认导入。';
 
 const parsed: ImportContinuationInput = {
+  importBatchId: 'batch-42',
   template: 'po-master-v1',
   status: 'parsed',
   pendingAliases: 26,
@@ -19,16 +20,75 @@ const parsed: ImportContinuationInput = {
 };
 
 it('同候选键被占用时，提交失败提示重新比对', () => {
-  const message = commitFailureText(new ApiError('STATE_CONFLICT', { state: 'candidate_key' }));
+  const message = commitFailure(new ApiError('STATE_CONFLICT', { state: 'candidate_key' }))?.message;
   expect(message).toBe('候选键已被另一批提交占用。请重新比对后再提交。');
-  expect(commitFailureText(new ApiError('STATE_CONFLICT', { state: 'revision' }))).not.toContain('重新比对');
+  expect(commitFailure(new ApiError('STATE_CONFLICT', { state: 'revision' }))?.message).not.toContain('重新比对');
   const html = markup(ImportCommitPanel, { summary: parsed, request: { kind: 'failed', message: message ?? '' }, onCommit: () => undefined });
   expect(html).toContain('请重新比对后再提交');
 });
 
 it('成品预览过期时提示重新上传并核对', () => {
-  expect(commitFailureText(new ApiError('STATE_CONFLICT', { state: 'po_master_preview' })))
+  expect(commitFailure(new ApiError('STATE_CONFLICT', { state: 'po_master_preview' }))?.message)
     .toBe('成品来源已被另一批更新。请重新上传文件并核对后再提交。');
+});
+
+it('文件原件校验失败时提示补传同一份文件，并允许重试确认', () => {
+  const failure = commitFailure(new ApiError('VALIDATION_FAILED', { reason: 'import_workbook_unverified' }));
+  expect(failure).toMatchObject({ kind: 'failed', message: expect.stringContaining('重新上传同一份原文件') });
+  if (failure === undefined) throw new Error('缺少原件补传提示');
+  const html = markup(ImportCommitPanel, { summary: parsed, request: failure, onCommit: () => undefined });
+  expect(html).toContain(failure.message);
+  expect(html).toContain('role="alert"');
+  expect(html).not.toContain('disabled=""');
+});
+
+it('旧预览缺少原件校验记录时要求重新预览', () => {
+  const failure = commitFailure(new ApiError('VALIDATION_FAILED', { reason: 'import_workbook_preview_unverified' }));
+  expect(failure).toEqual({ kind: 'expired', message: '这份旧预览缺少原件校验记录。请重新上传并核对预览。' });
+  if (failure === undefined) throw new Error('缺少旧预览提示');
+  const html = markup(ImportCommitPanel, { summary: parsed, request: failure, onCommit: () => undefined });
+  expect(html).toContain('请重新上传并核对预览');
+  expect(html).toContain('disabled=""');
+});
+
+it('厂报预览失效后说明原因并停用确认', () => {
+  const failure = commitFailure(new ApiError('STATE_CONFLICT', { state: 'factory_snapshot_preview_changed' }));
+  expect(failure).toEqual({ kind: 'expired', message: '这家工厂的生效周报已更新。请重新上传文件并核对差异。' });
+  if (failure === undefined) throw new Error('缺少过期预览提示');
+  const html = markup(ImportCommitPanel, {
+    summary: { ...parsed, template: 'factory-progress-v1' },
+    request: failure,
+    onCommit: () => undefined,
+  });
+  expect(html).toContain(failure.message);
+  expect(html).toContain('aria-live="polite"');
+  expect(html).toContain('aria-describedby=');
+  expect(html).toContain('disabled=""');
+  expect(html).not.toContain('可以确认导入');
+  expect(commitFailure(new ApiError('STATE_CONFLICT', { state: 'factory_snapshot_preview_required' }))?.message)
+    .toBe('这份旧预览缺少核对依据。请重新上传工厂周报。');
+});
+
+it('待提交的部分范围工厂周报显示原因并禁用确认，采购与已提交历史沿用原路径', () => {
+  const props = { request: idle(), onCommit: () => undefined };
+  const partialFactory = { ...parsed, template: 'factory-progress-v1', coverage: 'partial' } as const;
+  const html = markup(ImportCommitPanel, { ...props, summary: partialFactory });
+  const explanation = '这份工厂周报只涵盖部分范围，无法提交。请上传完整周报。';
+  expect(html).toContain(explanation);
+  expect(html).toContain('确认导入');
+  expect(html).toContain('disabled=""');
+  expect(html).not.toContain('可以确认导入');
+  expect(commitFailure(new ApiError('STATE_CONFLICT', { state: 'factory_partial_publication_unsupported' }))?.message)
+    .toBe(explanation);
+
+  const purchase = markup(ImportCommitPanel, { ...props, summary: { ...parsed, coverage: 'partial' } });
+  expect(purchase).toContain('可以确认导入');
+  expect(purchase).not.toContain('disabled=""');
+  const committed = markup(ImportCommitPanel, {
+    ...props, summary: { ...partialFactory, status: 'committed', canReviewAliases: true },
+  });
+  expect(committed).toContain('查看本批工厂待处理');
+  expect(committed).not.toContain(explanation);
 });
 
 it('已提交的汇总直接画出下一步，请求仍是空闲', () => {
@@ -38,20 +98,20 @@ it('已提交的汇总直接画出下一步，请求仍是空闲', () => {
     onCommit: () => undefined,
   });
   expect(html).toContain('26 个新主体待审核');
-  expect(html).not.toContain('href="/master"');
+  expect(html).not.toContain('href="/master');
   expect(html).not.toContain('href="/lines');
   expect(html).not.toContain('按总表首批生成待确认批次');
   expect(html).not.toContain('可以确认导入');
   expect(html).not.toContain('确认导入');
 });
 
-it('审核人仍可打开主数据审核队列', () => {
+it('审核人可打开本批待审别名', () => {
   const html = markup(ImportCommitPanel, {
     summary: { ...parsed, status: 'committed', canReviewAliases: true },
     request: idle(),
     onCommit: () => undefined,
   });
-  expect(html).toMatch(/href="\/master"[^>]*>去审核 26 个新主体/u);
+  expect(html).toMatch(/href="\/master\?importBatchId=batch-42"[^>]*>查看本批可追溯的待审别名/u);
   expect(html).not.toContain('href="/lines');
 });
 

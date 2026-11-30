@@ -9,6 +9,7 @@ export type CommitContext = {
   readonly at: string;
   readonly actor: Actor;
   readonly previousFactorySnapshotId?: string;
+  readonly isFactoryHistoryOnly?: true;
 };
 
 export type CommitExecutor = {

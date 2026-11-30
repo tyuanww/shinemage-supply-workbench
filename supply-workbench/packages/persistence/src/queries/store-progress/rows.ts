@@ -2,7 +2,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import { reportedProcurementGap, type StoreProgressLine, type StoreProgressMaterial } from '@sw/application';
 import type { ProcurementFact } from '../../../../application/src/ports/procurement-preview.js';
 import type { AppDatabase } from '../../client.js';
-import { isOriginalImportBatch } from '../imports/applied-source.js';
+import { isNotProcurementReplay } from '../imports/applied-source.js';
 import { STORE_EVIDENCE } from './scope.js';
 
 type Store = StoreProgressLine['store'];
@@ -41,7 +41,7 @@ function finishedRows(db: AppDatabase, ids: SQL) {
         from import_rows r
         join import_batches b on b.id = r.import_batch_id and b.status = 'committed' and b.template = 'po-master-v1'
         where r.target_id in (${ids}) and r.action not in ('skip', 'conflict')
-          and ${isOriginalImportBatch({ id: sql`b.id`, fileId: sql`b.file_id`, template: sql`b.template` })}
+          and ${isNotProcurementReplay({ template: sql`b.template`, fileMeta: sql`b.file_meta` })}
       )
       select ol.id as "finishedId", coalesce(fs.store, 'unassigned') as store,
         r.import_batch_id as "importBatchId", r.sheet_name as "sheetName", r.row_no as "rowNo", r.oa_raw as "oaRaw"

@@ -14,6 +14,11 @@ export const makeSaveImportDecisions =
     const at = deps.clock.now();
     await deps.uow.run(async (tx) => {
       const before = await tx.imports.get(input.importBatchId);
+      if (before.template === 'owner-map-v1') {
+        authorize(actor, 'lines.write');
+        throw new ValidationFailedError('请修正负责人映射表后重新上传');
+      }
+      if (before.template === 'bom-v1') throw new ValidationFailedError('请修正 BOM 完整清单后重新上传');
       if (before.template === 'batch-confirmed-arrival-v1') throw new ValidationFailedError('请修正确认日表后重新上传');
       if (!canTransitionImport(before.status, 'decide')) throw new StateConflictError(before.status);
       const decisions = mergeDecisions({ before: before.decisions, patch: input.decisions });

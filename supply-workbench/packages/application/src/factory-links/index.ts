@@ -5,7 +5,7 @@ export { makeGetLineFactoryLink } from './use-cases/get-line-factory-link.js';
 export { makeListUnmatchedFactoryRows } from './use-cases/list-unmatched-factory-rows.js';
 export { makeGetFactoryLinkCounts } from './use-cases/get-factory-link-counts.js';
 export { makeBackfillSupplierParties } from './use-cases/backfill-supplier-parties.js';
-export { planFactoryLinks, matchFactoryRow } from './matching.js';
+export { planFactoryLinks, matchFactoryRow, factoryMatchCandidates } from './matching.js';
 export { planScheduleCell, SCHEDULE_LINK_REVIEW } from './schedule-plan.js';
 export { scheduleBalance, scheduledDayQty } from './schedule-balance.js';
 export { lineFactoryLinksOf, linkOf } from '../shared/factory-link.js';

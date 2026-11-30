@@ -26,6 +26,11 @@ const shared = {
   WEEKLY_REPORT_CRON: z.string().optional(),
   DEVELOPMENT_SCHEDULE_DIR: z.string().optional(),
   SERVE_WEB_DIR: z.string().optional(),
+  WORKBENCH_ACCEPTANCE_LABEL: z.enum(['enabled', 'disabled']).default('disabled'),
+  WORKBENCH_ACCEPTANCE_SESSION_SCOPE: z.string().regex(/^[a-z0-9-]{1,24}$/u, '测试会话范围只能包含小写字母、数字和连字符').optional(),
+  WORKBENCH_ACCEPTANCE_FEISHU_REPORT_APP_ID: z.string().optional(),
+  WORKBENCH_ACCEPTANCE_FEISHU_REPORT_APP_SECRET: z.string().optional(),
+  WORKBENCH_ACCEPTANCE_FEISHU_REPORT_FOLDER_TOKEN: z.string().optional(),
 };
 
 const base = z.object(shared);
@@ -58,9 +63,10 @@ const EnvSchema = z.discriminatedUnion('AUTH_MODE', [
 
 export type AppConfig = z.output<typeof EnvSchema>;
 
-export type AuthConfig =
+export type AuthConfig = (
   | { readonly mode: 'dev'; readonly accessCode: string; readonly secret: string }
-  | { readonly mode: 'feishu'; readonly appId: string; readonly appSecret: string; readonly redirectUri: string; readonly secret: string };
+  | { readonly mode: 'feishu'; readonly appId: string; readonly appSecret: string; readonly redirectUri: string; readonly secret: string }
+) & { readonly acceptanceSessionScope?: string };
 
 export type FeishuApp = {
   readonly appId: string;
@@ -68,16 +74,32 @@ export type FeishuApp = {
   readonly folderToken: string;
 };
 
-type FeishuReportConfig = {
-  readonly FEISHU_APP_ID?: string | undefined;
-  readonly FEISHU_APP_SECRET?: string | undefined;
-  readonly FEISHU_REPORT_FOLDER_TOKEN?: string | undefined;
-};
+type FeishuReportConfig = Partial<Pick<AppConfig,
+  | 'FEISHU_APP_ID' | 'FEISHU_APP_SECRET' | 'FEISHU_REPORT_FOLDER_TOKEN'
+  | 'WORKBENCH_ACCEPTANCE_LABEL'
+  | 'WORKBENCH_ACCEPTANCE_FEISHU_REPORT_APP_ID'
+  | 'WORKBENCH_ACCEPTANCE_FEISHU_REPORT_APP_SECRET'
+  | 'WORKBENCH_ACCEPTANCE_FEISHU_REPORT_FOLDER_TOKEN'
+>>;
 
 export function feishuApp(config: FeishuReportConfig): FeishuApp | undefined {
-  const appId = nonEmpty(config.FEISHU_APP_ID);
-  const appSecret = nonEmpty(config.FEISHU_APP_SECRET);
-  const folderToken = nonEmpty(config.FEISHU_REPORT_FOLDER_TOKEN);
+  const acceptance = {
+    appId: nonEmpty(config.WORKBENCH_ACCEPTANCE_FEISHU_REPORT_APP_ID?.trim()),
+    appSecret: nonEmpty(config.WORKBENCH_ACCEPTANCE_FEISHU_REPORT_APP_SECRET?.trim()),
+    folderToken: nonEmpty(config.WORKBENCH_ACCEPTANCE_FEISHU_REPORT_FOLDER_TOKEN?.trim()),
+  };
+  if (config.WORKBENCH_ACCEPTANCE_LABEL === 'enabled') {
+    if (nonEmpty(config.FEISHU_REPORT_FOLDER_TOKEN) !== undefined) return undefined;
+    return configuredFeishuApp(acceptance);
+  }
+  if (Object.values(acceptance).some((value) => value !== undefined)) return undefined;
+  return configuredFeishuApp({ appId: config.FEISHU_APP_ID, appSecret: config.FEISHU_APP_SECRET, folderToken: config.FEISHU_REPORT_FOLDER_TOKEN });
+}
+
+function configuredFeishuApp(config: { readonly [K in keyof FeishuApp]: FeishuApp[K] | undefined }): FeishuApp | undefined {
+  const appId = nonEmpty(config.appId);
+  const appSecret = nonEmpty(config.appSecret);
+  const folderToken = nonEmpty(config.folderToken);
   if (appId === undefined || appSecret === undefined || folderToken === undefined) return undefined;
   return { appId, appSecret, folderToken };
 }
@@ -89,8 +111,13 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 }
 
 export function authConfig(config: AppConfig): AuthConfig {
-  if (config.AUTH_MODE === 'dev') return { mode: 'dev', accessCode: config.DEV_ACCESS_CODE, secret: config.SESSION_SECRET };
-  return { mode: 'feishu', appId: config.FEISHU_APP_ID, appSecret: config.FEISHU_APP_SECRET, redirectUri: config.FEISHU_REDIRECT_URI, secret: config.SESSION_SECRET };
+  const session = {
+    secret: config.SESSION_SECRET,
+    ...(config.WORKBENCH_ACCEPTANCE_LABEL === 'enabled'
+      ? { acceptanceSessionScope: config.WORKBENCH_ACCEPTANCE_SESSION_SCOPE ?? String(config.PORT) } : {}),
+  };
+  if (config.AUTH_MODE === 'dev') return { mode: 'dev', accessCode: config.DEV_ACCESS_CODE, ...session };
+  return { mode: 'feishu', appId: config.FEISHU_APP_ID, appSecret: config.FEISHU_APP_SECRET, redirectUri: config.FEISHU_REDIRECT_URI, ...session };
 }
 
 export function isValidTimeZone(timeZone: string): boolean {

@@ -1,15 +1,17 @@
 import { ProcurementCutoff } from '../../shared/ui/procurement-cutoff.js';
 import { Alert, Button, Empty, Flex, Input, Result, Skeleton, Space, Table, Tag, Typography } from 'antd';
 import { useEffect, useState, type ReactNode } from 'react';
-import { useParams, useSearchParams } from 'react-router';
+import { useLocation, useParams, useSearchParams } from 'react-router';
 import { MultiNameViewSchema, PartyAliasViewSchema, PartyDetailSchema, listResponseSchema, type ListResponse, type MultiNameView, type PartyAliasView, type PartyDetail } from '@sw/contracts';
-import { apiErrorMessage, apiGet, apiSend } from '../../shared/api/client.js';
+import { apiErrorMessage, apiGet, apiGetWithSignal, apiSend } from '../../shared/api/client.js';
 import { multiNameChoice, roleChoice } from '../../features/master-data/index.js';
 import { useRefreshReviewQueue } from '../../features/shell/index.js';
+import { writeUrlState } from '../../shared/hooks/url-state.js';
 import { surfaceStyle, WorkbenchPage } from '../../shared/ui/page.js';
 import { SectionGroup, SectionRow } from '../../shared/ui/section.js';
 import { fontSize, space } from '../../theme/tokens.js';
 import { AliasReviewDrawer, type AliasRoles } from './AliasReviewDrawer.js';
+import { BatchReviewLinks } from './batch-review-links.js';
 import { FactoryLinkTab, factoryLinkScopeOf } from './FactoryLinkTab.js';
 import { MASTER_TABS, masterTabOf, type MasterTabKey } from './master-tabs.js';
 import { OwnerMapTab } from './OwnerMapTab.js';
@@ -26,14 +28,17 @@ export function MasterPage() {
   const [params] = useSearchParams();
   const tab = masterTabOf(params.get('tab'));
   const scope = factoryLinkScopeOf(params.get('scope'));
+  const batchId = tab === 'aliases' || (tab === 'factory-link' && scope === 'actionable') ? params.get('importBatchId') : null;
+  const page = batchId !== null && tab === 'aliases' ? reviewPageOf(params.get('aliasPage')) : 1;
   const contents: Record<MasterTabKey, ReactNode> = {
-    aliases: <AliasReviewQueue refresh={refresh} />,
+    aliases: <AliasReviewQueue key={JSON.stringify([batchId, page])} batchId={batchId} page={page} refresh={refresh} />,
     multi: <MultiNameReview refresh={refresh} />,
     'owner-map': <OwnerMapTab />,
-    'factory-link': <FactoryLinkTab scope={scope} refreshReviewQueue={refresh} />,
+    'factory-link': <FactoryLinkTab scope={scope} batchId={batchId} refreshReviewQueue={refresh} />,
   };
   return (
     <WorkbenchPage title={tab === 'factory-link' ? factoryTitles[scope] : MASTER_TABS.find((item) => item.key === tab)?.label ?? '别名审核'}>
+      {batchId === null ? null : <BatchReviewLinks batchId={batchId} />}
       {contents[tab]}
     </WorkbenchPage>
   );
@@ -41,30 +46,64 @@ export function MasterPage() {
 
 const factoryTitles = { actionable: '工厂待处理', active: '当前关联诊断', historical: '历史关联诊断' };
 
-function AliasReviewQueue({ refresh }: { readonly refresh: () => Promise<void> }) {
+function reviewPageOf(value: string | null): number {
+  const page = Number(value);
+  return Number.isSafeInteger(page) && page > 0 ? page : 1;
+}
+
+function AliasReviewQueue({ batchId, page, refresh }: { readonly batchId: string | null; readonly page: number; readonly refresh: () => Promise<void> }) {
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
   const [state, setState] = useState<LoadState<ListResponse<PartyAliasView>>>({ kind: 'loading' });
-  const load = () => { setState({ kind: 'loading' }); void loadAliases(setState); };
-  useEffect(load, []);
+  const [revision, setRevision] = useState(0);
+  const reload = () => { setState({ kind: 'loading' }); setRevision((current) => current + 1); };
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadAliases({ batchId, page, signal: controller.signal, setState });
+    return () => controller.abort();
+  }, [batchId, page, revision]);
   const aliases = state.kind === 'ready' ? state.value.items : [];
   const openedAliasId = readPartyAliasDrawer(params.toString());
   const openedAlias = openedAliasId === null ? undefined : aliases.find((alias) => alias.id === openedAliasId);
+  const update = (next: URLSearchParams) => setParams(next, { state: location.state });
+  const setDrawer = (aliasId: string, isOpen: boolean) => update(writePartyAliasDrawer({ search: params.toString(), aliasId, isOpen }));
+  const changePage = (next: number) => update(new URLSearchParams(writeUrlState(params.toString(), { aliasPage: next <= 1 ? null : String(next) })));
+  const finish = (aliasId: string) => {
+    const next = writePartyAliasDrawer({ search: params.toString(), aliasId, isOpen: false });
+    next.delete('aliasPage');
+    update(next);
+    if (page === 1) reload();
+  };
   return (
     <>
-      <AliasReviewList state={state} onRetry={load} onOpen={(aliasId) => setParams(writePartyAliasDrawer({ search: params.toString(), aliasId, isOpen: true }))} />
-      {openedAlias === undefined ? null : <ActiveAliasDrawer key={openedAlias.id} alias={openedAlias} open refresh={refresh} onDone={() => { setParams(writePartyAliasDrawer({ search: params.toString(), aliasId: openedAlias.id, isOpen: false })); setState({ kind: 'loading' }); void loadAliases(setState); }} onClose={() => setParams(writePartyAliasDrawer({ search: params.toString(), aliasId: openedAlias.id, isOpen: false }))} />}
+      <AliasReviewList state={state} scoped={batchId !== null} onRetry={reload} onPage={changePage} onOpen={(aliasId) => setDrawer(aliasId, true)} />
+      {openedAlias === undefined ? null : <ActiveAliasDrawer key={openedAlias.id} alias={openedAlias} open refresh={refresh}
+        onDone={() => finish(openedAlias.id)} onClose={() => setDrawer(openedAlias.id, false)} />}
     </>
   );
 }
 
-function AliasReviewList(props: { readonly state: LoadState<ListResponse<PartyAliasView>>; readonly onRetry: () => void; readonly onOpen: (aliasId: string) => void }) {
+function AliasReviewList(props: {
+  readonly state: LoadState<ListResponse<PartyAliasView>>;
+  readonly scoped: boolean;
+  readonly onRetry: () => void;
+  readonly onPage: (page: number) => void;
+  readonly onOpen: (aliasId: string) => void;
+}) {
   if (props.state.kind === 'loading') return <Skeleton active paragraph={{ rows: 3 }} />;
   if (props.state.kind === 'error') return <Result status="error" title="待审核别名没有读出来。" subTitle={props.state.message} extra={<Button type="primary" onClick={props.onRetry}>重试</Button>} />;
   const { items, page } = props.state.value;
   return (
-    <SectionGroup title="待审核别名" action={<ProcurementCutoff />} meta={reviewCount(props.state.value)}>
-      {page.total === 0 ? <Empty description="没有待审核的别名。下一步：去导入总表。"><Button href="/imports">去导入</Button></Empty> : <Table<PartyAliasView>
-        style={surfaceStyle()} size="small" rowKey="id" pagination={false} dataSource={items}
+    <SectionGroup title={props.scoped ? '本批可追溯的待审别名' : '待审核别名'} action={<ProcurementCutoff />} meta={reviewCount(props.state.value)}>
+      {page.total === 0 ? <Empty description={props.scoped ? '本批没有可追溯的待审别名。' : '没有待审核的别名。下一步：去导入总表。'}>
+        {props.scoped ? null : <Button href="/imports">去导入</Button>}
+      </Empty> : items.length === 0 ? <Empty description="这一页没有待审核别名。">
+        <Button onClick={() => props.onPage(1)}>返回第一页</Button>
+      </Empty> : <Table<PartyAliasView>
+        style={surfaceStyle()} size="small" rowKey="id" dataSource={items}
+        pagination={props.scoped && page.total > page.pageSize
+          ? { current: page.page, pageSize: page.pageSize, total: page.total, showSizeChanger: false, onChange: props.onPage }
+          : false}
         columns={[
           { title: '来源原名', dataIndex: 'rawName', key: 'name', rowScope: 'row', render: (name: string) => <Typography.Text strong style={{ overflowWrap: 'anywhere' }}>{name}</Typography.Text> },
           { title: '次数', dataIndex: 'seenCount', key: 'count', align: 'right', width: 60 },
@@ -114,12 +153,22 @@ function ActiveAliasDrawer(props: {
   );
 }
 
-async function loadAliases(setState: (state: LoadState<ListResponse<PartyAliasView>>) => void) {
+async function loadAliases({ batchId, page, signal, setState }: {
+  readonly batchId: string | null;
+  readonly page: number;
+  readonly signal: AbortSignal;
+  readonly setState: (state: LoadState<ListResponse<PartyAliasView>>) => void;
+}) {
+  const query = new URLSearchParams({ status: 'pending', pageSize: '200' });
+  if (batchId !== null) {
+    query.set('importBatchId', batchId);
+    query.set('page', String(page));
+  }
   try {
-    const listed = await apiGet('/api/v1/master/aliases?status=pending&pageSize=200', listResponseSchema(PartyAliasViewSchema));
-    setState({ kind: 'ready', value: listed });
+    const listed = await apiGetWithSignal({ path: `/api/v1/master/aliases?${query}`, schema: listResponseSchema(PartyAliasViewSchema), signal });
+    if (!signal.aborted) setState({ kind: 'ready', value: listed });
   } catch {
-    setState({ kind: 'error', message: '待审核别名没有读出来。' });
+    if (!signal.aborted) setState({ kind: 'error', message: '待审核别名没有读出来。' });
   }
 }
 

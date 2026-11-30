@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { AuthModeSchema, CreateUserRequestSchema, LocalDateSchema, MeResponseSchema, SessionMetaSchema, UpdateSettingsRequestSchema, UpdateUserRequestSchema } from '@sw/contracts';
+import { AuthModeSchema, CreateUserRequestSchema, DataSourcesResponseSchema, LocalDateSchema, MeResponseSchema, SessionMetaSchema, UpdateSettingsRequestSchema, UpdateUserRequestSchema } from '@sw/contracts';
 import { z } from 'zod';
 import type { PlatformApi } from '../platform-api.js';
 import { requireActor } from '../app.js';
@@ -34,6 +34,10 @@ export function registerPlatformRoutes(input: { readonly app: FastifyInstance; r
   app.get('/api/v1/meta/session', async (req) => wire(SessionMetaSchema, readSessionMeta(req, input.businessTimeZone)));
   app.get('/api/v1/meta/auth', async (req) => wire(AuthModeSchema, authMeta(req, input.devLogin)));
   app.get('/api/v1/meta/freshness', async (req) => freshness(api, req));
+  app.get('/api/v1/settings/data-sources', async (req) => {
+    parse(EmptyQuery, req.query);
+    return wire(DataSourcesResponseSchema, await api.listDataSources({}, requireActor(req)));
+  });
   app.get('/api/v1/settings', async (req) => settings(api, req));
   app.put('/api/v1/settings', async (req) => saveSettings({ api, actor: requireActor(req), body: req.body }));
   app.get('/api/v1/users', async (req) => readUsers(api, req));

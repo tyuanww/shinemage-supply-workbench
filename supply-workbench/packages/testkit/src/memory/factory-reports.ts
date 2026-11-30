@@ -1,4 +1,4 @@
-import { normalizeFactoryReportCode, type FactoryReportRow, type OrderLineId } from '@sw/domain';
+import { normalizeFactoryReportCode, type FactoryReportRow } from '@sw/domain';
 import type { FactoryReportRepository } from '../../../application/src/ports/factory-report-repository.js';
 import { compareFactoryReportWrites } from '../../../application/src/shared/factory-report-order.js';
 import type { MemoryBox } from './box.js';
@@ -16,12 +16,7 @@ export function factoryReportRepository(box: MemoryBox) {
     lockReportSources: async () => {},
     effectiveReportOwners: async () => [],
     lockSnapshotOrders: async () => {},
-    async linkUnassignedTransit(rowId: string, lineId: OrderLineId) {
-      const row = await repo.find(rowId);
-      if (row?.kind !== 'in_transit' || row.linkedOrderLineId !== null) return false;
-      await repo.save({ ...row, linkedOrderLineId: lineId, linkStatus: 'manual', linkReason: null });
-      return true;
-    },
+    linkForReview: (input: Parameters<FactoryReportRepository['linkForReview']>[0]) => linkForReview(box, input),
     async listByCodeNorm(codeNorm: string) {
       const requested = normalizeFactoryReportCode(codeNorm);
       if (requested === '') return [];
@@ -37,6 +32,15 @@ export function factoryReportRepository(box: MemoryBox) {
       return [...matching.values()].sort(compareFactoryReportWrites);
     },
   };
+}
+
+async function linkForReview(box: MemoryBox, { row, orderLineId, reviewScope }: Parameters<FactoryReportRepository['linkForReview']>[0]): ReturnType<FactoryReportRepository['linkForReview']> {
+  const batch = box.current.imports.get(row.importBatchId);
+  if (reviewScope === 'pending' && (batch?.status !== 'committed' || batch.supersededAt != null)) return 'batch_replaced';
+  if (box.current.factoryReports.get(row.id) !== row || row.kind === 'customer_supplied') return 'row_changed';
+  if (reviewScope === 'pending' && row.linkStatus !== 'unlinked' && row.linkStatus !== 'ambiguous') return 'row_changed';
+  box.current.factoryReports.set(row.id, { ...row, linkedOrderLineId: orderLineId, linkStatus: 'manual', linkReason: null });
+  return 'linked';
 }
 
 function canRelink(row: FactoryReportRow | undefined, candidate: Pick<FactoryReportRow, 'kind' | 'factoryPartyId'>): row is FactoryReportRow {

@@ -16,7 +16,7 @@ export const makeCreateLineFromInTransit =
     await deps.uow.run(async (tx) => {
       const row = await tx.factoryReports.get(input.rowId);
       const facts = inTransitOf(row);
-      if (row.linkedOrderLineId !== null) throw new StateConflictError(row.linkStatus);
+      if (row.linkedOrderLineId !== null) throw new StateConflictError('factory_review_row_changed');
       const owner = input.buyerUserId === undefined ? null : await requireOwnerAccount(tx.users, input.buyerUserId);
       const warehouseId = await ownWarehouse(tx);
       const purchaseOrderId = await purchaseOrderIdOf(tx, {
@@ -35,9 +35,8 @@ export const makeCreateLineFromInTransit =
       });
       await tx.orderLines.save(line);
       if (owner !== null) await recordManualOwner({ tx, at, line, owner, nextId: () => deps.ids.next() });
-      if (!await tx.factoryReports.linkUnassignedTransit(row.id, lineId)) {
-        throw new StateConflictError('在途行已关联订单');
-      }
+      const result = await tx.factoryReports.linkForReview({ row, orderLineId: lineId, at, reviewScope: 'pending' });
+      if (result !== 'linked') throw new StateConflictError(`factory_review_${result}`);
       await tx.audit.record(auditOf({ action: 'line.create', subject: line, ctx: { actor, at, entity: '订单行' } }));
     });
     return { lineId };

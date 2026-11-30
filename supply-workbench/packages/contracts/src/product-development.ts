@@ -55,7 +55,10 @@ const followUpInput = strictObject({
 }) satisfies z.ZodType<DevelopmentFollowUpInput>;
 const followUp = followUpInput.extend({ updatedBy: EntityIdSchema, updatedAt: z.iso.datetime() }) satisfies z.ZodType<DevelopmentFollowUp>;
 const projectProgressUpdate = projectProgressFacts.extend({ followUp: optional(followUpInput) });
-export const DevelopmentProjectProgressSchema = projectProgressDraft.extend({ followUp: optional(followUp) }) satisfies z.ZodType<DevelopmentProgress>;
+export const DevelopmentProjectProgressSchema = projectProgressFacts.extend({
+  source: optional(progressSource.safeExtend({ fileId: optional(z.string().regex(/^[a-f0-9]{64}$/u)) })),
+  followUp: optional(followUp),
+}) satisfies z.ZodType<DevelopmentProgress>;
 const assignmentFields = {
   ownerUserId: nullable(EntityIdSchema),
   buyerUserId: nullable(EntityIdSchema),

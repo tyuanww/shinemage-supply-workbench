@@ -1,11 +1,14 @@
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { isOwnerAccount } from '@sw/application';
 import type { OwnerAssignment, OwnerAssignmentSource, OwnerAssignmentStatus } from '@sw/domain';
-import type { OwnerAssignmentRepository, OwnerRef } from '../../../application/src/ports/owner-assignment-repository.js';
+import type { OwnerAssignmentRepository, OwnerMappingLine, OwnerRef } from '../../../application/src/ports/owner-assignment-repository.js';
 import type { AppDatabase } from '../client.js';
 import { entityId, entityIdOrNull, orderLineId } from '../mappers/id.js';
 import { instant, instantOrNull } from '../mappers/time.js';
-import { ownerAssignments } from '../schema/orders.js';
+import { orderLines, ownerAssignments, purchaseOrders } from '../schema/orders.js';
 import { users } from '../schema/platform.js';
+import { userOfRow } from './users.js';
+import { orderLineOfRow } from './order-lines.js';
 
 const STATUSES: readonly OwnerAssignmentStatus[] = ['assigned', 'pending'];
 const SOURCES: readonly OwnerAssignmentSource[] = ['po_master', 'mapping_import', 'manual'];
@@ -14,7 +17,8 @@ export function ownerAssignmentRepository(db: AppDatabase): OwnerAssignmentRepos
   return {
     findCurrent: (subjectId) => findCurrent(db, subjectId),
     listPending: async () => (await db.select().from(ownerAssignments).where(and(eq(ownerAssignments.status, 'pending'), isNull(ownerAssignments.supersededAt))).orderBy(asc(ownerAssignments.createdAt))).map(toAssignment),
-    findUsersByName: (name) => findUsersByName(db, name),
+    findOwnerAccountsByName: (name) => findOwnerAccountsByName(db, name),
+    listMappingLines: (poNumbers) => listMappingLines(db, poNumbers),
     save: (entity) => save(db, entity),
   };
 }
@@ -26,11 +30,22 @@ async function findCurrent(db: AppDatabase, subjectId: string): Promise<OwnerAss
   return row === undefined ? undefined : toAssignment(row);
 }
 
-async function findUsersByName(db: AppDatabase, name: string): Promise<readonly OwnerRef[]> {
+async function findOwnerAccountsByName(db: AppDatabase, name: string): Promise<readonly OwnerRef[]> {
   const trimmed = name.trim();
   if (trimmed === '') return [];
   const rows = await db.select().from(users).where(and(eq(users.active, true), eq(users.name, trimmed)));
-  return rows.map((row) => ({ id: entityId(row.id), name: row.name }));
+  return rows.map(userOfRow).filter(isOwnerAccount).map(({ id, name }) => ({ id, name }));
+}
+
+async function listMappingLines(db: AppDatabase, poNumbers: readonly string[]): Promise<readonly OwnerMappingLine[]> {
+  if (poNumbers.length === 0) return [];
+  const rows = await db.select({ po: purchaseOrders.poNorm, line: orderLines, assignment: ownerAssignments })
+    .from(purchaseOrders).innerJoin(orderLines, eq(orderLines.purchaseOrderId, purchaseOrders.id))
+    .leftJoin(ownerAssignments, and(eq(ownerAssignments.subjectType, 'order_line'), eq(ownerAssignments.subjectId, orderLines.id), isNull(ownerAssignments.supersededAt)))
+    .where(sql`${purchaseOrders.poNorm} = any(${sql.param([...poNumbers])}::text[])`);
+  return rows.flatMap(({ po, line, assignment }) => po === null ? [] : [
+    { po, line: orderLineOfRow(line), assignment: assignment === null ? undefined : toAssignment(assignment) },
+  ]);
 }
 
 async function save(db: AppDatabase, entity: OwnerAssignment): Promise<void> {

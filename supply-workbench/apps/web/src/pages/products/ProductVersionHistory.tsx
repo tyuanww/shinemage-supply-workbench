@@ -33,6 +33,7 @@ type VersionHistory = ReturnType<typeof useProductVersions>;
 
 type VersionHistoryProps = {
   readonly path: string;
+  readonly archiveRevision?: number;
   readonly stock: StockSummary;
   readonly onShowStock: () => void;
   readonly onRestored: () => void;
@@ -45,8 +46,8 @@ export function ProductVersionHistory(props: VersionHistoryProps) {
   return <ScopedVersionHistory key={scope} {...props} />;
 }
 
-function ScopedVersionHistory({ path, stock, onShowStock, onRestored }: VersionHistoryProps) {
-  const history = useProductVersions(path);
+function ScopedVersionHistory({ path, archiveRevision = 0, stock, onShowStock, onRestored }: VersionHistoryProps) {
+  const history = useProductVersions({ path, archiveRevision });
   const details = useProductVersionDetails(path);
   const current = history.state.kind === 'ready' ? history.state.value.items[0]?.version : undefined;
   const actions = useVersionHistoryActions(() => { history.reload(); onRestored(); });

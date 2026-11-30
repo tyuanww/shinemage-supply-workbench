@@ -1,7 +1,7 @@
 import { PRODUCT_VERSION_SOURCES, type ProductVersionDetail, type ProductVersionList, type ProductVersionSnapshot, type ProductVersionSummary } from '@sw/domain';
 import { z } from 'zod';
 import { ImageSlotSchema } from './enums.js';
-import { strictObject } from './shape.js';
+import { optional, strictObject } from './shape.js';
 
 export const ProductVersionNumberSchema = z.int().min(1).max(2_147_483_647);
 export const ProductVersionSourceSchema = z.enum(PRODUCT_VERSION_SOURCES);
@@ -33,6 +33,7 @@ export const ProductVersionListSchema = strictObject({
 
 export const ProductVersionDetailSchema = ProductVersionSummarySchema.extend({
   snapshot: ProductVersionSnapshotSchema,
+  workbookReceipt: optional(strictObject({ id: z.string().min(1), anchorProductId: z.string().min(1).nullable() })),
 }) satisfies z.ZodType<ProductVersionDetail>;
 
 export const RestoreProductVersionRequestSchema = strictObject({ expectedVersion: ProductVersionNumberSchema });

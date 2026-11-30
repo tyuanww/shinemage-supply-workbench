@@ -5,8 +5,9 @@ import type { IdGenerator } from '../../ports/id-generator.js';
 import type { UnitOfWorkStores } from '../../ports/unit-of-work.js';
 import { auditOf } from '../../shared/audit.js';
 import { authorize } from '../../shared/authorize.js';
-import { NotFoundError, ValidationFailedError } from '../../shared/errors.js';
+import { NotFoundError, StateConflictError, ValidationFailedError } from '../../shared/errors.js';
 import { refreshLineProjection } from '../../shared/line-projection.js';
+import { requireText } from './require-text.js';
 
 const TABLE_KIND = {
   'in-transit': 'in_transit',
@@ -21,15 +22,22 @@ export const makeLinkFactoryRow =
   (deps: LinkFactoryRowDeps): LinkFactoryRow =>
   async (input, actor) => {
     authorize(actor, 'master.review');
+    const { reviewScope } = input;
+    const reason = reviewScope === 'pending' || input.reason !== undefined
+      ? requireText(input.reason ?? '', '请输入挂接原因') : undefined;
     const at = deps.clock.now();
     await deps.uow.run(async (tx) => {
       const row = await rowInTable(tx, input);
       const line = await tx.orderLines.get(input.orderLineId);
+      const result = await tx.factoryReports.linkForReview({
+        row, orderLineId: line.id, at, ...(reviewScope === undefined ? {} : { reviewScope }),
+      });
+      if (result !== 'linked') throw new StateConflictError(`factory_review_${result}`);
       const after = { ...row, linkedOrderLineId: line.id, linkStatus: 'manual' as const, linkReason: null };
-      await tx.factoryReports.save(after);
       if (input.approveCodeLink === true) await approvePair(tx, { ids: deps.ids, row, line, actorId: actor.id, at });
       await refreshLineProjection(tx, [line.id]);
-      await tx.audit.record(auditOf({ action: 'factory-row.link', subject: after, ctx: { actor, at, before: row, after, entity: '上报行' } }));
+      const reviewed = reason === undefined ? after : { ...after, reason };
+      await tx.audit.record(auditOf({ action: 'factory-row.link', subject: after, ctx: { actor, at, before: row, after: reviewed, entity: '上报行' } }));
     });
     return { rowId: input.rowId, kind: TABLE_KIND[input.table] };
   };

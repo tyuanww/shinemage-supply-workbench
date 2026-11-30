@@ -1,4 +1,4 @@
-import { EDITABLE_PRODUCT_FIELDS, applyProductEdit, spuKey, type Product, type ProductId, type ProductImage, type ProductPatch, type ProductVersionDetail, type ProductVersionList, type StoredProductVersionSnapshot } from '@sw/domain';
+import { EDITABLE_PRODUCT_FIELDS, applyProductEdit, can, spuKey, type Product, type ProductId, type ProductImage, type ProductPatch, type ProductVersionDetail, type ProductVersionList, type StoredProductVersionSnapshot } from '@sw/domain';
 import type { Clock } from '../../ports/clock.js';
 import type { ProductImageRepository } from '../../ports/product-image-repository.js';
 import type { ProductVersionKey, ProductVersionRepository, StoredProductVersion } from '../../ports/product-version-repository.js';
@@ -40,7 +40,8 @@ export function makeProductArchiveVersions(deps: Deps): ProductVersionApi {
     },
     async get(input, actor) {
       authorize(actor, 'products.read');
-      const { snapshot: { images, ...fields }, ...summary } = await requireVersion(deps.versions, input);
+      const key = can(actor, 'imports.write') ? { ...input, workbookReaderId: actor.id } : input;
+      const { snapshot: { images, ...fields }, ...summary } = await requireVersion(deps.versions, key);
       return { ...summary, snapshot: { ...fields, images: images.map(({ id, slot, order }) => ({ id, slot, order })) } };
     },
     async image(input, actor) {
@@ -58,7 +59,7 @@ export function makeProductArchiveVersions(deps: Deps): ProductVersionApi {
   };
 }
 
-async function requireVersion(versions: ProductVersionRepository, input: ProductVersionKey): Promise<StoredProductVersion> {
+async function requireVersion(versions: ProductVersionRepository, input: Parameters<ProductVersionRepository['find']>[0]): Promise<StoredProductVersion> {
   const version = await versions.find(input);
   if (version === undefined) throw new NotFoundError('产品版本', String(input.version));
   return version;

@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { Alert, Button, Image, Result, Skeleton, Table, Tag, type TableColumnsType } from 'antd';
+import { Link } from 'react-router';
 import type { ProductVersionDetail, ProductVersionImage } from '@sw/contracts';
 import { imageSlotLabel } from '@sw/domain';
+import { workbookReceiptPath } from './product-edit-url.js';
 import { ProductVersionRestore } from './product-version-restore.js';
 import { packagingSlots, sameVersionImages, slotImages, useProductVersionComparison, versionFields, versionImagePath, type ProductVersionDetails } from './product-version-data.js';
 
@@ -24,6 +26,7 @@ export function ProductVersionComparison({ details, selected, current, onRestore
   const comparison = useProductVersionComparison({ details, selected, current });
   const isHistorical = selected !== current;
   const rows = comparison.state.kind === 'ready' ? versionRows({ path, ...comparison.state.value }) : [];
+  const receipt = comparison.state.kind === 'ready' ? comparison.state.value.selected.workbookReceipt : undefined;
   const changedCount = rows.filter(row => row.changed).length;
   return <>
     <div className="dossier-version-comparison-heading">
@@ -31,6 +34,9 @@ export function ProductVersionComparison({ details, selected, current, onRestore
       {isHistorical && changedCount > 0 && <ProductVersionRestore key={`${selected}/${current}`}
         path={path} selected={selected} current={current} onRestored={onRestored} onConflict={onConflict} />}
     </div>
+    {receipt !== undefined && <p><Link to={workbookReceiptPath(receipt)} target="_blank" rel="noopener">
+      查看导入回执（新标签页）
+    </Link></p>}
     {comparison.state.kind === 'loading' ? <Skeleton active paragraph={{ rows: 5 }} /> :
       comparison.state.kind === 'error' ? <Result status="error" title="快照没有读出来" subTitle={comparison.state.message} extra={
         <Button onClick={comparison.reload}>重试</Button>

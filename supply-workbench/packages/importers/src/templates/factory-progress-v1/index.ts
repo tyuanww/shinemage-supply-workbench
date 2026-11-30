@@ -13,6 +13,7 @@ import { SHEETS } from './spec/index.js';
 export const template: ImportTemplate<FactoryProgressParsed> = {
   id: 'factory-progress-v1',
   requiresFactory: true,
+  partialCoverageRejection: '工厂周报目前只支持完整快照，请上传完整周报',
   identityOf: factoryIdentity,
   existingFrom: fingerprintExisting,
   factsOf: factoryFacts,

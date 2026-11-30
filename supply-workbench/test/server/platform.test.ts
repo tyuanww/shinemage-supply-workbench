@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { localDate } from '../../packages/domain/src/index.js';
-import { makeCreateUser, makeGetFreshness, makeGetSettings, makeListAuditEntries, makeListUsers, makeUpdateSettings, makeUpdateUser } from '../../packages/application/src/platform/index.js';
+import { makeCreateUser, makeGetFreshness, makeGetSettings, makeListAuditEntries, makeListDataSources, makeListUsers, makeUpdateSettings, makeUpdateUser } from '../../packages/application/src/platform/index.js';
 import { devAuth } from '../../packages/auth/src/index.js';
 import { aUser, createMemory, FixedClock, SequentialIds } from '../../packages/testkit/src/index.js';
 import { loadConfig } from '../../apps/server/src/config.js';
@@ -29,6 +29,7 @@ function memoryApi() {
     createUser: makeCreateUser(write),
     updateUser: makeUpdateUser(write),
     listAudit: makeListAuditEntries({ audit: { list: async () => ({ items: [], page: { page: 1, pageSize: 50, total: 0 } }) } }),
+    listDataSources: makeListDataSources({ latestPublications: async () => new Map() }),
     getFreshness: makeGetFreshness({ freshness: { load: async () => ({ sources: [] }) } }),
     files: memory.files,
   };
@@ -208,21 +209,27 @@ it('登录后可以下载已存文件，没有的文件返回 404', async () => 
   await app.close();
 });
 
-it('生产环境托管前端构建产物，不挡住接口和文件', async () => {
+it.each([false, true])('托管前端构建产物，验收环境标识开启状态为 %s', async (acceptanceWebLabel) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'sw-web-'));
-  await writeFile(path.join(dir, 'index.html'), '<p>工作台</p>');
+  const index = '<html><head><title>工作台</title></head><body><p>工作台</p></body></html>';
+  await writeFile(path.join(dir, 'index.html'), index);
   await writeFile(path.join(dir, 'app.js'), 'console.log(1)');
   const { memory, api } = memoryApi();
   const app = await buildHttpApp({
     auth: devAuth({ directory: memory.directory, accessCode: CODE, secret: SECRET }),
     register: (server) => registerPlatformRoutes({ app: server, api, devLogin: true, businessTimeZone: 'Asia/Shanghai' }),
     serveWebDir: dir,
+    acceptanceWebLabel,
   });
-  const home = await app.inject({ method: 'GET', url: '/' });
-  expect(home.statusCode).toBe(200);
-  expect(home.body).toContain('工作台');
-  expect(home.headers['content-type']).toContain('text/html');
-  expect((await app.inject({ method: 'GET', url: '/today' })).body).toContain('工作台');
+  const marker = '<meta name="workbench-environment" content="acceptance" />';
+  for (const url of ['/', '/login', '/today']) {
+    const page = await app.inject({ method: 'GET', url });
+    expect(page.statusCode).toBe(200);
+    expect(page.headers['content-type']).toContain('text/html');
+    expect(page.body).toBe(acceptanceWebLabel ? index.replace('<head>', `<head>\n    ${marker}`) : index);
+    if (acceptanceWebLabel) expect(page.headers['cache-control']).toBe('no-store');
+  }
+  expect((await app.inject({ method: 'GET', url: '/app.js' })).body).toBe('console.log(1)');
   expect((await app.inject({ method: 'GET', url: '/missing.js' })).statusCode).toBe(404);
   expect((await app.inject({ method: 'GET', url: '/%2e%2e/secret.txt' })).statusCode).toBe(404);
   expect((await app.inject({ method: 'GET', url: '/api/v1/health' })).statusCode).toBe(200);

@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { realpath, stat } from 'node:fs/promises';
+import { readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import type { AuthProvider, RouteReply, RouteRequest } from '@sw/auth';
@@ -19,7 +19,12 @@ const MIME: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
 };
 
-export async function buildHttpApp(input: { readonly auth: AuthProvider; readonly register: (app: FastifyInstance) => void; readonly serveWebDir?: string }): Promise<FastifyInstance> {
+export async function buildHttpApp(input: {
+  readonly auth: AuthProvider;
+  readonly register: (app: FastifyInstance) => void;
+  readonly serveWebDir?: string;
+  readonly acceptanceWebLabel?: boolean;
+}): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
   app.decorateRequest('actor', undefined);
   // eslint-disable-next-line max-params
@@ -38,7 +43,9 @@ export async function buildHttpApp(input: { readonly auth: AuthProvider; readonl
     post: (routePath, handler) => { app.post(routePath, (req, reply) => handler(toRequest(req), toReply(reply))); },
   });
   input.register(app);
-  if (input.serveWebDir !== undefined) mountWeb(app, input.serveWebDir);
+  if (input.serveWebDir !== undefined) {
+    mountWeb(app, { dir: input.serveWebDir, acceptanceWebLabel: input.acceptanceWebLabel ?? false });
+  }
   return app;
 }
 
@@ -75,19 +82,28 @@ function header(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-function mountWeb(app: FastifyInstance, dir: string): void {
+function mountWeb(app: FastifyInstance, { dir, acceptanceWebLabel }: { readonly dir: string; readonly acceptanceWebLabel: boolean }): void {
   const root = path.resolve(dir);
-  const handler = (req: FastifyRequest, reply: FastifyReply) => sendWeb({ root, req, reply });
+  const handler = (req: FastifyRequest, reply: FastifyReply) => sendWeb({ root, req, reply, acceptanceWebLabel });
   app.get('/', handler);
   app.get('/*', handler);
 }
 
-async function sendWeb({ root, req, reply }: { readonly root: string; readonly req: FastifyRequest; readonly reply: FastifyReply }) {
+async function sendWeb({ root, req, reply, acceptanceWebLabel }: {
+  readonly root: string; readonly req: FastifyRequest; readonly reply: FastifyReply; readonly acceptanceWebLabel: boolean;
+}) {
   const url = req.url.split('?')[0] ?? '/';
   if (url.startsWith('/api/') || url.startsWith('/files/')) return reply.callNotFound();
   const file = await readableFile(root, url);
   if (file === undefined) return reply.callNotFound();
-  return reply.type(mimeOf(file)).send(createReadStream(file));
+  reply.type(mimeOf(file));
+  if (acceptanceWebLabel && file === path.join(root, 'index.html')) {
+    const html = await readFile(file, 'utf8');
+    const marked = html.replace('<head>', '<head>\n    <meta name="workbench-environment" content="acceptance" />');
+    if (marked === html) throw new Error('验收站无法标注前端入口环境');
+    return reply.header('Cache-Control', 'no-store').send(marked);
+  }
+  return reply.send(createReadStream(file));
 }
 
 async function readableFile(root: string, url: string): Promise<string | undefined> {

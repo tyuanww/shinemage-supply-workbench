@@ -1,6 +1,6 @@
 import { devAuth } from '@sw/auth';
-import { ImportBatchSummarySchema, listResponseSchema, OrderLineDetailSchema, OrderLineRowSchema, ProcurementPreviewSelectionSchema } from '@sw/contracts';
-import { createDb, migrate, seed, userDirectory, type AppHandle } from '@sw/persistence';
+import { DataSourcesResponseSchema, DetectResponseSchema, FreshnessResponseSchema, ImportBatchSummarySchema, listResponseSchema, OrderLineDetailSchema, OrderLineRowSchema, ProcurementPreviewSelectionSchema } from '@sw/contracts';
+import { createDb, fileStore, migrate, seed, userDirectory, type AppHandle } from '@sw/persistence';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -8,15 +8,19 @@ import { expect } from 'vitest';
 import { composeFollowUp } from '../../src/composition/follow-up.js';
 import { composeImports } from '../../src/composition/imports.js';
 import { composeMasterData } from '../../src/composition/master-data.js';
+import { composePlatform, platformHealth } from '../../src/composition/platform.js';
 import { composeToday } from '../../src/composition/today.js';
 import { buildHttpApp, type HttpApp } from '../../src/http/app.js';
 import { registerFollowUpRoutes } from '../../src/http/follow-up/routes.js';
 import { registerImportRoutes } from '../../src/http/imports/routes.js';
 import { registerMasterDataRoutes } from '../../src/http/master-data/routes.js';
+import { registerPlatformRoutes } from '../../src/http/platform/routes.js';
 import { registerTodayRoutes } from '../../src/http/today/routes.js';
 import { loginAs } from './server.js';
 
-export async function openProcurementImport(options?: { readonly isLocal: boolean }) {
+export async function openProcurementImport(options?: {
+  readonly isLocal?: boolean; readonly coverageAttestation?: { readonly secret: string; readonly issuers: readonly string[] };
+}) {
   const testUrl = options?.isLocal === true ? undefined : process.env.CG03_TEST_DATABASE_URL;
   if (testUrl !== undefined) {
     const parsed = new URL(testUrl);
@@ -31,13 +35,18 @@ export async function openProcurementImport(options?: { readonly isLocal: boolea
   const app = await buildHttpApp({
     auth: devAuth({ directory: userDirectory(handle.db), accessCode: 'dev-code', secret: '0123456789abcdef0123456789abcdef' }),
     register: (server) => {
-      registerImportRoutes(server, composeImports(config));
+      const attestation = options?.coverageAttestation;
+      registerImportRoutes(server, composeImports(attestation === undefined ? config : {
+        ...config, coverageAttestationSecret: attestation.secret, coverageAttestationIssuers: attestation.issuers,
+      }));
       registerFollowUpRoutes({ app: server, api: composeFollowUp(config), attachmentMaxBytes: 1024 * 1024 });
       registerMasterDataRoutes(server, composeMasterData(config));
+      const platform = composePlatform({ ...config, weeklyCron: null, files: fileStore(uploadDir), health: () => platformHealth(handle.exec) });
+      registerPlatformRoutes({ app: server, api: platform.api, devLogin: true, businessTimeZone: config.timeZone });
       registerTodayRoutes(server, composeToday(config));
     },
   });
-  return { app, handle, close: async () => { await app.close(); await handle.close(); await rm(uploadDir, { recursive: true }); } };
+  return { app, handle, uploadDir, close: async () => { await app.close(); await handle.close(); await rm(uploadDir, { recursive: true }); } };
 }
 
 export async function procurementImportClient(app: HttpApp, handle: AppHandle) {
@@ -46,7 +55,9 @@ export async function procurementImportClient(app: HttpApp, handle: AppHandle) {
     app,
     cookie,
     concurrent: <T>(commands: readonly (() => Promise<T>)[]) => runConcurrent(handle, commands),
-    upload: (name: string, bytes: Buffer) => uploadWorkbook({ app, cookie, name, bytes }),
+    upload: (name: string, bytes: Buffer) => uploadWorkbook({ app, cookie, name, bytes, source: { template: 'po-master-v1' } }),
+    uploadFactory: ({ name, bytes, factoryPartyId }: { readonly name: string; readonly bytes: Buffer; readonly factoryPartyId: string }) =>
+      uploadWorkbook({ app, cookie, name, bytes, source: { template: 'factory-progress-v1', factoryPartyId } }),
     async commit(batch: { readonly id: string; readonly revision: number }, options?: { readonly key?: string; readonly cookie?: string; readonly revision?: number }) {
       return app.inject({
         method: 'POST', url: `/api/v1/imports/${batch.id}/commit`,
@@ -78,11 +89,41 @@ export async function procurementImportClient(app: HttpApp, handle: AppHandle) {
   };
 }
 
-async function uploadWorkbook({ app, cookie, name, bytes }: {
+export async function expectArrivalPublication({ app, admin }: { readonly app: HttpApp; readonly admin: string },
+  expected: { readonly id: string; readonly committedAt: string | null } | null) {
+  const settings = await app.inject({ url: '/api/v1/settings/data-sources', headers: { cookie: admin } });
+  const freshness = await app.inject({ url: '/api/v1/meta/freshness', headers: { cookie: admin } });
+  expect(settings.statusCode, settings.body).toBe(200);
+  expect(freshness.statusCode, freshness.body).toBe(200);
+  const source = DataSourcesResponseSchema.parse(settings.json()).sources.find(({ template }) => template === 'batch-confirmed-arrival-v1');
+  const current = FreshnessResponseSchema.parse(freshness.json()).sources.find(({ template }) => template === 'batch-confirmed-arrival-v1');
+  if (expected === null) {
+    expect(source?.lastPublication).toBeNull();
+    expect(current).toBeUndefined();
+    return;
+  }
+  expect(source?.lastPublication).toMatchObject({ batchId: expected.id, committedAt: expected.committedAt });
+  expect(current?.lastCommittedAt).toBe(expected.committedAt);
+}
+
+export async function patchDate(api: { readonly app: HttpApp; readonly cookie: string }, input: { readonly id: string; readonly date: string; readonly reason?: string }) {
+  const patched = await api.app.inject({
+    method: 'PATCH', url: `/api/v1/batches/${input.id}`, headers: { cookie: api.cookie },
+    payload: { dateBuyerConfirmed: input.date, ...(input.reason === undefined ? {} : { reason: input.reason }) },
+  });
+  expect(patched.statusCode, patched.body).toBe(200);
+}
+
+type ImportSource =
+  | { readonly template: 'po-master-v1' }
+  | { readonly template: 'factory-progress-v1'; readonly factoryPartyId: string };
+
+async function uploadWorkbook({ app, cookie, name, bytes, source }: {
   readonly app: HttpApp;
   readonly cookie: string;
   readonly name: string;
   readonly bytes: Buffer;
+  readonly source: ImportSource;
 }) {
   const boundary = '----sw-procurement';
   const detected = await app.inject({
@@ -94,7 +135,11 @@ async function uploadWorkbook({ app, cookie, name, bytes }: {
     ]),
   });
   expect(detected.statusCode, detected.body).toBe(200);
-  const started = await app.inject({ method: 'POST', url: '/api/v1/imports', headers: { cookie }, payload: { fileId: detected.json<{ readonly fileId: string }>().fileId, template: 'po-master-v1' } });
+  const { fileId } = DetectResponseSchema.parse(detected.json());
+  const started = await app.inject({
+    method: 'POST', url: '/api/v1/imports', headers: { cookie },
+    payload: { fileId, ...source },
+  });
   expect(started.statusCode, started.body).toBe(200);
   const batch = ImportBatchSummarySchema.parse(started.json());
   return { ...batch, revision: batch.revision ?? 0 };

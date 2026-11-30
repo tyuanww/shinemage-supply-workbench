@@ -12,6 +12,7 @@ export const makeDiscardImport =
     const at = deps.clock.now();
     await deps.uow.run(async (tx) => {
       const before = await tx.imports.get(input.importBatchId);
+      if (before.template === 'owner-map-v1') authorize(actor, 'lines.write');
       if (!canTransitionImport(before.status, 'discard')) throw new StateConflictError(before.status);
       const after = { ...before, revision: revisionOf(before.revision) + 1, status: 'discarded' as const, updatedAt: at };
       await saveImportRevision({ repo: tx.imports, next: after, expectedRevision: input.expectedRevision });

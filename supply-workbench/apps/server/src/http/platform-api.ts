@@ -3,6 +3,7 @@ import type {
   GetFreshness,
   GetSettings,
   ListAuditEntries,
+  ListDataSources,
   ListUsers,
   ReadStoredFile,
   UpdateSettings,
@@ -18,6 +19,7 @@ export type PlatformApi = {
   readonly createUser: CreateUser;
   readonly updateUser: UpdateUser;
   readonly listAudit: ListAuditEntries;
+  readonly listDataSources: ListDataSources;
   readonly getFreshness: GetFreshness;
   readonly files: { readonly read: ReadStoredFile };
 };

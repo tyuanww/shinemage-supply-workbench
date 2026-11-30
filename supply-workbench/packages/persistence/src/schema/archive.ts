@@ -1,7 +1,7 @@
 import type { WorkbookSession } from '@sw/application';
 import type { Product, ProductVersionSource, StoredProductVersionSnapshot } from '@sw/domain';
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { at, day, id, qty, timestamps } from './columns.js';
 
 function meta() {
@@ -100,6 +100,7 @@ export const productArchiveVersions = pgTable('product_archive_versions', {
   actorName: text('actor_name'),
   source: text('source').$type<ProductVersionSource>().notNull(),
   restoredFrom: integer('restored_from'),
+  workbookReceiptId: text('workbook_receipt_id').references((): AnyPgColumn => productWorkbookImports.id, { onDelete: 'set null' }),
   transactionId: bigint('transaction_id', { mode: 'bigint' }).notNull(),
   snapshot: jsonb('snapshot').$type<StoredProductVersionSnapshot>().notNull(),
 }, (table) => [
@@ -108,6 +109,8 @@ export const productArchiveVersions = pgTable('product_archive_versions', {
   check('product_archive_versions_version_check', sql`${table.version} > 0`),
   check('product_archive_versions_source_check', sql`${table.source} in ('baseline', 'manual', 'excel', 'restore', 'import')`),
   check('product_archive_versions_check', sql`(${table.source} = 'restore') = (${table.restoredFrom} is not null) and (${table.restoredFrom} is null or ${table.restoredFrom} < ${table.version})`),
+  check('product_archive_versions_workbook_source_check', sql`${table.workbookReceiptId} is null or ${table.source} = 'excel'`),
+  index('product_archive_versions_workbook_receipt').on(table.workbookReceiptId).where(sql`${table.workbookReceiptId} is not null`),
 ]);
 
 export const productWorkbookImports = pgTable(

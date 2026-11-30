@@ -4,6 +4,7 @@ import { useRef, type CSSProperties, type ReactNode, type RefObject } from 'reac
 import { Link } from 'react-router';
 import { shellLayer, type NavRow, type ShellChrome, type ShellView } from '../features/shell/index.js';
 import { searchShortcutHint } from '../shared/hooks/shortcuts.js';
+import { AcceptanceLabel } from '../shared/ui/acceptance-label.js';
 import { bg, border, navCollapsed, navWidth, navigationColor, space, topBar } from '../theme/tokens.js';
 import { closeOnNavigate, ShellNavigation, useSidebarNavigation } from './shell-nav.js';
 import { AccountMenu, ColorModeMenu } from './shell-session.js';
@@ -201,10 +202,14 @@ function HeaderStart(input: {
       <div className="shell-header-mobile-start">
         <HeaderMenuButton button={input.menuButton} />
         <BrandLink variant="mobile" />
+        <AcceptanceLabel compact />
       </div>
     );
   }
-  return <div style={{ minWidth: 0, overflow: 'hidden' }}>{input.startContent}</div>;
+  return <div style={{ display: 'flex', minWidth: 0, gap: space[2], alignItems: 'center' }}>
+    <AcceptanceLabel />
+    <div style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>{input.startContent}</div>
+  </div>;
 }
 
 function DrawerCloseButton({ onClose, buttonRef }: {

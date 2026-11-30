@@ -1,4 +1,5 @@
-import type { ImportAction, ImportCoverage, ImportIssue, LocalDate, PoFormat, TemplateId } from '@sw/domain';
+import type { BomLine, ImportAction, ImportCoverage, ImportIssue, LocalDate, PoFormat, TemplateId } from '@sw/domain';
+import type { BomPreviewGroup } from './bom-preview.js';
 import type { ProcurementPreview, ProcurementProjectDate } from './procurement-preview.js';
 export type { ProcurementCellSource, ProcurementOaRef, ProcurementPreview, ProcurementSource } from './procurement-preview.js';
 
@@ -169,15 +170,7 @@ export type ProductArchivePayload = {
   readonly contactNameRaw: ParsedCell<string>;
 };
 
-export type BomPayload = {
-  readonly productBarcodeRaw: string;
-  readonly productName: string;
-  readonly reorderCount: number | null;
-  readonly cumulativeQty: number | null;
-  readonly partCodeRaw: string;
-  readonly partName: string;
-  readonly mergedFill: boolean;
-};
+export type BomPayload = Omit<BomLine, 'importBatchId' | 'rowNo'>;
 
 export type OwnerMapPayload = {
   /** 采购订单号原文；提交时再规范化，解析阶段只做展示和问题标注。 */
@@ -193,7 +186,7 @@ export type OwnerMapParsed = {
   readonly rows: readonly ParsedRow<OwnerMapPayload>[];
 };
 
-export type ConfirmedArrivalPayload = {
+type ConfirmedArrivalWorkbookRow = {
   readonly batchId: string;
   readonly po: string | null;
   readonly name: string | null;
@@ -206,11 +199,15 @@ export type ConfirmedArrivalPayload = {
   readonly reason: string | null;
 };
 
+export type ConfirmedArrivalPayload = ConfirmedArrivalWorkbookRow & {
+  readonly currentDate?: LocalDate | null;
+};
+
 export type ConfirmedArrivalParsed = {
   readonly template: 'batch-confirmed-arrival-v1';
   readonly coverage?: ImportCoverage;
   readonly candidateKeyVersion?: string;
-  readonly rows: readonly ParsedRow<ConfirmedArrivalPayload>[];
+  readonly rows: readonly (ParsedRow<ConfirmedArrivalWorkbookRow> & Pick<ConfirmedArrivalPayload, 'currentDate'>)[];
 };
 
 export type PoMasterParsed = {
@@ -237,6 +234,7 @@ export type FactoryProgressParsed = {
   readonly candidateKeyVersion?: string;
   readonly ignoredSheets: readonly string[];
   readonly fileIssues: readonly ImportIssue[];
+  readonly requiredSheetIssues: readonly ImportIssue[];
   readonly codeLinks: readonly PendingCodeLink[];
   readonly inTransit: readonly ParsedRow<InTransitPayload>[];
   readonly shipments: readonly ParsedRow<FactoryShipmentPayload>[];
@@ -259,6 +257,8 @@ export type BomParsed = {
   readonly coverage?: ImportCoverage;
   readonly candidateKeyVersion?: string;
   readonly rows: readonly ParsedRow<BomPayload>[];
+  readonly bomPreview?: readonly BomPreviewGroup[];
+  readonly bomBaseline?: string;
 };
 
 type DedicatedTemplate =
@@ -296,7 +296,7 @@ export type ImportParseContext = {
   readonly dateSanityRange?: { readonly from: LocalDate; readonly to: LocalDate };
 };
 
-/** diff 只拿比对键，不拿整库。键的算法在 03，不在这个类型里。 */
+/** 已有数据供模板比对，不由 diff 读取数据库。 */
 export type ImportExisting = {
   readonly poMaster: readonly { readonly candidateKey: string; readonly values: PoMasterPayload }[];
   readonly factoryFingerprints: readonly string[];
@@ -304,5 +304,5 @@ export type ImportExisting = {
     readonly barcodeRaw: string;
     readonly keptFields: readonly ('filingName' | 'filingNo' | 'skuName' | 'netContent' | 'casePack' | 'outerSize' | 'productLine')[];
   }[];
-  readonly bomKeys: readonly { readonly productBarcodeRaw: string; readonly partCodeRaw: string }[];
+  readonly bomKeys: readonly BomPayload[];
 };

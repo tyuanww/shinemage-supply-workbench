@@ -15,6 +15,7 @@ import type {
   ListCodes,
   ListCustomerSupplied,
   ListDemandRows,
+  ListFactoryReviewCandidates,
   ListItems,
   ListMultiName,
   ListParties,
@@ -53,6 +54,7 @@ export type MasterApi = {
   listItems: ListItems;
   getItem: GetItem;
   listUnlinked: ListUnlinkedFactoryRows;
+  listFactoryReviewCandidates: ListFactoryReviewCandidates;
   listDemand: ListDemandRows;
   listSupplied: ListCustomerSupplied;
   linkRow(...args: Parameters<LinkFactoryRow>): Promise<FactoryReportRowView>;

@@ -22,6 +22,7 @@ export type MountedImportImage = {
 export interface ImportTemplate<T extends ParsedImport = ParsedImport> {
   readonly id: T['template'] & TemplateId;
   readonly requiresFactory: boolean;
+  readonly partialCoverageRejection?: string;
   /** 分数和理由，不抛「认不出」。认不出由用例决定。 */
   detect(book: WorkbookLike): { readonly score: number; readonly reasons: readonly string[] };
   /** 打不开或加密才抛错。单元格问题进 issues，不抛。 */

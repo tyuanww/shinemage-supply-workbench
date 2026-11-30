@@ -9,6 +9,8 @@ import type {
   DemandListQuery,
   DemandRowView,
   FactoryReportRowView,
+  FactoryReviewCandidate,
+  FactoryReviewQuery,
   ItemCodeView,
   ItemDetail,
   ItemListQuery,
@@ -24,6 +26,7 @@ import type {
   UnlinkedQuery,
 } from '../master-data/views.js';
 import type { PageQuery } from '../shared/page.js';
+import type { FactoryMatchKeys } from './factory-link-views.js';
 
 export interface MasterDataQueries {
   /** 四个队列的待审核条数。空队列是 0，不是缺失。 */
@@ -41,6 +44,10 @@ export interface MasterDataQueries {
   /** 找不到就抛 NotFoundError。 */
   getItem(itemId: string): Promise<ItemDetail>;
   listUnlinked(query: UnlinkedQuery): Promise<ListResult<FactoryReportRowView>>;
+  readFactoryReviewMatch(query: FactoryReviewQuery): Promise<{
+    readonly source: FactoryMatchKeys;
+    readonly lines: readonly (FactoryReviewCandidate & FactoryMatchKeys)[];
+  } | undefined>;
   listDemand(query: DemandListQuery): Promise<ListResult<DemandRowView>>;
   listCustomerSupplied(query: CustomerSuppliedQuery): Promise<ListResult<CustomerSuppliedRowView>>;
 }

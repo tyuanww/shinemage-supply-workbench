@@ -13,9 +13,12 @@ export function ownerAssignmentsOf(tx: Pick<UnitOfWorkStores, 'ownerAssignments'
 }
 
 /** buyer 只能改自己负责的行；无负责人的行可以认领。 */
+export function canAssignOwner(actor: Actor, line: OrderLine): boolean {
+  return can(actor, 'lines.write') && (line.buyerUserId === null || line.buyerUserId === actor.id || actor.roles.includes('admin'));
+}
+
 export function assertCanAssignOwner(actor: Actor, line: OrderLine): void {
-  if (line.buyerUserId === null || line.buyerUserId === actor.id || actor.roles.includes('admin')) return;
-  throw new ForbiddenError('lines.write');
+  if (!canAssignOwner(actor, line)) throw new ForbiddenError('lines.write');
 }
 
 export function isOwnerAccount(user: User): boolean {
@@ -63,7 +66,7 @@ export async function applyOwnerAssignment(input: {
   validate(input.desired);
   const owners = ownerAssignmentsOf(input.tx);
   const current = await owners.findCurrent(input.line.id);
-  if (keepsCurrent(current, input.desired)) return input.line;
+  if (keepsOwnerAssignment(current, input.desired)) return input.line;
   if (current !== undefined) await owners.save({ ...current, updatedAt: input.at, supersededAt: input.at });
   await owners.save(assignmentOf({ id: input.nextId(), at: input.at, lineId: input.line.id, desired: input.desired }));
   return syncBuyer({ tx: input.tx, at: input.at, line: input.line, desired: input.desired });
@@ -84,7 +87,7 @@ export async function revokeOwnerAssignment(input: {
   return next;
 }
 
-function keepsCurrent(current: OwnerAssignment | undefined, desired: DesiredOwner): boolean {
+export function keepsOwnerAssignment(current: OwnerAssignment | undefined, desired: DesiredOwner): boolean {
   if (current === undefined) return false;
   if (current.source === 'manual' && desired.source !== 'manual') return true;
   if (desired.status === 'pending' && current.status === 'assigned') return true;

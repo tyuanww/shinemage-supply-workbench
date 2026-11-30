@@ -1,10 +1,10 @@
 import {
   CreateDevelopmentNodeSchema, CreateDevelopmentProjectSchema, DevelopmentMaterialsSchema, DevelopmentOrdersSchema,
   DevelopmentResultSchema, DevelopmentWorkbookPreviewSchema, LinkDevelopmentNodeSchema, ProductDevelopmentSchema, ReplyToDevelopmentNodeSchema,
-  UpdateDevelopmentNodeSchema, UpdateDevelopmentProjectProgressSchema, type ProductDevelopmentStoreSchema,
+  UpdateDevelopmentNodeSchema, UpdateDevelopmentProjectProgressSchema, type ConfirmDevelopmentWorkbookSchema, type ProductDevelopmentStoreSchema,
 } from '@sw/contracts';
 import type { z } from 'zod';
-import { apiGetWithSignal, apiSend, apiUpload } from '../../shared/api/client.js';
+import { apiDownload, apiGetWithSignal, apiSend, apiUpload } from '../../shared/api/client.js';
 
 const root = '/api/v1/product-development';
 const developmentReaders = new Set<() => void>();
@@ -62,4 +62,12 @@ export function previewDevelopmentWorkbook(store: z.output<typeof ProductDevelop
   const body = new FormData();
   body.set('file', file, file.name);
   return apiUpload({ path: `${root}/workbook/preview?store=${store}`, body, schema: DevelopmentWorkbookPreviewSchema });
+}
+
+export function confirmDevelopmentWorkbook(body: z.input<typeof ConfirmDevelopmentWorkbookSchema>) {
+  return writeDevelopment({ path: `${root}/workbook/projects`, method: 'POST', body });
+}
+
+export function downloadDevelopmentWorkbook({ projectId, fileName }: { readonly projectId: string; readonly fileName: string }): Promise<void> {
+  return apiDownload({ path: `${root}/projects/${encodeURIComponent(projectId)}/workbook`, fileName });
 }

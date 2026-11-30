@@ -1,4 +1,5 @@
-import { eq } from 'drizzle-orm';
+import { and, asc, eq, or, sql } from 'drizzle-orm';
+import type { AliasListQuery } from '@sw/application';
 import { NotFoundError, ValidationFailedError } from '@sw/application/errors';
 import { CODE_TYPES, ITEM_KINDS, REVIEW_STATUSES, recentMonth, similarNames, type LocalDate } from '@sw/domain';
 import type { MasterDataQueries } from '../../../../application/src/ports/master-data-queries.js';
@@ -7,7 +8,9 @@ import type { AppDatabase } from '../../client.js';
 import { codeLinks, itemCodes, itemNames, items, parties, partyAliases } from '../../schema/platform.js';
 import { oneOf } from '../follow-up/guards.js';
 import { loadPartyKpi as supplierKpi } from './party-kpi.js';
+import { batchSupplierNames } from './supplier-evidence.js';
 import { linkedReportView, listUnlinkedPage } from './unlinked.js';
+import { readFactoryReviewMatch } from './factory-review-candidates.js';
 
 const PAGE_MAX = 200;
 const PAGE_DEFAULT = 50;
@@ -36,6 +39,7 @@ export function masterDataQueries(db: AppDatabase, clock: Clock): MasterLookup {
     listItems: async (query) => pageOf((await db.select().from(items)).filter((row) => query.q === undefined || row.displayName.includes(query.q)).map(itemView), query),
     getItem: (itemId) => itemDetail(db, itemId),
     listUnlinked: (query) => listUnlinkedPage(db, { ...query, ...pageBounds(query) }),
+    readFactoryReviewMatch: (query) => readFactoryReviewMatch(db, query),
     listDemand: async (query) => pageOf([], query),
     listCustomerSupplied: async (query) => pageOf([], query),
     aliasById: (id) => aliasById(db, id),
@@ -81,10 +85,22 @@ async function aliasById(db: AppDatabase, id: string) {
   return aliasView(found, rows);
 }
 
-async function listAliases(db: AppDatabase, query: { readonly status?: string; readonly page?: number; readonly pageSize?: number }) {
-  const [aliases, rows] = await Promise.all([db.select().from(partyAliases), db.select().from(parties)]);
-  const views = aliases.filter((row) => query.status === undefined || row.status === query.status).map((row) => aliasView(row, rows));
-  return pageOf(views, query);
+async function listAliases(db: AppDatabase, query: AliasListQuery) {
+  const batchId = query.importBatchId;
+  const status = query.status ?? (batchId === undefined ? undefined : 'pending');
+  const seen = batchId === undefined ? undefined : await batchSupplierNames(db, batchId);
+  if (seen === null) return pageOf([], query);
+  const batch = batchId === undefined ? undefined : or(
+    eq(partyAliases.firstSeenImportBatchId, batchId),
+    sql`${partyAliases.normName} in (select jsonb_array_elements_text(${JSON.stringify(seen ?? [])}::jsonb))`,
+  );
+  const matching = db.select().from(partyAliases).where(and(status === undefined ? undefined : eq(partyAliases.status, status), batch));
+  const [aliases, rows] = await Promise.all([
+    batchId === undefined ? matching : matching.orderBy(asc(partyAliases.id)),
+    db.select().from(parties),
+  ]);
+  const page = pageOf(aliases, query);
+  return { ...page, items: page.items.map((row) => aliasView(row, rows)) };
 }
 
 function aliasView(row: typeof partyAliases.$inferSelect, knownParties: readonly (typeof parties.$inferSelect)[]) {

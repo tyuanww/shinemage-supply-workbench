@@ -1,5 +1,6 @@
 import type { ImportBatch, ImportRow } from '@sw/domain';
 import type { CommitImport, CommitImportDeps } from '../boundary.js';
+import type { CommitContext } from '../commit/context.js';
 import type { CommitImportStores } from '../stores.js';
 import { canTransitionImport } from '@sw/domain';
 import { auditOf } from '../../shared/audit.js';
@@ -8,7 +9,7 @@ import { ImportHasConflictsError, StateConflictError } from '../../shared/errors
 import { retryOrderLineLock } from '../../shared/locked-order-lines.js';
 import { revisionOf, saveImportRevision } from './revision.js';
 import { refreshLineProjection } from '../../shared/line-projection.js';
-import { factorySnapshotPredecessors, FactorySnapshotReplayChanged, prepareFactorySnapshot, retireFactorySnapshot } from './factory-snapshots.js';
+import { FactorySnapshotReplayChanged, prepareFactorySnapshot, retireFactorySnapshot } from './factory-snapshots.js';
 import { refreshLatestImportPresence } from './po-presence.js';
 
 export const makeCommitImport =
@@ -47,16 +48,34 @@ async function commitBatch({ tx, input, actor, clock, executors }: {
     return;
   }
   const rows = await committableRows({ tx, batch });
-  const replay = await prepareFactorySnapshot({ tx, batch, rows, at: startedAt, actor });
+  const factory = await prepareFactorySnapshot({ tx, batch, rows, at: startedAt, actor });
   const at = batch.template === 'factory-progress-v1' ? clock.now() : startedAt;
-  if (replay !== undefined) {
-    const discarded = { ...batch, revision, status: 'discarded' as const, error: `重复快照，已复用 ${replay.existing.id}`, updatedAt: at };
+  if (factory?.kind === 'replay') {
+    const discarded = { ...batch, revision, status: 'discarded' as const, error: `重复快照，已复用 ${factory.existing.id}`,
+      fileMeta: { ...metadata(batch.fileMeta), factoryReplayOf: factory.existing.id }, updatedAt: at };
     await saveImportRevision({ repo: tx.imports, next: discarded, expectedRevision: input.expectedRevision });
     return;
   }
-  await applyImport({ tx, batch, rows, at, actor, executors });
-  const committed = { ...batch, revision, status: 'committed' as const, committedBy: actor.id, committedAt: at, error: null, updatedAt: at };
-  await saveImportRevision({ repo: tx.imports, next: committed, expectedRevision: input.expectedRevision });
+  await commitApplied({ tx, batch, rows, at, actor, executors, factory, revision, expectedRevision: input.expectedRevision });
+}
+
+async function commitApplied({ tx, batch, rows, at, actor, executors, factory, revision, expectedRevision }: {
+  readonly tx: CommitImportStores;
+  readonly batch: ImportBatch;
+  readonly rows: readonly ImportRow[];
+  readonly at: string;
+  readonly actor: Parameters<CommitImport>[1];
+  readonly executors: CommitImportDeps['executors'];
+  readonly factory: Awaited<ReturnType<typeof prepareFactorySnapshot>>;
+  readonly revision: number;
+  readonly expectedRevision: Parameters<CommitImport>[0]['expectedRevision'];
+}): Promise<void> {
+  const isHistorical = factory?.kind === 'history';
+  await applyImport({ tx, batch, rows, at, actor, executors, ...(factory?.kind === 'publish' ? { activeFactory: factory.active } : {}),
+    factoryExecution: isHistorical ? { isFactoryHistoryOnly: true } : {} });
+  const archived = isHistorical ? { supersededAt: at, fileMeta: { ...metadata(batch.fileMeta), factoryHistoryOnly: true, pendingLinks: 0 } } : {};
+  const committed = { ...batch, ...archived, revision, status: 'committed' as const, committedBy: actor.id, committedAt: at, error: null, updatedAt: at };
+  await saveImportRevision({ repo: tx.imports, next: committed, expectedRevision });
   await tx.audit.record(auditOf({ action: 'import.commit', subject: committed, ctx: { actor, at, entity: '导入批次' } }));
 }
 
@@ -78,21 +97,23 @@ async function committableRows({ tx, batch }: { readonly tx: CommitImportStores;
   return rows;
 }
 
-async function applyImport({ tx, batch, rows, at, actor, executors }: {
+async function applyImport({ tx, batch, rows, at, actor, executors, activeFactory, factoryExecution }: {
   readonly tx: CommitImportStores;
   readonly batch: ImportBatch;
   readonly rows: readonly ImportRow[];
   readonly at: string;
   readonly actor: Parameters<CommitImport>[1];
   readonly executors: CommitImportDeps['executors'];
+  readonly activeFactory?: readonly ImportBatch[];
+  readonly factoryExecution: Pick<CommitContext, 'isFactoryHistoryOnly'>;
 }): Promise<void> {
   const executor = executors.find((item) => item.template === batch.template);
   if (executor === undefined) throw new Error(`没有提交执行器 ${batch.template}`);
-  const active = await factorySnapshotPredecessors(tx.imports, batch);
-  const previous = batch.sourceKey == null ? undefined : active[0];
-  const result = await executor.run({ tx, batch, rows, at, actor, ...(previous === undefined ? {} : { previousFactorySnapshotId: previous.id }) });
-  await retireFactorySnapshot({ tx, batch, at, active });
-  if (batch.template === 'po-master-v1') {
+  const previous = batch.sourceKey == null ? undefined : activeFactory?.[0];
+  const result = await executor.run({ tx, batch, rows, at, actor, ...(previous === undefined ? {} : { previousFactorySnapshotId: previous.id }),
+    ...factoryExecution });
+  if (activeFactory !== undefined) await retireFactorySnapshot({ tx, batch, at, active: activeFactory });
+  if (batch.template === 'po-master-v1' && result.presentLineIds.length > 0) {
     await refreshLatestImportPresence({ batch, imports: tx.imports, orderLines: tx.orderLines, present: new Set(result.presentLineIds), at });
   }
   if (result.affectedLineIds.length > 0) {

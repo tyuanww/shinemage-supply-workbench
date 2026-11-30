@@ -2,6 +2,8 @@ import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { FactoryReportRow } from '@sw/domain';
 import type { FactoryReportRepository } from '../../../application/src/ports/factory-report-repository.js';
 import type { AppDatabase } from '../client.js';
+import { actionableFactoryReport } from '../queries/factory-report-actionable.js';
+import { factoryReportTables } from '../queries/factory-links/report-tables.js';
 import { activeFactoryBatchIds, isActiveFactoryBatch } from '../queries/factory-links/snapshot-scope.js';
 import { importBatches } from '../schema/archive.js';
 import { factoryInTransitRows, factoryMaterialDemandRows, factoryShipmentRows, factoryStockRows } from '../schema/factory.js';
@@ -11,6 +13,27 @@ const ownershipTables = { shipment: factoryShipmentRows, in_transit: factoryInTr
 type OwnershipReportKind = keyof typeof ownershipTables;
 type OwnershipReportTable = (typeof ownershipTables)[OwnershipReportKind];
 type AssociationTable = OwnershipReportTable | typeof factoryMaterialDemandRows;
+type ReviewInput = Parameters<FactoryReportRepository['linkForReview']>[0];
+
+export async function linkForReview(db: AppDatabase, { row, orderLineId, at, reviewScope }: ReviewInput): ReturnType<FactoryReportRepository['linkForReview']> {
+  if (row.kind === 'customer_supplied') return 'row_changed';
+  const table = factoryReportTables[row.kind];
+  await lockReportSources(db, [row.factoryPartyId]);
+  const isActive = await isActiveFactoryBatch(db, row.importBatchId);
+  if (reviewScope === 'pending' && !isActive) return 'batch_replaced';
+  const [locked] = await db.select({ id: table.id }).from(table).where(and(
+    eq(table.id, row.id), eq(table.factoryPartyId, row.factoryPartyId), eq(table.importBatchId, row.importBatchId),
+    eq(table.fingerprint, row.fingerprint), eq(table.linkStatus, row.linkStatus),
+    sql`${table.linkedOrderLineId} is not distinct from ${row.linkedOrderLineId}`,
+    sql`${table.linkReason} is not distinct from ${row.linkReason}`,
+    reviewScope === 'pending' ? actionableFactoryReport(row.kind, table.linkStatus) : undefined,
+  )).for('update');
+  if (locked === undefined) return 'row_changed';
+  if (isActive && row.kind in ownershipTables) await lockFactoryOwnershipChange(db, [row.linkedOrderLineId, orderLineId]);
+  await db.update(table).set({ linkedOrderLineId: orderLineId, linkStatus: 'manual', linkReason: null, updatedAt: at })
+    .where(eq(table.id, locked.id));
+  return 'linked';
+}
 
 export async function lockReportOwnership(db: AppDatabase, { table, entity }: {
   readonly table: AssociationTable; readonly entity: FactoryReportRow;

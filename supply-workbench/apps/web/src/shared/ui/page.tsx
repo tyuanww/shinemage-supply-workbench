@@ -1,6 +1,7 @@
 import { useEffect, type CSSProperties, type ReactNode } from 'react';
 import { Flex, Typography } from 'antd';
 import { bg, border, radiusCard, space, text } from '../../theme/tokens.js';
+import { isAcceptanceEnvironment } from './acceptance-label.js';
 
 export function surfaceStyle(): {
   readonly background: string;
@@ -45,7 +46,8 @@ export function PageHeader(input: {
 
 export function usePageTitle(title: string): void {
   useEffect(() => {
-    document.title = `${title} | SHINEMAGE 供应链工作台`;
+    const environment = isAcceptanceEnvironment() ? '测试环境 · ' : '';
+    document.title = `${environment}${title} | SHINEMAGE 供应链工作台`;
   }, [title]);
 }
 

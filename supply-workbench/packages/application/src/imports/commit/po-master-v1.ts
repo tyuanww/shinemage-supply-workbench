@@ -17,6 +17,7 @@ export async function commitPoMaster(ctx: CommitContext): Promise<CommitResult> 
   const { finishedBySource, ...result } = await commitFinishedRows({ ctx, suppliers, isProcurementWorkbook: preview != null });
   if (repo !== undefined && preview != null) await commitPoComponents({ ctx, repo, preview, finishedBySource, suppliers });
   await suppliers.saveObservations();
+  await repo?.recordFile({ fileId: ctx.batch.fileId, importBatchId: ctx.batch.id });
   return result;
 }
 

@@ -1,5 +1,6 @@
 import { NotFoundError, StateConflictError } from '@sw/application/errors';
 import { normalizeText, projectLatestImportPresence, type BomLine, type Lane, type ProductContact, type ProductContactRole } from '@sw/domain';
+import type { BomLineRepository } from '../../../application/src/ports/bom-line-repository.js';
 import type { UnitOfWork, UnitOfWorkStores } from '../../../application/src/ports/unit-of-work.js';
 import type { ImportedOrderLinePatch, OrderLineRepository } from '../../../application/src/ports/order-line-repository.js';
 import type { PurchaseOrderRepository } from '../../../application/src/ports/purchase-order-repository.js';
@@ -215,8 +216,12 @@ function productContactRepository(box: MemoryBox) {
   };
 }
 
-function bomLineRepository(box: MemoryBox) {
+function bomLineRepository(box: MemoryBox): BomLineRepository {
   return {
+    async listCurrentParts(productBarcodes) {
+      return productBarcodes.flatMap((barcode) =>
+        (box.current.bomLines.get(barcode) ?? []).map((line) => ({ ...line, ownerName: null })));
+    },
     async replace(productBarcodeRaw: string, lines: readonly BomLine[]) {
       box.current.bomLines.set(productBarcodeRaw, lines.map((line) => ({ ...line })));
     },

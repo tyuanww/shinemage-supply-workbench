@@ -19,6 +19,10 @@ export function downloadWorkbookTemplate(productId: string | null): Promise<void
   });
 }
 
+export function downloadWorkbookOriginal(productId: string | null, batch: WorkbookBatch): Promise<void> {
+  return apiDownload({ path: `${workbookBatchPath(productId, batch.id)}/original`, fileName: batch.fileName });
+}
+
 export function uploadWorkbook(productId: string | null, file: File): Promise<WorkbookBatch> {
   const body = new FormData();
   body.set('file', file);

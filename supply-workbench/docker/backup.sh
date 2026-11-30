@@ -16,11 +16,23 @@ for attempt in {1..30}; do
 done
 
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
-stage=$(mktemp -d "$backup_dir/.backup-$stamp.XXXXXXXX")
-trap 'rm -rf -- "$stage"' EXIT
 dump="sw-$stamp.dump"
 archive="uploads-$stamp.tgz"
 checksums="backup-$stamp.sha256"
+stage=$(mktemp -d "$backup_dir/.backup-$stamp.XXXXXXXX")
+
+cleanup_stage() {
+  if [[ ! "$stage/$checksums" -ef "$backup_dir/$checksums" ]]; then
+    local name
+    for name in "$dump" "$archive"; do
+      if [[ ! -L "$backup_dir/$name" && "$stage/$name" -ef "$backup_dir/$name" ]]; then
+        rm -f -- "$backup_dir/$name"
+      fi
+    done
+  fi
+  rm -rf -- "$stage"
+}
+trap cleanup_stage EXIT
 
 pg_dump -Fc -f "$stage/$dump"
 pg_restore --list "$stage/$dump" >/dev/null
@@ -32,7 +44,7 @@ tar -tzf "$stage/$archive" >/dev/null
 )
 
 for name in "$dump" "$archive" "$checksums"; do
-  ln -- "$stage/$name" "$backup_dir/$name"
+  ln -- "$stage/$name" "$backup_dir/"
 done
 echo "backup $stamp verified"
 

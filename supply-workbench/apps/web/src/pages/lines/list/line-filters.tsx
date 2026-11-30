@@ -10,7 +10,7 @@ import { clearImportScope } from './import-scope-query.js';
 type SearchSetter = ReturnType<typeof useSearchParams>[1];
 type Desk = ReturnType<typeof readDesk>;
 
-export function LineFilters(props: { readonly search: string; readonly desk: Desk; readonly setParams: SearchSetter; readonly isPhone: boolean; readonly arrivalAction: ReactNode; readonly onResults: () => void }) {
+export function LineFilters(props: { readonly search: string; readonly desk: Desk; readonly setParams: SearchSetter; readonly isPhone: boolean; readonly deskActions: ReactNode; readonly onResults: () => void }) {
   const [isFilterOpen, setFilterOpen] = useState(false);
   const filterId = useId();
   const activeFilterCount = Number(props.desk.stage.kind !== 'all') + Number(props.desk.isOverdue);
@@ -34,7 +34,7 @@ export function LineFilters(props: { readonly search: string; readonly desk: Des
         <OverdueFilter search={props.search} isOverdue={props.desk.isOverdue} setParams={props.setParams} />
       </div>
       <ImportScopeAction search={props.search} setParams={props.setParams} />
-      {props.arrivalAction}
+      {props.deskActions}
       <ProcurementCutoff />
     </search>
   );

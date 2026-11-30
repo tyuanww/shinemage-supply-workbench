@@ -11,6 +11,7 @@ export type DevelopmentProgressDate = { readonly raw: string; readonly date?: Lo
 
 export type DevelopmentProgressSource = {
   readonly fileName: string;
+  readonly fileId?: string;
   readonly sheet: string;
   readonly row: number;
   readonly cells: readonly {

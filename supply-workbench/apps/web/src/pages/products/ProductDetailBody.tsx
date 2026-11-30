@@ -1,12 +1,11 @@
 import { productSection, productSectionLabels } from './product-section.js';
-import { Alert, Button, Empty, Flex, Modal, Result, Select, Skeleton, Table, Typography, type RefSelectProps } from 'antd';
+import { Alert, Button, Empty, Flex, Result, Select, Skeleton, Table, Typography, type RefSelectProps } from 'antd';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ProductDrillLink } from './product-journey.js';
 import {
   ProductMaterialsSchema,
   ProductPurchasesSchema,
   ProductStockSchema,
-  type ProductMaterials,
   type ProductOverview,
   type ProductPurchases,
   type ProductStock,
@@ -21,7 +20,7 @@ import { StatusTag } from '../../shared/ui/widgets.js';
 import { space } from '../../theme/tokens.js';
 import { ProductPurchaseDrawer, ProductPurchaseTrigger, useProductPurchaseSelection } from './ProductPurchaseDrawer.js';
 import { purchaseRecordParam } from './product-edit-url.js';
-import { OwnerNameForm } from './product-owner-editor.js';
+import { MaterialsPanel } from './product-materials-panel.js';
 import { ProductPackagingGallery } from './product-packaging-gallery.js';
 import { ProductVersionHistory } from './ProductVersionHistory.js';
 
@@ -62,7 +61,7 @@ export function ProductDetailBody({ id, overview, search, archiveRevision, onVer
     { key: 'materials', label: productSectionLabels.materials, children: <ProductPanel key={archiveRevision} path={`${path}/materials?owners=1`} schema={ProductMaterialsSchema}>
       {(materials) => <MaterialsPanel productId={id} materials={materials} />}
     </ProductPanel> },
-    { key: 'history', label: productSectionLabels.history, children: <ProductVersionHistory path={`${path}/versions`}
+    { key: 'history', label: productSectionLabels.history, children: <ProductVersionHistory path={`${path}/versions`} archiveRevision={archiveRevision ?? 0}
       stock={overview.cards.stock} onShowStock={() => openSection({ card: 'stock' })} onRestored={onVersionRestored} /> },
   ];
   return <div ref={tabs} className="dossier-detail-tabs">
@@ -269,47 +268,4 @@ function StockPanel({ overview, stock, patch }: Pick<ProductDetailInput,'overvie
     </>}
     <p className="dossier-note">自有仓库存：暂无数据来源。</p>
   </section>;
-}
-
-type MaterialPart = Extract<ProductMaterials, { readonly parts: unknown }>['parts'][number];
-
-function MaterialsPanel({ productId, materials }: { readonly productId: string; readonly materials: ProductMaterials }) {
-  const canMaintain = useCan('products.maintain');
-  const [changed, setChanged] = useState<ReadonlyMap<string, string | null>>(() => new Map());
-  const [editing, setEditing] = useState<MaterialPart | null>(null);
-  const [isSaving, setSaving] = useState(false);
-  if (!('parts' in materials)) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="本条码暂无 BOM。" />;
-  const rows = materials.parts.map((part, index) => ({
-    ...part,
-    ownerName: changed.has(part.partCodeRaw) ? changed.get(part.partCodeRaw) ?? null : part.ownerName ?? null,
-    index,
-  }));
-  return <>
-    <Typography.Title level={2}>组成物料 · {materials.parts.length} 行子件</Typography.Title>
-    <p className="dossier-note">按本条码的 BOM 核对子件。齐套情况需另查物料记录。</p>
-    <Table size="small" pagination={false} dataSource={rows} rowKey="index" tableLayout="fixed" columns={[
-      { title: '子件名称', key: 'partName', render: (_, part) => <>
-        <span>{part.partName}</span>
-        <div className="dossier-note dossier-material-code">{part.partCodeRaw}</div>
-      </> },
-      { title: '子件编码', dataIndex: 'partCodeRaw', responsive: ['sm'] },
-      { title: '子件负责人', key: 'ownerName', render: (_, part) => <Flex align="center" wrap gap={space[1]}>
-        <span>{part.ownerName ?? '未指定'}</span>
-        {canMaintain && (part.partCodeRaw === '' ? <span className="dossier-note">补齐子件编码后可指定</span> : <Button type="link" className="dossier-assign-owner"
-          aria-label={`${part.ownerName === null ? '指定' : '修改'}子件负责人 ${part.partCodeRaw}`}
-          onClick={() => setEditing(part)}>{part.ownerName === null ? '指定' : '修改'}</Button>)}
-      </Flex> },
-    ]} />
-    <Modal open={editing !== null} title="编辑子件负责人" footer={null}
-      closable={{ disabled: isSaving }} keyboard={!isSaving} mask={{ closable: !isSaving }}
-      onCancel={() => { if (!isSaving) setEditing(null); }}>
-      {editing !== null && <>
-        <p className="dossier-note">{editing.partName} · {editing.partCodeRaw}</p>
-        <OwnerNameForm productId={productId} partCodeRaw={editing.partCodeRaw} ownerName={editing.ownerName ?? null}
-          isSaving={isSaving} onSavingChange={setSaving} onSave={(ownerName) => {
-          setChanged((previous) => new Map(previous).set(editing.partCodeRaw, ownerName));
-        }} />
-      </>}
-    </Modal>
-  </>;
 }

@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { NotFoundError } from '@sw/application/errors';
 import { parseLocalDate, type FactoryDemandFacts, type FactoryDemandSlot, type FactoryInTransitFacts, type FactoryReportKind, type FactoryReportRow, type FactoryShipmentFacts, type LinkStatus, type LocalDate } from '@sw/domain';
 import { LINK_STATUSES } from '@sw/domain';
@@ -8,14 +8,14 @@ import type { AppDatabase } from '../client.js';
 import { customerSuppliedReceiptRows, factoryInTransitRows, factoryMaterialDemandRows, factoryPackagingComboRows, factoryScheduleCells, factoryShipmentRows, factoryStockRows } from '../schema/factory.js';
 import { importBatches } from '../schema/archive.js';
 import { effectiveFactoryLinks } from '../queries/factory-links/line-association.js';
-import { activeFactoryBatchIds, isActiveFactoryBatch } from '../queries/factory-links/snapshot-scope.js';
+import { activeFactoryBatchIds } from '../queries/factory-links/snapshot-scope.js';
 import { batchDemandSourceOf, demandSourceOf, isAssociated } from '../queries/follow-up/payloads.js';
 import { numberOrNull } from '../mappers/number.js';
 import { entityId, orderLineIdOrNull } from '../mappers/id.js';
 import { comboColumns, demandColumns, scheduleColumns, shipmentColumns, stockColumns, suppliedColumns, transitColumns } from './factory-columns.js';
 import { lockReportsByCode, readReportsByCode } from './factory-relink.js';
-import { lockFactoryOwnershipChange, lockFactorySnapshotSource, lockReportSources, tryLockFactoryOwnershipForEvidence } from './factory-ownership-lock.js';
-import { effectiveReportOwners, lockReportOwnership, lockSnapshotOrders } from './factory-report-ownership.js';
+import { lockFactorySnapshotSource, lockReportSources, tryLockFactoryOwnershipForEvidence } from './factory-ownership-lock.js';
+import { effectiveReportOwners, linkForReview, lockReportOwnership, lockSnapshotOrders } from './factory-report-ownership.js';
 
 const CHUNK = 500;
 const demandVersion = sql<string>`${factoryMaterialDemandRows}.xmin::text || ':' || ${factoryMaterialDemandRows}.ctid::text`;
@@ -32,21 +32,7 @@ export function factoryReportRepository(db: AppDatabase): FactoryReportRepositor
     effectiveReportOwners: (rows) => effectiveReportOwners(db, rows),
     lockSnapshotOrders: (input) => lockSnapshotOrders(db, input),
     save: (entity) => saveReport(db, entity),
-    async linkUnassignedTransit(rowId, lineId) {
-      const [transit] = await db.select({
-        factoryPartyId: factoryInTransitRows.factoryPartyId, importBatchId: factoryInTransitRows.importBatchId,
-      }).from(factoryInTransitRows).where(eq(factoryInTransitRows.id, rowId));
-      if (transit === undefined) return false;
-      const isActiveBeforeLock = await isActiveFactoryBatch(db, transit.importBatchId);
-      await lockFactorySnapshotSource(db, { factoryPartyId: transit.factoryPartyId, kind: 'report' });
-      if (isActiveBeforeLock && !await isActiveFactoryBatch(db, transit.importBatchId)) return false;
-      await lockFactoryOwnershipChange(db, [lineId]);
-      const updated = await db.update(factoryInTransitRows)
-        .set({ linkedOrderLineId: lineId, linkStatus: 'manual', linkReason: null })
-        .where(and(eq(factoryInTransitRows.id, rowId), isNull(factoryInTransitRows.linkedOrderLineId)))
-        .returning();
-      return updated.length === 1;
-    },
+    linkForReview: (input) => linkForReview(db, input),
     listByCodeNorm: (codeNorm) => readReportsByCode(db, [codeNorm]).then(relinkReportViews),
     lockRelinkRows: (input) => lockReportsByCode(db, input).then(relinkReportViews),
   };

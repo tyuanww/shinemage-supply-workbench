@@ -1,6 +1,11 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { importCoverageOf, type ImportCoverageAttestation } from '@sw/domain';
+import { factoryReportDayOf, factoryRevisionOf, importCoverageOf, type ImportCoverageAttestation } from '@sw/domain';
 import type { ImportCoverageAttestationVerifier } from '../../../packages/application/src/ports/import-coverage-attestation.js';
+
+export function issueCoverageAttestation(claim: ImportCoverageAttestation, secret: string): string {
+  const encoded = Buffer.from(JSON.stringify(claim)).toString('base64url');
+  return `${encoded}.${sign(encoded, secret)}`;
+}
 
 export function hmacCoverageAttestation(secret: string, allowedIssuers: readonly string[]): ImportCoverageAttestationVerifier {
   return {
@@ -31,12 +36,18 @@ function isAttestation(value: unknown): value is ImportCoverageAttestation {
   if (!isRecord(value) || !requiredTextFields(value)) return false;
   if (!nullableText(value.factoryPartyId) || !nullableText(value.sourceKey)) return false;
   if (typeof value.payloadSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(value.payloadSha256)) return false;
+  if (!hasValidFactoryPeriod(value)) return false;
   try {
     importCoverageOf(value.coverage);
     return true;
   } catch {
     return false;
   }
+}
+
+function hasValidFactoryPeriod(value: Record<string, unknown>): boolean {
+  if ('factoryRevision' in value && (!('factoryReportDay' in value) || factoryRevisionOf(value) === null)) return false;
+  return !('factoryReportDay' in value) || (factoryReportDayOf(value) !== null && value.coverage === 'full_snapshot');
 }
 
 function requiredTextFields(value: Record<string, unknown>): boolean {

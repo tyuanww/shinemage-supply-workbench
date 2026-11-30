@@ -1,14 +1,15 @@
 import { WorkbookFile } from '../../shared/ui/workbook-file.js';
-import { Card, Collapse, DatePicker, Descriptions, Form, Input, Select, Typography } from 'antd';
+import { Alert, Button, Card, Collapse, DatePicker, Descriptions, Form, Input, Select, Typography } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   LocalDateSchema, type DevelopmentNodeFollowUpInput, type DevelopmentProjectProgress,
   type ProductDevelopmentNode, type ProductDevelopmentProject,
 } from '@sw/contracts';
 import type { DevelopmentProjectStage, LocalDate } from '@sw/domain';
 import { TaskTagView } from '../../features/plan/index.js';
-import { updateDevelopmentNode, updateDevelopmentProject } from './product-development-api.js';
+import { useActorId, useCan } from '../../shared/actor.js';
+import { downloadDevelopmentWorkbook, updateDevelopmentNode, updateDevelopmentProject } from './product-development-api.js';
 import { SaveButton, useDevelopmentSave, type Saved } from './product-development-forms.js';
 import {
   coordinationReasons, coordinationStatus, developmentNodeOwnerName, developmentProjectCoordination, developmentStages,
@@ -216,7 +217,7 @@ export function DevelopmentProjectProgressCard({ project, today }: {
     {item === null ? null : coordinationReasons(item).map((reason) => <Typography.Paragraph key={reason}>{reason}</Typography.Paragraph>)}
     <ProjectProgressFacts progress={project.progress} />
     <DevelopmentFollowUpFacts followUp={project.progress?.followUp} />
-    {source === undefined ? null : <ProjectProgressSource source={source} />}
+    {source === undefined ? null : <ProjectProgressSource source={source} project={project} />}
   </Card>;
 }
 
@@ -230,14 +231,41 @@ function ProjectProgressFacts({ progress }: { readonly progress: DevelopmentProj
     ].filter(({ hide }) => hide !== true)} />;
 }
 
-function ProjectProgressSource({ source }: { readonly source: NonNullable<DevelopmentProjectProgress['source']> }) {
+function ProjectProgressSource({ source, project }: {
+  readonly source: NonNullable<DevelopmentProjectProgress['source']>;
+  readonly project: Pick<ProductDevelopmentProject, 'id' | 'createdBy'>;
+}) {
+  const actorId = useActorId();
+  const canMaintain = useCan('products.maintain');
+  const canDownload = source.fileId !== undefined && canMaintain && project.createdBy === actorId;
   return <Collapse size="small" items={[{
       key: 'source', label: '核对 Excel 来源', children: <div className="development-form-stack">
         <WorkbookFile name={source.fileName} />
         <Typography.Text type="secondary">{source.sheet} · 第 {source.row} 行</Typography.Text>
+        {canDownload ? <ProjectWorkbookDownload projectId={project.id} fileName={source.fileName} /> : null}
         <dl className="development-evidence">{source.cells.map(({ address, label, raw, display, formula }) => <div key={address}>
           <dt>{address} · {label}</dt><dd>{display ?? raw}{formula === undefined ? null : <small>公式 {formula}</small>}</dd>
         </div>)}</dl>
       </div>,
   }]} />;
+}
+
+function ProjectWorkbookDownload({ projectId, fileName }: { readonly projectId: string; readonly fileName: string }) {
+  const [isDownloading, setDownloading] = useState(false);
+  const [hasFailed, setFailed] = useState(false);
+  async function download() {
+    setDownloading(true);
+    setFailed(false);
+    try {
+      await downloadDevelopmentWorkbook({ projectId, fileName });
+    } catch {
+      setFailed(true);
+    } finally {
+      setDownloading(false);
+    }
+  }
+  return <>
+    <div><Button htmlType="button" loading={isDownloading} onClick={() => { void download(); }}>下载 Excel 原件</Button></div>
+    {hasFailed ? <Alert type="error" showIcon title="无法下载 Excel 原件，请重试。" /> : null}
+  </>;
 }

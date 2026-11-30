@@ -12,3 +12,10 @@
 .import-upload-grid > div > section {
   margin-block-end: 0 !important;
 }
+
+@media (max-width: 48rem) {
+  .import-upload-grid input.import-factory-attestation {
+    min-block-size: 3rem;
+    font-size: 1rem;
+  }
+}

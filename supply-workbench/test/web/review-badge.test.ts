@@ -108,8 +108,8 @@ function masterBadge(roles: readonly ['reviewer'] | readonly ['admin'], queue: Q
     procurementDate: null,
     navRoutes: NAV_ROUTES,
   });
-  const row = view.nav.find((item) => item.to === '/imports');
-  if (row === undefined) throw new Error('没有导入与审核');
+  const row = view.nav.find((item) => item.to === '/master');
+  if (row === undefined) throw new Error('没有关联待处理');
   return row.badge;
 }
 

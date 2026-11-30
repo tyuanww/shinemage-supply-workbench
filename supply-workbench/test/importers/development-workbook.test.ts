@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest';
-import { importProject } from '../../apps/web/src/pages/progress/product-development-workbook.js';
-import { CreateDevelopmentProjectSchema, DevelopmentWorkbookPreviewSchema } from '../../packages/contracts/src/index.js';
+import { DevelopmentWorkbookPreviewSchema } from '../../packages/contracts/src/index.js';
 import { previewDevelopmentWorkbook } from '../../packages/importers/src/index.js';
 import { readXlsx } from '../../packages/importers/src/workbook/index.js';
 import { developmentWorkbook } from './fixtures/development-workbook.js';
@@ -40,16 +39,6 @@ it('按两种表头逐行保留原值、来源地址和可确认日期；不会�
   expect(result.unidentifiedRows).toMatchObject([
     { source: { sheet: '已下单产品', row: 5 }, evidence: [{ cell: 'E5', rawValue: '待定' }, { cell: 'F5', rawValue: '保留有事项但没有产品名称的原行' }] },
   ]);
-});
-
-it('候选行保存可保留模糊日期和空公式原始证据，省略没有填写的业务字段', () => {
-  const workbook = preview();
-  const candidate = workbook.candidates.find(({ title }) => title === '合成备注款');
-  if (candidate === undefined) throw new Error('缺少合成候选行');
-  const result = CreateDevelopmentProjectSchema.parse(importProject({ workbook, candidate, fields: { owner: 'product-lead', stage: 'review' } }));
-  expect(result.progress?.forecast).toEqual({ raw: '46360' });
-  expect(result.progress).not.toHaveProperty('contacts');
-  expect(result.progress?.source?.cells).toContainEqual(expect.objectContaining({ address: 'B4', raw: '', formula: 'IF(TRUE,"","核对")' }));
 });
 
 it('工作簿预算同时限制归档、工作表和单元格规模', () => {

@@ -9,10 +9,11 @@ import { SHEETS, DEMAND_SHEET_NAME } from './spec/index.js';
 
 export function parseFactoryProgress(book: WorkbookLike, ctx: ImportParseContext): FactoryProgressParsed {
   const groups = groupSheets(book);
-  const fileIssues = groups.missingRequired.map((name) => cellIssue({ code: 'HEADER_NOT_FOUND', raw: name }));
+  const requiredSheetIssues = groups.missingRequired.map((name) => cellIssue({ code: 'HEADER_NOT_FOUND', raw: name }));
   const range = ctx.dateSanityRange ?? DEFAULT_SETTINGS.dateSanityRange;
   const factoryName = ctx.factoryNameRaw ?? null;
-  const required = readRequired({ book, range, factoryName, fileIssues });
+  const required = readRequired({ book, range, factoryName, fileIssues: requiredSheetIssues });
+  const fileIssues = [...requiredSheetIssues];
   const schedule = readSheet({
     book,
     title: SHEETS.schedule.title,
@@ -32,7 +33,7 @@ export function parseFactoryProgress(book: WorkbookLike, ctx: ImportParseContext
     parse: (sheet) => parseCustomerSupplied({ sheet, date1904: book.date1904, dateSanityRange: range }),
   });
   const demand = readDemand({ book, dateSanityRange: range, fileIssues });
-  return assembled({ groups, fileIssues, transit: required.transit, shipment: required.shipment, stock: required.stock, schedule, combo, supplied, demand });
+  return assembled({ groups, fileIssues, requiredSheetIssues, transit: required.transit, shipment: required.shipment, stock: required.stock, schedule, combo, supplied, demand });
 }
 
 function readRequired(input: { readonly book: WorkbookLike; readonly range: typeof DEFAULT_SETTINGS.dateSanityRange; readonly factoryName: string | null; readonly fileIssues: ImportIssue[] }) {
@@ -45,6 +46,7 @@ function readRequired(input: { readonly book: WorkbookLike; readonly range: type
 function assembled(input: {
   readonly groups: ReturnType<typeof groupSheets>;
   readonly fileIssues: ImportIssue[];
+  readonly requiredSheetIssues: ImportIssue[];
   readonly transit: ReturnType<typeof parseInTransit>;
   readonly shipment: ReturnType<typeof parseShipment>;
   readonly stock: ReturnType<typeof parseStock>;
@@ -59,6 +61,7 @@ function assembled(input: {
     candidateKeyVersion: 'factory-progress-v1',
     ignoredSheets: input.groups.ignored,
     fileIssues: input.fileIssues,
+    requiredSheetIssues: input.requiredSheetIssues,
     codeLinks: [...input.transit.links, ...input.shipment.links, ...input.stock.links, ...input.demand.links],
     inTransit: stampFingerprints(applyDerivedZero({ rows: input.transit.rows, shipments: input.shipment.rows, stock: input.stock.rows })),
     shipments: stampFingerprints(input.shipment.rows),

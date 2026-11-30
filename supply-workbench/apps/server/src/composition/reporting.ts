@@ -15,7 +15,6 @@ import { browserRenderers, feishuPublisher, renderWeeklyPrintHtml, renderXlsx } 
 import {
   auditRepository, directorBrands,
   createUnitOfWork,
-  fileStore,
   freshnessQueries,
   performanceQueries,
   managementMeetingRepository,
@@ -33,6 +32,7 @@ import { systemClock } from '../system/clock.js';
 import { systemIds } from '../system/ids.js';
 
 type Clock = { now(): string; today(): LocalDate };
+type ReportFiles = Parameters<typeof makeExportWeeklyReport>[0]['files'];
 const printReportIds = new AsyncLocalStorage<string>();
 
 export function register(): never {
@@ -41,7 +41,7 @@ export function register(): never {
 
 export function composeReporting(input: {
   readonly db: AppDatabase;
-  readonly files?: ReturnType<typeof fileStore>;
+  readonly files?: ReportFiles;
   readonly timeZone: string;
   readonly secret: string;
   readonly printOrigin?: () => string;
@@ -74,7 +74,7 @@ export function composeReporting(input: {
 }
 
 function apiOf(ctx: {
-  readonly input: { readonly db: AppDatabase; readonly files?: ReturnType<typeof fileStore>; readonly secret: string; readonly printOrigin?: () => string };
+  readonly input: { readonly db: AppDatabase; readonly files?: ReportFiles; readonly secret: string; readonly printOrigin?: () => string };
   readonly clock: Clock;
   readonly reports: ReturnType<typeof reportingQueries>;
   readonly generate: ReportingApi['generate'];
@@ -104,7 +104,7 @@ function publisherOf(feishu: FeishuApp | undefined) {
 }
 
 function exportOf(ctx: {
-  readonly input: { readonly files?: ReturnType<typeof fileStore>; readonly secret: string; readonly printOrigin?: () => string };
+  readonly input: { readonly files?: ReportFiles; readonly secret: string; readonly printOrigin?: () => string };
   readonly clock: Clock;
   readonly reports: ReturnType<typeof reportingQueries>;
 }) {
@@ -121,7 +121,7 @@ function currentReportId(): string {
   return requirePrintReportId(printReportIds.getStore());
 }
 
-function missingFiles(): ReturnType<typeof fileStore> {
+function missingFiles(): ReportFiles {
   return {
     put: async () => { throw new Error('定时生成不写文件'); },
     read: async () => undefined,

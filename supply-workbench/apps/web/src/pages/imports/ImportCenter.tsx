@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { Alert, Button, Collapse, Flex, Form, Select, Typography } from 'antd';
-import { DetectResponseSchema, ImportBatchSummarySchema, type DetectResponse } from '@sw/contracts';
+import { Alert, Button, Collapse, Flex, Form, Input, Select, Typography } from 'antd';
+import { DetectResponseSchema, type DetectResponse } from '@sw/contracts';
 import type { TemplateId } from '@sw/domain';
-import { ApiError, apiErrorMessage, apiSend, apiUpload } from '../../shared/api/client.js';
+import { apiUpload } from '../../shared/api/client.js';
 import { canSubmitImport, recommendedTemplate, selectedTemplate, templateNeedsFactory, type ImportTypeChoice } from '../../features/imports/index.js';
 import { ImportDetectionDetails, ImportTypeChoices } from './import-type-choice.js';
 import { useCanWrite } from '../../shared/actor.js';
@@ -14,6 +14,9 @@ import { space } from '../../theme/tokens.js';
 import { ImportBatchHistory } from './ImportBatchHistory.js';
 import { ImportFileSection } from './import-file-section.js';
 import { ImportWorkflow } from './import-workflow.js';
+import { OWNER_MAP_IMPORT_VIEW, ownerMapReturn } from './owner-map-return.js';
+import { dedicatedImportOf, ownerMapImport, type DedicatedImport } from './dedicated-import.js';
+import { importErrorMessage, startImportPreview } from './import-start.js';
 import './import-center.css';
 
 const uploadPanel = { ...surfaceStyle(), padding: space[3] };
@@ -32,36 +35,52 @@ type DetectLoad =
 
 export function ImportCenter() {
   const canImport = useCanWrite('imports.write');
+  const { search } = useLocation();
+  const view = new URLSearchParams(search).get('view');
+  if (view === OWNER_MAP_IMPORT_VIEW) return <OwnerMapImportPage />;
+  const dedicated = dedicatedImportOf(view);
   return (
-    <WorkbenchPage title="导入中心">
-      {canImport ? <ImportUploadForm /> : null}
+    <WorkbenchPage title={dedicated?.title ?? '数据接入'}>
+      {canImport && view !== 'history' ? <ImportUploadForm key={dedicated?.template ?? 'all'} dedicated={dedicated} /> : null}
       <ImportBatchHistory />
     </WorkbenchPage>
   );
 }
 
+function OwnerMapImportPage() {
+  const canAssign = useCanWrite('lines.write');
+  const { state } = useLocation();
+  const back = ownerMapReturn(state);
+  return <WorkbenchPage title={ownerMapImport.title} action={<Link to={back.to} state={back.state}>{back.label}</Link>}>
+    {canAssign ? <ImportUploadForm dedicated={ownerMapImport} /> : <Alert type="info" title="请由采购或管理员导入负责人映射。" />}
+  </WorkbenchPage>;
+}
+
 // eslint-disable-next-line max-lines-per-function, complexity
-function ImportUploadForm() {
+function ImportUploadForm({ dedicated }: { readonly dedicated: DedicatedImport | null }) {
   const navigate = useNavigate();
-  const { search } = useLocation();
+  const { search, state } = useLocation();
   const canWriteRecords = useCanWrite('records.write');
+  const canWriteLines = useCanWrite('lines.write');
   const [detectLoad, setDetectLoad] = useState<DetectLoad>({ kind: 'idle' });
   const [manualChoice, setManualChoice] = useState<TemplateId | null>(null);
   const [factoryPartyId, setFactoryPartyId] = useState('');
+  const [factoryAttestation, setFactoryAttestation] = useState('');
   const [factories, setFactories] = useState<FactoryLoad>({ kind: 'idle' });
   const [error, setError] = useState('');
   const [isStarting, setStarting] = useState(false);
   const generation = useRef(0);
   const detected = detectLoad.kind === 'ready' ? detectLoad.value : null;
-  const choice: ImportTypeChoice = manualChoice === null
-    ? recommendedTemplate(detected?.candidates ?? [])
-    : { kind: 'selected', template: manualChoice };
+  const candidates = detected?.candidates ?? [];
+  const choice: ImportTypeChoice = dedicated !== null ? { kind: 'selected', template: dedicated.template }
+    : manualChoice === null ? recommendedTemplate(candidates) : { kind: 'selected', template: manualChoice };
   const chosen = selectedTemplate(choice);
   const shouldAskFactory = chosen !== null && templateNeedsFactory(chosen);
   const isArrivalBlocked = chosen === 'batch-confirmed-arrival-v1' && !canWriteRecords;
-  const canStart = detected !== null && !isArrivalBlocked && canSubmitImport({
+  const isOwnerMapBlocked = chosen === 'owner-map-v1' && !canWriteLines;
+  const canStart = detected !== null && !isArrivalBlocked && !isOwnerMapBlocked && canSubmitImport({
     choice,
-    candidates: detected.candidates,
+    candidates: dedicated === null ? candidates : candidates.filter((candidate) => candidate.template === dedicated.template && candidate.score === 100),
     factoryPartyId: factoryPartyId === '' ? null : factoryPartyId,
   });
   useEffect(() => {
@@ -84,6 +103,7 @@ function ImportUploadForm() {
     setDetectLoad({ kind: 'loading', fileName: file.name });
     setManualChoice(null);
     setFactoryPartyId('');
+    setFactoryAttestation('');
     setFactories({ kind: 'idle' });
     setError('');
     void detect({
@@ -98,24 +118,42 @@ function ImportUploadForm() {
       <ImportWorkflow stage={detectLoad.kind === 'idle' ? 'choose' : detectLoad.kind === 'failed' || error !== '' ? 'failed' : 'parse'} />
       <div className="import-upload-grid">
         <div id="import-file" tabIndex={-1} style={uploadPanel}>
-          <ImportFileSection fileName={detectLoad.kind === 'idle' ? null : detectLoad.fileName} isStarting={isStarting} onFile={selectFile} />
+          {dedicated === null ? null : <Typography.Paragraph>{dedicated.hint}</Typography.Paragraph>}
+          <ImportFileSection showPilotTemplates={dedicated === null} fileName={detectLoad.kind === 'idle' ? null : detectLoad.fileName} isStarting={isStarting} onFile={selectFile} />
         </div>
         <div style={uploadPanel}>
           <SectionGroup title="解析设置">
             <Flex vertical align="start" gap={space[1]}>
               <DetectStatus load={detectLoad} />
-              {detected === null ? null : (
+              {detected === null ? null : dedicated !== null ? (
+                canStart ? <Typography.Text>{dedicated.detected}</Typography.Text>
+                  : <Alert type="warning" title={dedicated.invalid} />
+              ) : (
                 <DetectResult detected={detected} choice={choice} disabled={isStarting} onChoose={(template) => {
                   setManualChoice(template);
                   setFactoryPartyId('');
-                }} factoryPartyId={factoryPartyId} factories={factories} onFactory={setFactoryPartyId} />
+                  setFactoryAttestation('');
+                  setError('');
+                }} factoryPartyId={factoryPartyId} factories={factories} onFactory={(partyId) => {
+                  setFactoryPartyId(partyId);
+                  setFactoryAttestation('');
+                  setError('');
+                }} attestation={{ value: factoryAttestation, onChange: (value) => {
+                  setFactoryAttestation(value);
+                  setError('');
+                } }} />
               )}
               {isArrivalBlocked ? <Alert type="info" title="请由采购或管理员导入采购确认到货日。" /> : null}
+              {isOwnerMapBlocked ? <Alert type="info" title="请由采购或管理员导入负责人映射。" /> : null}
               <Button type="primary" loading={isStarting} disabled={!canStart || isStarting} onClick={() => {
                 if (detectLoad.kind !== 'ready' || detectLoad.generation !== generation.current || chosen === null || !canStart || isStarting) return;
                 setStarting(true);
                 setError('');
-                void start({ detected: detectLoad.value, template: chosen, factoryPartyId, navigate: (pathname) => { void navigate({ pathname, search }); }, setError })
+                void startImportPreview({
+                  detected: detectLoad.value, template: chosen, factoryPartyId, factoryAttestation,
+                  navigate: (pathname) => { void navigate({ pathname, search }, dedicated === null ? undefined : { state }); },
+                  setError,
+                })
                   .finally(() => setStarting(false));
               }}>开始解析</Button>
               {error === '' ? null : <Alert type="error" showIcon title={error} />}
@@ -143,6 +181,7 @@ function DetectResult(props: {
   readonly factoryPartyId: string;
   readonly factories: FactoryLoad;
   readonly onFactory: (value: string) => void;
+  readonly attestation: FactoryAttestationInput;
 }) {
   const chosen = selectedTemplate(props.choice);
   const shouldAskFactory = chosen !== null && templateNeedsFactory(chosen);
@@ -157,8 +196,26 @@ function DetectResult(props: {
           <FactoryGuidance />
         </Form.Item>
       ) : null}
+      {shouldAskFactory && props.factoryPartyId !== '' ? <FactoryAttestationField {...props.attestation} /> : null}
     </Form>
   );
+}
+
+type FactoryAttestationInput = { readonly value: string; readonly onChange: (value: string) => void };
+
+function FactoryAttestationField({ value, onChange }: FactoryAttestationInput) {
+  return <Collapse ghost size="small" items={[{
+    key: 'factory-attestation',
+    label: value.trim() === '' ? '填写厂报签发声明' : '已填写厂报签发声明',
+    children: <Form.Item label="厂报签发声明" htmlFor="import-factory-attestation" style={{ marginBottom: space[2] }}>
+      <Input id="import-factory-attestation" name="factory-attestation" className="import-factory-attestation" type="password" autoComplete="off"
+        autoCorrect="off" autoCapitalize="none" spellCheck={false} aria-describedby="import-factory-attestation-hint"
+        value={value} onChange={(event) => onChange(event.target.value)} />
+      <Typography.Text type="secondary" id="import-factory-attestation-hint">
+        有业务日或整期修订的声明时，粘贴签发人给出的完整内容。
+      </Typography.Text>
+    </Form.Item>,
+  }]} />;
 }
 
 function FactoryGuidance() {
@@ -167,7 +224,7 @@ function FactoryGuidance() {
     <>
       {canReview ? (
         <p>有待审核的工厂名称时，可在别名审核中关联或新建代工厂。<Link to="/master">去主数据审核别名</Link></p>
-      ) : <p>请把代工厂全名和文件名提供给主数据审核人，处理完成后再回到导入中心选择。</p>}
+      ) : <p>请把代工厂全名和文件名提供给主数据审核人，处理完成后再回到数据接入选择。</p>}
       <a href="#import-file">返回选择文件</a>
     </>
   );
@@ -239,10 +296,9 @@ async function readFactories(input: {
   } catch (error) {
     if (!input.isCurrent()) return;
     input.setFactoryPartyId('');
-    input.setFactories({ kind: 'failed', message: errorMessage(error, '代工厂没有读出来。') });
+    input.setFactories({ kind: 'failed', message: importErrorMessage(error, '代工厂没有读出来。') });
   }
 }
-
 async function detect(input: {
   readonly file: File;
   readonly generation: number;
@@ -257,41 +313,7 @@ async function detect(input: {
     input.setDetectLoad({ kind: 'ready', fileName: input.file.name, generation: input.generation, value });
   } catch (error) {
     if (!input.isCurrent()) return;
-    const message = errorMessage(error, '文件没有识别成功。请换一份 CSV 或 XLSX 再试。');
+    const message = importErrorMessage(error, '文件没有识别成功。请换一份 CSV 或 XLSX 再试。');
     input.setDetectLoad({ kind: 'failed', fileName: input.file.name, message });
   }
-}
-
-async function start(input: {
-  readonly detected: DetectResponse;
-  readonly template: TemplateId;
-  readonly factoryPartyId: string;
-  readonly navigate: (path: string) => void;
-  readonly setError: (value: string) => void;
-}) {
-  const shouldSendFactory = templateNeedsFactory(input.template) && input.factoryPartyId !== '';
-  try {
-    const created = await apiSend({
-      path: '/api/v1/imports',
-      method: 'POST',
-      body: {
-        fileId: input.detected.fileId,
-        template: input.template,
-        ...(shouldSendFactory ? { factoryPartyId: input.factoryPartyId } : {}),
-      },
-      schema: ImportBatchSummarySchema,
-    });
-    input.navigate(`/imports/${created.id}`);
-  } catch (error) {
-    input.setError(errorMessage(error, '解析没有开始。请确认模板和代工厂后再试。'));
-  }
-}
-
-function errorMessage(error: unknown, fallback: string): string {
-  if (!(error instanceof ApiError)) return '网络或服务异常，请稍后重试。';
-  const { details } = error;
-  if (error.code === 'VALIDATION_FAILED' && typeof details === 'object' && details !== null && 'reason' in details && details.reason === 'file_unreadable') {
-    return '无法解析文件。请更换文件，或从原系统重新导出 XLSX 后再上传。';
-  }
-  return apiErrorMessage(error) ?? fallback;
 }

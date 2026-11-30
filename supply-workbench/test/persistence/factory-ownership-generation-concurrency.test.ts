@@ -35,7 +35,7 @@ it.skipIf(url === undefined).each(['insert', 'update', 'report'] as const)('çœŸå
     }
     const paused = gate();
     const write = path === 'report'
-      ? makeLinkFactoryRow(writes(competing.db, { afterDemandSave: paused.hold }))({
+      ? makeLinkFactoryRow(writes(competing.db, { afterFactoryReviewLink: paused.hold }))({
         table: 'stock', rowId, orderLineId: sample.lineId,
       }, sample.reviewer)
       : makeSetLineFactoryLink(writes(competing.db, { afterFactoryLinkSave: paused.hold }))({

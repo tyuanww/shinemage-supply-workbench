@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { Alert, Button, Card, Flex, Skeleton, Table, Typography, type TableProps } from 'antd';
 import { ConfirmedArrivalPayloadSchema, ImportRowViewSchema, listResponseSchema, type ImportBatchSummary, type ImportRowView } from '@sw/contracts';
-import { importActionLabel } from '@sw/domain';
+import { importActionLabel, UNCONFIRMED_ARRIVAL } from '@sw/domain';
+import { useCan } from '../../shared/actor.js';
 import { apiGetWithSignal } from '../../shared/api/client.js';
 import { space } from '../../theme/tokens.js';
 import { ImportPagination } from './ImportPagination.js';
@@ -27,33 +29,35 @@ const previewCss = `
   }
 `;
 
-function columns(source: ImportSourceState): NonNullable<TableProps<Row>['columns']> {
+function columns(source: ImportSourceState, canExport: boolean): NonNullable<TableProps<Row>['columns']> {
   return [
   { title: '原行', key: 'source', render: (_, row) => <ImportSourceButton source={source} recordKey={importSourceKey('arrival', row)}
     label={`查看来源 ${[row.payload?.po, row.payload?.sequence && `第 ${row.payload.sequence} 批`, sourceText(row)].filter(Boolean).join(' · ')}`} /> },
-  { title: '批次核对', key: 'check', className: compactOnly, render: (_, row) => <BatchCheck row={row} /> },
+  { title: '批次核对', key: 'check', className: compactOnly, render: (_, row) => <BatchCheck row={row} canExport={canExport} /> },
   { title: '行号', dataIndex: 'rowNo', className: wideOnly },
   { title: 'PO 单号', key: 'po', className: wideOnly, render: (_, row) => row.payload?.po ?? '—' },
   { title: '品名', key: 'name', render: (_, row) => row.payload?.name ?? '—' },
   { title: '批次序号', key: 'sequence', className: wideOnly, render: (_, row) => row.payload?.sequence ?? '—' },
   { title: '仓库', key: 'warehouse', render: (_, row) => row.payload?.warehouse ?? '—' },
   { title: '导出时确认到货日', key: 'exportedDate', className: wideOnly, render: (_, row) => row.before },
-  { title: '采购确认到货日', key: 'date', className: wideOnly, render: (_, row) => row.after },
+  { title: '当前确认到货日', key: 'currentDate', className: wideOnly, render: (_, row) => row.current },
+  { title: '拟改确认到货日', key: 'date', className: wideOnly, render: (_, row) => row.after },
   { title: '改期原因', key: 'reason', render: (_, row) => row.payload?.reason ?? '—' },
-  { title: '处理结果', dataIndex: 'result', className: wideOnly },
+  { title: '处理结果', key: 'result', className: wideOnly, render: (_, row) => <ArrivalResult row={row} canExport={canExport} /> },
   { title: '要货批次 ID', key: 'batchId', render: (_, row) => row.payload?.batchId ?? '—' },
   ];
 }
 
-function BatchCheck({ row }: { readonly row: Row }) {
+function BatchCheck({ row, canExport }: { readonly row: Row; readonly canExport: boolean }) {
   const sequence = row.payload?.sequence ?? '—';
   const values = [
     ['批次序号', `${sequence} · 第 ${row.rowNo} 行`],
     ['PO 单号', row.payload?.po ?? '—'],
     ['导出时', row.before],
-    ['本次确认', row.after],
-    ['处理结果', row.result],
-  ];
+    ['当前', row.current],
+    ['拟改', row.after],
+    ['处理结果', <ArrivalResult row={row} canExport={canExport} />],
+  ] satisfies readonly (readonly [label: string, value: ReactNode])[];
   return (
     <dl style={{ width: 192, margin: 0, overflowWrap: 'anywhere' }}>
       {values.map(([label, value]) => (
@@ -64,6 +68,16 @@ function BatchCheck({ row }: { readonly row: Row }) {
       ))}
     </dl>
   );
+}
+
+function ArrivalResult({ row, canExport }: { readonly row: Row; readonly canExport: boolean }) {
+  const po = row.payload?.po;
+  return <>
+    {row.result}
+    {canExport && row.hasDateConflict && po ? <div>
+      <Link to={`/lines?${new URLSearchParams({ lane: 'all', q: po })}`}>去跟进中心重新导出</Link>
+    </div> : null}
+  </>;
 }
 
 export function ConfirmedArrivalPreview({ summary }: { readonly summary: ImportBatchSummary }) {
@@ -133,6 +147,7 @@ function ArrivalResults({ load, source, onRetry }: {
   readonly source: ImportSourceState;
   readonly onRetry: () => void;
 }) {
+  const canExport = useCan('records.write');
   if (load === null) return <div role="status" aria-label="正在读取确认到货日明细"><Skeleton active /></div>;
   if (load.kind === 'failed') return <Alert type="error" title="确认到货日预览没有读出来。"
     action={<Flex gap="small" wrap>
@@ -143,10 +158,10 @@ function ArrivalResults({ load, source, onRetry }: {
     <div className="confirmed-arrival-preview">
       <style>{previewCss}</style>
       <Typography.Paragraph type="secondary" id="arrival-preview-scroll" style={{ marginBottom: space[2] }}>
-        横向滚动可查看完整明细。
+        当前日期以本次预览为准。横向滚动可查看完整明细。
       </Typography.Paragraph>
       <div role="region" aria-label="确认到货日明细" aria-describedby="arrival-preview-scroll" tabIndex={0} style={{ overflowX: 'auto' }}>
-        <Table<Row> dataSource={load.rows} columns={columns(source)} rowKey="id" size="small" pagination={false} />
+        <Table<Row> dataSource={load.rows} columns={columns(source, canExport)} rowKey="id" size="small" pagination={false} />
       </div>
     </div>
   );
@@ -159,7 +174,10 @@ function arrivalSource(row: Row, status: ImportBatchSummary['status']): ImportSo
     items: [
       { key: 'po', label: 'PO 单号', children: payload?.po ?? '未填' },
       { key: 'seq', label: '要货批次序号', children: payload?.sequence ?? '未填' },
-      { key: 'dates', label: '导出时与本次确认到货日', children: `${row.before} → ${row.after}` },
+      { key: 'exported', label: '导出时确认到货日', children: row.before },
+      { key: 'current', label: '当前确认到货日', children: row.current },
+      { key: 'proposed', label: '拟改确认到货日', children: row.after },
+      { key: 'reason', label: '改期原因', children: payload?.reason ?? '—' },
       { key: 'result', label: '处理结果', children: row.result },
     ],
     result: arrivalTarget(row, status),
@@ -186,7 +204,9 @@ function readRow(row: ImportRowView) {
     action: row.action,
     payload,
     before: dateText(payload?.exportedDate),
+    current: payload?.currentDate === null ? UNCONFIRMED_ARRIVAL : payload?.currentDate ?? '—',
     after: dateText(payload?.date),
+    hasDateConflict: row.issues.some((issue) => issue.code === 'ARRIVAL_CONFIRM_DATE_CHANGED'),
     result: explanation === null ? importActionLabel(row.action) : `${importActionLabel(row.action)} · ${explanation}`,
   };
 }

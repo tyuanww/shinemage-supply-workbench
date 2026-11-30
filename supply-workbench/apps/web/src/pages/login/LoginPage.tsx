@@ -4,6 +4,7 @@ import { AuthModeSchema, SessionUserSchema, type DevLoginRequest } from '@sw/con
 import { useLocation } from 'react-router';
 import { followUpFeishuReturn } from '../../features/follow-up/index.js';
 import { apiGet, apiSend } from '../../shared/api/client.js';
+import { AcceptanceLabel } from '../../shared/ui/acceptance-label.js';
 import { usePageTitle } from '../../shared/ui/page.js';
 import { space } from '../../theme/tokens.js';
 import './login-page.css';
@@ -23,6 +24,7 @@ export function LoginPage() {
             <img src="/brand-symbol.png" alt="" width="40" height="32" />
             <Typography.Title level={1} id="login-title" className="login-title">供应链工作台登录</Typography.Title>
           </div>
+          <AcceptanceLabel />
           {mode === 'loading' ? <Skeleton active paragraph={{ rows: 4 }} /> : null}
           {mode === 'error' ? <Result status="error" title="无法读取登录配置" subTitle="请联系管理员检查服务配置。" /> : null}
           {mode === 'dev' ? <AccessCodeLoginForm returnTo={returnTo} /> : null}

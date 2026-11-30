@@ -17,7 +17,7 @@ import { space, statusColor } from '../../theme/tokens.js';
 import type { LoadState } from './OwnerMapTab.js';
 import { FactoryReadError, FactoryRowsPage, factoryRowsReader } from './FactoryRowsPage.js';
 import { UnlinkedRows, type RowAction } from './UnlinkedFactoryRows.js';
-import type { TabNotice } from './notice.js';
+import { reviewConflictMessage, type TabNotice } from './notice.js';
 
 const base = '/api/v1/factory-links';
 const diagnosticReaders = {
@@ -33,34 +33,45 @@ export function factoryLinkScopeOf(value: string | null): Scope {
   return value === 'active' || value === 'historical' ? value : 'actionable';
 }
 
-export function FactoryLinkTab({ scope, refreshReviewQueue }: { readonly scope: Scope; readonly refreshReviewQueue: () => Promise<void> }): ReactNode {
+export function FactoryLinkTab({ scope, batchId, refreshReviewQueue }: {
+  readonly scope: Scope;
+  readonly batchId?: string | null;
+  readonly refreshReviewQueue: () => Promise<void>;
+}): ReactNode {
   if (scope !== 'actionable') return <UnmatchedFactoryRows key={scope} scope={scope} />;
-  return <FactoryLinkQueue refreshReviewQueue={refreshReviewQueue} />;
+  return <FactoryLinkQueue key={batchId} batchId={batchId ?? null} refreshReviewQueue={refreshReviewQueue} />;
 }
 
-function FactoryLinkQueue({ refreshReviewQueue }: { readonly refreshReviewQueue: () => Promise<void> }): ReactNode {
+function FactoryLinkQueue({ batchId, refreshReviewQueue }: { readonly batchId: string | null; readonly refreshReviewQueue: () => Promise<void> }): ReactNode {
   const [revision, setRevision] = useState(0);
   const [action, setAction] = useState<Action | null>(null);
   const [notice, setNotice] = useState<TabNotice | null>(null);
+  const refresh = () => {
+    setRevision((current) => current + 1);
+    void refreshReviewQueue();
+  };
   const run = (next: Action, write: () => Promise<string>) => {
     setAction(next);
     setNotice(null);
     void write().then((message) => {
       setNotice({ kind: 'success', text: message });
-      setRevision((current) => current + 1);
-      void refreshReviewQueue();
+      refresh();
     }).catch((error: unknown) => {
-      setNotice({ kind: 'error', text: apiErrorMessage(error) ?? '操作没有完成，请稍后重试。' });
+      const conflict = reviewConflictMessage(error);
+      setNotice({ kind: 'error', text: conflict ?? apiErrorMessage(error) ?? '操作没有完成，请稍后重试。' });
+      if (conflict !== undefined) refresh();
     }).finally(() => setAction(null));
   };
   return (
     <Space orientation="vertical" size={space[4]} style={{ width: '100%' }}>
       {notice === null ? null : <Alert type={notice.kind} showIcon title={notice.text} />}
-      <UnlinkedRows revision={revision} busy={action !== null} pending={typeof action === 'object' ? action : null} onAction={run} />
-      <FactoryLinkSummary key={revision} />
-      <FactoryLinkActions action={action} onRelink={() => run('relink', async () => relinkResultText(await relinkFactoryRows()))}
-        onSchedule={() => run('schedule', async () => scheduleRelinkText(await relinkSchedule()))}
-        onBackfill={() => run('backfill', async () => backfillResultText(await backfillSupplierParties()))} />
+      <UnlinkedRows batchId={batchId} revision={revision} busy={action !== null} pending={typeof action === 'object' ? action : null} onAction={run} />
+      {batchId === null ? <>
+        <FactoryLinkSummary key={revision} />
+        <FactoryLinkActions action={action} onRelink={() => run('relink', async () => relinkResultText(await relinkFactoryRows()))}
+          onSchedule={() => run('schedule', async () => scheduleRelinkText(await relinkSchedule()))}
+          onBackfill={() => run('backfill', async () => backfillResultText(await backfillSupplierParties()))} />
+      </> : null}
     </Space>
   );
 }

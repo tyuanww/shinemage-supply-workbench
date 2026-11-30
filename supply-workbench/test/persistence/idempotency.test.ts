@@ -1,6 +1,9 @@
 import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { expect, it } from 'vitest';
 import { composeImports } from '../../apps/server/src/composition/imports.js';
+import { DetectResponseSchema } from '../../packages/contracts/src/index.js';
 import { entityId } from '../../packages/domain/src/index.js';
 import { countAudit } from '../../packages/persistence/src/repositories/audit-log.js';
 import { aUser } from '../../packages/testkit/src/index.js';
@@ -46,31 +49,34 @@ it('过期占用接管后，旧令牌不能写回或删除新的占用', async (
 
 it('提交回执写入失败时业务与审计一起回滚，重试可提交并重放', async () => {
   const handle = await createDb({ driver: 'pglite' });
+  const uploadDir = await mkdtemp(join(tmpdir(), 'sw-idempotency-bom-'));
   try {
     await migrate(handle.exec);
     const actor = aUser({ roles: ['admin'] });
-    const at = '2026-11-29T01:00:00.000Z';
     const imports = importBatchRepository(handle.db);
-    const id = entityId('atomic-import');
-    await imports.save({
-      id, fileId: entityId('atomic.xlsx'), template: 'bom-v1', factoryPartyId: null,
-      status: 'parsed', fileMeta: {}, stats: {}, decisions: {}, createdBy: actor.id,
-      committedBy: null, committedAt: null, rolledBackAt: null, rolledBackBy: null, error: null, createdAt: at, updatedAt: at,
-    });
-    const api = composeImports({ db: handle.db, uploadDir: tmpdir(), timeZone: 'Asia/Shanghai' });
+    const api = composeImports({ db: handle.db, uploadDir, timeZone: 'Asia/Shanghai' });
+    const bytes = new TextEncoder().encode('产品条码,产品名称,成品翻单次数,累计数量,子件条码,子件名称\n0690000000149,合成成品,1,2,70000001,合成子件');
+    const detected = DetectResponseSchema.parse(await api.detect({ fileName: 'atomic-bom.csv', mime: 'text/csv', bytes }, actor));
+    const { importBatchId: id } = await api.start({ fileId: entityId(detected.fileId), template: 'bom-v1' }, actor);
+    const submitted = await imports.get(id);
+    const auditsBefore = await countAudit(handle.db, id);
     const metadata = { idempotencyKey: 'atomic-key', expectedRevision: 0 };
     await handle.exec('alter table command_idempotency add constraint test_fail_receipt check (completed_at is null)');
     await expect(api.commit(id, actor, metadata)).rejects.toThrow();
     const rolledBack = await imports.get(id);
     expect(rolledBack).toMatchObject({ status: 'parsed', committedAt: null });
     expect(rolledBack.revision ?? 0).toBe(0);
-    expect(await countAudit(handle.db, id)).toBe(0);
+    expect(await countAudit(handle.db, id)).toBe(auditsBefore);
+    expect(await handle.exec('select part_code_raw from bom_lines')).toMatchObject([{ rows: [] }]);
     await handle.exec('alter table command_idempotency drop constraint test_fail_receipt');
     await expect(api.commit(id, actor, metadata)).resolves.toEqual({ importBatchId: id });
     await expect(api.commit(id, actor, metadata)).resolves.toEqual({ importBatchId: id });
+    expect(submitted.revision ?? 0).toBe(0);
     expect(await imports.get(id)).toMatchObject({ status: 'committed', revision: 1 });
-    expect(await countAudit(handle.db, id)).toBe(1);
+    expect(await countAudit(handle.db, id)).toBe(auditsBefore + 1);
+    expect(await handle.exec('select part_code_raw from bom_lines')).toMatchObject([{ rows: [{ part_code_raw: '70000001' }] }]);
   } finally {
     await handle.close();
+    await rm(uploadDir, { recursive: true, force: true });
   }
 });

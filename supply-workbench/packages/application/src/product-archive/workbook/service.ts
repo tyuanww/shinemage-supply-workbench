@@ -33,6 +33,7 @@ type ProductWorkbookApi = {
   readonly preview: (input: Upload, actor: Actor) => Promise<ProductWorkbookPreview>;
   readonly get: (input: Location, actor: Actor) => Promise<ProductWorkbookPreview>;
   readonly commit: (input: Location, actor: Actor) => Promise<ProductWorkbookPreview>;
+  readonly original: (input: Location, actor: Actor) => Promise<{ readonly bytes: Uint8Array; readonly fileName: string }>;
   readonly template: (productId: ProductId | null, actor: Actor) => Promise<Uint8Array>;
   readonly image: (input: ImageLocation, actor: Actor) => Promise<{ readonly bytes: Uint8Array; readonly mime: string }>;
 };
@@ -42,6 +43,7 @@ export function makeProductWorkbookImports(deps: Deps): ProductWorkbookApi {
     preview: async (input, actor) => preview(deps, { input, actor }),
     get: async (input, actor) => inspect(deps, { input, actor, commit: false }),
     commit: async (input, actor) => inspect(deps, { input, actor, commit: true }),
+    original: async (input, actor) => readOriginal(deps, { input, actor }),
     template: async (productId, actor) => {
       authorize(actor, 'imports.write');
       await deps.uow.run((tx) => ensureAnchor(tx, productId));
@@ -56,20 +58,23 @@ async function preview(deps: Deps, { input, actor }: ActorInput<Upload>): Promis
   if (!/\.xlsx$/iu.test(input.fileName)) throw new FileTypeNotAllowedError();
   if (input.bytes.byteLength > IMPORT_FILE_MAX_BYTES) throw new FileTooLargeError('import');
   const anchorBarcode = await deps.uow.run((tx) => ensureAnchor(tx, input.productId));
-  const fileHash = deps.hash(input.bytes);
   const workbook = await readWorkbook(deps, input);
   const parsed = await deps.parse(workbook, { putImage: async (image) => (await deps.previewFiles.put(image)).sha256, anchorBarcode });
+  const { sha256: fileHash } = await deps.files.put({
+    bytes: input.bytes, originalName: input.fileName,
+    mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
   return deps.uow.run(async (tx) => {
     const target = { anchorId: input.productId, actorId: actor.id, fileHash };
     await tx.productWorkbooks.lockUpload(target);
     const previous = await tx.productWorkbooks.lastUpload(target);
-    if (input.productId === null && previous?.preview.status === 'committed') return previous.preview;
+    if (input.productId === null && previous?.preview.status === 'committed') return saveOriginalLink(tx, previous);
     const isReusable = previous !== undefined && ['ready', 'blocked', 'unchanged'].includes(previous.preview.status);
     const id = isReusable ? entityId(previous.preview.id) : deps.ids.next();
     const scope = await lockWorkbookScope(tx, { anchorId: input.productId, workbook: parsed });
     const stamp = { id, actorId: actor.id, at: deps.clock.now(), scope };
     const planned = await planProductWorkbook(tx, { workbook: parsed, stamp });
-    if (isReusable && samePreview(previous, { deps, plan: planned })) return previous.preview;
+    if (isReusable && samePreview(previous, { deps, plan: planned })) return saveOriginalLink(tx, previous);
     const receiptId = isReusable ? deps.ids.next() : id;
     const plan = isReusable ? await planProductWorkbook(tx, { workbook: parsed, stamp: { ...stamp, id: receiptId } }) : planned;
     const view = previewOf({ id: receiptId, fileName: input.fileName, plan });
@@ -81,7 +86,12 @@ async function preview(deps: Deps, { input, actor }: ActorInput<Upload>): Promis
 function previewOf({ id, fileName, plan }: { readonly id: string; readonly fileName: string; readonly plan: PlannedWorkbook }): ProductWorkbookPreview {
   const products = plan.plans.map((item) => item.view);
   const status = plan.issues.length > 0 ? 'blocked' : products.some((product) => product.changes.length > 0) ? 'ready' : 'unchanged';
-  return { id, fileName, status, products, issues: plan.issues };
+  return { id, fileName, originalAvailable: true, status, products, issues: plan.issues };
+}
+
+function saveOriginalLink(tx: ProductWorkbookStores, session: WorkbookSession): ProductWorkbookPreview | Promise<ProductWorkbookPreview> {
+  const { preview } = session;
+  return preview.originalAvailable ? preview : saveStatus(tx, { session, preview: { ...preview, originalAvailable: true } });
 }
 
 function samePreview(previous: WorkbookSession, { deps, plan }: { readonly deps: Deps; readonly plan: PlannedWorkbook }): boolean {
@@ -122,13 +132,29 @@ async function inspect(deps: Deps, { input, actor, commit }: ActorInput<Location
       });
     }
     if (!commit || view.status === 'unchanged') return view;
-    await tx.products.stampVersionChange?.({ source: 'excel', actor, at: stamp.at });
+    await requireRetainedOriginal(deps, session);
+    await tx.products.stampVersionChange?.({ source: 'excel', actor, at: stamp.at, workbookReceiptId: stamp.id });
     await applyPlan(deps, { tx, plan });
     const products = plan.plans.map((item) => ({ ...item.view, id: item.id }));
     const affected = products.filter((product) => product.changes.length > 0).map(({ id }) => id);
     await tx.audit.record(auditOf({ action: 'product.workbook-import', subject: view, ctx: { actor, at: stamp.at, entity: '产品档案 Excel', after: { affectedProductIds: affected } } }));
     return saveStatus(tx, { session, preview: { ...view, products, status: 'committed' } });
   });
+}
+
+async function requireRetainedOriginal(deps: Deps, { fileHash, preview }: WorkbookSession): Promise<void> {
+  if (!preview.originalAvailable || await deps.files.read(fileHash) === undefined) {
+    throw new StateConflictError('missing_workbook_original');
+  }
+}
+
+async function readOriginal(deps: Deps, { input, actor }: ActorInput<Location>) {
+  authorize(actor, 'imports.write');
+  const { fileHash, preview } = await deps.uow.run((tx) => sessionFor(tx, { input, actor, lock: false }));
+  if (preview.status !== 'committed' || !preview.originalAvailable) throw new NotFoundError('工作簿原件');
+  const bytes = await deps.files.read(fileHash);
+  if (bytes === undefined) throw new NotFoundError('工作簿原件');
+  return { bytes, fileName: preview.fileName };
 }
 
 async function lockSessionForInspection(tx: ProductWorkbookStores, { input, actor, commit }: ActorInput<Location> & { readonly commit: boolean }): Promise<WorkbookSession> {

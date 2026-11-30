@@ -1,8 +1,9 @@
-import type { Product } from '@sw/domain';
+import type { EntityId, Product } from '@sw/domain';
 import type { Actor } from '../shared/actor.js';
 
 export type ProductVersionChange = { readonly actor: Actor; readonly at: string } & (
-  | { readonly source: 'manual' | 'excel' | 'import' }
+  | { readonly source: 'manual' | 'import' }
+  | { readonly source: 'excel'; readonly workbookReceiptId: EntityId }
   | { readonly source: 'restore'; readonly restoredFrom: number }
 );
 

@@ -31,6 +31,7 @@ export type WorkbookProduct = {
 export type ProductWorkbookPreview = {
   readonly id: string;
   readonly fileName: string;
+  readonly originalAvailable?: true;
   readonly status: 'ready' | 'blocked' | 'unchanged' | 'committed' | 'stale';
   readonly products: readonly WorkbookProduct[];
   readonly issues: readonly WorkbookIssue[];
