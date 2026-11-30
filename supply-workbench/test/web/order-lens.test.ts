@@ -144,7 +144,7 @@ describe('跟进中心订单查法', () => {
     expect(deliveryBackAddress('store=dafuyan&drill=overdue&pageSize=20')).toBe('/lines?store=dafuyan&drill=overdue&lens=delivery');
     expect(deliveryBackAddress('store=dafuyan&openLine=line-35&pageSize=50')).toBe('/lines?store=dafuyan&openLine=line-35&pageSize=50&lens=delivery');
     expect(legacyProgressDeliveryAddress(new URLSearchParams('store=dafuyan&page=2&focusLine=line-55')))
-      .toBe('/lines?store=dafuyan&page=2&focusLine=line-55&pageSize=50&lens=delivery');
+      .toBe('/lines?store=dafuyan&page=2&focusLine=line-55&lens=delivery');
   });
 
   it('数百条风险在新页面、下钻和切换查法时精确保留，HTTP 查询不带整组', () => {

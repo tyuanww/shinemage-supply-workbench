@@ -125,6 +125,5 @@ export function legacyProgressDeliveryAddress(search: URLSearchParams): string {
   const params = new URLSearchParams([...search].filter(([key]) => legacyProgressKeys.includes(key)));
   if (!ProcurementStoreSchema.safeParse(params.get('store')).success) params.delete('store');
   if (params.get('scope') !== 'mine' && params.get('scope') !== 'all') params.delete('scope');
-  if (hasDeliveryCursor(params) && !params.has('pageSize')) params.set('pageSize', String(LEGACY_DELIVERY_PAGE_SIZE));
   return deliveryAddress(params);
 }
