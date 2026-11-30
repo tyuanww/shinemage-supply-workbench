@@ -52,7 +52,6 @@ export function WorkDetails({ rows, owners, location, onLocationChange }: {
   const selected = drawer?.kind === 'order' ? rows.find(({ line }) => line.id === drawer.lineId) : undefined;
   const filtered = rows.filter((row) => inView(row, filter.view) && (filter.owner === undefined || row.ownerId === filter.owner)
     && (filter.signal === undefined || row.signals.includes(filter.signal)) && matchesSearch(row, filter.search));
-  const tableHeight = filtered.length > pageSize ? 'clamp(144px, calc(100dvh - 532px), 360px)' : 'clamp(160px, calc(100dvh - 476px), 360px)';
   return <DirectorCard sectionClass="director-work-details" title="事项跟踪明细" icon={<UnorderedListOutlined />}
     meta={<Typography.Text type="secondary" className="director-caption" role="status">{filtered.length} 件</Typography.Text>}
     action={<WorkFilters owners={owners} filter={filter} isSearchOpen={isSearchOpen}
@@ -61,7 +60,7 @@ export function WorkDetails({ rows, owners, location, onLocationChange }: {
         : { ...location, isSearchOpen: false, filter: { ...filter, search: '' }, page: filter.search === '' ? page : 1 })} />}>
     <div ref={results} tabIndex={-1}><Table<WorkRow> size="small" rowKey={(row) => row.line.id} columns={columns(open, sort)} dataSource={filtered}
       showSorterTooltip={drawer === null}
-      scroll={{ x: 520, y: tableHeight }}
+      scroll={{ x: 520 }}
       pagination={{ current: page, pageSize, hideOnSinglePage: true, showSizeChanger: false, size: 'small' }}
       onChange={(...args) => {
         const [pagination, , sorter, { action }] = args;

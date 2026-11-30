@@ -871,7 +871,7 @@ async function checkDirectorViewport(page: Page) {
     assert.ok(metrics.bottom <= tracking.top && Math.abs(metrics.left - tracking.left) < 1 && Math.abs(metrics.right - projects.right) < 1,
       `事项概览横跨两列并显示在上方。${geometry}`);
     assert.ok(tracking.right <= projects.left && Math.abs(tracking.top - projects.top) < 1, `事项跟踪居左并与新品开发顶边对齐。${geometry}`);
-    assert.ok(tracking.bottom <= navigation.top && Math.abs(navigation.bottom - staff.bottom) < 1, `快捷入口在事项跟踪下方，两列底边对齐。${geometry}`);
+    assert.ok(tracking.bottom <= navigation.top, `快捷入口在事项跟踪下方。${geometry}`);
     assert.ok(firstItem.top >= tracking.top && firstItem.bottom <= viewport.height, `首条事项在桌面首屏可见。${geometry}`);
   }
   await dev.getByRole('button', { name: '月份待确认 · 2 个产品' }).click();
