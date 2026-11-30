@@ -701,14 +701,21 @@ export async function checkFirstBatch({ page, origin, buyer, warehouse }: {
     await order.waitFor();
   }
 
-  await page.goto(new URL('/today?view=board', origin).href);
+  for (const path of ['/today', '/today?view=board']) {
+    const source = new URL(path, origin).href;
+    await page.goto(source);
+    const results = page.getByRole('radiogroup', { name: '行动板结果', exact: true });
+    await results.getByRole('radio', { name: '行动待办', exact: true, checked: true }).waitFor({ state: 'attached' });
+    await results.getByText(/^待建批次与排期/u).click();
+    await order.click();
+    await page.getByRole('heading', { name: 'SYNTHETIC-FIRST-BATCH', level: 1, exact: true }).waitFor();
+    await page.getByRole('link', { name: '返回待建批次', exact: true }).click();
+    await page.waitForURL(source);
+    await results.getByRole('radio', { name: /^待建批次与排期/u, checked: true }).waitFor({ state: 'attached' });
+    await order.and(page.locator(':focus')).waitFor();
+  }
   const internal = page.getByRole('region', { name: '内部待办', exact: true });
-  await page.getByRole('radiogroup', { name: '行动板结果' }).getByText(/^待建批次与排期/).click();
   const link = internal.getByRole('link', { name: '查看订单', exact: true }).and(order);
-  await link.click();
-  await page.getByRole('link', { name: '返回待建批次', exact: true }).click();
-  await link.waitFor();
-  await page.waitForFunction((href) => document.activeElement?.getAttribute('href') === href, '/lines/' + encodeURIComponent(id));
   assert.equal(await order.count(), 1);
   assert.equal(await page.getByRole('heading', { name: '待建批次', exact: true }).count(), 0);
   await link.locator('..').getByRole('button', { name: '生成首批次', exact: true }).click();
