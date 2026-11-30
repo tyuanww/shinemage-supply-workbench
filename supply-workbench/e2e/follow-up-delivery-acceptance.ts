@@ -156,6 +156,7 @@ async function checkDailyPagination({ page, origin, out, templateId }: {
     const results = page.getByRole('region', { name: '按店铺交付结果' });
     const orders = results.getByRole('table', { name: '成品交付订单行' }).locator('tr[data-row-key]');
     await waitForOrderRows(orders, 20);
+    await checkSavedDailyPages({ page, daily, orders, results });
     const size = results.getByRole('combobox', { name: '每页行数' });
     await size.scrollIntoViewIfNeeded();
     await size.press('ArrowDown');
@@ -180,11 +181,29 @@ async function checkDailyPagination({ page, origin, out, templateId }: {
     await page.waitForURL((url) => !url.searchParams.has('pageSize'));
     await waitForOrderRows(orders, 20);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
-    return { defaultRows: 20, explicitSizes: [50, 100], secondPageRows: 15 };
+    return { defaultRows: 20, explicitSizes: [50, 100], secondPageRows: 15, savedPageSizeRestored: true };
   } finally {
     await page.unroute(listing, fixture);
     await page.setViewportSize({ width: 1440, height: 900 });
   }
+}
+
+async function checkSavedDailyPages({ page, daily, orders, results }: {
+  readonly page: Page; readonly daily: URL; readonly orders: Locator; readonly results: Locator;
+}) {
+  const next = results.getByRole('button', { name: '下一页', exact: true });
+  await next.click();
+  await page.waitForURL((url) => url.searchParams.get('page') === '2' && url.searchParams.get('pageSize') === '20');
+  await orders.first().getByText('DELIVERY-PAGE-21', { exact: true }).waitFor();
+  await page.reload();
+  await orders.first().getByText('DELIVERY-PAGE-21', { exact: true }).waitFor();
+  for (const path of ['/lines?lens=delivery&store=dafuyan&page=2', '/progress/current?store=dafuyan&page=2']) {
+    await page.goto(new URL(path, daily).href);
+    await orders.first().getByText('DELIVERY-PAGE-51', { exact: true }).waitFor();
+    await waitForOrderRows(orders, 15);
+  }
+  await page.goto(daily.href);
+  await waitForOrderRows(orders, 20);
 }
 
 async function waitForOrderRows(orders: Locator, count: number) {

@@ -4,6 +4,8 @@ import { followUpAddress, importBatchOf } from './follow-up-address.js';
 
 export type OrderLens = 'query' | 'delivery';
 export const DELIVERY_QUERY_PARAM = 'deliveryQuery';
+export const DAILY_DELIVERY_PAGE_SIZE = 20;
+export const LEGACY_DELIVERY_PAGE_SIZE = 50;
 const ORDER_QUERY_PARAM = 'orderQuery';
 const RISK_DATE = 'riskDate';
 const RISK_LINE = 'riskLine';
@@ -72,8 +74,16 @@ export function deliveryBuyerOf(params: URLSearchParams): 'all' | 'mine' | null 
   return null;
 }
 
+export function isDailyDeliveryQuery(params: URLSearchParams): boolean {
+  return !params.has(RISK_DATE) && !params.has(RISK_LINE);
+}
+
+export function hasDeliveryCursor(params: URLSearchParams): boolean {
+  return params.has('page') || params.has('openLine') || params.has('focusLine');
+}
+
 export function homeDeliveryRiskOf(params: URLSearchParams): { kind: 'daily' } | { kind: 'invalid' } | ({ kind: 'home-risk' } & DeliveryRisk) {
-  if (!params.has(RISK_DATE) && !params.has(RISK_LINE)) return { kind: 'daily' };
+  if (isDailyDeliveryQuery(params)) return { kind: 'daily' };
   const store = ProcurementStoreSchema.safeParse(params.get('store'));
   const date = LocalDateSchema.safeParse(params.get(RISK_DATE));
   const ids = params.getAll(RISK_LINE).map((id) => OrderLineIdSchema.safeParse(id));
@@ -98,6 +108,15 @@ export function dailyDeliveryParams(params: URLSearchParams): URLSearchParams {
 
 export function deliveryBackAddress(search: string | URLSearchParams): string {
   const params = new URLSearchParams(search);
+  if (isDailyDeliveryQuery(params)) {
+    const pageSize = params.get('pageSize');
+    if (pageSize === null) params.set('pageSize', String(LEGACY_DELIVERY_PAGE_SIZE));
+    else if (pageSize === String(DAILY_DELIVERY_PAGE_SIZE) && !hasDeliveryCursor(params)) params.delete('pageSize');
+  }
+  return deliveryAddress(params);
+}
+
+function deliveryAddress(params: URLSearchParams): string {
   params.set('lens', 'delivery');
   return followUpAddress('/lines', params);
 }
@@ -106,5 +125,6 @@ export function legacyProgressDeliveryAddress(search: URLSearchParams): string {
   const params = new URLSearchParams([...search].filter(([key]) => legacyProgressKeys.includes(key)));
   if (!ProcurementStoreSchema.safeParse(params.get('store')).success) params.delete('store');
   if (params.get('scope') !== 'mine' && params.get('scope') !== 'all') params.delete('scope');
-  return deliveryBackAddress(params);
+  if (hasDeliveryCursor(params) && !params.has('pageSize')) params.set('pageSize', String(LEGACY_DELIVERY_PAGE_SIZE));
+  return deliveryAddress(params);
 }

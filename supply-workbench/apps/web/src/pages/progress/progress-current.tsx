@@ -71,7 +71,7 @@ function useCurrentFilter() {
   return {
     oa, stay, drill, tableRef, page, pageSize, search: params.toString(),
     expanded: params.getAll('openLine'),
-    setExpanded: (keys: readonly Key[]) => setParams(expandedLineParams(params, keys), { replace: true, preventScrollReset: true }),
+    setExpanded: (keys: readonly Key[]) => setParams(expandedLineParams(params, { keys, pageSize }), { replace: true, preventScrollReset: true }),
     clearFilters: () => {
       const next = oaParams(withProgressDrill(resetProgressPagination(params), { kind: 'all' }), null);
       next.delete('stay');
@@ -117,11 +117,14 @@ function useCurrentData({ store, isMine }: ProgressScope) {
     retry: () => setReload((value) => value + 1) };
 }
 
-function expandedLineParams(params: URLSearchParams, keys: readonly Key[]): URLSearchParams {
+function expandedLineParams(params: URLSearchParams, { keys, pageSize }: {
+  readonly keys: readonly Key[]; readonly pageSize: number;
+}): URLSearchParams {
   const next = new URLSearchParams(params);
   next.delete('openLine');
   next.delete('focusLine');
   for (const key of keys) next.append('openLine', String(key));
+  if (keys.length > 0) next.set('pageSize', String(pageSize));
   return next;
 }
 

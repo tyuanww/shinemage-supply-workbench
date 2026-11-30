@@ -28,6 +28,15 @@ describe('当前进度回查', () => {
     expect(progressPagination(next)).toEqual({ page: 2, pageSize: 50 });
   });
 
+  it('旧交付定位地址恢复原来的 50 行页，新 20 行翻页明确记录页大小', () => {
+    for (const query of ['page=2', 'openLine=line-35', 'focusLine=line-35']) {
+      expect(progressPagination(new URLSearchParams(query), 'daily-delivery').pageSize).toBe(50);
+    }
+    const next = withProgressPagination(new URLSearchParams('lens=delivery'), { page: 2, pageSize: 20, view: 'daily-delivery' });
+    expect(Object.fromEntries(next)).toEqual({ lens: 'delivery', page: '2', pageSize: '20' });
+    expect(progressPagination(next, 'daily-delivery')).toEqual({ page: 2, pageSize: 20 });
+  });
+
   it('翻页保留原筛选并移除旧定位，切换查询时回到第一页', () => {
     const params = new URLSearchParams('store=dafuyan&oa=OA-11&drill=overdue&focusLine=line-51');
     const next = withProgressPagination(params, { page: 2, pageSize: 100 });
