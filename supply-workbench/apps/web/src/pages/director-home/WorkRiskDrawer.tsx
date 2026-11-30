@@ -7,7 +7,7 @@ import { DELIVERY_RISK_REASONS, deliveryRiskReasons, homeDeliveryRiskAddress } f
 import { useDetailFocusLink, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
 import { MissingValue } from '../../shared/ui/widgets.js';
 import { drawerWidth, space } from '../../theme/tokens.js';
-import { homeAddress, HOME_RISK_GROUP_FOCUS, HOME_RISK_RETURN_PARAM, homeRiskLineFocus } from './home-location.js';
+import { homeAddress, HOME_RISK_GROUP_FOCUS, HOME_RETURN_PARAM, homeRiskLineFocus } from './home-location.js';
 import { productName, type WorkRow } from './work-register.js';
 
 type RiskSource = { readonly store: ProcurementStore; readonly search: string };
@@ -91,7 +91,7 @@ function orderIdentity(row: WorkRow) {
 function RiskOrderLink({ source, lineId, identity, po, batchId }: {
   readonly source: RiskSource; readonly lineId: string; readonly identity: string; readonly po: string; readonly batchId: string | null;
 }) {
-  const href = new URLSearchParams({ store: source.store, [HOME_RISK_RETURN_PARAM]: source.search });
+  const href = new URLSearchParams({ store: source.store, [HOME_RETURN_PARAM]: source.search });
   if (batchId !== null) href.set('focusBatch', batchId);
   const link = useDetailFocusLink(homeAddress(new URLSearchParams(source.search)), homeRiskLineFocus(lineId, batchId));
   return <Link to={`/lines/${encodeURIComponent(lineId)}?${href}`} {...link}
@@ -103,7 +103,7 @@ function RiskOrderLink({ source, lineId, identity, po, batchId }: {
 
 function RiskGroupLink({ source, rows, today }: { readonly source: RiskSource; readonly rows: readonly WorkRow[]; readonly today: LocalDate }) {
   const target = homeDeliveryRiskAddress({ store: source.store, date: today, ids: rows.map(({ line }) => line.id),
-    returnQuery: new URLSearchParams({ [HOME_RISK_RETURN_PARAM]: source.search }) });
+    returnQuery: new URLSearchParams({ [HOME_RETURN_PARAM]: source.search }) });
   const link = useDetailFocusLink(homeAddress(new URLSearchParams(source.search)), HOME_RISK_GROUP_FOCUS);
   return <Flex justify="end"><Link to={target} {...link} style={{ paddingBlock: space[1] }}>查看这组订单</Link></Flex>;
 }

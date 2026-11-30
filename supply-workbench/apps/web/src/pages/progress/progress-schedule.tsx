@@ -117,7 +117,7 @@ function WorkspaceToolbar({ state, ...slots }: PlanningToolbarSlots & { readonly
     onSearch={(value) => nav.update(writeSearch(nav.params, value))} onQuery={write} />;
 }
 
-function PlanningSections({ scope, children }: { readonly scope: PlanningScope; readonly children: ReactNode }) {
+export function PlanningSections({ scope, children }: { readonly scope: PlanningScope; readonly children: ReactNode }) {
   const tab = planningSectionOf(scope);
   const navigate = useNavigate();
   const { search } = useLocation();

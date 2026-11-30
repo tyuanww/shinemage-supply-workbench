@@ -7,7 +7,7 @@ import { useShellViewport } from '../../features/shell/index.js';
 import { failureText, read, readFailureOf } from '../../shared/api/reads.js';
 import { detailReturnState } from '../../shared/hooks/detail-return-focus.js';
 import { space, topBar } from '../../theme/tokens.js';
-import { HOME_RISK_GROUP_FOCUS, HOME_RISK_RETURN_PARAM, homeRiskBackAddress } from '../director-home/home-location.js';
+import { HOME_RISK_GROUP_FOCUS, HOME_RETURN_PARAM, homeRiskBackAddress } from '../director-home/home-location.js';
 import { DeliveryDetailLink, useDeliveryReturnFocus } from './delivery-detail-link.js';
 import { progressPagination, resetProgressPagination, storeLabels, withProgressPagination } from './store-query.js';
 
@@ -19,10 +19,10 @@ const READ_QUERY_LIMIT = 8000;
 export function DeliveryRiskOrders({ risk }: { readonly risk: Risk | { kind: 'invalid' } }) {
   const [params, setParams] = useFollowUpSearch();
   const { state } = useLocation();
-  const home = homeRiskBackAddress(params.get(HOME_RISK_RETURN_PARAM));
+  const home = homeRiskBackAddress(params.get(HOME_RETURN_PARAM));
   const close = <Button onClick={() => {
     const daily = resetProgressPagination(dailyDeliveryParams(params));
-    daily.delete(HOME_RISK_RETURN_PARAM);
+    daily.delete(HOME_RETURN_PARAM);
     setParams(daily);
   }}>查看日常店铺交付</Button>;
   if (risk.kind === 'invalid') return <Empty description="这组订单的店铺、日期或范围不完整。">{close}</Empty>;

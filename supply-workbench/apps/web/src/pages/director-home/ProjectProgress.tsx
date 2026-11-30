@@ -1,18 +1,23 @@
 import { ApartmentOutlined, RightOutlined } from '@ant-design/icons';
 import { Button, Empty, Flex, Progress, Typography } from 'antd';
 import type { DirectorProject } from '@sw/contracts';
+import { createPath, Link, useLocation } from 'react-router';
+import { useDetailFocusLink, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
 import { brand, space } from '../../theme/tokens.js';
 import { DirectorCard } from './DirectorCard.js';
 import { arrivalGroups, projectFocus, type ProjectGroup } from './project-progress.js';
 
-export function ProjectProgress({ projects, today, empty, onList, onProject }: {
-  readonly projects: DirectorProject[]; readonly today: string; readonly empty: string;
+export function ProjectProgress({ projects, projectsAddress, today, empty, onList, onProject }: {
+  readonly projects: DirectorProject[]; readonly projectsAddress: string; readonly today: string; readonly empty: string;
   readonly onList: (group: ProjectGroup) => void; readonly onProject: (project: DirectorProject) => void;
 }) {
   const focus = projectFocus(projects, today);
+  const returnFocus = useDetailFocusLink(createPath(useLocation()), 'home-development-list');
+  useDetailReturnFocus(projects.length > 0);
   return <DirectorCard sectionClass="director-development" title="新品开发进度" icon={<ApartmentOutlined />}
-    action={projects.length > 0 && <Button icon={<RightOutlined aria-hidden="true" />} iconPlacement="end"
-      onClick={() => onList({ label: '全部新品项目', projects })}>查看全部 {projects.length} 个</Button>}>
+    action={projects.length > 0 && <Link className="director-projects-link" to={projectsAddress} {...returnFocus}>
+      查看全部 {projects.length} 个 <RightOutlined aria-hidden="true" />
+    </Link>}>
     {focus ? <Flex vertical gap={space[2]}>
       <div className="director-project-focus">
         <Typography.Text type="secondary" className="director-caption">先跟这件 · {focus.reason}</Typography.Text>

@@ -1,7 +1,51 @@
-import { bg, border, brand, fontSize, radiusCard, rowComfort, space, text } from '../../theme/tokens.js';
+import { bg, border, brand, controlBorder, focusRing, fontSize, onBrand, primaryHover, radius, radiusCard, rowComfort, space, text } from '../../theme/tokens.js';
 
 export const projectStyles = `
-.director-store-filters { padding: ${space[1]}px ${space[2]}px; }
+.director-store-filters {
+  display: flex; flex-wrap: wrap; align-items: center; gap: ${space[1]}px;
+  padding: ${space[1]}px ${space[2]}px;
+}
+.director-store-choices {
+  position: relative; display: flex; flex-wrap: wrap; gap: 2px; min-inline-size: 0; max-inline-size: 100%;
+  margin: 0; padding: 2px; border: 1px solid ${controlBorder}; border-radius: ${radiusCard}px; background: ${bg.muted};
+}
+.director-store-choices legend {
+  position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%);
+}
+.director-store-choices label { position: relative; display: flex; min-inline-size: 0; }
+.director-store-choices input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.director-store-choices span {
+  display: flex; align-items: center; min-block-size: 28px; padding-inline: ${space[2]}px;
+  border-radius: ${radius}px; color: ${text.secondary}; overflow-wrap: anywhere;
+}
+.director-store-choices input:hover + span { background: ${bg.surface}; color: ${text.primary}; }
+.director-store-choices input:checked + span { background: ${brand[200]}; color: ${brand[800]}; font-weight: 600; }
+.director-store-choices input:focus-visible + span { outline: 2px solid ${focusRing}; outline-offset: -2px; }
+@media (forced-colors: active) {
+  .director-store-choices input:checked + span { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .director-store-choices input:focus-visible + span { outline-color: ButtonText; }
+}
+.director-projects-link, .director-preview-action {
+  display: inline-flex; align-items: center; gap: ${space[1]}px; min-block-size: 32px; padding-inline: ${space[2]}px;
+  border-radius: ${radius}px; font-weight: 500;
+}
+.director-projects-link { border: 1px solid ${controlBorder}; background: ${bg.surface}; color: ${text.primary}; }
+.director-projects-link:hover { background: ${bg.muted}; color: ${brand[600]}; }
+.director-preview-title { margin: 0; font: inherit; overflow-wrap: anywhere; }
+.director-preview { display: grid; gap: ${space[3]}px; }
+.director-preview section { display: grid; gap: ${space[2]}px; min-inline-size: 0; }
+.director-preview section + section { padding-block-start: ${space[3]}px; border-block-start: 1px solid ${border}; }
+.director-preview .director-preview-risk { padding: ${space[2]}px; border-radius: ${radiusCard}px; background: ${bg.muted}; }
+.director-preview h3 { margin: 0; font-size: ${fontSize.body}px; font-weight: 600; }
+.director-preview dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: ${space[2]}px; margin: 0; }
+.director-preview dt, .director-preview li span { color: ${text.secondary}; font-size: ${fontSize.meta}px; }
+.director-preview dd { margin: ${space[0]}px 0 0; overflow-wrap: anywhere; }
+.director-preview-risk dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+.director-preview ul { display: grid; gap: ${space[0]}px; margin: 0; padding: 0; list-style: none; }
+.director-preview li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: ${space[1]}px; align-items: baseline; overflow-wrap: anywhere; }
+.director-preview-footer { display: flex; justify-content: flex-end; }
+.director-preview-action { background: ${brand[600]}; color: ${onBrand.solid}; }
+.director-preview-action:hover { background: ${primaryHover}; color: ${onBrand.solid}; }
 .director-board {
   --director-card-inset: ${space[3]}px;
   --director-card-block-inset: var(--director-card-inset);
@@ -104,7 +148,8 @@ export const projectStyles = `
   .director-shortcuts > a > span { inline-size: 20px; block-size: 20px; }
 }
 @media (any-pointer: coarse) {
-  .director-store-filters > .ant-btn,
+  .director-store-choices span,
+  .director-projects-link, .director-preview-action,
   .director-filters :is(.ant-select, .ant-btn, .ant-input-affix-wrapper),
   .director-development .ant-card-extra > .ant-btn,
   .director-development .ant-btn-link { min-block-size: ${rowComfort}px; }

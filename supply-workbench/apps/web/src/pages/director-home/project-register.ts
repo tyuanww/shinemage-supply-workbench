@@ -20,6 +20,16 @@ export function lineInScope(scope: BrandScope, memberships: Set<string | null> |
   return memberships?.has(scope.slice(6)) ?? false;
 }
 
+export function hasUnassignedWork(
+  rows: readonly { readonly line: { readonly id: string } }[], memberships: ReadonlyMap<string, Set<string | null>>,
+) {
+  return rows.some(({ line }) => lineInScope('unassigned', memberships.get(line.id)));
+}
+
+export function projectsInScope(projects: readonly DirectorProject[], scope: BrandScope) {
+  return projects.filter((project) => scope === 'all' || scope === `brand:${project.brand}`).sort(compareArrival);
+}
+
 export function rankedContacts(projects: readonly DirectorProject[]) {
   const totals = new Map<string, number>();
   for (const project of projects) {

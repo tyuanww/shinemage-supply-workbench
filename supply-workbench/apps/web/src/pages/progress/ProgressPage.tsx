@@ -5,9 +5,11 @@ import { progressViewOf, schedulePath, scheduleRiskPath, type ProgressView } fro
 import { ForbiddenPage } from '../../features/shell/index.js';
 import { useCan } from '../../shared/actor.js';
 import { WorkbenchPage } from '../../shared/ui/page.js';
-import { ProgressSchedule } from './progress-schedule.js';
+import { PlanningSections, ProgressSchedule } from './progress-schedule.js';
 import { ScheduleRisk } from './schedule-risk.js';
 import { progressStoreOf } from './store-query.js';
+import { DirectorScheduleList } from '../director-home/DirectorScheduleList.js';
+import { homeScopeOf } from '../director-home/home-location.js';
 
 export { ArrivalTag, noteBatches, pagesFor } from './progress-current.js';
 
@@ -21,6 +23,13 @@ export function ProgressPage({ view: selectedView }: { readonly view?: ProgressV
   if (view === 'schedule' && params.get('lens') === 'risk') {
     if (!canSeeRisk) return <ForbiddenPage />;
     return pathname === schedulePath ? <ScheduleRisk /> : <Navigate to={scheduleRiskPath(params)} replace />;
+  }
+  if (view === 'development' && params.get('developmentSource') === 'home') {
+    if (!canSeeRisk) return <ForbiddenPage />;
+    const scope = homeScopeOf(params.get('homeStore') ?? params.get('store'));
+    return <WorkbenchPage title="计划与新品" browserTitle={viewLabels.development}>
+      <PlanningSections scope="development"><DirectorScheduleList key={scope} scope={scope} /></PlanningSections>
+    </WorkbenchPage>;
   }
   return <WorkbenchPage title="计划与新品" browserTitle={viewLabels[view]}>
     <ProgressSchedule store={progressStoreOf(params.get('store'))} entry={view === 'schedule' ? 'orders' : 'development'} />

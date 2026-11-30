@@ -2,34 +2,17 @@ import { ClockCircleOutlined, EyeOutlined, UnorderedListOutlined } from '@ant-de
 import { Alert, Button, Col, Flex, Row, Skeleton } from 'antd';
 import { lineInScope } from './project-register.js';
 import type { LocalDate } from '@sw/domain';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useId, useMemo, useRef, type ReactNode } from 'react';
 import { Link, useOutletContext } from 'react-router';
 import type { ShellView } from '../../features/shell/index.js';
-import { failureText, readFailureOf } from '../../shared/api/reads.js';
 import { MetricStrip, type MetricItem } from '../../shared/ui/analytics.js';
 import { navGlyph } from '../../shared/ui/nav-glyph.js';
 import { space } from '../../theme/tokens.js';
 import { WorkDetails } from './WorkDetails.js';
 import { WorkRiskDrawer } from './WorkRiskDrawer.js';
 import { homeRiskStore, homeScopeLabel, homeWorkParams, type HomeWorkLocation } from './home-location.js';
-import { initialFilter, inView, loadWorkLines, ownerLoads, VIEWS, workRows, type View, type WorkRow } from './work-register.js';
-
-type Load = { kind: 'ready'; rows: WorkRow[] } | { kind: 'error'; message: string };
-function useWorkRegister(today: LocalDate) {
-  const [load, setLoad] = useState<Load>();
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    loadWorkLines('all', controller.signal).then((lines) => {
-      if (!controller.signal.aborted) setLoad({ kind: 'ready', rows: workRows(lines, today) });
-    }).catch((error: unknown) => {
-      const failure = readFailureOf(error);
-      if (!controller.signal.aborted && failure !== null) setLoad({ kind: 'error', message: failureText(failure) });
-    });
-    return () => controller.abort();
-  }, [today, revision]);
-  return { load, retry: () => { setLoad(undefined); setRevision((value) => value + 1); } };
-}
+import type { useWorkRegister } from './use-work-register.js';
+import { initialFilter, inView, ownerLoads, VIEWS, type View, type WorkRow } from './work-register.js';
 
 function Shortcuts() {
   const { nav } = useOutletContext<ShellView>();
@@ -44,13 +27,13 @@ function Shortcuts() {
 
 type ChangeLocation = (next: HomeWorkLocation) => void;
 
-export function DirectorWorkBoard({ location, onLocationChange, today, children, memberships, brandsReady }: {
+export function DirectorWorkBoard({ location, onLocationChange, today, children, memberships, brandsReady, register }: {
   readonly memberships: Map<string, Set<string | null>>; readonly brandsReady: boolean;
   readonly location: HomeWorkLocation; readonly onLocationChange: ChangeLocation;
-  readonly today: LocalDate; readonly children: ReactNode;
+  readonly today: LocalDate; readonly children: ReactNode; readonly register: ReturnType<typeof useWorkRegister>;
 }) {
   const { scope } = location;
-  const { load, retry } = useWorkRegister(today);
+  const { load, retry } = register;
   const rows = useMemo(() => {
     if (load?.kind !== 'ready') return [];
     if (scope === 'all') return load.rows;
@@ -79,14 +62,14 @@ function FilteredWork({ rows, location, onLocationChange, today }: {
   const focusRiskControl = useCallback(() => riskControl.current?.focus({ preventScroll: true }), []);
   const riskId = useId();
   const riskAction = {
-    dialog: { id: riskId, isOpen: drawer === 'risk', trigger: riskControl },
-    select: () => onLocationChange({ ...location, drawer: 'risk' }),
+    dialog: { id: riskId, isOpen: drawer?.kind === 'risk', trigger: riskControl },
+    select: () => onLocationChange({ ...location, drawer: { kind: 'risk' } }),
   };
   return <>
     <WorkMetrics rows={rows} riskCount={riskRows.length} view={filter.view} riskAction={riskAction}
       onSelect={(view) => onLocationChange({ ...location, filter: { ...initialFilter, view }, page: 1 })} />
     <WorkDetails rows={rows} owners={ownerLoads(rows)} location={location} onLocationChange={onLocationChange} />
-    <WorkRiskDrawer id={riskId} rows={riskRows} isOpen={drawer === 'risk'} store={homeRiskStore(scope)} scopeLabel={homeScopeLabel(scope)} today={today}
+    <WorkRiskDrawer id={riskId} rows={riskRows} isOpen={drawer?.kind === 'risk'} store={homeRiskStore(scope)} scopeLabel={homeScopeLabel(scope)} today={today}
       search={homeWorkParams(location).toString()} onClose={() => onLocationChange({ ...location, drawer: null })}
       onClosed={focusRiskControl} />
   </>;

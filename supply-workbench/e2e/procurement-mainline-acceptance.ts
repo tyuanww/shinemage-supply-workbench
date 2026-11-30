@@ -681,16 +681,21 @@ export async function checkDirectorHome({ page, buyer, lead, origin, out, materi
   assert.equal(await page.getByRole('banner').getByText(/采购订单总表|数据截止/u).count(), 0);
   await checkDirectorRegister({ page, materialPo });
   await checkDirectorProjects(page);
+  await checkDirectorReload(page, home);
   await checkDirectorViewport(page);
   await page.screenshot({ path: join(out, 'director-home.png'), animations: 'disabled' });
   const scope = page.getByRole('group', { name: '店铺范围' });
-  await scope.getByRole('button', { name: '合成新品牌' }).click();
+  await scope.getByRole('radio', { name: '合成新品牌' }).click();
   await page.getByRole('region', { name: '新品开发进度' }).getByRole('button', { name: '合成新品牌试产项目' }).waitFor();
   await page.getByRole('group', { name: '事项概览' }).getByRole('button', { name: /进行中事项.*0 *件/ }).waitFor();
-  await scope.getByRole('button', { name: otherStoreName }).click();
+  await checkDirectorProjectLink(page, '合成新品牌', 1);
+  await buyer.goto(new URL('/progress/development?developmentSource=home', origin).href);
+  await buyer.getByRole('heading', { name: '这个角色看不到这页。' }).waitFor();
+  await scope.getByRole('radio', { name: otherStoreName }).click();
   await page.getByText('当前店铺没有新品排期记录', { exact: true }).waitFor();
-  await scope.getByRole('button', { name: storeName }).click();
+  await scope.getByRole('radio', { name: storeName }).click();
   await page.getByRole('region', { name: '员工负责事项' }).getByRole('button', { name: /第 20 名/ }).waitFor();
+  await checkDirectorProjectLink(page, storeName);
   await lead.goto(home);
   await lead.getByRole('region', { name: '新品开发进度' }).waitFor();
   assert.equal((await buyer.request.get(new URL('/api/v1/dashboard/director/schedule', origin).href)).status(), 403);
@@ -701,7 +706,8 @@ export async function checkDirectorHome({ page, buyer, lead, origin, out, materi
   assert.ok(projectFocus && projectFocus.y >= 0 && projectFocus.y + projectFocus.height <= 780);
   await page.screenshot({ path: join(out, 'director-home-phone.png'), animations: 'disabled' });
   await page.setViewportSize({ width: 1440, height: 900 });
-  return { home: '/home', projectRankDrill: true, newBrand: true, phoneWidth: 320, emptyStore: otherStoreName };
+  return { home: '/home', projectRankDrill: true, projectListMatchesHome: true, reloadResetsHome: true,
+    orderPreviewReturnsHome: true, newBrand: true, phoneWidth: 320, emptyStore: otherStoreName };
 
 }
 
@@ -735,8 +741,17 @@ async function checkDirectorRegister({ page, materialPo }: { readonly page: Page
   const product = first.getByRole('button').first();
   await product.click();
   const drawer = page.getByRole('dialog');
+  await drawer.getByRole('heading', { name: '交期与风险' }).waitFor();
+  await drawer.getByRole('heading', { name: '订单信息' }).waitFor();
+  await drawer.getByRole('heading', { name: '关联成品' }).waitFor();
   await drawer.getByText('采购负责人', { exact: true }).waitFor();
-  await drawer.getByRole('link', { name: '打开订单跟进记录' }).waitFor();
+  const orderLink = drawer.getByRole('link', { name: '打开订单跟进记录' });
+  const preview = new URL(page.url());
+  assert.equal(preview.searchParams.get('drawer'), 'order');
+  await orderLink.click();
+  await page.getByRole('link', { name: '返回首页', exact: true }).click();
+  await page.waitForURL(preview.href);
+  await orderLink.and(page.locator(':focus')).waitFor();
   await page.keyboard.press('Escape');
   await drawer.waitFor({ state: 'hidden' });
   await product.and(page.locator(':focus')).waitFor();
@@ -777,11 +792,46 @@ async function checkDirectorProjects(page: Page) {
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
 }
 
+async function checkDirectorProjectLink(page: Page, brand: string, expectedCount?: number) {
+  const card = page.getByRole('region', { name: '新品开发进度' });
+  const entry = card.getByRole('link', { name: /^查看全部 \d+ 个$/u });
+  const count = Number((await entry.innerText()).match(/\d+/u)?.[0]);
+  assert.ok(count > 0);
+  if (expectedCount !== undefined) assert.equal(count, expectedCount);
+  const home = page.url();
+  await entry.press('Enter');
+  await page.waitForURL((url) => url.pathname === '/progress/development' && url.searchParams.get('developmentSource') === 'home');
+  await page.getByRole('tab', { name: '新品开发', selected: true }).waitFor();
+  await page.getByRole('heading', { name: '首页新品排期 · ' + brand }).waitFor();
+  await page.getByRole('status').and(page.getByText(`共 ${count} 个项目`, { exact: true })).waitFor();
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  await page.goBack();
+  await page.waitForURL(home);
+  await entry.and(page.locator(':focus')).waitFor();
+}
+
+async function checkDirectorReload(page: Page, home: string) {
+  await page.goto(home + '?store=dafuyan&view=risk&owner=unassigned&signal=overdue&q=合成&sort=date&order=descend&page=2&drawer=risk&acceptance=home#current');
+  await page.getByRole('dialog', { name: '交期风险', exact: true }).waitFor();
+  await page.reload();
+  await page.waitForURL(home + '?acceptance=home#current');
+  const table = page.getByRole('region', { name: '事项跟踪明细' });
+  await table.getByText('需要关注', { exact: true }).waitFor();
+  assert.equal(await table.getByRole('textbox', { name: '搜索事项' }).count(), 0);
+  assert.equal(await table.locator('th[aria-sort]').count(), 0);
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  const all = page.getByRole('group', { name: '店铺范围' }).getByRole('radio', { name: '全部店铺' });
+  assert.equal(await all.isChecked(), true);
+  await all.press('ArrowRight');
+  await page.getByRole('radio', { name: storeName }).and(page.locator(':checked')).waitFor();
+  await page.goto(home);
+}
+
 async function checkDirectorViewport(page: Page) {
   await page.getByRole('group', { name: '事项概览' }).getByRole('button', { name: /^进行中事项/ }).click();
   const shops = page.getByRole('group', { name: '店铺范围' });
-  const cutoff = shops.getByText(/^\*数据截止/u);
-  const lastBrand = shops.getByRole('button', { name: '未分店铺' });
+  const cutoff = page.locator('.director-store-filters').getByText(/^\*数据截止/u);
+  const lastBrand = shops.getByRole('radio').last();
   const dev = page.getByRole('region', { name: '新品开发进度' });
   const rank = page.getByRole('region', { name: '员工负责事项' });
   const board = page.locator('.director-board');
