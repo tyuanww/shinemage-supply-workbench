@@ -8,7 +8,7 @@ import './metric-strip.css';
 export type MetricTone = 'neutral' | 'danger' | 'warning' | 'attention' | 'info' | 'success';
 
 type MetricDialog = { readonly id: string; readonly isOpen: boolean; readonly trigger: Ref<HTMLButtonElement> };
-type MetricAction = { readonly select: () => void } & (
+type MetricAction = { readonly select: () => void; readonly trigger?: Ref<HTMLButtonElement> } & (
   { readonly isActive?: boolean; readonly dialog?: never } | { readonly isActive?: never; readonly dialog: MetricDialog }
 );
 
@@ -40,7 +40,7 @@ function MetricCard({ item }: { readonly item: MetricItem }) {
   const surface = { className: 'workbench-surface metric-card', 'data-tone': tone };
   const content = <MetricContent item={item} isActive={isActive} />;
   return action === undefined ? <div {...surface}>{content}</div> :
-    <Button {...surface} type="text" ref={action.dialog?.trigger} {...metricButtonSemantics(action)} onClick={action.select}>
+    <Button {...surface} type="text" ref={action.trigger ?? action.dialog?.trigger} {...metricButtonSemantics(action)} onClick={action.select}>
       {content}
     </Button>;
 }

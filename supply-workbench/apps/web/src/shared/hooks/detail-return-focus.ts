@@ -118,11 +118,12 @@ export function useOneTimeDetailReturnFocus(sourceLinkPrefix: string): DetailRet
 
 type ReturnFocusFallback = {
   readonly heading: RefObject<HTMLElement | null>;
-  readonly onMissing: () => void;
+  readonly onMissing?: () => void;
 };
 
-export function useDetailReturnFocus(isReady: boolean, { allowContainerFocus = false, fallback, sourcePath }: {
+export function useDetailReturnFocus(isReady: boolean, { allowContainerFocus = false, fallback, sourcePath, matchesSourceLink }: {
   readonly allowContainerFocus?: boolean; readonly fallback?: ReturnFocusFallback; readonly sourcePath?: string;
+  readonly matchesSourceLink?: (sourceLink: string) => boolean;
 } = {}) {
   const { key, state } = useLocation();
   const navigation = useNavigationType();
@@ -130,18 +131,25 @@ export function useDetailReturnFocus(isReady: boolean, { allowContainerFocus = f
   useEffect(() => {
     if (!isReady || restored.current === key) return;
     const origin = navigation === 'POP' ? historyOrigin(key) : linkOrigin(state);
-    if (origin === undefined || (sourcePath !== undefined && origin.detailPath !== sourcePath)) return;
+    if (!isExpectedReturnOrigin(origin, { sourcePath, matchesSourceLink })) return;
     const destination = findReturnTarget(origin, fallback);
     if (!destination) return;
     restored.current = key;
     if (canRestoreFocus(destination, allowContainerFocus)) destination.focus();
-  }, [allowContainerFocus, isReady, key, state, navigation, fallback, sourcePath]);
+  }, [allowContainerFocus, isReady, key, state, navigation, fallback, sourcePath, matchesSourceLink]);
+}
+
+function isExpectedReturnOrigin(origin: DetailOrigin | undefined, { sourcePath, matchesSourceLink }: {
+  readonly sourcePath: string | undefined; readonly matchesSourceLink: ((sourceLink: string) => boolean) | undefined;
+}): origin is DetailOrigin {
+  if (origin === undefined || (sourcePath !== undefined && origin.detailPath !== sourcePath)) return false;
+  return matchesSourceLink?.(origin.sourceLink ?? origin.detailPath) ?? true;
 }
 
 function findReturnTarget(origin: DetailOrigin, fallback: ReturnFocusFallback | undefined) {
   const target = document.getElementById(linkId(origin.sourceLink ?? origin.detailPath));
   if (target !== null) return target;
-  fallback?.onMissing();
+  fallback?.onMissing?.();
   return fallback?.heading.current;
 }
 

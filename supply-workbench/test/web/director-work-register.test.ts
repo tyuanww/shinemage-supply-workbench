@@ -38,6 +38,17 @@ it('首页风险回址完整保留店铺、表格条件和抽屉，且只能回�
   expect(homeRiskBackAddress(params + '&return=https%3A%2F%2Fexample.test')).toBe('/home?' + params);
 });
 
+it('同页风险回址保留当前筛选并定位批次，只接受下钻支持的店铺', () => {
+  const query = 'store=dafuyan&view=risk&owner=buyer-a&signal=late&sort=date&order=ascend&page=2';
+  expect(homeRiskBackAddress(query + '&return=https%3A%2F%2Fexample.test')).toBe('/home?' + query);
+  expect(homeOrderBack({ search: query, targetId: 'line-2', batchId: 'batch-3' })).toEqual({
+    detailPath: '/home?' + query, sourceLink: JSON.stringify(['home-risk', 'line-2', 'batch-3']),
+  });
+  expect(homeRiskBackAddress(query + '&drawer=order&previewLine=line-2')).toBeNull();
+  expect(homeRiskBackAddress('store=unassigned&view=risk')).toBeNull();
+  expect(homeRiskBackAddress('store=dafuyan&signal=late')).toBeNull();
+});
+
 it('未分店铺只查看进行中事项，包含已确认无归属和无归属记录的可见订单', () => {
   const memberships = brandIndex([
     { lineId: 'visible', brand: '达肤妍' }, { lineId: 'unlisted', brand: null }, { lineId: 'raw-unassigned', brand: null },

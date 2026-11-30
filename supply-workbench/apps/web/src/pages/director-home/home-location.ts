@@ -5,14 +5,14 @@ import { initialFilter, SIGNALS, VIEWS, type WorkFilter } from './work-register.
 
 type SortColumn = 'product' | 'owner' | 'date';
 export type WorkSort = { readonly column: SortColumn; readonly order: 'ascend' | 'descend' };
-type HomeDrawer = { readonly kind: 'risk' } | { readonly kind: 'order'; readonly lineId: string };
+type HomeWorkTarget = { readonly kind: 'risk' } | { readonly kind: 'order'; readonly lineId: string };
 export type HomeWorkLocation = {
   readonly scope: BrandScope;
   readonly filter: WorkFilter;
   readonly sort: WorkSort | null;
   readonly page: number;
   readonly isSearchOpen: boolean;
-  readonly drawer: HomeDrawer | null;
+  readonly drawer: HomeWorkTarget | null;
 };
 
 export const initialHomeWork: HomeWorkLocation = {
@@ -67,7 +67,7 @@ export function readHomeWork(params: URLSearchParams): HomeWorkLocation {
   };
 }
 
-function readDrawer(params: URLSearchParams): HomeDrawer | null {
+function readDrawer(params: URLSearchParams): HomeWorkTarget | null {
   const drawer = params.get('drawer');
   if (drawer === 'risk') return { kind: 'risk' };
   const lineId = drawer === 'order' ? OrderLineIdSchema.safeParse(params.get('previewLine')).data : undefined;
@@ -115,23 +115,29 @@ export function homeRiskLineFocus(lineId: string, batchId: string | null): strin
   return JSON.stringify(['home-risk', lineId, batchId]);
 }
 
+export function isHomeRiskFocus(sourceLink: string): boolean {
+  return sourceLink === HOME_RISK_GROUP_FOCUS || sourceLink.startsWith('["home-risk",');
+}
+
 export function homeAddress(params: URLSearchParams): string {
   return params.size === 0 ? '/home' : `/home?${params}`;
 }
 
-function homeDrawerReturn(search: string | null) {
+function homeWorkReturn(search: string | null) {
   if (search === null) return null;
   const location = readHomeWork(new URLSearchParams(search));
-  return location.drawer === null ? null : { drawer: location.drawer, address: homeAddress(homeWorkParams(location)) };
+  const source: HomeWorkTarget | null = location.drawer ?? (location.filter.view === 'risk' && homeRiskStore(location.scope) !== null
+    ? { kind: 'risk' } : null);
+  return source === null ? null : { source, address: homeAddress(homeWorkParams(location)) };
 }
 
 export function homeRiskBackAddress(search: string | null): string | null {
-  const source = homeDrawerReturn(search);
-  return source?.drawer.kind === 'risk' ? source.address : null;
+  const home = homeWorkReturn(search);
+  return home?.source.kind === 'risk' ? home.address : null;
 }
 
 export function homeWorkBackAddress(search: string | null): string | null {
-  return homeDrawerReturn(search)?.address ?? null;
+  return homeWorkReturn(search)?.address ?? null;
 }
 
 export function homePreviewFocus(lineId: string, targetId: string): string {
@@ -141,11 +147,11 @@ export function homePreviewFocus(lineId: string, targetId: string): string {
 export function homeOrderBack({ search, targetId, batchId }: {
   readonly search: string | null; readonly targetId: string; readonly batchId: string | null;
 }) {
-  const source = homeDrawerReturn(search);
-  if (source === null) return null;
-  const { drawer, address } = source;
+  const home = homeWorkReturn(search);
+  if (home === null) return null;
+  const { source, address } = home;
   return {
     detailPath: address,
-    sourceLink: drawer.kind === 'risk' ? homeRiskLineFocus(targetId, batchId) : homePreviewFocus(drawer.lineId, targetId),
+    sourceLink: source.kind === 'risk' ? homeRiskLineFocus(targetId, batchId) : homePreviewFocus(source.lineId, targetId),
   };
 }

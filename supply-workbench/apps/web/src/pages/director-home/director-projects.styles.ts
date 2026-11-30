@@ -1,4 +1,4 @@
-import { bg, border, brand, controlBorder, focusRing, fontSize, onBrand, primaryHover, radius, radiusCard, rowComfort, space, text } from '../../theme/tokens.js';
+import { bg, border, brand, controlBorder, focusRing, fontSize, onBrand, primaryHover, radius, radiusCard, rowComfort, space, text, topBar } from '../../theme/tokens.js';
 
 export const projectStyles = `
 .director-store-filters {
@@ -76,6 +76,14 @@ export const projectStyles = `
   border-radius: ${radiusCard}px; background: ${brand[100]}; color: ${brand[800]}; font-size: 16px;
 }
 .director-card-copy { display: grid; min-inline-size: 0; gap: 2px; overflow-wrap: anywhere; }
+.director-work-details .director-heading { scroll-margin-block-start: ${topBar + space[2]}px; }
+.director-risk-dates { margin: 0; font-variant-numeric: tabular-nums; }
+.director-risk-dates dt { color: ${text.secondary}; font-size: ${fontSize.meta}px; }
+.director-risk-dates dd { margin: 0; }
+.director-risk-link { display: inline-flex; align-items: center; min-block-size: 32px; }
+.director-filters .director-risk-link { white-space: nowrap; }
+.director-risk-table-phone .ant-table-cell { overflow-wrap: anywhere; }
+.director-risk-table-phone .ant-tag, .director-risk-table-phone .director-risk-link { white-space: normal; }
 .director-metrics { --metric-padding: var(--director-card-inset); }
 .director-shortcuts {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 100px), 1fr)); gap: ${space[1]}px;
@@ -145,7 +153,7 @@ export const projectStyles = `
 }
 @media (any-pointer: coarse) {
   .director-store-choices span,
-  .director-projects-link, .director-preview-action,
+  .director-projects-link, .director-preview-action, .director-risk-link,
   .director-filters :is(.ant-select, .ant-btn, .ant-input-affix-wrapper),
   .director-development .ant-card-extra > .ant-btn,
   .director-development .ant-btn-link { min-block-size: ${rowComfort}px; }

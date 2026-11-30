@@ -1,25 +1,28 @@
 import assert from 'node:assert/strict';
+import { URLSearchParams } from 'node:url';
 import type { Locator, Page, Request } from '../node_modules/.pnpm/node_modules/playwright/index.js';
 import { seedDemoFixture } from './procurement-today-acceptance.ts';
 
-const drawerName = '交期风险';
 const sampleId = 'procurement-component:synthetic-follow-up-large-risk-material:';
 const resultsOf = (page: Page) => page.getByRole('region', { name: '首页交期风险结果', exact: true });
 
 export async function checkLargeHomeRiskGroup({ page, origin }: { readonly page: Page; readonly origin: URL }) {
   seedDemoFixture(new URL('../fixtures/demo/follow-up-large-risk-group.sql', import.meta.url));
-  const home = new URL('/home?store=dafuyan&q=%E5%90%88%E6%88%90', origin);
+  const home = new URL('/home?store=dafuyan', origin);
   await page.goto(home.href);
   await page.getByRole('group', { name: '事项概览' }).getByRole('button', { name: /^交期风险/u }).press('Enter');
-  const drawer = page.getByRole('dialog', { name: drawerName, exact: true });
-  const group = drawer.getByRole('link', { name: '查看这组订单', exact: true });
+  await page.waitForURL((url) => url.searchParams.get('view') === 'risk');
+  const register = page.getByRole('region', { name: '事项跟踪明细', exact: true });
+  await register.getByRole('button', { name: '展开事项搜索', exact: true }).click();
+  await register.getByRole('textbox', { name: '搜索事项', exact: true }).fill('合成大组交期');
+  await page.waitForURL((url) => url.searchParams.get('q') === '合成大组交期');
+  const group = register.getByRole('link', { name: '查看这组订单', exact: true });
   await group.waitFor();
-  const members = await drawer.getByRole('link', { name: /^查看订单 /u }).evaluateAll((links) => links.map((link) => {
-    const href = new URL(link.getAttribute('href') ?? '', document.baseURI);
-    return decodeURIComponent(href.pathname.slice('/lines/'.length));
-  }));
-  assert.equal(members.filter((id) => id.startsWith(sampleId)).length, 300);
   const address = new URL(await group.getAttribute('href') ?? '', origin);
+  assert.ok(address.hash.startsWith('#follow-up?'));
+  const members = new URLSearchParams(address.hash.slice('#follow-up?'.length)).getAll('riskLine');
+  assert.equal(members.length, 300);
+  assert.equal(members.filter((id) => id.startsWith(sampleId)).length, 300);
   assert.equal(address.searchParams.get('store'), 'dafuyan');
   assert.ok(address.search.length < 2000 && address.hash.length > 16_384);
   assert.equal((await page.request.get(new URL(address.pathname + address.search, origin).href)).status(), 200);

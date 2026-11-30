@@ -1,24 +1,23 @@
 import { CloseOutlined, SearchOutlined } from '@ant-design/icons';
 import { Button, Flex, Input, Select, type InputRef } from 'antd';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { space } from '../../theme/tokens.js';
-import { SIGNALS, VIEWS, type OwnerLoad, type Signal, type View, type WorkFilter } from './work-register.js';
+import { SIGNALS, type OwnerLoad, type Signal, type WorkFilter } from './work-register.js';
 
-export function WorkFilters({ owners, filter, onFilter, isSearchOpen, onSearchOpen }: {
+export function WorkFilters({ owners, filter, onFilter, isSearchOpen, onSearchOpen, children }: {
   readonly owners: readonly OwnerLoad[]; readonly filter: WorkFilter; readonly onFilter: (filter: WorkFilter) => void;
-  readonly isSearchOpen: boolean; readonly onSearchOpen: (open: boolean) => void;
+  readonly isSearchOpen: boolean; readonly onSearchOpen: (open: boolean) => void; readonly children?: ReactNode;
 }) {
   return <Flex className="director-filters" wrap align="center" justify="end" gap={space[1]}>
-    <Select<View> aria-label="事项范围" value={filter.view} options={Object.entries(VIEWS).map(([value, label]) => ({ value, label }))}
-      onChange={(view) => onFilter({ ...filter, view, signal: undefined })} />
     <Select aria-label="筛选采购负责人" placeholder="全部负责人" allowClear value={filter.owner}
       options={owners.map((owner) => ({ value: owner.id, label: owner.name }))}
       onChange={(owner: string | undefined) => onFilter({ ...filter, owner })} />
     <Select aria-label="筛选关注原因" placeholder="全部原因" allowClear value={filter.signal}
       options={Object.entries(SIGNALS).map(([value, label]) => ({ value, label }))}
-      onChange={(signal: Signal | undefined) => onFilter({ ...filter, signal, view: signal === undefined ? filter.view : 'watch' })} />
+      onChange={(signal: Signal | undefined) => onFilter({ ...filter, signal })} />
     <WorkSearch value={filter.search} isOpen={isSearchOpen} onOpen={onSearchOpen}
       onChange={(search) => onFilter({ ...filter, search })} />
+    {children}
   </Flex>;
 }
 
