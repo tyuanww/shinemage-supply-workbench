@@ -143,7 +143,7 @@ async function inspect(deps: Deps, { input, actor, commit }: ActorInput<Location
 }
 
 async function requireRetainedOriginal(deps: Deps, { fileHash, preview }: WorkbookSession): Promise<void> {
-  if (preview.originalAvailable && await deps.files.read(fileHash) === undefined) {
+  if (!preview.originalAvailable || await deps.files.read(fileHash) === undefined) {
     throw new StateConflictError('missing_workbook_original');
   }
 }

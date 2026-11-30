@@ -84,3 +84,32 @@ it('keeps legacy receipts readable and attaches original bytes on an exact catal
     await opened.close();
   }
 });
+
+it('requires the same workbook to be uploaded before confirming a legacy draft without an original', async () => {
+  const opened = await open();
+  try {
+    const bytes = pack([['历史待确认档案', CHANNEL]]);
+    const draft = await opened.upload(bytes);
+    expect(draft.status).toBe('ready');
+    await opened.handle.exec(`UPDATE product_workbook_imports
+      SET session = session #- '{preview,originalAvailable}' WHERE id = '${draft.id}'`);
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    await unlink(join(opened.uploadDir, sha256.slice(0, 2), sha256));
+
+    const rejected = await opened.commitResponse(draft.id);
+    expect(rejected.statusCode).toBe(409);
+    expect(rejected.json()).toMatchObject({ error: { code: 'STATE_CONFLICT', details: { state: 'missing_workbook_original' } } });
+    expect(await opened.read('/api/v1/products/workbook-channel')).toMatchObject({ product: { skuName: { value: '渠道合成装' } } });
+    expect(await opened.get(draft.id)).toMatchObject({ status: 'ready' });
+
+    expect(await opened.upload(bytes)).toMatchObject({ id: draft.id, status: 'ready', originalAvailable: true });
+    const committed = await opened.commit(draft.id);
+    expect(committed).toMatchObject({ id: draft.id, status: 'committed' });
+    expect(await opened.commit(draft.id)).toEqual(committed);
+    const downloaded = await opened.app.inject({ url: `${ROUTE}/${draft.id}/original`, headers: { cookie: opened.buyer } });
+    expect(downloaded.statusCode).toBe(200);
+    expect(downloaded.rawPayload).toEqual(bytes);
+  } finally {
+    await opened.close();
+  }
+});
