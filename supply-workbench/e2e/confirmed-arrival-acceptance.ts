@@ -87,7 +87,7 @@ async function checkStaleWorkbook({ page, origin, book, secondBatchId, out }: {
   await page.locator('input[type="file"]').setInputFiles({ name: fileName, mimeType: mime, buffer: file });
   await page.getByRole('button', { name: '预览变更', exact: true }).click();
   const controls = page.locator('section').filter({ has: page.getByRole('heading', { name: '核对本次变更', exact: true }) });
-  await controls.getByText(/工作台确认日已变更，请重新导出核对/u).waitFor();
+  await controls.getByRole('alert').getByText(/工作台确认日已变更，请重新导出核对/u).waitFor();
   assert.ok(await controls.getByRole('button', { name: '确认导入', exact: true }).isDisabled());
   await page.getByRole('link', { name: '去跟进中心重新导出', exact: true }).first().waitFor();
   await page.screenshot({ path: join(out, 'confirmed-arrival-stale-preview.png'), animations: 'disabled' });
