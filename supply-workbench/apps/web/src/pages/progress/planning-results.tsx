@@ -99,15 +99,15 @@ function PlanningRecordCard(props: Pick<Results, 'display' | 'groups' | 'window'
   return <article aria-labelledby={titleId}>
     <Card className="planning-record-card" extra={view} classNames={{ header: 'planning-record-header', body: 'planning-record-body' }}
       title={<Typography.Title id={titleId} level={2}>{display === 'gantt' ? '排期时间轴' : '排期清单'}</Typography.Title>}>
-      <PlanningKindFilter counts={props.counts} selected={props.kind} onChange={props.onKind} />
-      {groups.length > 0
-        ? <PlanningTimeline key={weeklyBucket ?? 'all'} groups={groups} window={window} today={today} scale={query.scale}
+      {resultState === 'loading' ? <Skeleton active paragraph={{ rows: 4 }} style={{ padding: space[2] }} /> : <>
+        <PlanningKindFilter counts={props.counts} selected={props.kind} onChange={props.onKind} />
+        {groups.length > 0 ? <PlanningTimeline key={weeklyBucket ?? 'all'} groups={groups} window={window} today={today} scale={query.scale}
           renderListContent={(row) => row.source.kind === 'task' ? <PlanningTaskSummary row={row} item={row.source.item} /> : null}
           onOpen={onOpen} selectedRow={selectedRow} isList={display === 'list'} compactWeek={props.isWeekly} recordLabel="任务 / 批次" />
-        : resultState === 'loading' ? <Skeleton active paragraph={{ rows: 4 }} style={{ padding: space[2] }} />
-          : props.kind !== 'all' ? <Empty className="planning-empty" image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前范围内没有这类排期事项。">
+        : props.kind !== 'all' ? <Empty className="planning-empty" image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前范围内没有这类排期事项。">
             <Button onClick={() => props.onKind('all')}>查看全部类型</Button>
           </Empty> : <PlanningEmpty {...{ keyword, lookup, clear, query, weeklyBucket }} onClearStatus={props.onClearStatus} />}
+      </>}
     </Card>
   </article>;
 }

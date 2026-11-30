@@ -109,7 +109,7 @@ export async function checkStoreSchedule({ page, manager, origin, out }: Scenari
   await page.getByText('月', { exact: true }).click();
   await page.waitForURL((url) => url.searchParams.get('scale') === 'month' && url.searchParams.get('store') === store);
   const scheduleResult = page.getByRole('region', { name: '排期结果' });
-  await page.reload();
+  await checkScheduleLoading(page, out);
   assert.equal(new URL(page.url()).searchParams.get('scale'), 'month');
   assert.equal(new URL(page.url()).searchParams.get('store'), store);
   const monthChart = scheduleResult.getByRole('region', { name: '排期甘特图' });
@@ -159,6 +159,33 @@ export async function checkStoreSchedule({ page, manager, origin, out }: Scenari
   await planning.and(page.locator('[aria-current="page"]')).waitFor();
   const taskContext = await checkScheduleTaskContext({ page, manager, origin, out });
   return { store, excludedStore: 'yiling', po: finishedPo, stages: ['下单', '齐料', '生产', '交付'], plannedDelivery: '2026-11-26', restoredScale: 'month', todayScheduleLink: true, taskContext };
+}
+
+async function checkScheduleLoading(page: Page, out: string): Promise<void> {
+  const isOrderLookup = (url: URL) => url.pathname === '/api/v1/lines'
+    && url.searchParams.get('store') === store && url.searchParams.get('pageSize') === '200';
+  const release = Promise.withResolvers<void>();
+  const hold: Parameters<Page['route']>[1] = async (route) => {
+    await release.promise;
+    await route.continue();
+  };
+  await page.route(isOrderLookup, hold);
+  try {
+    const timetableRead = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/plan/schedule');
+    const lookupStarted = page.waitForRequest((request) => isOrderLookup(new URL(request.url())));
+    const [timetable] = await Promise.all([timetableRead, lookupStarted, page.reload()]);
+    await timetable.finished();
+    const results = page.getByRole('region', { name: '排期结果' });
+    await results.getByRole('complementary', { name: '正在读取排期摘要' }).waitFor();
+    await page.evaluate(() => new Promise<void>((resolve) => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(() => resolve()))));
+    assert.equal(await results.getAttribute('aria-busy'), 'true');
+    assert.equal(await results.getByRole('region', { name: '排期甘特图' }).count(), 0, '排期时间轴等待同页的订单检索');
+    assert.equal(await results.getByRole('region', { name: '排期订单', exact: true }).count(), 0);
+    await page.screenshot({ path: join(out, 'procurement-schedule-loading.png'), animations: 'disabled' });
+  } finally {
+    release.resolve();
+    await page.unroute(isOrderLookup, hold);
+  }
 }
 
 async function checkScheduleWindow(page: Page, origin: URL, out: string) {
