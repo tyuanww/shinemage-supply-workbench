@@ -37,15 +37,21 @@ function coverageLabel(coverage: 'full_snapshot' | 'partial'): string {
 }
 
 export function BatchResult({ summary }: { readonly summary: ImportBatchSummary }) {
+  if (summary.source?.historyOnly === true) {
+    return <Typography.Paragraph role="status" style={{ marginBlockEnd: 0 }}>已归档 {summary.stats.rows} 行</Typography.Paragraph>;
+  }
+  const replayLabel = summary.procurementReplayOf !== undefined
+    ? '已复用原批次的发布结果'
+    : summary.source?.replayOf === undefined ? null : '已复用原厂报批次';
   const actions = IMPORT_ACTIONS.filter((action) =>
     summary.stats.byAction[action] > 0 && (summary.bomPreview === undefined || action === 'skip'),
   )
     .map((action) => `${importActionLabel(action)} ${summary.stats.byAction[action]} 行`);
   return (
     <Typography.Paragraph role="status" style={{ marginBlockEnd: 0 }}>
-      {summary.procurementReplayOf === undefined ? <>
+      {replayLabel === null ? <>
         <ImportStatusTag status={summary.status} /> · 共 {summary.stats.rows} 行{actions.length === 0 ? '' : ` · ${actions.join(' · ')}`}
-      </> : '已复用原批次的发布结果'}
+      </> : replayLabel}
     </Typography.Paragraph>
   );
 }
