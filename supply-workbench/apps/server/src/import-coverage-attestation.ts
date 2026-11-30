@@ -2,6 +2,11 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { factoryReportDayOf, factoryRevisionOf, importCoverageOf, type ImportCoverageAttestation } from '@sw/domain';
 import type { ImportCoverageAttestationVerifier } from '../../../packages/application/src/ports/import-coverage-attestation.js';
 
+export function issueCoverageAttestation(claim: ImportCoverageAttestation, secret: string): string {
+  const encoded = Buffer.from(JSON.stringify(claim)).toString('base64url');
+  return `${encoded}.${sign(encoded, secret)}`;
+}
+
 export function hmacCoverageAttestation(secret: string, allowedIssuers: readonly string[]): ImportCoverageAttestationVerifier {
   return {
     async verify({ token, now }) {

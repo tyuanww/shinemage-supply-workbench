@@ -24,6 +24,21 @@ curl -fsS http://127.0.0.1:8080/api/v1/health
 
 接入中心发布新批次前核对原件与预览记录中的 SHA-256。若页面提示原件缺失或校验不一致，有原件校验记录的预览可在补传字节一致的原文件后重试。旧预览缺少校验记录，或重新上传的文件内容已变更时，须核对新预览再提交。对已生效批次缺件，用[恢复文件校验](#核对恢复后的上传文件)定位引用，再从受控副本找同一摘要的原件。
 
+### 为已批准的完整厂报签发业务日声明
+
+由获准签发人使用对应环境的受控配置。环境提供 `IMPORT_COVERAGE_HMAC_SECRET` 和 `IMPORT_COVERAGE_ALLOWED_ISSUERS`。审批记录填写唯一的 `attestationId`、名单内的 `issuer`、`factoryPartyId`、`factoryReportDay` 和 `payloadSha256`。业务日使用 `YYYY-MM-DD`，摘要使用已批准原件的 64 位小写 SHA-256。
+
+整期修订另填 `factoryRevision` 对象，其中包含同一工厂同一期当前版本的 `replacesBatchId`、`approvedBy`、`reason` 和 `evidenceRef`。签发命令根据文件字节核对摘要，绑定工厂与完整快照，只输出 15 分钟内可使用的声明。批准记录继续保存在受控位置。
+
+```sh
+pnpm build
+umask 077
+node --import ./docker/register.mts scripts/issue-factory-report-attestation.ts \
+  "$APPROVAL_JSON" "$FACTORY_WORKBOOK" > "$ATTESTATION_FILE"
+```
+
+用有导入权限的账号向 `POST /api/v1/imports/detect` 上传同一原件，取得 `fileId`。在 `POST /api/v1/imports` 提供该 `fileId`、`factory-progress-v1` 模板及同一工厂，声明放在 `x-import-coverage-attestation` 请求头。用返回的批次 ID 打开 `/imports/<批次 ID>` 核对预览，再按权限确认。预览使用过的声明 ID 无法再预览。同日修订如果前序已变化，须核对现行版本并重新审批。
+
 ## 切换本机端口
 
 如果 `8080` 已占用，把环境变量 `SUPPLY_DEV_PORT` 设为一个空闲端口，例如 `18080`。在每条 Compose 命令的 `-f docker/compose.yml` 后加 `-f docker/compose.local.yml`。该覆盖文件需要 Docker Compose 2.24.4 或更高版本。用新端口打开登录页和健康接口。 [Compose 端口覆盖规则](https://docs.docker.com/reference/compose-file/merge/#replace-value)
