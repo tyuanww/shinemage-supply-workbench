@@ -17,7 +17,7 @@ export function ExceptionContext({ exception, order, ownerName, waiting, identit
   const type = EXCEPTION_TYPES.find((key) => key === exception.type);
   return <Flex vertical gap={space[2]} className="today-exception-context">
     {identity}
-    <StatusTag status="exception_open" label="未关闭异常" />
+    <div><StatusTag status="exception_open" label="未关闭异常" /></div>
     <Descriptions size="small" column={1} colon={false} items={[
       { key: 'type', label: '异常类型', children: type === undefined ? '已登记异常' : EXCEPTION_TYPE_LABELS[type] },
       ...(exception.note.trim() === '' ? [] : [{ key: 'note', label: '异常说明', children: exception.note }]),

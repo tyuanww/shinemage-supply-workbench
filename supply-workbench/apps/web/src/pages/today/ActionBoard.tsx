@@ -255,7 +255,7 @@ function ActionKanban(props: ActionBoardProps) {
         className="today-kanban-lane today-jump-target" data-active={key === active} data-empty={count === 0} aria-label={name}>
         <Flex align="center" gap="small" wrap className="today-lane-heading">
           <Typography.Title level={2} style={{ margin: 0, fontSize: fontSize.section }}>{name}</Typography.Title>
-          <Typography.Text type="secondary">{key === 'internal' ? (props.internalTotal ?? 0) + rows.length : count} 项</Typography.Text>
+          <Typography.Text type="secondary">{key === 'internal' && props.internalOnly === true ? props.internalTotal ?? count : count} 项</Typography.Text>
         </Flex>
         {count === 0 ? <Typography.Text type="secondary">暂无待办</Typography.Text> :
           <ActionRows {...props} rows={rows} isPriorityList headingLevel={3} extras={extras} />}
