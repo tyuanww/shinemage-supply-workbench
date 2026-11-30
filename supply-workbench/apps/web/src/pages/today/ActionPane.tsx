@@ -1,3 +1,4 @@
+import type { TodayResponse } from '@sw/contracts';
 import { useCallback, useState, type ReactNode } from 'react';
 import { helpStyle, taskIdOf, type ReceiptWork } from '../../features/today/index.js';
 import { ViewSwitch } from '../../shared/ui/view-switch.js';
@@ -7,14 +8,29 @@ import { ActionBoard, isActionFiltered, isBusinessDay, type ActionBoardProps, ty
 import { InternalWorkPagination, PENDING_BATCH_TARGET, pendingBatchCards, pendingBatchRowId, usePendingBatches } from './PendingBatches.js';
 import { PLAN_TASK_TARGET, planTaskCards } from './TodayAgenda.js';
 import { TodayActionSummary } from './TodayActionSummary.js';
-import type { TodayScreenProps } from './TodayBoard.js';
 import { TodayAgendaShortcuts, TodayLinks, useAgendaJump } from './TodayLinks.js';
-import { WorkspaceCalendar, WorkspaceViewControls } from './WorkspaceViews.js';
+import { WorkspaceCalendar, WorkspaceViewControls, type WorkspaceControls } from './WorkspaceViews.js';
 import type { WorkspaceInbox } from './action-query.js';
 import { focusSection } from './today-focus.js';
+import type { CalendarBusinessDayPreview } from './use-calendar-business-day.js';
 import type { MyPlan } from './use-today-plan.js';
 
-export function ActionPane(props: TodayScreenProps & { readonly receipts: ReadonlyMap<string, ReceiptWork> }): ReactNode {
+type ActionPaneProps = Pick<ActionBoardProps, 'board' | 'asOf' | 'focus' | 'fading' | 'arrivalFocusId' | 'detailOf' | 'batchSeqOf' | 'onOpen' | 'onQuick' | 'onCopy' | 'onApplyFilters'> & {
+  readonly actionPage?: ActionPageControls | undefined;
+  readonly calendarBusinessDay?: CalendarBusinessDayPreview | undefined;
+  readonly isInternalWorkVisible?: boolean;
+  readonly myPlan?: MyPlan | undefined;
+  readonly onOpenArrivals?: (path: string) => void;
+  readonly onPendingBatchChanged?: () => Promise<boolean>;
+  readonly onRetryPlan?: () => void;
+  readonly pendingBatch?: TodayResponse['pendingBatch'];
+  readonly pendingFocusId?: string | null;
+  readonly receipts: ReadonlyMap<string, ReceiptWork>;
+  readonly search?: string;
+  readonly workspace?: WorkspaceControls;
+};
+
+export function ActionPane(props: ActionPaneProps): ReactNode {
   const { actionPage: page, workspace, receipts } = props;
   const summary = actionSummary(props);
   const inbox = workspaceInbox(props);
@@ -47,12 +63,12 @@ export function ActionPane(props: TodayScreenProps & { readonly receipts: Readon
   </>;
 }
 
-function workspaceInbox({ workspace }: TodayScreenProps): WorkspaceInbox {
+function workspaceInbox({ workspace }: ActionPaneProps): WorkspaceInbox {
   return workspace?.inbox ?? 'today';
 }
 
 function actionInternalCards({ props, pending, show }: {
-  readonly props: TodayScreenProps;
+  readonly props: ActionPaneProps;
   readonly pending: ReturnType<typeof usePendingBatches>;
   readonly show: boolean;
 }) {
@@ -77,7 +93,7 @@ function ActionResultScope({ show, total, isInternal, onSelect }: {
 }
 
 function ActionScopeLinks({ props, onRetryPlan, inbox }: {
-  readonly props: TodayScreenProps;
+  readonly props: ActionPaneProps;
   readonly onRetryPlan: () => void;
   readonly inbox: WorkspaceInbox;
 }) {
@@ -94,7 +110,7 @@ function internalTaskFocus(search: string | undefined): string | null {
 
 function useActionScope({ hasActionRows, props, pending }: {
   readonly hasActionRows: boolean;
-  readonly props: TodayScreenProps;
+  readonly props: ActionPaneProps;
   readonly pending: ReturnType<typeof usePendingBatches>;
 }) {
   const taskId = internalTaskFocus(props.search);
@@ -109,7 +125,7 @@ function useActionScope({ hasActionRows, props, pending }: {
   return { isInternal: pending.total > 0 && (!hasActionRows || scope === 'internal'), select };
 }
 
-function actionOverview({ props, jump, receipts }: { readonly props: TodayScreenProps; readonly jump: (id: string) => void; readonly receipts: ReadonlyMap<string, ReceiptWork> }) {
+function actionOverview({ props, jump, receipts }: { readonly props: ActionPaneProps; readonly jump: (id: string) => void; readonly receipts: ReadonlyMap<string, ReceiptWork> }) {
   const { actionPage: page, asOf, onOpenArrivals, search = '' } = props;
   if (page === undefined || !page.isSettled || !isBusinessDay({ page, asOf }) || onOpenArrivals === undefined) return {};
   return {
@@ -119,12 +135,12 @@ function actionOverview({ props, jump, receipts }: { readonly props: TodayScreen
   };
 }
 
-function hasActionShortcuts({ board, actionPage, isInternalWorkVisible, myPlan }: TodayScreenProps): boolean {
+function hasActionShortcuts({ board, actionPage, isInternalWorkVisible, myPlan }: ActionPaneProps): boolean {
   const hasBatches = board.body.kind === 'groups' && board.body.rows.some((row) => row.id.startsWith('batch:'));
   return hasBatches || (actionPage?.isFiltered !== true && isInternalWorkVisible !== false && myPlan?.kind === 'ready' && myPlan.rows.length > 0);
 }
 
-function actionShortcuts({ props, page, jump, receipts }: { readonly props: TodayScreenProps; readonly page: ActionPageControls; readonly jump: (id: string) => void; readonly receipts: ReadonlyMap<string, ReceiptWork> }) {
+function actionShortcuts({ props, page, jump, receipts }: { readonly props: ActionPaneProps; readonly page: ActionPageControls; readonly jump: (id: string) => void; readonly receipts: ReadonlyMap<string, ReceiptWork> }) {
   const { myPlan } = props;
   return <ActionAssistant board={props.board} page={page} receipts={receipts}
     planCount={!page.isFiltered && myPlan?.kind === 'ready' ? myPlan.rows.length : undefined}
@@ -132,7 +148,7 @@ function actionShortcuts({ props, page, jump, receipts }: { readonly props: Toda
     onPlan={() => jump(PLAN_TASK_TARGET)} />;
 }
 
-function filterActionReason(props: TodayScreenProps, reason: 'overdue' | 'follow_up_due') {
+function filterActionReason(props: ActionPaneProps, reason: 'overdue' | 'follow_up_due') {
   props.onApplyFilters?.({ reasons: [reason], work: props.actionPage?.work, sort: props.actionPage?.sort ?? { kind: 'urgency' }, group: undefined });
   focusSection('today-chase');
 }
@@ -163,7 +179,7 @@ function hasAgendaDestinations(page: ActionPageControls | undefined): boolean {
 }
 
 function useBoardNavigation({ props, inbox, showSection }: {
-  readonly props: TodayScreenProps;
+  readonly props: ActionPaneProps;
   readonly inbox: WorkspaceInbox;
   readonly showSection: (id: string) => boolean;
 }) {
@@ -180,14 +196,14 @@ function useBoardNavigation({ props, inbox, showSection }: {
   } };
 }
 
-function boardFocusId({ pendingFocusId, arrivalFocusId, search, focus }: TodayScreenProps): string | null {
+function boardFocusId({ pendingFocusId, arrivalFocusId, search, focus }: ActionPaneProps): string | null {
   if (pendingFocusId != null) return pendingBatchRowId(pendingFocusId);
   if (arrivalFocusId != null) return 'batch:' + arrivalFocusId;
   const params = new URLSearchParams(search);
   return params.get('drawer') ?? params.get('focusId') ?? focus;
 }
 
-function actionSummary({ isInternalWorkVisible, myPlan, pendingBatch, pendingFocusId, onRetryPlan, board, actionPage }: TodayScreenProps) {
+function actionSummary({ isInternalWorkVisible, myPlan, pendingBatch, pendingFocusId, onRetryPlan, board, actionPage }: ActionPaneProps) {
   const canShowInternal = isInternalWorkVisible ?? !isActionFiltered({ board, page: actionPage });
   return {
     tasks: canShowInternal && myPlan?.kind === 'ready' ? myPlan.rows : [],
@@ -197,7 +213,7 @@ function actionSummary({ isInternalWorkVisible, myPlan, pendingBatch, pendingFoc
   };
 }
 
-function actionDisplay({ workspace, actionPage, asOf, myPlan, calendarBusinessDay }: TodayScreenProps) {
+function actionDisplay({ workspace, actionPage, asOf, myPlan, calendarBusinessDay }: ActionPaneProps) {
   if (workspace === undefined) return {};
   const calendar = actionPage?.paging.calendar;
   const selectedDate = actionPage?.calendar;
@@ -212,7 +228,7 @@ function actionDisplay({ workspace, actionPage, asOf, myPlan, calendarBusinessDa
   };
 }
 
-function calendarAdditions({ actionPage, asOf, myPlan }: Pick<TodayScreenProps, 'actionPage' | 'asOf' | 'myPlan'>) {
+function calendarAdditions({ actionPage, asOf, myPlan }: Pick<ActionPaneProps, 'actionPage' | 'asOf' | 'myPlan'>) {
   if (actionPage?.isFiltered !== false || asOf === undefined) return undefined;
   const pending = actionPage.paging.pendingCount;
   const isPartial = myPlan?.kind === 'error' && pending !== undefined;
