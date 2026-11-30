@@ -59,6 +59,26 @@ it('协调总览并行读取首屏，所有区块有结果后一起显示，失�
   expect(textOf('body')).not.toContain('供应商风险没有读出来');
 });
 
+it('卡点首次失败时可在排期仍加载期间重试', async () => {
+  installMatchMedia();
+  installFetch();
+  page = mount(memoryRouter(element(ActorRoles, { roles: ['manager'], children: element(DashboardPage) }),
+    '/dashboard?lane=finished&from=2026-09-01&to=2026-09-30'));
+  await respondSummary(suppliersPath, { body: { rows: [] } });
+  await respondSummary(buyersPath, { body: { rows: [], unassignedExceptions: 0 } });
+  await respondSummary('/api/v1/dashboard/stuck?', { body: {}, status: 503 });
+
+  expect(textOf('body')).toContain('看板没有读出来');
+  click(button('重试'));
+  await respond('lane=finished', base);
+  expect(textOf('body')).not.toContain('卡点清单（201 批）');
+  expect(calls.map(({ url }) => url)).toEqual([`${schedulePath}from=2026-09-01&to=2026-09-30`]);
+
+  await respondSummary(schedulePath, { body: scheduleResult('2026-09-01', '2026-09-30') });
+  expect(textOf('body')).toContain('卡点清单（201 批）');
+  expect(textOf('body')).toMatch(/受阻排期\s*2 项/);
+});
+
 it('切换到采购负荷只读取所选页签，旧供应商查询完成后不替换结果', async () => {
   installMatchMedia();
   installFetch();

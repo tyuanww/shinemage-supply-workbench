@@ -25,11 +25,10 @@ export function useOverviewLoad(query: DashboardQuery, { today, canReadOverview 
       ...(supplierPartyId === undefined ? {} : { supplierPartyId }) }, signal),
     [today, lane, stage, bucket, cause, card, supplierPartyId, page],
   );
-  const list = useBoardLoad(load);
+  const { state, reload } = useBoardLoad(load);
   const summary = useSummaryReads(query, canReadOverview);
+  if (state.kind === 'error') return { ...state, reload };
   if (summary !== undefined && Object.values(summary).some(({ state }) => isInitialRead(state))) return { kind: 'loading' };
-  const { state } = list;
-  if (state.kind === 'error') return { ...state, reload: list.reload };
   const current = state.kind === 'loading' ? state.previous : state;
   if (current?.kind !== 'ready') return { kind: 'loading' };
   return { kind: 'ready', list: current.data, summary, isUpdating: state.kind === 'loading' };
