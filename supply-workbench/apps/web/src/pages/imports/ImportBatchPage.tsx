@@ -91,7 +91,7 @@ type ImportBatchReadyProps = {
 function ImportBatchReady(props: ImportBatchReadyProps) {
   const { id, summary } = props;
   const canReviewAliases = useCanWrite('master.review');
-  const isReplay = summary.procurementReplayOf !== undefined;
+  const isReplay = reusedBatchId(summary) !== undefined;
   const canEdit = props.canImport && summary.status === 'parsed' && !isReplay && canCommitBom(summary);
   return (
     <>
@@ -119,13 +119,14 @@ function TemplatePreview({ summary }: { readonly summary: ImportBatchSummary }) 
 
 function BatchOverview({ summary }: { readonly summary: ImportBatchSummary }) {
   const { search, state } = useLocation();
-  const replayOf = summary.procurementReplayOf;
+  const replayOf = reusedBatchId(summary);
   return (
     <div style={{ ...surfaceStyle(), padding: space[3] }}>
       <Descriptions size="small" column={1} styles={{ content: { overflowWrap: 'anywhere' } }}
         items={[
           { key: 'file', label: '文件', children: <Typography.Text strong>{summary.file.originalName}</Typography.Text> },
           ...(summary.factoryParty === null ? [] : [{ key: 'factory', label: '代工厂', children: summary.factoryParty.displayName }]),
+          ...factoryReportDescriptions(summary.source),
         ]} />
       <ImportBatchBanner template={summary.template} createdAt={summary.createdAt} committedAt={summary.committedAt} coverage={summary.coverage ?? 'full_snapshot'} />
       <BatchResult summary={summary} />
@@ -138,6 +139,18 @@ function BatchOverview({ summary }: { readonly summary: ImportBatchSummary }) {
   );
 }
 
+function reusedBatchId(summary: ImportBatchSummary) {
+  return summary.procurementReplayOf ?? summary.source?.replayOf;
+}
+
+function factoryReportDescriptions(source: ImportBatchSummary['source']) {
+  const reportDay = source?.reportDay;
+  return [
+    ...(reportDay === undefined ? [] : [{ key: 'report-day', label: '报表业务日', children: <time dateTime={reportDay}>{reportDay}</time> }]),
+    ...(source?.historyOnly === true ? [{ key: 'publication', label: '发布结果', children: '已归档为历史厂报。' }] : []),
+  ];
+}
+
 function ImportBatchReceipt({ summary, request, canReviewAliases }: {
   readonly summary: ImportBatchSummary;
   readonly request: CommitRequest;
@@ -147,7 +160,7 @@ function ImportBatchReceipt({ summary, request, canReviewAliases }: {
   const hasOrderSource = summary.status === 'committed' && ['po-master-v1', 'factory-progress-v1'].includes(summary.template);
   return <SectionGroup title="提交结果">
     <Flex vertical align="start" gap={space[1]} style={{ ...surfaceStyle(), padding: space[3] }}>
-      <ImportCommitPanel summary={commitSummary(summary, canReviewAliases)} request={request} />
+      {summary.source?.historyOnly === true ? null : <ImportCommitPanel summary={commitSummary(summary, canReviewAliases)} request={request} />}
       {hasOrderSource ? <CommittedImportSource summary={summary} /> : null}
     </Flex>
   </SectionGroup>;
@@ -170,7 +183,9 @@ function CommittedImportSource({ summary }: { readonly summary: ImportBatchSumma
         { key: 'template', label: '导入模板', children: templateIdLabel(summary.template) },
         ...(summary.factoryParty === null ? [] : [{ key: 'factory', label: '代工厂', children: summary.factoryParty.displayName }]),
       ],
-      result: { kind: 'scope', importId: summary.id, ...(store === undefined ? {} : { store }) },
+      result: summary.source?.historyOnly === true
+        ? { kind: 'local', text: '此批为历史厂报，保留原始行和批次回执。' }
+        : { kind: 'scope', importId: summary.id, ...(store === undefined ? {} : { store }) },
     } : null} />
   </>;
 }

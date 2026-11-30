@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, isNotNull, isNull, ne, notInArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
 import { NotFoundError } from '@sw/application/errors';
-import type { ImportBatch, ImportRow } from '@sw/domain';
-import { IMPORT_ACTIONS, IMPORT_STATUSES, TEMPLATE_IDS, importCoverageOf, projectLatestImportPresence } from '@sw/domain';
+import type { ImportBatch, ImportRow, LocalDate } from '@sw/domain';
+import { IMPORT_ACTIONS, IMPORT_STATUSES, TEMPLATE_IDS, factoryReportDayOf, importCoverageOf, projectLatestImportPresence } from '@sw/domain';
 import type { ImportBatchRepository, PoMasterPresenceRow } from '../../../application/src/ports/import-batch-repository.js';
 import type { AppDatabase } from '../client.js';
 import { importBatches, importRows } from '../schema/archive.js';
@@ -36,6 +36,7 @@ export function importBatchRepository(db: AppDatabase): ImportBatchRepository {
     },
     listPoMasterPresence: () => poMasterPresence(db),
     findFactorySnapshotReplay: (batch) => findFactorySnapshotReplay(db, batch),
+    findFactoryPeriodConflict: (batch, day) => findFactoryPeriodConflict(db, { batch, day }),
     listFactorySnapshotPredecessors: (batch) => factorySnapshotPredecessors(db, batch),
     async listRows(batchId) {
       return (await db.select().from(importRows).where(eq(importRows.importBatchId, batchId))).map(toRow);
@@ -73,8 +74,19 @@ async function findFactorySnapshotReplay(db: AppDatabase, batch: ImportBatch): P
   const [row] = await db.select().from(importBatches)
     .where(and(ne(importBatches.id, batch.id), eq(importBatches.template, 'factory-progress-v1'),
       eq(importBatches.status, 'committed'), eq(importBatches.sourceKey, batch.sourceKey),
+      sql`${importBatches.fileMeta}->>'factoryReportDay' is not distinct from ${factoryReportDayOf(batch.fileMeta)}::text`,
       sql`coalesce(${importBatches.sourceFingerprint}, ${importBatches.fileId}) = ${batch.sourceFingerprint ?? batch.fileId}`))
     .orderBy(desc(importBatches.committedAt), desc(importBatches.id)).limit(1);
+  return row === undefined ? undefined : toBatch(row);
+}
+
+async function findFactoryPeriodConflict(db: AppDatabase, { batch, day }: { readonly batch: ImportBatch; readonly day: LocalDate }): Promise<ImportBatch | undefined> {
+  if (batch.sourceKey == null || batch.factoryPartyId === null) return undefined;
+  const [row] = await db.select().from(importBatches).where(and(
+    ne(importBatches.id, batch.id), eq(importBatches.template, 'factory-progress-v1'), eq(importBatches.status, 'committed'),
+    eq(importBatches.factoryPartyId, batch.factoryPartyId), or(isNull(importBatches.sourceKey),
+      and(eq(importBatches.sourceKey, batch.sourceKey), sql`${importBatches.fileMeta}->>'factoryReportDay' = ${day}`)),
+  )).limit(1);
   return row === undefined ? undefined : toBatch(row);
 }
 

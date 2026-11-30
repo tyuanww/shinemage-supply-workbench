@@ -13,6 +13,7 @@ const SHEET_KIND: readonly { readonly title: string; readonly kind: FactoryRepor
 ];
 
 export async function commitFactory(ctx: CommitContext): Promise<CommitResult> {
+  if (ctx.isFactoryHistoryOnly === true) return { affectedLineIds: [], presentLineIds: [] };
   const partyId = ctx.batch.factoryPartyId;
   if (partyId === null) throw new ImportFactoryRequiredError();
   const assigned = ctx.rows.map((row) => fingerprintOnRow(row));

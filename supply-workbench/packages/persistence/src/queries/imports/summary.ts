@@ -1,4 +1,4 @@
-import { importCoverageOf, ISSUE_CODES, IMPORT_ACTIONS, ISSUE_CATALOG, TEMPLATE_IDS, IMPORT_STATUSES, normalizeText, type ImportAction, type IssueCode, type IssueSeverity } from '@sw/domain';
+import { factoryReportDayOf, importCoverageOf, ISSUE_CODES, IMPORT_ACTIONS, ISSUE_CATALOG, TEMPLATE_IDS, IMPORT_STATUSES, normalizeText, type ImportAction, type IssueCode, type IssueSeverity } from '@sw/domain';
 import type { ImportBatchSummary, ImportDecisions } from '../../../../application/src/imports/views.js';
 import { instant, instantOrNull } from '../../mappers/time.js';
 import { toIssueRecord } from '../../mappers/issues.js';
@@ -20,13 +20,14 @@ export function toSummary({ batch, rows, names, hasProcurementPreview }: { reado
   const issues = rows.flatMap((row) => issuesOf(row.issues).map((issue) => ({ ...issue, sheet: row.sheetName, rowNo: row.rowNo })));
   const candidateKeyVersion = candidateKeyVersionOf(batch.fileMeta);
   const procurementReplayOf = textOf(batch.fileMeta, 'procurementReplayOf');
+  const source = sourceOf(batch);
   return {
     id: batch.id,
     template: oneOf({ values: TEMPLATE_IDS, value: batch.template, label: '模板' }),
     factoryParty: partyOf(names.partyRows, batch.factoryPartyId),
     status: oneOf({ values: IMPORT_STATUSES, value: batch.status, label: '导入状态' }),
     coverage: importCoverageOf(batch.coverage),
-    ...(batch.sourceKey === null ? {} : { source: { key: batch.sourceKey, fingerprint: batch.sourceFingerprint, effectiveAt: instantOrNull(batch.effectiveAt), supersededAt: instantOrNull(batch.supersededAt) } }),
+    ...(source === undefined ? {} : { source }),
     ...(candidateKeyVersion === null ? {} : { candidateKeyVersion }),
     revision: batch.revision === undefined ? 0 : batch.revision,
     file: fileOf(batch, names.fileRows),
@@ -51,6 +52,19 @@ export function toSummary({ batch, rows, names, hasProcurementPreview }: { reado
     committedAt: instantOrNull(batch.committedAt),
     error: batch.error,
   };
+}
+
+function sourceOf(batch: typeof importBatches.$inferSelect): ImportBatchSummary['source'] {
+  if (batch.sourceKey === null) return undefined;
+  const reportDay = factoryReportDayOf(batch.fileMeta);
+  const meta = isRecord(batch.fileMeta) ? batch.fileMeta : {};
+  const isHistoryOnly = meta.factoryHistoryOnly === true;
+  const isArchivePreview = batch.status === 'parsed' && meta.factoryArchivePreview === true;
+  const replayOf = textOf(batch.fileMeta, 'factoryReplayOf');
+  return { key: batch.sourceKey, fingerprint: batch.sourceFingerprint, effectiveAt: instantOrNull(batch.effectiveAt),
+    supersededAt: instantOrNull(batch.supersededAt), ...(reportDay === null ? {} : { reportDay }),
+    ...(isHistoryOnly ? { historyOnly: true } : {}), ...(isArchivePreview ? { isArchivePreview: true } : {}),
+    ...(replayOf === null ? {} : { replayOf }) };
 }
 
 function fileOf(batch: typeof importBatches.$inferSelect, files: Lookup['fileRows']) {

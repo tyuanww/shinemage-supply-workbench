@@ -11,7 +11,7 @@ export type CommitRequest =
   | { readonly kind: 'pending' }
   | CommitFailure;
 
-type CommitSummary = ImportContinuationInput & Pick<ImportBatchSummary, 'coverage'>;
+type CommitSummary = ImportContinuationInput & Pick<ImportBatchSummary, 'coverage' | 'source'>;
 
 export function ImportCommitPanel(props: {
   readonly summary: CommitSummary;
@@ -28,12 +28,17 @@ export function ImportCommitPanel(props: {
       {continuation.kind === 'confirm' && props.onCommit !== undefined ? (
         <ConfirmGate continuation={continuation} request={props.request} disabled={props.disabled === true}
           blockedReason={blockedReason}
-          label={props.summary.hasBomRemovals === true ? '确认替换完整 BOM' : '确认导入'} onCommit={props.onCommit} />
+          label={confirmationLabel(props.summary)} onCommit={props.onCommit} />
       ) : null}
       {continuation.kind === 'committed' && !canReviewAliases && pendingAliases > 0 ? <p>{pendingAliases} 个新主体待审核</p> : null}
       {continuation.kind === 'committed' ? <StepList steps={continuation.steps} /> : null}
     </>
   );
+}
+
+function confirmationLabel(summary: CommitSummary): string {
+  if (summary.source?.isArchivePreview === true) return '确认归档历史厂报';
+  return summary.hasBomRemovals === true ? '确认替换完整 BOM' : '确认导入';
 }
 
 function confirmationBlock(summary: CommitSummary, request: CommitRequest): string | undefined {
@@ -105,5 +110,6 @@ export function commitSummary(summary: ImportBatchSummary, canReviewAliases: boo
     canReviewAliases,
     unresolvedConflicts: summary.unresolvedConflicts,
     error: summary.error,
+    ...(summary.source === undefined ? {} : { source: summary.source }),
   };
 }

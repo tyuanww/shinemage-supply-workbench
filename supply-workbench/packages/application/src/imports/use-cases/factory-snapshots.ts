@@ -1,4 +1,4 @@
-import type { ImportBatch } from '@sw/domain';
+import { factoryReportDayOf, type ImportBatch, type LocalDate } from '@sw/domain';
 import { saveFactoryCodeLinks } from '../commit/code-links.js';
 import type { CommitContext } from '../commit/context.js';
 import type { ImportBatchRepository } from '../../ports/import-batch-repository.js';
@@ -6,33 +6,70 @@ import type { CommitImportStores } from '../stores.js';
 import { StateConflictError } from '../../shared/errors.js';
 import { revisionOf, saveImportRevision } from './revision.js';
 
-export type FactorySnapshotReplay = {
-  readonly existing: ImportBatch;
-};
+type FactorySnapshotPlan =
+  | { readonly kind: 'replay'; readonly existing: ImportBatch }
+  | { readonly kind: 'publish' | 'history'; readonly active: readonly ImportBatch[] };
 
 export class FactorySnapshotReplayChanged extends Error {}
 
-export async function prepareFactorySnapshot(ctx: CommitContext): Promise<FactorySnapshotReplay | undefined> {
+export async function prepareFactorySnapshot(ctx: CommitContext): Promise<FactorySnapshotPlan | undefined> {
   if (ctx.batch.template !== 'factory-progress-v1') return undefined;
   if (ctx.batch.coverage === 'partial') throw new StateConflictError('factory_partial_publication_unsupported');
   const before = await findFactorySnapshotReplay(ctx);
-  if (before === undefined) await saveFactoryCodeLinks(ctx);
+  const day = factoryReportDayOf(ctx.batch.fileMeta);
+  if (before === undefined && !await isEarlierPeriod(ctx, day)) await saveFactoryCodeLinks(ctx);
   if (ctx.batch.factoryPartyId !== null) await ctx.tx.factoryReports.lockSnapshotSource(ctx.batch.factoryPartyId);
   const replay = await findFactorySnapshotReplay(ctx);
   // 另一事务已发布同一快照，回滚本次预写的编码对照，再执行既有放弃流程。
   if (before === undefined && replay !== undefined) throw new FactorySnapshotReplayChanged();
-  return replay;
+  if (replay !== undefined) return { kind: 'replay', existing: replay };
+  const active = await factorySnapshotPredecessors(ctx.tx.imports, ctx.batch);
+  assertFactorySnapshotPreviewCurrent(ctx.batch, active);
+  return { kind: await publicationKind({ ctx, active, day }), active };
 }
 
-async function findFactorySnapshotReplay(input: { readonly tx: CommitImportStores; readonly batch: ImportBatch }): Promise<FactorySnapshotReplay | undefined> {
+async function isEarlierPeriod({ tx, batch }: CommitContext, day: LocalDate | null): Promise<boolean> {
+  if (day === null) return false;
+  const current = await factorySnapshotPredecessors(tx.imports, batch);
+  const currentDay = factoryReportDayOf(current[0]?.fileMeta);
+  return currentDay !== null && day < currentDay;
+}
+
+async function publicationKind({ ctx, active, day }: {
+  readonly ctx: CommitContext; readonly active: readonly ImportBatch[]; readonly day: LocalDate | null;
+}): Promise<'publish' | 'history'> {
+  const currentDay = factoryReportDayOf(active[0]?.fileMeta);
+  if (day === null) {
+    if (currentDay !== null) throw new StateConflictError('factory_report_day_required');
+    return 'publish';
+  }
+  if (active.length > 0 && currentDay === null) throw new StateConflictError('factory_report_day_baseline_required');
+  const conflict = await findFactoryPeriodConflict(ctx, day);
+  if (conflict !== undefined) {
+    throw new StateConflictError(conflict.sourceKey == null ? 'factory_report_day_baseline_required' : 'factory_report_period_revision_required');
+  }
+  return currentDay !== null && day < currentDay ? 'history' : 'publish';
+}
+
+async function findFactoryPeriodConflict({ tx, batch }: CommitContext, day: LocalDate): Promise<ImportBatch | undefined> {
+  const repo = tx.imports;
+  if (repo.findFactoryPeriodConflict !== undefined) return repo.findFactoryPeriodConflict(batch, day);
+  return (await repo.list()).find((item) => item.id !== batch.id && item.template === 'factory-progress-v1'
+    && item.status === 'committed' && item.factoryPartyId === batch.factoryPartyId
+    && (item.sourceKey == null || (item.sourceKey === batch.sourceKey && factoryReportDayOf(item.fileMeta) === day)));
+}
+
+async function findFactorySnapshotReplay(input: { readonly tx: CommitImportStores; readonly batch: ImportBatch }): Promise<ImportBatch | undefined> {
   if (input.batch.template !== 'factory-progress-v1' || input.batch.sourceKey === null || input.batch.sourceKey === undefined) return undefined;
   const fingerprint = input.batch.sourceFingerprint ?? input.batch.fileId;
+  const day = factoryReportDayOf(input.batch.fileMeta);
   const repo = input.tx.imports;
   const existing = repo.findFactorySnapshotReplay === undefined
     ? (await repo.list()).find((item) => item.id !== input.batch.id && item.status === 'committed'
-      && item.template === 'factory-progress-v1' && item.sourceKey === input.batch.sourceKey && (item.sourceFingerprint ?? item.fileId) === fingerprint)
+      && item.template === 'factory-progress-v1' && item.sourceKey === input.batch.sourceKey && factoryReportDayOf(item.fileMeta) === day
+      && (item.sourceFingerprint ?? item.fileId) === fingerprint)
     : await repo.findFactorySnapshotReplay(input.batch);
-  return existing === undefined ? undefined : { existing };
+  return existing;
 }
 
 export async function factorySnapshotPredecessors(repo: ImportBatchRepository, batch: ImportBatch): Promise<readonly ImportBatch[]> {

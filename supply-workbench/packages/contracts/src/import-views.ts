@@ -98,7 +98,10 @@ export const ImportBatchSummarySchema: z.ZodType<ImportBatchSummary> = strictObj
   factoryParty: nullable(partyRef),
   status: ImportStatusSchema,
   coverage: optional(ImportCoverageSchema),
-  source: optional(strictObject({ key: z.string(), fingerprint: nullable(z.string()), effectiveAt: nullable(z.string()), supersededAt: nullable(z.string()) })),
+  source: optional(strictObject({
+    key: z.string(), fingerprint: nullable(z.string()), effectiveAt: nullable(z.string()), supersededAt: nullable(z.string()),
+    reportDay: optional(LocalDateSchema), historyOnly: optional(z.literal(true)), isArchivePreview: optional(z.literal(true)), replayOf: optional(z.string()),
+  })),
   candidateKeyVersion: optional(z.string()),
   revision: z.number().int().nonnegative(),
   file: strictObject({ originalName: z.string(), size: z.number(), sha256: z.string() }),

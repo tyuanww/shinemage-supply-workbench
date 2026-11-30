@@ -1,4 +1,5 @@
 import type { ImportStatus, TemplateId } from './vocabulary/imports.js';
+import { isLocalDate, type LocalDate } from './values/local-date.js';
 
 export const FIRST_ROUND_EXCEL_TEMPLATES = ['po-master-v1', 'factory-progress-v1', 'batch-confirmed-arrival-v1'] as const satisfies readonly TemplateId[];
 export type FirstRoundExcelTemplate = (typeof FIRST_ROUND_EXCEL_TEMPLATES)[number];
@@ -31,7 +32,14 @@ export type ImportCoverageAttestation = {
   readonly issuer: string;
   readonly issuedAt: string;
   readonly expiresAt: string;
+  readonly factoryReportDay?: LocalDate;
 };
+
+export function factoryReportDayOf(metadata: unknown): LocalDate | null {
+  if (typeof metadata !== 'object' || metadata === null || !('factoryReportDay' in metadata)) return null;
+  const { factoryReportDay } = metadata;
+  return typeof factoryReportDay === 'string' && isLocalDate(factoryReportDay) ? factoryReportDay : null;
+}
 
 export function factorySourceKey(factoryPartyId: string): string {
   return `factory-progress-v1:${factoryPartyId}`;

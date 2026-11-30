@@ -1,4 +1,4 @@
-import { importCoverageOf, importSourceKey, type EntityId, type ImportBatch, type ImportCoverage, type TemplateId } from '@sw/domain';
+import { factoryReportDayOf, importCoverageOf, importSourceKey, type EntityId, type ImportBatch, type ImportCoverage, type LocalDate, type TemplateId } from '@sw/domain';
 import type { StartImport, StartImportDeps } from '../boundary.js';
 import type { StartImportInput } from '../views.js';
 import type { ImportFingerprint, ImportTemplate } from '../../ports/import-template.js';
@@ -56,7 +56,7 @@ async function readBytes(deps: StartImportDeps, fileId: EntityId): Promise<Uint8
 
 type ParsedPreview = {
   readonly parsed: ParsedImport;
-  readonly factorySnapshot: { readonly factorySnapshotBaseline?: string };
+  readonly factorySnapshot: { readonly factorySnapshotBaseline?: string; readonly factoryPreviewCurrentDay?: LocalDate };
 };
 
 async function parsedOf(input: {
@@ -99,7 +99,7 @@ type Started = ParsedPreview & {
   readonly images: readonly { readonly rowNo: number; readonly slot: 'inner' | 'outer'; readonly sha256: string }[];
   readonly facts: ReturnType<ImportTemplate['factsOf']>;
   readonly procurement: Awaited<ReturnType<typeof procurementComparisonMetadata>>;
-  readonly coverage: { readonly coverage: ImportCoverage; readonly attestationId?: string };
+  readonly coverage: Awaited<ReturnType<typeof trustedCoverage>>;
   readonly bytes: Uint8Array;
   readonly book: Awaited<ReturnType<StartImportDeps['workbooks']['read']>>;
   readonly at: string;
@@ -111,11 +111,19 @@ async function saveStarted(input: { readonly tx: StartImportStores; readonly dep
   const parsed = started.parsed.template === 'batch-confirmed-arrival-v1' ? await previewConfirmedArrivals(input.tx, started.parsed) : started.parsed;
   const batch = batchOf({ id: input.batchId, fileId: input.input.fileId, template: input.input.template, factoryPartyId: input.input.factoryPartyId ?? null, coverage: started.coverage.coverage, ...(started.coverage.attestationId === undefined ? {} : { coverageAttestationId: started.coverage.attestationId }), ...(started.parsed.candidateKeyVersion === undefined ? {} : { candidateKeyVersion: started.parsed.candidateKeyVersion }), at: started.at, actorId: input.actor.id, bytes: started.bytes.byteLength, sheets: started.book.sheets.map((sheet) => ({ name: sheet.name, hidden: sheet.hidden })), modifiedAt: started.book.source.modifiedAt ?? null, ignoredSheets: started.facts.ignoredSheets, pendingLinks: started.facts.codeLinks.length, codeLinks: started.facts.codeLinks, fingerprints: started.fingerprints, images: started.images, failure: started.failure });
   const factoryValidation = 'requiredSheetIssues' in parsed && started.failure === null ? { factoryRequiredSheetsValidated: true } : {};
-  await input.tx.imports.save({ ...batch, fileMeta: { ...batch.fileMeta, verifiedWorkbookSha256: batch.fileId, ...started.procurement, ...factoryValidation, ...started.factorySnapshot, ...bomReviewOf(parsed, started.failure) } });
+  const reportPeriod = factoryReportMetadata(started);
+  await input.tx.imports.save({ ...batch, fileMeta: { ...batch.fileMeta, verifiedWorkbookSha256: batch.fileId, ...started.procurement, ...factoryValidation, ...started.factorySnapshot, ...reportPeriod, ...bomReviewOf(parsed, started.failure) } });
   const rows = importRowsOf({ batchId: input.batchId, parsed, ids: input.deps.ids });
   const staged = parsed.template === 'owner-map-v1' ? await prepareOwnerMapRows({ tx: input.tx, actor: input.actor, rows }) : rows;
   for (const row of staged) await input.tx.imports.saveRow(row);
   await input.tx.audit.record(auditOf({ action: 'import.start', subject: { id: input.batchId }, ctx: { actor: input.actor, at: started.at, entity: '导入批次' } }));
+}
+
+function factoryReportMetadata({ coverage, factorySnapshot }: Started) {
+  const { factoryReportDay } = coverage;
+  if (factoryReportDay === undefined) return {};
+  const current = factorySnapshot.factoryPreviewCurrentDay;
+  return { factoryReportDay, ...(current !== undefined && factoryReportDay < current ? { factoryArchivePreview: true } : {}) };
 }
 
 async function rejectUsedAttestation(tx: StartImportStores, attestationId: string | undefined): Promise<void> {
@@ -183,7 +191,7 @@ function batchOf(input: { readonly id: EntityId; readonly fileId: EntityId; read
   };
 }
 
-async function trustedCoverage(input: { readonly deps: StartImportDeps; readonly input: StartImportInput; readonly parsedCoverage: ImportCoverage; readonly bytes: Uint8Array; readonly at: string }): Promise<{ readonly coverage: ImportCoverage; readonly attestationId?: string }> {
+async function trustedCoverage(input: { readonly deps: StartImportDeps; readonly input: StartImportInput; readonly parsedCoverage: ImportCoverage; readonly bytes: Uint8Array; readonly at: string }): Promise<{ readonly coverage: ImportCoverage; readonly attestationId?: string; readonly factoryReportDay?: LocalDate }> {
   if (input.input.coverageAttestationToken === undefined) {
     if (input.parsedCoverage === 'partial') throw new ValidationFailedError('partial 导入缺少受信声明', { field: 'coverage' });
     return { coverage: input.parsedCoverage };
@@ -196,7 +204,18 @@ async function trustedCoverage(input: { readonly deps: StartImportDeps; readonly
     throw new ValidationFailedError('导入覆盖声明与文件或来源不匹配', { field: 'coverage' });
   }
   if (attestation === undefined) throw new ValidationFailedError('导入覆盖声明缺失', { field: 'coverage' });
-  return { coverage: importCoverageOf(attestation.coverage), attestationId: attestation.attestationId };
+  const coverage = importCoverageOf(attestation.coverage);
+  const factoryReportDay = validateReportDay({ factoryReportDay: attestation.factoryReportDay, coverage, sourceKey });
+  return { coverage, attestationId: attestation.attestationId, ...(factoryReportDay === undefined ? {} : { factoryReportDay }) };
+}
+
+function validateReportDay({ factoryReportDay, coverage, sourceKey }: {
+  readonly factoryReportDay: LocalDate | undefined; readonly coverage: ImportCoverage; readonly sourceKey: string | null;
+}) {
+  if (factoryReportDay !== undefined && (sourceKey === null || coverage !== 'full_snapshot')) {
+    throw new ValidationFailedError('厂报业务日只适用于已声明工厂的完整快照', { field: 'coverage' });
+  }
+  return factoryReportDay;
 }
 
 function attestationMatches(input: { readonly attestation: import('@sw/domain').ImportCoverageAttestation | undefined; readonly input: StartImportInput; readonly sourceKey: string | null; readonly payloadSha256: string }): boolean {
@@ -222,9 +241,14 @@ async function readContext(input: { readonly deps: StartImportDeps; readonly tem
     const fingerprints = active.flatMap((batch) => storedFingerprints(batch.fileMeta));
     const base = input.template.existingFrom(fingerprints);
     const poMaster = base.poMaster.length > 0 ? base.poMaster : await latestPoMaster(tx);
-    const factorySnapshot = sourceKey === null ? {} : { factorySnapshotBaseline: factorySnapshotBaseline(active) };
+    const factorySnapshot = sourceKey === null ? {} : snapshotContext(active);
     return { factoryName: await partyName(tx, input.input.factoryPartyId), existing: { ...base, poMaster }, factorySnapshot };
   });
+}
+
+function snapshotContext(active: readonly ImportBatch[]): ParsedPreview['factorySnapshot'] {
+  const current = factoryReportDayOf(active[0]?.fileMeta);
+  return { factorySnapshotBaseline: factorySnapshotBaseline(active), ...(current === null ? {} : { factoryPreviewCurrentDay: current }) };
 }
 
 async function partyName(tx: StartImportStores, factoryPartyId: EntityId | undefined): Promise<string | null> {

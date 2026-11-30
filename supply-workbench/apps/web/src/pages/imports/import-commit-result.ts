@@ -8,6 +8,9 @@ export const factoryPartialPublicationText = '这份工厂周报只涵盖部分�
 const factoryPreviewConflicts = new Map([
   ['factory_snapshot_preview_changed', '这家工厂的生效周报已更新。请重新上传文件并核对差异。'],
   ['factory_snapshot_preview_required', '这份旧预览缺少核对依据。请重新上传工厂周报。'],
+  ['factory_report_day_required', '这家工厂已按报表业务日发布。请核对并提供有业务日声明的周报。'],
+  ['factory_report_day_baseline_required', '这家工厂的既有周报缺少已核对的业务日。请先核对基线。'],
+  ['factory_report_period_revision_required', '该业务日已有已接收的周报。请确认同期修订权限和原批次。'],
 ]);
 
 const commitConflicts = new Map([

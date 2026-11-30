@@ -15,6 +15,7 @@ export function isPublishedImportBatch() {
     when 'batch-confirmed-arrival-v1' then exists (
       select 1 from ${importRows} where ${importRows.importBatchId} = ${importBatches.id} and ${importRows.action} = 'update'
     )
+    when 'factory-progress-v1' then ${importBatches.supersededAt} is null
     else true
   end`);
 }

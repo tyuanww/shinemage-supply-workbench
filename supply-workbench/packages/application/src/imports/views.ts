@@ -5,6 +5,7 @@ import type {
   IssueCode,
   IssueSeverity,
   ImportCoverage,
+  LocalDate,
   TemplateId,
 } from '@sw/domain';
 import type { BomImportPreview } from '../ports/bom-preview.js';
@@ -36,6 +37,10 @@ export type ImportBatchSummary = {
     readonly fingerprint: string | null;
     readonly effectiveAt: string | null;
     readonly supersededAt: string | null;
+    readonly reportDay?: LocalDate;
+    readonly historyOnly?: true;
+    readonly isArchivePreview?: true;
+    readonly replayOf?: string;
   };
   readonly candidateKeyVersion?: string;
   readonly revision: number;

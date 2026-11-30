@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { importCoverageOf, type ImportCoverageAttestation } from '@sw/domain';
+import { factoryReportDayOf, importCoverageOf, type ImportCoverageAttestation } from '@sw/domain';
 import type { ImportCoverageAttestationVerifier } from '../../../packages/application/src/ports/import-coverage-attestation.js';
 
 export function hmacCoverageAttestation(secret: string, allowedIssuers: readonly string[]): ImportCoverageAttestationVerifier {
@@ -31,12 +31,17 @@ function isAttestation(value: unknown): value is ImportCoverageAttestation {
   if (!isRecord(value) || !requiredTextFields(value)) return false;
   if (!nullableText(value.factoryPartyId) || !nullableText(value.sourceKey)) return false;
   if (typeof value.payloadSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(value.payloadSha256)) return false;
+  if (!hasValidReportDay(value)) return false;
   try {
     importCoverageOf(value.coverage);
     return true;
   } catch {
     return false;
   }
+}
+
+function hasValidReportDay(value: Record<string, unknown>): boolean {
+  return !('factoryReportDay' in value) || (factoryReportDayOf(value) !== null && value.coverage === 'full_snapshot');
 }
 
 function requiredTextFields(value: Record<string, unknown>): boolean {
