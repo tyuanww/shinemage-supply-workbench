@@ -13,7 +13,7 @@ import type { PlanningToolbarSlots } from './planning-filters.js';
 import { hasUnambiguousWeeklyBatch, PlanningOrderMatches, type OpenPlanningOrder } from './planning-order-results.js';
 import type { PlanningDisplay, PlanningGroup, PlanningSource } from './planning-rows.js';
 import { PlanningKindFilter, planningKindResults, type PlanningKind } from './planning-kind-filter.js';
-import { DashboardOrders, OrderDashboardRail, dashboardRows } from './order-schedule-dashboard.js';
+import { OrderDashboardRail, dashboardRows } from './order-schedule-dashboard.js';
 import { PlanningTaskSummary } from './planning-task-summary.js';
 import { PlanningTimeline } from './progress-timeline.js';
 import type { WeeklyDeliveryBucket } from './weekly-delivery.js';
@@ -57,19 +57,28 @@ export function PlanningResults(props: Results) {
   const resultCount = planningCount(resultState, total);
   const isDashboard = props.display === 'gantt';
   const rows = isDashboard ? dashboardRows(visible) : [];
+  const isLoading = resultState === 'loading';
   const records = <>
-    {props.weeklySummary}
-    {errors}
-    {shouldShowBatchFirst ? null : orderMatches}
+    {isLoading ? null : <>{props.weeklySummary}{errors}</>}
+    {isLoading || shouldShowBatchFirst ? null : orderMatches}
     <PlanningRecordCard {...props} groups={visible} counts={counts} />
-    {shouldShowBatchFirst ? orderMatches : null}
-    {isDashboard && <DashboardOrders rows={rows} open={onOpenOrder} />}
+    {!isLoading && shouldShowBatchFirst ? orderMatches : null}
   </>;
-  return <section className="planning-results" aria-label="排期结果" aria-busy={resultState === 'loading'}>
+  return <section className="planning-results" aria-label="排期结果" aria-busy={isLoading}>
     {toolbar({ resultCount, managementLink })}
     {isDashboard ? <div className="planning-dashboard-layout"><div className="planning-dashboard-main">{records}</div>
-      {resultState === 'ready' && <OrderDashboardRail rows={rows} />}</div> : records}
+      {isLoading ? <ScheduleRailPlaceholder /> : null}
+      {resultState === 'ready' ? <OrderDashboardRail rows={rows} open={onOpenOrder} /> : null}
+    </div> : records}
   </section>;
+}
+
+function ScheduleRailPlaceholder() {
+  return <aside className="planning-dashboard-rail" aria-label="正在读取排期摘要">
+    {[3, 2, 2].map((rows, index) => <div className="workbench-surface dashboard-panel" key={index}>
+      <Skeleton active paragraph={{ rows }} />
+    </div>)}
+  </aside>;
 }
 
 function planningCount(state: PlanningResultState, total: number) {

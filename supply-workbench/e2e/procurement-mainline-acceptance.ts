@@ -115,7 +115,20 @@ export async function checkStoreSchedule({ page, manager, origin, out }: Scenari
   const monthChart = scheduleResult.getByRole('region', { name: '排期甘特图' });
   await monthChart.locator('[data-scale=month] .planning-record-link').filter({ hasText: '生产' }).first().waitFor();
   assert.equal(await page.getByText(/按负责人分组|点任务条打开|本月排期/u).count(), 0);
+  const orderSummary = scheduleResult.getByRole('region', { name: '排期订单', exact: true });
+  await orderSummary.waitFor();
+  const summaryRail = scheduleResult.getByRole('complementary', { name: '排期摘要', exact: true });
+  assert.equal(await summaryRail.getByRole('region', { name: '排期订单', exact: true }).count(), 1, '排期订单应在右侧摘要栏');
+  assert.equal(await orderSummary.count(), 1, '同一排期清单只出现一次');
+  const [chartBox, summaryBox] = await Promise.all([monthChart.boundingBox(), orderSummary.boundingBox()]);
+  assert.ok(chartBox && summaryBox && chartBox.x + chartBox.width <= summaryBox.x, '桌面排期订单位于时间轴右侧');
   await page.screenshot({ path: join(out, 'procurement-schedule.png'), animations: 'disabled' });
+  const railOrder = orderSummary.getByRole('button', { name: `查看订单排期 ${finishedName}`, exact: true });
+  await railOrder.press('Enter');
+  await panel.waitFor();
+  await panel.getByRole('button', { name: /^关\s*闭$/u }).first().press('Enter');
+  await panel.waitFor({ state: 'hidden' });
+  await railOrder.and(page.locator(':focus')).waitFor();
   await page.getByRole('region', { name: '匹配成品订单' }).getByRole('button', { name: new RegExp(`^(查看|建立)排期 ${finishedName}$`, 'u') }).click();
   await stages.getByRole('button', { name: '下单', exact: true }).click();
   const stageDetail = page.getByRole('dialog').filter({ has: page.getByRole('link', { name: '打开订单行', exact: true }) });
@@ -188,6 +201,10 @@ async function checkNarrowMonthAxis(page: Page, origin: URL) {
     const end = gantt.locator('time[datetime="2026-11-30"] .planning-axis-date');
     await today.waitFor();
     await end.waitFor();
+    const orders = phone.getByRole('complementary', { name: '排期摘要' }).getByRole('region', { name: '排期订单', exact: true });
+    await orders.waitFor();
+    const [chartBox, ordersBox] = await Promise.all([gantt.boundingBox(), orders.boundingBox()]);
+    assert.ok(chartBox && ordersBox && chartBox.y + chartBox.height <= ordersBox.y, '手机上先读时间轴，再读排期订单');
     await gantt.evaluate((chart) => { chart.scrollLeft = chart.scrollWidth; });
     await today.scrollIntoViewIfNeeded();
     assert.equal(await today.evaluate((label) => {
