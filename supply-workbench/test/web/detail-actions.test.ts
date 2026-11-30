@@ -22,7 +22,7 @@ it('未关闭批次可以登记发货和收货，今日待确认日仍不给发�
   expect(canAddBatch({ cancelledAt: '2026-10-01T00:00:00.000Z' })).toBe(false);
   expect(shortcutAction('s')).toBe('ship');
   expect(shortcutAction('r')).toBe('receipt');
-  expect(actionsOf(boardItem('awaiting_date')).map((action) => action.label)).toEqual(['改确认日', '记跟进']);
+  expect(actionsOf(boardItem('awaiting_date')).map((action) => action.label)).toEqual(['改确认日', '记录跟进']);
   expect(shipDraft({ batchId: 'batch-1', plannedQty: 10, shippedQty: null, today: '2026-10-12' }).qty).toBe(10);
   expect(createDraft({ lineId: 'line-1', qtyOrdered: 0, receiverPartyId: 'wh', warehouses: [] })).toEqual({
     kind: 'create',

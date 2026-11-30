@@ -17,6 +17,7 @@ export function todayMotionCss(): string {
     .today-kanban { display: grid; grid-template-columns: minmax(0, 1fr); gap: ${regular}px; align-items: start; }
     .today-kanban-lane { min-inline-size: 0; display: flex; flex-direction: column; gap: ${small}px; }
     .today-kanban-lane[data-active="false"] { display: none; }
+    .today-internal-title.ant-typography { margin-block: ${regular}px ${small}px; font-size: ${fontSize.section}px; }
     .today-lane-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: ${tiny}px; margin-block-end: ${small}px; }
     .today-lane-links > .ant-btn { min-block-size: 44px; block-size: auto; padding-inline: ${tiny}px; gap: ${tiny}px; font-size: ${fontSize.meta}px; }
     .today-lane-name { overflow: hidden; text-overflow: ellipsis; }
@@ -31,12 +32,7 @@ export function todayMotionCss(): string {
     .today-jump-target { scroll-margin-block-start: ${topBar + regular}px; }
     .today-touch .ant-select { max-inline-size: 100%; }
     #today-chase { container: today-action / inline-size; }
-    @container today-action (min-width: 60rem) {
-      .today-kanban { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-      .today-kanban-lane[data-active="false"] { display: flex; }
-      .today-lane-links { display: none; }
-      .today-kanban-lane .today-lane-heading { display: flex; }
-    }
+    ${desktopKanbanCss}
     @media (max-width: 520px), (any-pointer: coarse) {
       .today-workspace-menu .ant-dropdown-menu-item { min-block-size: 44px; }
     }
@@ -49,6 +45,17 @@ export function todayMotionCss(): string {
     }
   `;
 }
+
+const desktopKanbanCss = `
+    @container today-action (min-width: 60rem) {
+      .today-kanban[data-lanes="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .today-kanban[data-lanes="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .today-kanban-lane[data-active="false"] { display: flex; }
+      .today-kanban-lane[data-empty="true"] { display: none; }
+      .today-lane-links { display: none; }
+      .today-kanban-lane .today-lane-heading { display: flex; }
+    }
+`;
 
 const todayRowInteractionCss = `
     .today-row { overflow-wrap: anywhere; }
@@ -150,6 +157,8 @@ const todayWorkspaceCss = `
     .today-list-panel .today-group { margin: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
     .today-action-main > .today-touch:not(.today-toolbar),
     .today-list-panel .today-action-results-body > :is(nav, [role="status"]) { padding: ${small}px ${regular}px; }
+    .today-action-scope { padding: ${small}px ${regular}px; }
+    .today-action-scope .ant-segmented { max-inline-size: 100%; }
     .today-action-results-body > [role="status"] { display: block; }
     .today-list-panel .today-action-list > li:last-child .today-work-card { border-end-start-radius: ${radiusCard}px; border-end-end-radius: ${radiusCard}px; }
     .today-list-panel .ant-empty { padding: ${regular}px; }

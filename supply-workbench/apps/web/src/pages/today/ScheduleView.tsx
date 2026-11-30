@@ -1,8 +1,8 @@
 import { RightOutlined } from '@ant-design/icons';
-import { Alert, Button, Empty, Flex, Result, Typography } from 'antd';
-import { useId, type CSSProperties, type ReactNode } from 'react';
+import { Alert, Button, Empty, Flex, Pagination, Result, Typography } from 'antd';
+import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from 'react';
 import { Link, useInRouterContext, useLocation, useSearchParams } from 'react-router';
-import { type GroupMode, type PlanBoardGroup, type PlanLoad, type PlanRow } from '../../features/today/index.js';
+import { type GroupMode, type PlanBoardGroup, taskIdOf, type PlanLoad, type PlanRow } from '../../features/today/index.js';
 import { border, fontSize, rowComfort, space } from '../../theme/tokens.js';
 import { TaskTagView } from '../../features/plan/index.js';
 import { PLANNER_SHEET_HISTORY } from '../../features/imports/index.js';
@@ -10,8 +10,8 @@ import { useCan } from '../../shared/actor.js';
 import { TodayLoadingCard } from './TodayLoadingCard.js';
 import { TodayGrouping } from './TodayGroup.js';
 import { ScheduleOverview, type ScheduleSelection } from './ScheduleOverview.js';
-import { readScheduleFilter } from './schedule-filter.js';
-import { workspaceRowId } from './today-focus.js';
+import { readScheduleFilter, readSchedulePage, schedulePage, SCHEDULE_PAGE_SIZE, withSchedulePage } from './schedule-filter.js';
+import { focusWorkspaceRow, workspaceRowId } from './today-focus.js';
 
 const SCHEDULE_MODES: readonly { readonly id: GroupMode; readonly label: string }[] = [
   { id: 'schedule', label: '排期' },
@@ -30,19 +30,50 @@ export type ScheduleViewProps = {
 };
 
 export function ScheduleView(props: ScheduleViewProps): ReactNode {
-  return useInRouterContext() ? <RoutedScheduleView {...props} /> : <ScheduleBody {...props} selection={{ filter: undefined }} />;
+  return useInRouterContext() ? <RoutedScheduleView {...props} /> : <ScheduleBody {...props}
+    selection={{ filter: undefined }} page={props.load.kind === 'ready' ? schedulePage(props.load.board, { requested: 1, focusId: null }) : undefined} />;
 }
 
 function RoutedScheduleView(props: ScheduleViewProps) {
   const [params, setParams] = useSearchParams();
-  const selection: ScheduleSelection = { filter: readScheduleFilter(params), onFilter: (filter) => {
-    const next = new URLSearchParams(params);
-    if (filter === undefined) next.delete('planFilter');
-    else next.set('planFilter', filter);
+  const requested = readSchedulePage(params);
+  const drawer = params.get('drawer');
+  const focusId = params.get('focusId');
+  const target = drawer ?? focusId;
+  const page = props.load.kind === 'ready' ? schedulePage(props.load.board, { requested, focusId: taskIdOf(target) === null ? null : target }) : undefined;
+  const number = page?.number;
+  const focused = useRef<string | null>(null);
+  useEffect(() => {
+    if (number !== undefined && number !== requested) {
+      setParams(withSchedulePage(params, number), { replace: true, preventScrollReset: true });
+      return;
+    }
+    const id = drawer === null ? focusId : null;
+    if (id === null) focused.current = null;
+    else if (number !== undefined && focused.current !== id && focusWorkspaceRow(id) !== null) focused.current = id;
+  }, [number, requested, drawer, focusId, params, setParams]);
+
+  const selection: ScheduleSelection = {
+    filter: readScheduleFilter(params),
+    onFilter: (filter) => {
+      const next = withSchedulePage(params, 1);
+      if (filter === undefined) next.delete('planFilter');
+      else next.set('planFilter', filter);
+      next.delete('focusId');
+      setParams(next);
+    },
+    onLocate: (id) => {
+      if (focusWorkspaceRow(id) !== null) return;
+      const next = new URLSearchParams(params);
+      next.set('focusId', id);
+      setParams(next, { preventScrollReset: true });
+    },
+  };
+  return <ScheduleBody {...props} selection={selection} page={page} onPage={(number) => {
+    const next = withSchedulePage(params, number);
     next.delete('focusId');
     setParams(next);
-  } };
-  return <ScheduleBody {...props} selection={selection} />;
+  }} />;
 }
 
 function ScheduleControls({ group, onGroup, isMine }: ScheduleViewProps) {
@@ -67,18 +98,23 @@ function PlanScopeLink({ isMine, group }: Parameters<typeof PlanScope>[0]) {
   return <Link to={'?' + query}>{isMine ? '查看全部可见排期' : '只看我的到期排期'}</Link>;
 }
 
-function ScheduleBody(props: ScheduleViewProps & { readonly selection: ScheduleSelection }): ReactNode {
+type ScheduleBodyProps = ScheduleViewProps & {
+  readonly selection: ScheduleSelection;
+  readonly page: ReturnType<typeof schedulePage> | undefined;
+  readonly onPage?: (number: number) => void;
+};
+
+function ScheduleBody(props: ScheduleBodyProps): ReactNode {
   const { load, selection } = props;
   if (load.kind === 'ready' && (load.board.kind === 'groups' || load.unfilteredRows !== undefined)) {
     const matched = load.board.kind === 'groups' ? load.board.rows : [];
     return <ScheduleOverview rows={matched} completeRows={load.unfilteredRows ?? matched} selection={selection} onOpen={props.onOpen}>
-      <section className="workbench-surface today-workspace-results today-schedule-list">
+      <section id="today-schedule-results" tabIndex={-1} className="workbench-surface today-workspace-results today-schedule-list">
         <header className="today-schedule-heading">
           <Typography.Title level={2}>{props.isMine === true ? '我的任务清单' : '可见任务清单'}</Typography.Title>
           <ScheduleControls {...props} />
         </header>
-        {load.board.kind === 'empty' ? <Empty description="当前筛选没有排期任务" />
-          : load.board.groups.map((group) => <PlanGroupBlock key={group.key} group={group} focus={props.focus} onOpen={props.onOpen} />)}
+        <ScheduleResults {...props} />
       </section>
     </ScheduleOverview>;
   }
@@ -88,6 +124,17 @@ function ScheduleBody(props: ScheduleViewProps & { readonly selection: ScheduleS
       {selection.filter === undefined ? null : <Button type="link" onClick={() => selection.onFilter?.(undefined)}>清除排期筛选</Button>}
     </Flex>
     <ScheduleFallback {...props} />
+  </>;
+}
+
+function ScheduleResults({ page, onPage, focus, onOpen }: Pick<ScheduleBodyProps, 'page' | 'onPage' | 'focus' | 'onOpen'>) {
+  if (page === undefined || page.total === 0) return <Empty description="当前筛选没有排期任务" />;
+  return <>
+    {page.groups.map((group) => <PlanGroupBlock key={group.key} group={group} focus={focus} onOpen={onOpen} />)}
+    {page.total <= SCHEDULE_PAGE_SIZE || onPage === undefined ? null : <nav aria-label="今日排期分页">
+      <Pagination current={page.number} pageSize={SCHEDULE_PAGE_SIZE} total={page.total}
+        onChange={onPage} size="small" showSizeChanger={false} />
+    </nav>}
   </>;
 }
 
@@ -106,12 +153,12 @@ function ScheduleFallback(props: ScheduleViewProps): ReactNode {
 function PlanGroupBlock(props: { readonly group: PlanBoardGroup; readonly focus: string | null; readonly onOpen: (id: string) => void }): ReactNode {
   const { group, focus, onOpen } = props;
   const headingId = useId();
-  const [, ...additionalCounts] = group.counts;
+  const [total, ...additionalCounts] = group.counts;
   return (
     <section style={{ paddingBlock: space[0] }}>
       <Flex component="header" align="center" gap={space[1]} wrap style={{ paddingBlock: space[1], overflowWrap: 'anywhere' }}>
         <Typography.Title id={headingId} level={3} style={{ margin: 0, fontSize: fontSize.section }}>{group.name}</Typography.Title>
-        {group.key === 'due-today' || group.key === 'overdue' ? null : <Typography.Text type="secondary">{group.rows.length} 项</Typography.Text>}
+        {group.key === 'due-today' || group.key === 'overdue' ? null : <Typography.Text type="secondary">{total?.count ?? group.rows.length} 项</Typography.Text>}
         {additionalCounts.map(({ label, count }) => count > 0
           ? <Typography.Text key={label} type="secondary">{label} {count}</Typography.Text> : null)}
         {group.note === null || group.isUnassigned ? null : <Typography.Text type="secondary">{group.note}</Typography.Text>}

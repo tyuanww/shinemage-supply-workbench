@@ -49,8 +49,8 @@ it('行动板同名批次可用键盘打开指定抽屉，关闭后保留清单'
       fulfill({ urlPart: '/api/v1/today', status: 200, body: { ...pageBody(2), items: [batchTodo(1), batchTodo(2)] } });
     });
     expect(textOf('[aria-label="工作台视图"] .ant-segmented-item-selected')).toBe('列表');
-    expect(button('查看详情 PO · 同名样品 · 第 1 批')).toBeDefined();
-    expect(button('查看详情 PO · 同名样品 · 第 2 批')).toBeDefined();
+    expect(button('查看批次详情 PO · 同名样品 · 第 1 批')).toBeDefined();
+    expect(button('查看批次详情 PO · 同名样品 · 第 2 批')).toBeDefined();
     expect(textOf('body')).not.toContain('截至今日');
     expect(document.querySelector('.today-business-date')).toBeNull();
     expect(document.querySelector('nav[aria-label="工作范围"] button[aria-haspopup="menu"]')).not.toBeNull();
@@ -75,8 +75,8 @@ it('行动板同名批次可用键盘打开指定抽屉，关闭后保留清单'
     expect(new URLSearchParams(textOf('output')).get('drawer')).toBe('batch:batch-2');
     pressTodayKey('Escape');
     await waitFor(() => !new URLSearchParams(textOf('output')).has('drawer'));
-    expect(button('查看详情 PO · 同名样品 · 第 1 批')).toBeDefined();
-    expect(button('查看详情 PO · 同名样品 · 第 2 批')).toBeDefined();
+    expect(button('查看批次详情 PO · 同名样品 · 第 1 批')).toBeDefined();
+    expect(button('查看批次详情 PO · 同名样品 · 第 2 批')).toBeDefined();
   } finally {
     act(() => { root.unmount(); });
     resetDom();
@@ -105,7 +105,7 @@ it('未发与在途数量待核时，详情仍列出已核实的实收数量', (
 
 function keyboardRow(): string | null {
   const row = document.querySelector('.today-work-card[data-current="true"]');
-  return row?.querySelector('button[aria-label^="查看详情"]')?.getAttribute('aria-label') ?? null;
+  return row?.querySelector('button[aria-label^="查看批次详情"]')?.getAttribute('aria-label') ?? null;
 }
 
 it('要催货与内部等回单各显示对应批次并保留回到全部待办的入口', async () => {

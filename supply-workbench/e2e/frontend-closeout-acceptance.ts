@@ -163,7 +163,11 @@ async function checkActionBoard(page: Page): Promise<void> {
   assert.deepEqual(await breadcrumb.getByRole('link').allTextContents(), ['今日事项', '个人工作台']);
   assert.equal(await page.getByText(/^业务日\s+\d{4}-\d{2}-\d{2}$/u).count(), 0);
   await page.getByRole('main').getByText(/^\*数据截止 \d{4}-\d{2}-\d{2}$/u).waitFor();
+  const results = board.getByRole('radiogroup', { name: '行动板结果', exact: true });
+  await results.getByRole('radio', { name: '行动待办', exact: true, checked: true }).waitFor({ state: 'attached' });
   const pending = board.getByText('UI-DEMO-003', { exact: false }).first();
+  assert.equal(await pending.isVisible(), false);
+  await results.getByText(/^待建批次与排期/u).click();
   await pending.waitFor();
   const task = board.getByRole('button', { name: /确认今日出货/ });
   await task.waitFor();
@@ -191,6 +195,8 @@ async function checkActionBoard(page: Page): Promise<void> {
   await pending.waitFor();
   await task.waitFor();
   await views.getByRole('radio', { name: '列表', exact: true }).press('Space');
+  await results.getByText('行动待办', { exact: true }).click();
+  await board.getByRole('article', { name: /^UI-DEMO-001/ }).waitFor();
   assert.equal(await board.getByRole('article', { name: /^UI-DEMO-005/ }).count(), 0);
   const chase = board.getByRole('button', { name: '按工厂复制', exact: true });
   await chase.click();

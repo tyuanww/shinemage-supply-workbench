@@ -24,7 +24,8 @@ const CASES: readonly { readonly marker: string; readonly action: PermissionActi
   { marker: '登记发货', action: 'records.write', show: showShip },
   { marker: '标记完成', action: 'records.write', show: showTask },
   { marker: '取消任务', action: 'records.write', show: showTask },
-  { marker: '确 认', action: 'records.write', show: showConfirm },
+  { marker: 'aria-label="确认"', action: 'records.write', show: (role) => showRecordFooter(role, '确认') },
+  { marker: 'aria-label="保存跟进记录"', action: 'records.write', show: (role) => showRecordFooter(role, '保存跟进记录') },
   { marker: '选择文件', action: 'imports.write', show: showImport },
   { marker: '保存当前页', action: 'imports.write', show: showConflict },
   { marker: '选择现有订单行或新建', action: 'imports.write', show: showConflictForm },
@@ -87,11 +88,11 @@ function showTask(role: Role): string {
   });
 }
 
-function showConfirm(role: Role): string {
+function showRecordFooter(role: Role, submitLabel: string): string {
   return roleMarkup({
     role,
     type: RecordFooter,
-    props: { formId: 'today-ship', isSaving: false, onCancel: () => undefined },
+    props: { formId: 'today-record', isSaving: false, onCancel: () => undefined, submitLabel },
   });
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { TodayOrderLink } from '../../features/today/index.js';
+import { TodayOrderLink, type PlanRow } from '../../features/today/index.js';
 import { Button, Flex, Pagination, Typography } from 'antd';
 import { HintBatchResultSchema, type TodayResponse } from '@sw/contracts';
 import { useCanWrite } from '../../shared/actor.js';
@@ -10,7 +10,10 @@ import { space } from '../../theme/tokens.js';
 import { restoreWorkspaceLinkFocus, workspaceRowId } from './today-focus.js';
 
 type PendingBatch = NonNullable<TodayResponse['pendingBatch']>[number];
-const PAGE_SIZE = 50;
+import { ACTION_PAGE_SIZE } from './action-query.js';
+import { PLAN_TASK_TARGET } from './TodayAgenda.js';
+
+const PAGE_SIZE = ACTION_PAGE_SIZE;
 export const PENDING_BATCH_TARGET = 'today-pending-batches';
 const jumpTarget = { id: PENDING_BATCH_TARGET, className: 'today-jump-target', tabIndex: -1 };
 
@@ -22,20 +25,18 @@ const missingLabels = {
 
 type PendingBatchesProps = {
   readonly rows: readonly PendingBatch[];
+  readonly tasks: readonly PlanRow[];
+  readonly taskFocusId: string | null;
   readonly focusId: string | null;
   readonly canFocus: boolean;
   readonly onChanged: (() => Promise<boolean>) | undefined;
 };
 
-export function usePendingBatches({ rows, focusId, canFocus, onChanged }: PendingBatchesProps) {
+export function usePendingBatches({ rows, tasks, taskFocusId, focusId, canFocus, onChanged }: PendingBatchesProps) {
   const canWrite = useCanWrite('lines.write');
   const [posting, setPosting] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
-  const focusIndex = rows.findIndex((row) => row.orderLineId === focusId);
-  const [page, setPage] = useState(() => focusIndex < 0 ? 1 : Math.floor(focusIndex / PAGE_SIZE) + 1);
-  const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / PAGE_SIZE)));
-  if (currentPage !== page) setPage(currentPage);
-  const start = (currentPage - 1) * PAGE_SIZE;
+  const page = useInternalPage({ rows, tasks, taskFocusId, focusId });
 
   async function create(orderLineId: string) {
     if (onChanged === undefined) return;
@@ -53,9 +54,40 @@ export function usePendingBatches({ rows, focusId, canFocus, onChanged }: Pendin
   }
 
   return {
-    rows: rows.slice(start, start + PAGE_SIZE), total: rows.length, currentPage, setPage, focusId, canFocus, notice, posting,
+    ...page, focusId, canFocus, notice, posting,
     onCreate: canWrite && onChanged !== undefined ? create : undefined,
   };
+}
+
+function useInternalPage({ rows, tasks, taskFocusId, focusId }: Pick<PendingBatchesProps, 'rows' | 'tasks' | 'taskFocusId' | 'focusId'>) {
+  const total = tasks.length + rows.length;
+  const pendingIndex = rows.findIndex((row) => row.orderLineId === focusId);
+  const focusIndex = pendingIndex === -1 ? tasks.findIndex((task) => task.id === taskFocusId) : tasks.length + pendingIndex;
+  const [selection, setSelection] = useState({ page: 1, focusIndex: -1 });
+  const targetPage = focusIndex >= 0 && selection.focusIndex !== focusIndex ? pageAt(focusIndex) : selection.page;
+  const currentPage = total === 0 ? selection.page : Math.min(targetPage, pageAt(total - 1));
+  if (currentPage !== selection.page || selection.focusIndex !== focusIndex) setSelection({ page: currentPage, focusIndex });
+  const setPage = (page: number) => setSelection((current) => current.page === page && current.focusIndex === focusIndex ? current : { page, focusIndex });
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const end = start + PAGE_SIZE;
+  const pendingStart = Math.max(0, start - tasks.length);
+
+  function showSection(id: string): boolean {
+    const firstIndex = id === PLAN_TASK_TARGET && tasks.length > 0 ? 0
+      : id === PENDING_BATCH_TARGET && rows.length > 0 ? tasks.length : undefined;
+    if (firstIndex === undefined) return false;
+    setPage(pageAt(firstIndex));
+    return true;
+  }
+
+  return {
+    rows: rows.slice(pendingStart, Math.max(0, end - tasks.length)), tasks: tasks.slice(start, end),
+    total, pendingCount: rows.length, currentPage, setPage, showSection,
+  };
+}
+
+function pageAt(index: number): number {
+  return Math.floor(index / PAGE_SIZE) + 1;
 }
 
 type PendingBatchView = ReturnType<typeof usePendingBatches>;
@@ -77,12 +109,12 @@ export function pendingBatchCards(view: PendingBatchView, focus: string | null) 
   });
 }
 
-export function PendingBatchPagination({ view, isCompact = false }: { readonly view: PendingBatchView; readonly isCompact?: boolean }) {
+export function InternalWorkPagination({ view }: { readonly view: PendingBatchView }) {
   if (view.total <= PAGE_SIZE) return null;
   return (
-    <nav aria-label="待建批次分页" style={isCompact ? undefined : { marginTop: space[2] }}>
-      <Pagination align={isCompact ? 'start' : 'end'} current={view.currentPage} pageSize={PAGE_SIZE} total={view.total} onChange={view.setPage}
-        size="small" simple={isCompact} showSizeChanger={false} />
+    <nav aria-label="内部待办分页" style={{ marginTop: space[2] }}>
+      <Pagination align="end" current={view.currentPage} pageSize={PAGE_SIZE} total={view.total} onChange={view.setPage}
+        size="small" showSizeChanger={false} />
     </nav>
   );
 }

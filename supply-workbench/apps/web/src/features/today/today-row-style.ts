@@ -5,7 +5,6 @@ const [tiny, small, medium, regular] = space;
 export function todayRowCss(): string {
   return `
     .today-work-card { container: today-card / inline-size; }
-    .today-kanban .today-row { max-inline-size: 49rem; }
     .today-batch-card:not(.today-grouped-row) > .today-row-layout { padding: ${small}px ${regular}px; }
     .today-plan-card > .today-plan-summary { padding: ${medium}px var(--sw-card-inset, ${regular}px); }
     .today-row-layout, .today-row-facts, .today-row-details { display: grid; gap: ${tiny}px; min-inline-size: 0; }

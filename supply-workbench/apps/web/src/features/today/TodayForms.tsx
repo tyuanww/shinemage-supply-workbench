@@ -150,11 +150,11 @@ function NoteFields({ draft, onChange }: Fields<Extract<OpenForm, { kind: 'note'
         options={FOLLOW_UP_KINDS.map((kind) => ({ value: kind, label: FOLLOW_UP_KIND_LABELS[kind] }))}
         onChange={(followKind) => onChange({ ...draft, followKind: followKindOf(followKind) })}
       />}</RecordField>
-      <RecordField label="内容" required error={errors.text}>
+      <RecordField label="内容" required error={errors.text} hint="记下已联系的人、对方的回复和约定的下一步。">
         {(control) => <Input.TextArea {...control} rows={2} value={draft.text} onChange={(event) => onChange({ ...draft, text: event.target.value })} />}
       </RecordField>
       {draft.nextFollowUpLocal === undefined ? null : <RecordField label="下次跟进时间（选填）" error={errors.time}
-        hint={`工作台时区 ${businessTimeZone()}。清空时间可取消本批次提醒。`}>
+        hint={`设定时间后可在「已约跟进」中查看，清空可取消本批次提醒。工作台时区 ${businessTimeZone()}。`}>
         {(control) => <RecordDatePicker {...control} name="nextFollowUpAt" withTime value={draft.nextFollowUpLocal ?? ''}
           onChange={(nextFollowUpLocal) => onChange({ ...draft, nextFollowUpLocal })} />}
       </RecordField>}

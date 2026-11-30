@@ -25,7 +25,7 @@ export async function checkPersonalWorkspace(input: {
   await buyer.waitForURL((url) => url.pathname === workspace);
   await workspaceLink.and(menu.locator('[aria-current="page"]')).waitFor();
   await buyerMain.getByRole('heading', { name: '个人工作台', exact: true }).waitFor({ state: 'attached' });
-  const opening = buyerMain.getByRole('button', { name: /^查看详情 HZ09-0001/ });
+  const opening = buyerMain.getByRole('button', { name: /^查看批次详情 HZ09-0001/ });
   await opening.waitFor();
   await peer.goto(new URL(workspace, origin).href);
   await peerMain.getByRole('article', { name: /^HZ09-0502/ }).waitFor();
@@ -37,12 +37,12 @@ export async function checkPersonalWorkspace(input: {
   await opening.click();
   const drawer = buyer.getByRole('dialog');
   await drawer.getByText(/HZ09-0001/).first().waitFor();
-  await drawer.getByRole('button', { name: /记跟进$/ }).click();
+  await drawer.getByRole('button', { name: /记录跟进$/ }).click();
   await drawer.getByLabel('内容', { exact: true }).fill(note);
   await drawer.getByLabel('下次跟进时间（选填）', { exact: true }).fill(followUpTime);
   const [saved] = await Promise.all([
     buyer.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/follow-ups'),
-    drawer.getByRole('button', { name: /^确\s*认$/ }).click(),
+    drawer.getByRole('button', { name: '保存跟进记录', exact: true }).click(),
   ]);
   assert.equal(saved.status(), 200);
   const record: unknown = await saved.json();

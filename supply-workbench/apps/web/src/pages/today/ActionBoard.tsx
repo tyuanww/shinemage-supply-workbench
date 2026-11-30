@@ -27,6 +27,9 @@ export type ActionBoardProps = ActionToolbarProps & {
   readonly detailOf?: (id: string) => ActionDetail | undefined;
   readonly internalCards?: readonly ReactNode[] | undefined;
   readonly internalPagination?: ReactNode;
+  readonly internalTotal?: number;
+  readonly internalOnly?: boolean;
+  readonly resultScope?: ReactNode;
   readonly shortcuts?: ReactNode;
   readonly summary?: ReactNode;
   readonly boardFocusId?: string | null;
@@ -55,8 +58,8 @@ export function ActionBoard(props: ActionBoardProps): ReactNode {
       {props.summary}
       <TodaySplit className="today-actions-layout" defaultPrimary={76}
         label="调整行动清单与事项助手宽度" primary={main}
-        secondary={layout.shortcuts === undefined ? undefined :
-          <div className="today-action-assistant-slot" inert={displayed !== props}>{layout.shortcuts}</div>} />
+        secondary={displayed === props && props.shortcuts !== undefined ?
+          <div className="today-action-assistant-slot">{props.shortcuts}</div> : undefined} />
     </div>
   </section>;
 }
@@ -119,6 +122,7 @@ function ActionView({ layout, displayed, current, isList }: {
 
   return <div ref={view} className={isList ? 'today-action-view' : 'today-action-view today-action-view-inset'}>
     {calendar === undefined ? <div className="today-action-results-body">
+      {current.resultScope}
       <ResultGroups page={page} displayed={displayed} showStatus={!page?.isFiltered || page.calendar !== undefined} />
     </div> : <TodaySplit className="today-workspace-calendar-layout" defaultPrimary={46} label="调整工作日历与当日待办宽度"
       primary={current.calendar ?? <div inert>{calendar}</div>}
@@ -159,43 +163,55 @@ function ResultGroups({ page, displayed, showStatus }: {
   if (page === undefined) return displayed === undefined ? null : <ActionGroups {...displayed} />;
   const isLocked = !page.isSettled;
   return <>
-    {showStatus ? <ActionResult page={page} /> : null}
+    {showStatus && displayed?.internalOnly !== true ? <ActionResult page={page} /> : null}
     {page.loadError === '' ? null : <Alert type="error" title={page.loadError} action={<Button size="small" onClick={page.onRetry}>重试</Button>} />}
     <div className="today-action-rows" aria-busy={page.isLoading} inert={isLocked}>
       <TodayResultActionsLocked.Provider value={isLocked}>
         {displayed === undefined ? null : <ActionGroups {...displayed} />}
       </TodayResultActionsLocked.Provider>
     </div>
-    {displayed?.page === undefined ? null : <ActionPagination page={displayed.page} isLocked={isLocked} />}
+    <DisplayedPagination displayed={displayed} isLocked={isLocked} />
   </>;
+}
+
+function DisplayedPagination({ displayed, isLocked }: { readonly displayed: ActionBoardProps | undefined; readonly isLocked: boolean }) {
+  if (displayed?.page === undefined || displayed.internalOnly === true) return null;
+  return <ActionPagination page={displayed.page} isLocked={isLocked} />;
 }
 
 function ActionGroups(props: ActionBoardProps): ReactNode {
   const { body } = props.board;
   const hasCards = Boolean(props.internalCards?.length);
   if (isKanban(props) && (body.kind === 'groups' || hasCards)) return <ActionKanban {...props} />;
-  if (body.kind === 'empty') return hasCards ? <PriorityActions {...props} rows={[]} /> : <ActionEmpty {...props} description={body.text} />;
-  const groups = body.groups;
-  if (groups[0]?.key === 'priority') return <PriorityActions {...props} rows={groups[0].rows} />;
-  return (
-    <>
-      {groups.map((group) => <GroupBlock {...props} key={group.key} group={group} />)}
-      {hasCards ? <PriorityActions {...props} rows={[]} /> : null}
-    </>
-  );
+  if (props.internalOnly === true) return <InternalWorkCards {...props} />;
+  if (body.kind === 'empty') return hasCards ? <InternalWorkCards {...props} /> : <ActionEmpty {...props} description={body.text} />;
+  return <ActionListGroups {...props} groups={body.groups} />;
 }
 
-function PriorityActions(props: ActionBoardProps & { readonly rows: readonly BoardRow[] }) {
-  const { rows, receiptOf, internalCards } = props;
-  const canPrioritize = isBusinessDay(props) && (!isActionFiltered(props) || isPriorityBatchSelection(props.page?.reasons ?? [])) && props.page?.sort.kind !== 'bulk';
-  const ordered = canPrioritize ? [
-    ...rows.filter((row) => receiptOf?.(row.id)?.status === 'overdue'),
-    ...rows.filter((row) => receiptOf?.(row.id)?.status !== 'overdue'),
-  ] : rows;
+function ActionListGroups({ groups, ...props }: ActionBoardProps & { readonly groups: readonly BoardGroup[] }) {
+  const priority = groups[0];
   return <>
-    <ActionRows {...props} rows={ordered} isPriorityList headingLevel={3} extras={internalCards} />
-    {props.internalPagination}
+    {priority?.key === 'priority'
+      ? <ActionRows {...props} rows={priorityRows(props, priority.rows)} isPriorityList headingLevel={3} />
+      : groups.map((group) => <GroupBlock {...props} key={group.key} group={group} />)}
+    <InternalWorkCards {...props} hasActionRows />
   </>;
+}
+
+function InternalWorkCards(props: ActionBoardProps & { readonly hasActionRows?: boolean }) {
+  if (!props.internalCards?.length) return null;
+  return <section aria-label="内部待办">
+    {props.hasActionRows === true ? <Typography.Title level={3} className="today-internal-title">内部待办</Typography.Title> : null}
+    <ActionRows {...props} rows={[]} isPriorityList headingLevel={3} extras={props.internalCards} />
+    {props.internalPagination}
+  </section>;
+}
+
+function priorityRows(props: ActionBoardProps, rows: readonly BoardRow[]) {
+  const canPrioritize = isBusinessDay(props) && (!isActionFiltered(props) || isPriorityBatchSelection(props.page?.reasons ?? [])) && props.page?.sort.kind !== 'bulk';
+  if (!canPrioritize) return rows;
+  const isOverdueReceipt = (row: BoardRow) => props.receiptOf?.(row.id)?.status === 'overdue';
+  return [...rows.filter(isOverdueReceipt), ...rows.filter((row) => !isOverdueReceipt(row))];
 }
 
 export function isBusinessDay({ page, asOf }: Pick<ActionBoardProps, 'page' | 'asOf'>): boolean {
@@ -218,27 +234,28 @@ export function isActionFiltered({ board, page }: Pick<ActionBoardProps, 'board'
 }
 
 function ActionKanban(props: ActionBoardProps) {
-  const groups = props.board.body.kind === 'groups' ? props.board.body.groups : [];
+  const groups = props.internalOnly !== true && props.board.body.kind === 'groups' ? props.board.body.groups : [];
   const lanes = [ACTION_LANES[1], ACTION_LANES[0], ACTION_LANES[2]].map(({ key, name }) => {
     const rows = groups.find((group) => group.key === key)?.rows ?? [];
     const extras = key === 'internal' ? props.internalCards : undefined;
     return { key, name, rows, extras, count: rows.length + (extras?.length ?? 0), id: `today-lane-${key}` };
   });
+  const populated = lanes.filter(({ count }) => count > 0);
   const focusedLane = laneOfFocus(lanes, props.boardFocusId);
-  const active = props.selectedLane ?? focusedLane ?? lanes.find(({ count }) => count > 0)?.key ?? 'receipt';
+  const active = props.internalOnly === true ? 'internal' : props.selectedLane ?? (populated.some(({ key }) => key === focusedLane) ? focusedLane : populated[0]?.key) ?? 'receipt';
   return <>
-    <nav aria-label="看板分组" className="today-lane-links today-touch">
+    {props.internalOnly === true ? null : <nav aria-label="看板分组" className="today-lane-links today-touch">
       {lanes.map(({ key, id, name, count }) => <Button key={key} size="small" aria-controls={id} aria-pressed={key === active}
         aria-label={`${name} ${count} 项`} onClick={() => props.onSelectLane?.(key)}>
         <span className="today-lane-name">{name}</span><span className="today-lane-count">{count}</span>
       </Button>)}
-    </nav>
-    <div className="today-kanban">
+    </nav>}
+    <div className="today-kanban" data-lanes={populated.length}>
       {lanes.map(({ key, name, rows, extras, count, id }) => <section key={key} id={id} tabIndex={-1}
-        className="today-kanban-lane today-jump-target" data-active={key === active} aria-label={name}>
+        className="today-kanban-lane today-jump-target" data-active={key === active} data-empty={count === 0} aria-label={name}>
         <Flex align="center" gap="small" wrap className="today-lane-heading">
           <Typography.Title level={2} style={{ margin: 0, fontSize: fontSize.section }}>{name}</Typography.Title>
-          <Typography.Text type="secondary">{count} 项</Typography.Text>
+          <Typography.Text type="secondary">{key === 'internal' && props.internalOnly === true ? props.internalTotal ?? count : count} 项</Typography.Text>
         </Flex>
         {count === 0 ? <Typography.Text type="secondary">暂无待办</Typography.Text> :
           <ActionRows {...props} rows={rows} isPriorityList headingLevel={3} extras={extras} />}
@@ -296,7 +313,7 @@ function ActionRows(props: Omit<ActionRowsProps, 'group'> & {
         <li key={row.id} id={workspaceRowId(row.id)} className="today-jump-target" tabIndex={-1}>
           <TodayRow row={row} isCard={props.isPriorityList} headingLevel={props.headingLevel} isFocused={props.focus === row.id} isFading={props.fading === row.id}
             batchSeq={props.batchSeqOf?.(row.id)} receipt={props.receiptOf?.(row.id)} arrivalFocusId={props.arrivalFocusId}
-            assignmentOrder={assignmentOrder(row, assignmentDetail)} isFactoryChase={props.page?.work === 'factory_chase'}
+            detail={props.detailOf?.(row.id)} assignmentOrder={assignmentOrder(row, assignmentDetail)} isFactoryChase={props.page?.work === 'factory_chase'}
             copy={batchCopy(props.page, row.id)} isScheduled={props.page?.inbox === 'scheduled'} showReminder={shouldShowReminder}
             onOpen={() => props.onOpen(row.id)} onQuick={(kind) => props.onQuick({ id: row.id, kind })} />
         </li>

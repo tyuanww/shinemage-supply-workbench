@@ -114,7 +114,7 @@ async function saveNote(input: SaveInput): Promise<Undo> {
   const ids = input.target ?? input.note;
   if (ids === undefined) throw new Error('缺少批次');
   const saved = await saveTodayNote({ draft: input.draft, target: ids, nextFollowUpAt: input.target?.nextFollowUpAt });
-  return { kind: 'note', id: saved.id, label: '已记跟进' };
+  return { kind: 'note', id: saved.id, label: '已保存跟进记录' };
 }
 
 async function saveException(input: SaveInput): Promise<Undo> {

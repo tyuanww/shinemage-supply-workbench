@@ -4,19 +4,19 @@ import type { BoardItem, QuickAction } from './types.js';
 const SHIP: readonly QuickAction[] = [
   { kind: 'ship', label: '登记发货' },
   { kind: 'date', label: '改确认日' },
-  { kind: 'note', label: '记跟进' },
+  { kind: 'note', label: '记录跟进' },
 ];
 const REGISTER_RECEIPT: QuickAction = { kind: 'receipt', label: '登记收货' };
 const RECEIPT: readonly QuickAction[] = [
   REGISTER_RECEIPT,
   { kind: 'date', label: '改确认日' },
-  { kind: 'note', label: '记跟进' },
+  { kind: 'note', label: '记录跟进' },
 ];
 const DATE: readonly QuickAction[] = [
   { kind: 'date', label: '改确认日' },
-  { kind: 'note', label: '记跟进' },
+  { kind: 'note', label: '记录跟进' },
 ];
-const NOTE: QuickAction = { kind: 'note', label: '记跟进' };
+const NOTE: QuickAction = { kind: 'note', label: '记录跟进' };
 
 const BY_STATUS: Record<BatchStatus, readonly QuickAction[]> = {
   awaiting_date: DATE,

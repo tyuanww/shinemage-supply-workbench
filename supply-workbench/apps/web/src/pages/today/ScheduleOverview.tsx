@@ -9,6 +9,7 @@ import { matchesScheduleFilter, type ScheduleFilter } from './schedule-filter.js
 
 export type ScheduleSelection = {
   readonly filter: ScheduleFilter | undefined;
+  readonly onLocate?: (id: string) => void;
   readonly onFilter?: (filter: ScheduleFilter | undefined) => void;
 };
 
@@ -21,7 +22,7 @@ export function ScheduleOverview({ rows, completeRows, children, selection, onOp
 }) {
   const metrics = scheduleMetrics(completeRows, selection);
   const shortcuts = scheduleShortcuts({ pending: rows, overdue: rows.find((row) => row.timing === 'overdue'),
-    blocked: rows.find((row) => row.status === 'blocked'), dueToday: rows.find((row) => row.timing === 'today'), onOpen });
+    blocked: rows.find((row) => row.status === 'blocked'), dueToday: rows.find((row) => row.timing === 'today'), onOpen, onLocate: selection.onLocate });
   return <div className="today-schedule-overview">
     <div className="today-action-summary"><TodayMetricStrip items={metrics} label="排期摘要" /></div>
     <TodaySplit className="today-actions-layout" label="调整任务清单与排期助手宽度" defaultPrimary={76}
@@ -44,18 +45,22 @@ function scheduleMetrics(rows: readonly PlanRow[], { filter, onFilter }: Schedul
   });
 }
 
-function scheduleShortcuts({ pending, overdue, blocked, dueToday, onOpen }: {
+function scheduleShortcuts({ pending, overdue, blocked, dueToday, onOpen, onLocate }: {
   readonly pending: readonly PlanRow[];
   readonly overdue: PlanRow | undefined;
   readonly blocked: PlanRow | undefined;
   readonly dueToday: PlanRow | undefined;
   readonly onOpen: (id: string) => void;
+  readonly onLocate: ScheduleSelection['onLocate'];
 }) {
-  const locate = (row: PlanRow) => focusSection(workspaceRowId(row.id));
+  const locate = (row: PlanRow) => {
+    if (onLocate === undefined) focusSection(workspaceRowId(row.id));
+    else onLocate(row.id);
+  };
   const shortcuts = [];
   if (overdue) shortcuts.push({ label: '定位逾期任务', hint: '先与负责人核对逾期任务的进展。', run: () => locate(overdue) });
   if (blocked) shortcuts.push({ label: '查看受阻任务详情', hint: '先查看受阻任务的处理记录和前置依赖。', run: () => {
-    locate(blocked);
+    focusSection(workspaceRowId(blocked.id));
     onOpen(blocked.id);
   } });
   const urgent = pending.find((row) => row.isHighPriority && row.id !== overdue?.id && row.id !== blocked?.id);

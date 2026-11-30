@@ -1,6 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { EXCEPTION_TYPE_LABELS, EXCEPTION_TYPES } from '@sw/domain';
 import { Alert, Button, Drawer, Flex, Typography } from 'antd';
 import { CalendarOutlined, CopyOutlined, FormOutlined, InboxOutlined, SendOutlined } from '@ant-design/icons';
 import type { TodoItemView } from '@sw/contracts';
@@ -14,10 +13,11 @@ import { TodayBatchRecordLink, TodayOrderLink, type ReceiptWork, type TodayOrder
 import type { BoardRow, QuickAction, RowFace } from './model/types.js';
 import { ActionForm, type OpenForm } from './TodayForms.js';
 import { BatchProgress } from './batch-progress.js';
+import { ExceptionContext } from './ExceptionContext.js';
 import { metaStyle, overdueStyle, reasonStyle } from './today-style.js';
 
 export type ActionDetail =
-  | { readonly kind: 'order'; readonly order: TodayOrderRef; readonly exception: TodoItemView['exception'] }
+  | { readonly kind: 'order'; readonly order: TodayOrderRef; readonly exception: TodoItemView['exception']; readonly ownerName?: string }
   | { readonly kind: 'review' }
   | { readonly kind: 'import'; readonly batchId: string };
 
@@ -60,9 +60,9 @@ export function TodayDrawer(props: TodayDrawerProps) {
       afterOpenChange={afterOpenChange}
       closable={{ 'aria-label': '关闭' }}
       focusable={{ trap: true, focusTriggerAfterClose: true }}
-      title={drawerTitle({ row: props.row, draft, receipt: props.receipt })}
+      title={drawerTitle({ ...props, draft })}
       extra={links.order}
-      footer={draft === null ? null : <RecordFooter formId={formId} isSaving={props.isSaving} onCancel={props.onClose} />}
+      footer={draft === null ? null : <RecordFooter formId={formId} isSaving={props.isSaving} onCancel={props.onClose} submitLabel={draft.kind === 'note' ? '保存跟进记录' : '确认'} />}
     >
       {props.saveError === '' ? null : <Alert style={{ marginBlockEnd: space[3] }} type="error" showIcon title={props.saveError} />}
       <DrawerContent {...props} draft={draft} canRecord={canRecord} />
@@ -75,7 +75,7 @@ export function TodayDrawer(props: TodayDrawerProps) {
 
 function drawerLinks(props: Pick<TodayDrawerProps, 'detail' | 'receipt' | 'drawerId' | 'isOpen' | 'draft'> & { readonly isShown: boolean }) {
   const order = drawerOrder(props);
-  if (order === undefined) return { order: null, batch: null };
+  if (order === undefined || (props.draft === null && props.detail?.kind === 'order' && props.detail.exception !== null)) return { order: null, batch: null };
   if (order.batchId === undefined || props.drawerId !== 'batch:' + order.batchId) {
     return { order: <TodayOrderLink order={order}>打开订单详情</TodayOrderLink>, batch: null };
   }
@@ -114,21 +114,31 @@ function restoreSourceFocus(id: string) {
 
 function DrawerContent(props: TodayDrawerProps & { readonly canRecord: boolean }) {
   const detail = props.detail;
-  if (detail?.kind === 'review') return <Flex gap="middle" wrap>
+  if (detail?.kind === 'review') return <ReviewLinks />;
+  if (detail?.kind === 'import') return <Link to={'/imports/' + encodeURIComponent(detail.batchId)}>打开导入批次</Link>;
+  if (props.draft === null && detail?.kind === 'order' && detail.exception !== null) {
+    return <ExceptionDetails {...props} detail={detail} exception={detail.exception} />;
+  }
+  return <DrawerBatch {...props} />;
+}
+
+function ReviewLinks() {
+  return <Flex gap="middle" wrap>
     <Link to="/master">查看别名审核</Link>
     <Link to="/master?tab=multi">查看一号多名</Link>
     <Link to="/master?tab=factory-link">查看工厂待处理</Link>
   </Flex>;
-  if (detail?.kind === 'import') return <Link to={'/imports/' + encodeURIComponent(detail.batchId)}>打开导入批次</Link>;
-  return <>
-    {detail?.kind === 'order' && detail.exception !== null ? <ExceptionNote exception={detail.exception} /> : null}
-    <DrawerBatch {...props} />
-  </>;
 }
 
-function ExceptionNote({ exception }: { readonly exception: NonNullable<Extract<ActionDetail, { kind: 'order' }>['exception']> }) {
-  const type = EXCEPTION_TYPES.find((key) => key === exception.type);
-  return <Alert type="warning" showIcon title={type === undefined ? '已登记异常' : EXCEPTION_TYPE_LABELS[type]} description={exception.note} />;
+function ExceptionDetails({ detail, exception, row, batchSeq, canRecord, onQuick }: Pick<TodayDrawerProps, 'row' | 'batchSeq' | 'onQuick'> & {
+  readonly detail: Extract<ActionDetail, { kind: 'order' }>;
+  readonly exception: NonNullable<TodoItemView['exception']>;
+  readonly canRecord: boolean;
+}) {
+  const actions = canRecord ? row?.actions ?? [] : [];
+  return <ExceptionContext exception={exception} order={detail.order} ownerName={detail.ownerName}
+    waiting={row?.face.waiting} identity={row === null ? null : <OrderIdentity face={row.face} batchSeq={batchSeq} />}
+    actions={<DrawerActions actions={actions} receipt={undefined} copy={null} onQuick={onQuick} />} />;
 }
 
 function DrawerBatch({ row, batchSeq, draft, fulfillment, receipt, copy, isOpen, canRecord, onQuick }: TodayDrawerProps & { readonly canRecord: boolean }) {
@@ -178,6 +188,7 @@ function ArrivalContext({ memo }: { readonly memo: ReceiptWork }) {
 
 export function RecordFooter(props: {
   readonly formId: string;
+  readonly submitLabel: string;
   readonly isSaving: boolean;
   readonly onCancel: () => void;
 }) {
@@ -186,7 +197,7 @@ export function RecordFooter(props: {
   return (
     <Flex className="record-form-footer" justify="flex-end" gap="small">
       <Button onClick={props.onCancel}>取消</Button>
-      <Button type="primary" htmlType="submit" aria-label="确认" aria-busy={props.isSaving} form={props.formId} loading={props.isSaving} disabled={props.isSaving}>确认</Button>
+      <Button type="primary" htmlType="submit" aria-label={props.submitLabel} aria-busy={props.isSaving} form={props.formId} loading={props.isSaving} disabled={props.isSaving}>{props.submitLabel}</Button>
     </Flex>
   );
 }
@@ -281,19 +292,27 @@ export function actionIcon(kind: QuickAction['kind']): ReactNode {
 }
 
 const draftTitle: Record<OpenForm['kind'], string> = {
-  receipt: '登记收货', ship: '登记发货', date: '改确认日', note: '记跟进', exception: '标异常',
+  receipt: '登记收货', ship: '登记发货', date: '改确认日', note: '记录跟进', exception: '标异常',
 };
 
-function drawerTitle({ row, draft, receipt }: Pick<TodayDrawerProps, 'row' | 'draft' | 'receipt'>): string {
+function drawerTitle({ row, draft, receipt, detail }: Pick<TodayDrawerProps, 'row' | 'draft' | 'receipt' | 'detail'>): string {
   if (draft !== null) return draftTitle[draft.kind];
-  if (row === null) return receipt?.line.nameRaw || '今日事项';
-  if (row.face.productName !== '—') return row.face.productName;
-  if (row.face.reason !== '') return row.face.reason;
-  return '今日事项';
+  const name = drawerProductName(row);
+  if (isExceptionDetail(detail)) return name ? `异常 · ${name}` : '异常详情';
+  return name || row?.face.reason || receipt?.line.nameRaw || '今日事项';
+}
+
+function isExceptionDetail(detail: ActionDetail | undefined): boolean {
+  return detail?.kind === 'order' && detail.exception !== null;
+}
+
+function drawerProductName(row: BoardRow | null): string | undefined {
+  const name = row?.face.productName;
+  return name === '—' ? undefined : name;
 }
 
 const drawerTouchCss = `
-  .today-action-drawer .today-arrival-context { overflow-wrap: anywhere; }
+  .today-action-drawer :is(.today-arrival-context, .today-exception-context) { overflow-wrap: anywhere; }
   .today-action-drawer .today-batch-record > a { display: inline-flex; align-items: center; padding-block: 4px; }
   @media (max-width: 575px), (any-pointer: coarse) {
     .today-action-drawer .ant-drawer-header { padding-block: ${space[0]}px; }

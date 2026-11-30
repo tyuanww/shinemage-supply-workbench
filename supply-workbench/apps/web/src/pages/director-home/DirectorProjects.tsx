@@ -3,17 +3,18 @@ import { Avatar, Button, Empty, Flex, Typography } from 'antd';
 import type { DirectorProject } from '@sw/contracts';
 import { useState } from 'react';
 import { brand, space } from '../../theme/tokens.js';
-import { compareArrival, rankedContacts, type BrandScope } from './project-register.js';
+import { projectsInScope, rankedContacts, type BrandScope } from './project-register.js';
 import { DirectorCard } from './DirectorCard.js';
 import { ProjectProgress } from './ProjectProgress.js';
 import type { ProjectGroup } from './project-progress.js';
 import { ProjectDetail, ProjectList } from './ProjectList.js';
+import { homeProjectsAddress } from './home-location.js';
 
 type Ranking = ReturnType<typeof rankedContacts>;
 type Schedule = { brands: string[]; projects: DirectorProject[] };
 
 export function DirectorProjects({ schedule, scope, today }: { readonly today: string; readonly schedule: Schedule; readonly scope: BrandScope }) {
-  const projects = schedule.projects.filter((p) => scope === 'all' || scope === `brand:${p.brand}`).sort(compareArrival);
+  const projects = projectsInScope(schedule.projects, scope);
   const [list, setList] = useState<ProjectGroup>();
   const [detail, setDetail] = useState<DirectorProject>();
   const ranking = rankedContacts(projects);
@@ -23,7 +24,7 @@ export function DirectorProjects({ schedule, scope, today }: { readonly today: s
     label: (contact || '待分配') + ' · 负责项目', projects: projects.filter((p) => p.contact === contact),
   });
   return <>
-    <ProjectProgress projects={projects} today={today} empty={empty} onList={setList} onProject={setDetail} />
+    <ProjectProgress projectsAddress={homeProjectsAddress(scope)} projects={projects} today={today} empty={empty} onList={setList} onProject={setDetail} />
     <DirectorCard sectionClass="director-staff" title="员工负责事项" icon={<TeamOutlined />}
       meta={<Typography.Text type="secondary" className="director-caption">
         按项目对接人负责的新品数量排行

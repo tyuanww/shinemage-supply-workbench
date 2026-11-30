@@ -9,7 +9,7 @@ import { detailDepartureState, detailReturnState, useDetailFocusLinks } from '..
 import { useCan } from '../../../shared/actor.js';
 import { apiErrorMessage, apiSend } from '../../../shared/api/client.js';
 import { fetchLatestNotes } from '../../../shared/api/catalog.js';
-import { HOME_RISK_RETURN_PARAM, homeRiskBackAddress } from '../../director-home/home-location.js';
+import { HOME_RETURN_PARAM, homeWorkBackAddress } from '../../director-home/home-location.js';
 import { PendingLineDetailLink } from './desk-navigation.js';
 import { LineImportMembership } from './import-detail-verification.js';
 import { relatedOrderFocusLink, relatedOrderState, useRelatedImportMembers, withoutRelatedOrderFocus } from './related-procurement-navigation.js';
@@ -40,7 +40,7 @@ export function ProcurementSection({ detail }: { readonly detail: OrderLineDetai
 function procurementReturnState({ params, state, isImportMember }: {
   readonly params: URLSearchParams; readonly state: unknown; readonly isImportMember: boolean;
 }) {
-  const home = homeRiskBackAddress(params.get(HOME_RISK_RETURN_PARAM));
+  const home = homeWorkBackAddress(params.get(HOME_RETURN_PARAM));
   if (home !== null) return detailReturnState(state, home);
   const delivery = params.get('backToDelivery');
   if (delivery !== null) return detailReturnState(state, deliveryBackAddress(delivery));
@@ -49,7 +49,7 @@ function procurementReturnState({ params, state, isImportMember }: {
 
 function procurementDetailQuery(params: URLSearchParams): URLSearchParams {
   const related = new URLSearchParams();
-  for (const key of ['store', 'backToProgress', 'backToSchedule', 'backToDelivery', 'deliveryEntry', HOME_RISK_RETURN_PARAM]) {
+  for (const key of ['store', 'backToProgress', 'backToSchedule', 'backToDelivery', 'deliveryEntry', HOME_RETURN_PARAM]) {
     const value = params.get(key);
     if (value !== null) related.set(key, value);
   }

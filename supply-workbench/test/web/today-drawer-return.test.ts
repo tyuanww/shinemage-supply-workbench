@@ -23,7 +23,7 @@ it('有批次的异常仍可打开原订单详情并定位该批次', async () =
     });
     await waitFor(() => textOf('[role="dialog"]').includes('合成异常说明'));
     const link = document.querySelector('[role="dialog"] a[href="/lines/line?focusBatch=batch-1"]');
-    expect(link?.textContent).toBe('打开订单详情');
+    expect(link?.textContent).toBe('查看关联批次与异常记录');
     expect(textOf('[role="dialog"]')).not.toContain('核对本批记录');
   } finally {
     act(() => { root.unmount(); });

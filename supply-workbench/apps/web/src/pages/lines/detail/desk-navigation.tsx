@@ -8,7 +8,7 @@ import { detailReturnState } from '../../../shared/hooks/detail-return-focus.js'
 import { businessToday, deliveryBackAddress, followUpAddress, legacyProgressDeliveryAddress, useFollowUpSearch } from '../../../features/follow-up/index.js';
 import { IMPORT_RETURN_PARAM, importFollowUpCandidate, importFollowUpScope, useImportReturnTemplateContext } from '../../../features/imports/index.js';
 import { legacyPersonalPath, TODAY_BATCH_RETURN_PARAM, todayArrivalsPath, todayBatchRecordFocus } from '../../../features/today/index.js';
-import { HOME_RISK_RETURN_PARAM, homeRiskBackAddress, homeRiskLineFocus } from '../../director-home/home-location.js';
+import { HOME_RETURN_PARAM, homeOrderBack } from '../../director-home/home-location.js';
 import { importFollowUpReturn, readImportBatchOriginState } from '../../imports/import-source.js';
 import { useDetailImportProof } from './import-detail-verification.js';
 import { relatedOrderBack, withoutRelatedOrderFocus } from './related-procurement-navigation.js';
@@ -127,7 +127,7 @@ export function readLineDetailBack({ lineId, params, state, canReadDashboard, ca
   const today = params.get(TODAY_BATCH_RETURN_PARAM);
   const desk = matchingLineDesk({ params, state, isImportMember: proof?.isImportMember === true });
   const back = lineDetailBack({ lineId, state, desk, focusBatch, today, todayBatch: today === 'arrivals' ? focusBatch : null,
-    progress: params.get('backToProgress'), delivery: params.get('backToDelivery'), deliveryEntry: params.get('deliveryEntry'), home: params.get(HOME_RISK_RETURN_PARAM),
+    progress: params.get('backToProgress'), delivery: params.get('backToDelivery'), deliveryEntry: params.get('deliveryEntry'), home: params.get(HOME_RETURN_PARAM),
     schedule: params.get('backToSchedule') });
   return relatedOrderBack(state) ?? back ?? importDetailBack({ params, state, desk, canReadImports, proof });
 }
@@ -198,11 +198,10 @@ export function orderScheduleAddress({ params, lineId }: { readonly params: URLS
 }
 
 function homeBack(input: BackSource): DetailBack | null {
-  const to = homeRiskBackAddress(input.home ?? null);
-  if (to === null) return null;
-  const sourceLink = homeRiskLineFocus(input.lineId, input.focusBatch ?? null);
-  const state = detailReturnState(input.state, { detailPath: to, sourceLink });
-  return { to, label: '返回首页', ...(state === undefined ? {} : { state }) };
+  const target = homeOrderBack({ search: input.home ?? null, targetId: input.lineId, batchId: input.focusBatch ?? null });
+  if (target === null) return null;
+  const state = detailReturnState(input.state, target);
+  return { to: target.detailPath, label: '返回首页', ...(state === undefined ? {} : { state }) };
 }
 
 function todayBatchDrawerBack({ today, focusBatch, state }: BackSource): DetailBack | null {

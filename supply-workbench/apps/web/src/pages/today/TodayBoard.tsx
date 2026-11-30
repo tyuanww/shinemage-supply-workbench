@@ -1,28 +1,24 @@
 import { Button, Modal, Result, Typography } from 'antd';
-import { useCallback, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { TodayResponse } from '@sw/contracts';
 import type { BatchFulfillment } from '@sw/domain';
 import {
-  TodayDrawer, helpStyle, screenStyle, taskIdOf, todayMotionCss, todayViewOf, type ArrivalsView,
+  TodayDrawer, helpStyle, screenStyle, taskIdOf, taskParam, todayMotionCss, todayViewOf, type ArrivalsView,
   type ActionDetail, type GroupMode, type OpenForm, type PlanLoad, type QuickAction, type ReceiptWork, type TodayBoard,
 } from '../../features/today/index.js';
 import { TaskDrawer } from '../../features/plan/index.js';
 import { batchCopy, type ActionPageControls } from './ActionControls.js';
-import { ActionBoard, isActionFiltered, isBusinessDay, type ActionBoardProps, type ActionLane } from './ActionBoard.js';
-import { PENDING_BATCH_TARGET, PendingBatchPagination, pendingBatchCards, pendingBatchRowId, usePendingBatches } from './PendingBatches.js';
+import { ActionPane } from './ActionPane.js';
 import { ScheduleView } from './ScheduleView.js';
 import { PageHeader } from '../../shared/ui/page.js';
-import { PLAN_TASK_TARGET, arrivalWork, planTaskCards } from './TodayAgenda.js';
-import { TodayAgendaShortcuts, TodayLinks, useAgendaJump } from './TodayLinks.js';
+import { arrivalWork } from './TodayAgenda.js';
 import { TodayLoadingCard } from './TodayLoadingCard.js';
-import { TodayActionSummary } from './TodayActionSummary.js';
-import { ActionAssistant } from './ActionAssistant.js';
 import { TodaySectionNavigation } from './TodaySectionNavigation.js';
-import { focusSection, workspaceRowId } from './today-focus.js';
+import { focusSection, focusWorkspaceRow, workspaceRowId } from './today-focus.js';
 import type { CalendarBusinessDayPreview } from './use-calendar-business-day.js';
 import type { MyPlan } from './use-today-plan.js';
-import { WorkspaceCalendar, WorkspaceViewControls, type WorkspaceControls } from './WorkspaceViews.js';
-import type { WorkspaceFilterSelection, WorkspaceInbox } from './action-query.js';
+import type { WorkspaceControls } from './WorkspaceViews.js';
+import type { WorkspaceFilterSelection } from './action-query.js';
 import { ArrivalsPane, arrivalsTitle } from './TodayArrivals.js';
 
 const NAVIGATION_HELP = 'j k 或方向键移动，Enter 打开';
@@ -137,127 +133,6 @@ function ShortcutHelp({ isOpen, isNavigationOnly, onClose }: { readonly isOpen: 
   </Modal>;
 }
 
-function ActionPane(props: TodayScreenProps & { readonly receipts: ReadonlyMap<string, ReceiptWork> }): ReactNode {
-  const { actionPage: page, workspace, receipts } = props;
-  const summary = actionSummary(props);
-  const inbox = workspace?.inbox ?? 'today';
-  const { navigation, jump } = useBoardNavigation(props, inbox);
-  const pending = usePendingBatches({
-    rows: summary.pendingRows,
-    focusId: summary.pendingFocusId,
-    canFocus: page?.isSettled !== false,
-    onChanged: props.onPendingBatchChanged,
-  });
-  const display = actionDisplay(props);
-  const overview = actionOverview({ props, jump, receipts });
-  return <>
-    <div role="status" style={pending.notice === '' ? { position: 'absolute' } : helpStyle()}>{pending.notice}</div>
-    <ActionBoard {...props} {...navigation} page={page} receiptOf={(id) => receipts.get(id)}
-      internalCards={[...planTaskCards({ tasks: summary.tasks, focus: props.focus, onOpen: props.onOpen }), ...pendingBatchCards(pending, props.focus)]}
-      internalPagination={<PendingBatchPagination view={pending} />} {...display}
-      scopeControls={<TodayLinks page={page}
-      myPlan={props.myPlan} onRetryPlan={summary.onRetryPlan} inbox={inbox} onInbox={workspace?.onInbox ?? noop}
-      onBusinessDay={workspace?.onBusinessDay} />}
-      summary={overview.metrics}
-      shortcuts={overview.shortcuts}
-      utilityLinks={actionDestinations({ inbox, pendingCount: pending.total, page, myPlan: props.myPlan, jump, hasPlanShortcut: overview.shortcuts !== undefined, hasPendingSummary: overview.metrics !== undefined })} />
-  </>;
-}
-
-function actionOverview({ props, jump, receipts }: { readonly props: TodayScreenProps; readonly jump: (id: string) => void; readonly receipts: ReadonlyMap<string, ReceiptWork> }) {
-  const { actionPage: page, asOf, onOpenArrivals, search = '' } = props;
-  if (page === undefined || !isBusinessDay({ page, asOf }) || onOpenArrivals === undefined) return {};
-  return {
-    metrics: <TodayActionSummary page={page} search={search} onArrivals={onOpenArrivals} onPending={() => jump(PENDING_BATCH_TARGET)} />,
-    shortcuts: props.workspace?.view === 'list' ? actionShortcuts({ props, page, jump, receipts }) : undefined,
-  };
-}
-
-function actionShortcuts({ props, page, jump, receipts }: { readonly props: TodayScreenProps; readonly page: ActionPageControls; readonly jump: (id: string) => void; readonly receipts: ReadonlyMap<string, ReceiptWork> }) {
-  const { myPlan } = props;
-  return <ActionAssistant board={props.board} page={page} receipts={receipts}
-    planCount={myPlan?.kind === 'ready' ? myPlan.rows.length : undefined}
-    onOverdue={() => filterActionReason(props, 'overdue')} onFollowUp={() => filterActionReason(props, 'follow_up_due')}
-    onPlan={() => jump(PLAN_TASK_TARGET)} />;
-}
-
-function filterActionReason(props: TodayScreenProps, reason: 'overdue' | 'follow_up_due') {
-  props.onApplyFilters?.({ reasons: [reason], work: props.actionPage?.work, sort: props.actionPage?.sort ?? { kind: 'urgency' }, group: undefined });
-  focusSection('today-chase');
-}
-
-function actionDestinations({ inbox, pendingCount, page, myPlan, jump, hasPlanShortcut, hasPendingSummary }: {
-  readonly inbox: WorkspaceInbox;
-  readonly pendingCount: number;
-  readonly page: ActionPageControls | undefined;
-  readonly myPlan: MyPlan | undefined;
-  readonly jump: (id: string) => void;
-  readonly hasPlanShortcut: boolean;
-  readonly hasPendingSummary: boolean;
-}): ActionBoardProps['utilityLinks'] {
-  if (inbox !== 'today') return undefined;
-  const planCount = !hasPlanShortcut && myPlan?.kind === 'ready' ? myPlan.rows.length : undefined;
-  const pendingRows = hasPendingSummary ? 0 : page?.paging.pendingCount ?? pendingCount;
-  if (!planCount && pendingRows === 0) return undefined;
-  return (afterClose) => <TodayAgendaShortcuts pendingCount={pendingRows} planCount={planCount}
-    jump={(id) => afterClose(() => jump(id))} />;
-}
-
-function useBoardNavigation(props: TodayScreenProps, inbox: WorkspaceInbox) {
-  const { workspace, actionPage } = props;
-  const [laneSelection, setLaneSelection] = useState<{ readonly inbox: WorkspaceInbox; readonly lane: ActionLane }>();
-  const selectLane = useCallback((lane: ActionLane) => setLaneSelection({ inbox, lane }), [inbox]);
-  const showAgenda = useCallback(() => {
-    if (workspace?.view === 'board') selectLane('internal');
-  }, [selectLane, workspace?.view]);
-  const { jump, jumpId } = useAgendaJump({ page: actionPage, onShow: showAgenda, onReset: () => workspace?.onInbox('today') });
-  const selectedLane = laneSelection?.inbox === inbox ? laneSelection.lane : undefined;
-  return { jump, navigation: {
-    boardFocusId: boardFocusId(props), selectedLane: jumpId === null ? selectedLane : 'internal' as const, onSelectLane: selectLane,
-  } };
-}
-
-function boardFocusId({ pendingFocusId, arrivalFocusId, search, focus }: TodayScreenProps): string | null {
-  if (pendingFocusId != null) return pendingBatchRowId(pendingFocusId);
-  if (arrivalFocusId != null) return 'batch:' + arrivalFocusId;
-  const params = new URLSearchParams(search);
-  return params.get('drawer') ?? params.get('focusId') ?? focus;
-}
-
-function actionSummary({ isInternalWorkVisible, myPlan, pendingBatch, pendingFocusId, onRetryPlan, board, actionPage }: TodayScreenProps) {
-  const canShowInternal = isInternalWorkVisible ?? !isActionFiltered({ board, page: actionPage });
-  return {
-    tasks: canShowInternal && myPlan?.kind === 'ready' ? myPlan.rows : [],
-    pendingRows: canShowInternal ? pendingBatch ?? [] : [],
-    pendingFocusId: pendingFocusId ?? null,
-    onRetryPlan: onRetryPlan ?? noop,
-  };
-}
-
-function actionDisplay({ workspace, actionPage, asOf, myPlan, calendarBusinessDay }: TodayScreenProps) {
-  if (workspace === undefined) return {};
-  const calendar = actionPage?.paging.calendar;
-  const selectedDate = actionPage?.calendar;
-  const date = selectedDate === 'today' ? asOf : selectedDate ?? asOf;
-  const todayAdditions = workspace.view === 'calendar' && workspace.inbox === 'today' ? calendarAdditions({ actionPage, asOf, myPlan }) : undefined;
-  return {
-    viewControls: <WorkspaceViewControls view={workspace.view} onView={workspace.onView} />,
-    calendar: workspace.view === 'calendar' && date !== undefined
-      ? <WorkspaceCalendar calendar={calendar} date={date} inbox={workspace.inbox} onDay={workspace.onDay}
-        todayAdditions={todayAdditions} businessDay={calendarBusinessDay} /> : undefined,
-    calendarTodayAdditions: todayAdditions,
-  };
-}
-
-function calendarAdditions({ actionPage, asOf, myPlan }: Pick<TodayScreenProps, 'actionPage' | 'asOf' | 'myPlan'>) {
-  if (actionPage?.isFiltered !== false || asOf === undefined) return undefined;
-  const pending = actionPage.paging.pendingCount;
-  const isPartial = myPlan?.kind === 'error' && pending !== undefined;
-  const count = pending === undefined ? undefined : myPlan?.kind === 'ready'
-    ? pending + myPlan.rows.length : isPartial ? pending : undefined;
-  return { day: asOf, count, isPartial };
-}
-
 function SchedulePane(props: TodayScreenProps): ReactNode {
   return (
     <ScheduleView
@@ -288,7 +163,12 @@ function PageDrawers(props: TodayScreenProps & { readonly receipt: ReceiptWork |
       onDraft={props.onDraft}
       onSubmit={props.onSubmit}
     />
-    <TaskDrawer workItemId={taskId} isOpen={taskId !== null} showScheduleLink onClose={props.onCloseDrawer} onChanged={props.onTaskChanged ?? noop} />
+    <TaskDrawer workItemId={taskId} isOpen={taskId !== null} showScheduleLink mode="execution" onClose={props.onCloseDrawer}
+      onAfterClose={(workItemId) => {
+        if (focusWorkspaceRow(taskParam(workItemId)) === null) {
+          focusSection(todayViewOf(props.board.group) === 'schedule' ? 'today-schedule-results' : 'today-chase');
+        }
+      }} onChanged={props.onTaskChanged ?? noop} />
   </>;
 }
 

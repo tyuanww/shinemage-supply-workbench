@@ -1,13 +1,13 @@
 import { Alert, Button, Card, Descriptions, Drawer, Flex, Result, Skeleton, Typography } from 'antd';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { WorkItemPredecessor } from '@sw/contracts';
 import { failureText, readFailureOf } from '../../shared/api/reads.js';
 import { useCanWrite } from '../../shared/actor.js';
 import {
-  ownerText,
-  TodayOrderLink, taskParam,
+  overdueText, ownerText,
+  TodayOrderLink, taskParam, workItemPriorityLabel,
   type TodayOrderRef,
   type WorkItem,
   type WorkItemDetail,
@@ -37,15 +37,22 @@ export type TaskDrawerProps = {
   readonly workItemId: string | null;
   readonly isOpen: boolean;
   readonly showScheduleLink?: boolean;
+  readonly mode?: 'execution';
   readonly readOnly?: { readonly returnLink: ReactNode; readonly predecessorLink?: (predecessor: WorkItemPredecessor) => ReactNode };
   readonly orderLink?: (order: TodayOrderRef) => ReactNode;
   readonly onClose: () => void;
+  readonly onAfterClose?: (workItemId: string) => void;
   readonly onChanged: () => void;
 };
 
 export function TaskDrawer(props: TaskDrawerProps): ReactNode {
   const data = useTaskDetail({ workItemId: props.workItemId, isOpen: props.isOpen });
   const item = data.load.kind === 'ready' ? data.load.detail.item : null;
+  const isExecution = props.mode === 'execution';
+  const lastOpened = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (props.isOpen) lastOpened.current = props.workItemId;
+  }, [props.isOpen, props.workItemId]);
   const change = useTaskStatusChange({
     status: item?.status ?? null,
     workItemId: props.workItemId,
@@ -60,12 +67,17 @@ export function TaskDrawer(props: TaskDrawerProps): ReactNode {
       onClose={props.onClose}
       title={<TaskDrawerTitle item={item} />}
       className="task-drawer"
-      focusable={{ trap: true, focusTriggerAfterClose: true }}
+      focusable={{ trap: true, focusTriggerAfterClose: props.onAfterClose === undefined }}
+      afterOpenChange={(open) => {
+        if (open || lastOpened.current === null) return;
+        props.onAfterClose?.(lastOpened.current);
+        lastOpened.current = null;
+      }}
       footer={<Flex align="center" justify="flex-end" wrap gap={space[2]}>
-        {scheduleLink(props, item)}{props.readOnly?.returnLink}<Button onClick={props.onClose}>关闭</Button>
+        {scheduleLink(props, item)}{props.readOnly?.returnLink}<Button onClick={props.onClose}>{isExecution ? '返回清单' : '关闭'}</Button>
       </Flex>}
     >
-      <DrawerBody load={data.load} change={change} onRetry={data.reload} isReadOnly={props.readOnly !== undefined}
+      <DrawerBody isExecution={isExecution} load={data.load} change={change} onRetry={data.reload} isReadOnly={props.readOnly !== undefined}
         orderLink={props.orderLink} predecessorLink={props.readOnly?.predecessorLink} />
     </Drawer>
   );
@@ -116,6 +128,7 @@ function useTaskDetail(input: { readonly workItemId: string | null; readonly isO
 
 type TaskDetailOptions = {
   readonly isReadOnly: boolean;
+  readonly isExecution: boolean;
   readonly orderLink: TaskDrawerProps['orderLink'];
   readonly predecessorLink: NonNullable<TaskDrawerProps['readOnly']>['predecessorLink'];
 };
@@ -126,38 +139,58 @@ function DrawerBody(props: TaskDetailOptions & { readonly load: DetailLoad; read
   return <TaskDetail {...props} detail={props.load.detail} />;
 }
 
-function TaskDetail({ detail, change, isReadOnly, orderLink, predecessorLink }: TaskDetailOptions & { readonly detail: WorkItemDetail; readonly change: TaskStatusChange }): ReactNode {
+function TaskDetail({ detail, change, isReadOnly, isExecution, orderLink, predecessorLink }: TaskDetailOptions & { readonly detail: WorkItemDetail; readonly change: TaskStatusChange }): ReactNode {
   const feedback = statusFeedback(change.flow);
   return (
     <div className="task-drawer-body">
-      <TaskFacts item={detail.item} orderLink={orderLink} />
+      <TaskFacts item={detail.item} orderLink={orderLink} isExecution={isExecution} />
       <TaskDependencyWarning detail={detail} predecessorLink={predecessorLink} />
       {feedback === null || isReadOnly ? null : <Alert type={feedback.tone} showIcon title={feedback.text}
         role={feedback.tone === 'success' ? 'status' : 'alert'} />}
-      {isReadOnly ? null : <TaskStatusActions status={detail.item.status} change={change} />}
+      {isReadOnly ? null : <TaskStatusActions status={detail.item.status} change={change} isExecution={isExecution} />}
       <WorkItemEventHistory events={detail.events} />
     </div>
   );
 }
 
-function TaskFacts({ item, orderLink }: { readonly item: WorkItem; readonly orderLink: TaskDrawerProps['orderLink'] }): ReactNode {
+function TaskFacts({ item, orderLink, isExecution }: {
+  readonly item: WorkItem;
+  readonly orderLink: TaskDrawerProps['orderLink'];
+  readonly isExecution: boolean;
+}): ReactNode {
   const canReview = useCanWrite('master.review');
   const factory = item.factoryName?.trim() || (canReview && (item.orderLine !== null || item.counterpartyRole === 'factory')
     ? <Link to="/master">去主数据关联工厂</Link> : null);
   return <Card size="small" variant="borderless" className="task-drawer-summary">
     <Flex wrap align="baseline" gap={space[2]} className="task-drawer-dates">
-      {item.plannedStart === item.plannedEnd ? <span>计划日期 <time dateTime={item.plannedEnd}>{item.plannedEnd}</time></span> : <>
-        <span>计划开始 <time dateTime={item.plannedStart}>{item.plannedStart}</time></span>
-        <span>计划完成 <time dateTime={item.plannedEnd}>{item.plannedEnd}</time></span>
-      </>}
+      <TaskDates item={item} isExecution={isExecution} />
     </Flex>
     <LinkedOrder item={item} orderLink={orderLink} />
     <Descriptions size="small" column={{ xs: 1, sm: 2 }} colon={false} className="task-drawer-facts" items={[
       { key: 'owner', label: '负责人', children: ownerText(item) },
+      ...(isExecution ? [{ key: 'priority', label: '优先级', children: workItemPriorityLabel(item.priority) }] : []),
       ...(item.supplierName?.trim() ? [{ key: 'supplier', label: '供应商', children: item.supplierName }] : []),
       ...(factory === null ? [] : [{ key: 'factory', label: '工厂', children: factory }]),
     ]} />
   </Card>;
+}
+
+function TaskDates({ item, isExecution }: { readonly item: WorkItem; readonly isExecution: boolean }) {
+  if (isExecution) return <TaskDue item={item} />;
+  return item.plannedStart === item.plannedEnd
+    ? <span>计划日期 <time dateTime={item.plannedEnd}>{item.plannedEnd}</time></span> : <>
+      <span>计划开始 <time dateTime={item.plannedStart}>{item.plannedStart}</time></span>
+      <span>计划完成 <time dateTime={item.plannedEnd}>{item.plannedEnd}</time></span>
+    </>;
+}
+
+function TaskDue({ item }: { readonly item: WorkItem }) {
+  const overdue = overdueText(item);
+  return <>
+    <span>计划完成 <time dateTime={item.plannedEnd}>{item.plannedEnd}</time></span>
+    {overdue === null ? null : <Typography.Text type="danger" strong>{overdue}</Typography.Text>}
+    {item.plannedStart === item.plannedEnd ? null : <span>计划开始 <time dateTime={item.plannedStart}>{item.plannedStart}</time></span>}
+  </>;
 }
 
 function LinkedOrder({ item, orderLink }: { readonly item: WorkItem; readonly orderLink: TaskDrawerProps['orderLink'] }): ReactNode {
