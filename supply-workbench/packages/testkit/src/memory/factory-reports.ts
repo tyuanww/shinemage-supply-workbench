@@ -1,4 +1,4 @@
-import { normalizeFactoryReportCode, type FactoryReportRow, type OrderLineId } from '@sw/domain';
+import { normalizeFactoryReportCode, type FactoryReportRow } from '@sw/domain';
 import type { FactoryReportRepository } from '../../../application/src/ports/factory-report-repository.js';
 import { compareFactoryReportWrites } from '../../../application/src/shared/factory-report-order.js';
 import type { MemoryBox } from './box.js';
@@ -17,12 +17,6 @@ export function factoryReportRepository(box: MemoryBox) {
     effectiveReportOwners: async () => [],
     lockSnapshotOrders: async () => {},
     linkForReview: (input: Parameters<FactoryReportRepository['linkForReview']>[0]) => linkForReview(box, input),
-    async linkUnassignedTransit(rowId: string, lineId: OrderLineId) {
-      const row = await repo.find(rowId);
-      if (row?.kind !== 'in_transit' || row.linkedOrderLineId !== null) return false;
-      await repo.save({ ...row, linkedOrderLineId: lineId, linkStatus: 'manual', linkReason: null });
-      return true;
-    },
     async listByCodeNorm(codeNorm: string) {
       const requested = normalizeFactoryReportCode(codeNorm);
       if (requested === '') return [];

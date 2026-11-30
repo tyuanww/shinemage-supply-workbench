@@ -11,12 +11,12 @@ const historical = '历史关联诊断';
 const reportPath = '/api/v1/factory-reports';
 const factoryPath = '/api/v1/factory-links';
 
-export async function checkFactoryLinkBoard({ reviewer, openAdmin, origin, out, expectStaleLink }: {
+export async function checkFactoryLinkBoard({ reviewer, openAdmin, origin, out, expectConflict }: {
   readonly reviewer: Page;
   readonly openAdmin: () => Promise<Page>;
   readonly origin: URL;
   readonly out: string;
-  readonly expectStaleLink: (path: string) => void;
+  readonly expectConflict: (path: string) => void;
 }) {
   seedFactoryRows();
   const sidebar = sidebarNavigation(reviewer);
@@ -87,7 +87,7 @@ export async function checkFactoryLinkBoard({ reviewer, openAdmin, origin, out, 
   await currentPanel.getByText('SC06 在途 第 101 行', { exact: true }).waitFor();
   assert.equal(await currentPanel.getByText('SC06 在途 第 121 行', { exact: true }).count(), 0);
 
-  expectStaleLink(linkRoute);
+  expectConflict(linkRoute);
   const staleLinkStatus = await submitStaleLink();
   const auditResult = await admin.request.get(new URL('/api/v1/audit?entityId=sc06-active-121', origin).href);
   assert.equal(auditResult.status(), 200);
@@ -113,13 +113,27 @@ export async function checkFactoryLinkBoard({ reviewer, openAdmin, origin, out, 
   const adminPanel = admin.getByRole('main');
   await adminPanel.getByText('共 21 条', { exact: true }).waitFor();
   await adminPanel.getByLabel('筛选本页表名或行号', { exact: true }).fill('120');
+  const staleBuilder = await openAdmin();
+  const stalePanel = staleBuilder.getByRole('main');
+  await stalePanel.getByText('共 21 条', { exact: true }).waitFor();
+  await stalePanel.getByLabel('筛选本页表名或行号', { exact: true }).fill('120');
+  const createRoute = `${reportPath}/in-transit/sc06-active-120/create-line`;
+  const staleCreate = stalePanel.getByRole('button', { name: '建成订单行', exact: true });
+  await staleCreate.waitFor();
   const [created] = await Promise.all([
-    post(admin, `${reportPath}/in-transit/sc06-active-120/create-line`, () => adminPanel.getByRole('button', { name: '建成订单行', exact: true }).click()),
+    post(admin, createRoute, () => adminPanel.getByRole('button', { name: '建成订单行', exact: true }).click()),
     readPage(admin, current, 1),
   ]);
   assert.equal(created.line.nameRaw, 'SC06 合成在途 120');
   await adminPanel.getByText('共 20 条', { exact: true }).waitFor();
   await adminPanel.getByText('本页没有符合筛选条件的上报。', { exact: true }).waitFor();
+  expectConflict(createRoute);
+  const rejected = await post(staleBuilder, createRoute, () => staleCreate.click(), 409);
+  assert.equal(rejected.error.details.state, 'factory_review_row_changed');
+  await stalePanel.getByText('这条厂报的关联已变化，请重新核对待处理列表。', { exact: true }).waitFor();
+  await stalePanel.getByText('共 20 条', { exact: true }).waitFor();
+  await staleCreate.waitFor({ state: 'hidden' });
+  await staleBuilder.close();
 
   await confirmAction(admin, '重跑排产关联', '确认重跑', 'relink-schedule', /^已重跑排产关联.*排产格 1 条/);
   await confirmAction(admin, '重跑工厂关联', '确认重跑', 'relink', /^已重跑工厂关联/);
@@ -130,7 +144,7 @@ export async function checkFactoryLinkBoard({ reviewer, openAdmin, origin, out, 
   await adminPanel.getByText('共 20 条', { exact: true }).waitFor();
   await adminPanel.getByLabel('筛选本页表名或行号', { exact: true }).fill('');
   await admin.screenshot({ path: join(out, 'factory-link-board.png'), animations: 'disabled' });
-  return { legacyPath, scopeTotals: [22, 21, 21], uniqueRows: keys.length, linked: linked.linkedOrderLineId, staleLinkStatus, created: created.line.id, remaining: 20, bulkActions: 3, backfillUpdated: 1 };
+  return { legacyPath, scopeTotals: [22, 21, 21], uniqueRows: keys.length, linked: linked.linkedOrderLineId, staleLinkStatus, created: created.line.id, staleCreateState: rejected.error.details.state, remaining: 20, bulkActions: 3, backfillUpdated: 1 };
 }
 
 async function prepareStaleLink(page: Page, linkRoute: string) {
@@ -175,10 +189,10 @@ async function readPage(page: Page, scope: string, number: number, trigger?: () 
   return result.items.map((item: { readonly kind: string; readonly rowId?: string; readonly id?: string }) => `${item.kind}:${item.rowId ?? item.id}`);
 }
 
-async function post(page: Page, path: string, trigger: () => Promise<void>) {
+async function post(page: Page, path: string, trigger: () => Promise<void>, expectedStatus = 200) {
   const [response] = await Promise.all([page.waitForResponse((candidate) =>
     new URL(candidate.url()).pathname === path && candidate.request().method() === 'POST'), trigger()]);
-  assert.equal(response.status(), 200, `${path} ${await response.text()}`);
+  assert.equal(response.status(), expectedStatus, `${path} ${await response.text()}`);
   return response.json();
 }
 

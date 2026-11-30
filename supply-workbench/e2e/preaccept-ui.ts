@@ -206,7 +206,7 @@ async function procurementAcceptance(): Promise<void> {
   });
   result.checks.factoryLinkBoard = await checkFactoryLinkBoard({
     reviewer, openAdmin: async () => (await open('admin', '/master?tab=factory-link')).page, origin, out,
-    expectStaleLink: (path) => { expectedFailures.push({ role: 'admin', path, status: 409 }); },
+    expectConflict: (path) => { expectedFailures.push({ role: 'admin', path, status: 409 }); },
   });
   seedDemoFixture(new URL('../fixtures/demo/frontend-closeout.sql', import.meta.url));
   result.checks.importFactoryDetail = await checkImportFactoryDetail(admin, origin);

@@ -14,7 +14,7 @@ onlyNativePostgres('同一厂报原行的两个并发审核只保留一条决定
     const { api, app, handle, factoryId, reviewer, admin } = opened;
     const left = await order(opened, '审核并发目标甲');
     const right = await order(opened, '审核并发目标乙');
-    const report = await publish(opened, 10);
+    const report = await publish(opened, { delivered: 10 });
     const row = must((await queue(opened, report.id)).items[0]);
     expect(row.rowNo).toBe(2);
     const commands = [
@@ -55,9 +55,9 @@ it('新周报发布后旧待审行不能提交，当前周报仍可挂接且保�
   try {
     const { app, api, reviewer } = opened;
     const target = await order(opened, '周报换版审核目标');
-    const old = await publish(opened, 10);
+    const old = await publish(opened, { delivered: 10 });
     const oldRow = must((await queue(opened, old.id)).items[0]);
-    const current = await publish(opened, 20);
+    const current = await publish(opened, { delivered: 20 });
     const currentRow = must((await queue(opened, current.id)).items[0]);
     expect((await queue(opened, old.id)).page.total).toBe(0);
     const link = (rowId: string) => app.inject({ method: 'POST', url: linkPath(rowId), headers: { cookie: reviewer },
@@ -74,6 +74,75 @@ it('新周报发布后旧待审行不能提交，当前周报仍可挂接且保�
     const original = await app.inject({ url: '/api/v1/imports/' + old.id, headers: { cookie: api.cookie } });
     expect(original.statusCode, original.body).toBe(200);
     expect(original.json().status).toBe('committed');
+  } finally {
+    await opened.close();
+  }
+});
+
+it('只能从生效的待审在途行建单，旧周报与重复提交不产生订单', async () => {
+  const opened = await openReview();
+  try {
+    const { api, reviewer } = opened;
+    const po = 'PO20261104000202';
+    const old = await publish(opened, { delivered: 10, po });
+    const oldRow = must((await queue(opened, old.id)).items[0]);
+    const current = await publish(opened, { delivered: 20, po });
+    const currentRow = must((await queue(opened, current.id)).items[0]);
+    const before = await createdOrders(opened, po);
+
+    const obsolete = await create(opened, { rowId: oldRow.id });
+    const afterObsolete = await createdOrders(opened, po);
+    expect({ status: obsolete.statusCode, orders: afterObsolete }).toEqual({ status: 409, orders: before });
+    expect(obsolete.json()).toMatchObject({ error: { code: 'STATE_CONFLICT', details: { state: 'factory_review_batch_replaced' } } });
+    expect((await create(opened, { rowId: currentRow.id, cookie: reviewer })).statusCode).toBe(403);
+    expect(await createdOrders(opened, po)).toEqual(before);
+    const created = await create(opened, { rowId: currentRow.id });
+    expect(created.statusCode, created.body).toBe(200);
+    const lineId = OrderLineDetailSchema.parse(created.json()).line.id;
+    expect((await api.detail(lineId)).factoryReports.inTransit).toMatchObject([
+      { id: currentRow.id, importBatchId: current.id, rowNo: 2, linkedOrderLineId: lineId, linkStatus: 'manual' },
+    ]);
+    expect((await queue(opened, current.id)).page.total).toBe(0);
+    expect(await audit(opened, lineId)).toEqual([expect.objectContaining({ action: 'line.create' })]);
+    expect(await createdOrders(opened, po)).toEqual({ lines: before.lines + 1, purchases: before.purchases + 1 });
+    const repeated = await create(opened, { rowId: currentRow.id });
+    expect(repeated.statusCode, repeated.body).toBe(409);
+    expect(repeated.json()).toMatchObject({ error: { details: { state: 'factory_review_row_changed' } } });
+    expect(await createdOrders(opened, po)).toEqual({ lines: before.lines + 1, purchases: before.purchases + 1 });
+  } finally {
+    await opened.close();
+  }
+});
+
+onlyNativePostgres('同一待审在途行并发建单和挂接，落库结果与采购来源一致', async () => {
+  const opened = await openReview();
+  try {
+    const { app, api, handle, factoryId, reviewer } = opened;
+    const po = 'PO20261104000203';
+    const target = await order(opened, '并发建单已有订单');
+    const current = await publish(opened, { delivered: 30, po });
+    const row = must((await queue(opened, current.id)).items[0]);
+    const before = await createdOrders(opened, po);
+    const [created, linked] = await simultaneous({ handle, factoryId,
+      run: () => Promise.all([
+        create(opened, { rowId: row.id }),
+        app.inject({ method: 'POST', url: linkPath(row.id), headers: { cookie: reviewer },
+          payload: { orderLineId: target, reason: '复核后关联到已有订单', reviewScope: 'pending' } }),
+      ]),
+    });
+    expect([created.statusCode, linked.statusCode].sort()).toEqual([200, 409]);
+    const isCreated = created.statusCode === 200;
+    expect((isCreated ? linked : created).json()).toMatchObject({ error: { details: { state: 'factory_review_row_changed' } } });
+    const winner = isCreated ? OrderLineDetailSchema.parse(created.json()).line.id : target;
+    const count = isCreated ? 1 : 0;
+    expect(await createdOrders(opened, po)).toEqual({ lines: before.lines + count, purchases: before.purchases + count });
+    expect(await audit(opened, row.id)).toHaveLength(1 - count);
+    if (isCreated) expect(await audit(opened, winner)).toEqual([expect.objectContaining({ action: 'line.create' })]);
+    expect((await api.detail(winner)).factoryReports.inTransit).toMatchObject([
+      { id: row.id, importBatchId: current.id, rowNo: 2, linkedOrderLineId: winner },
+    ]);
+    if (isCreated) expect((await api.detail(target)).factoryReports.inTransit).toEqual([]);
+    expect((await queue(opened, current.id)).page.total).toBe(0);
   } finally {
     await opened.close();
   }
@@ -98,6 +167,19 @@ async function openReview() {
 
 type Review = Awaited<ReturnType<typeof openReview>>;
 
+async function createdOrders({ handle }: Review, po: string) {
+  const [lines, purchases] = await Promise.all([
+    handle.db.query.orderLines.findMany({ columns: { id: true }, where: (line, { eq }) => eq(line.origin, 'from_factory_in_transit') }),
+    handle.db.query.purchaseOrders.findMany({ columns: { id: true }, where: (order, { eq }) => eq(order.poNorm, po) }),
+  ]);
+  return { lines: lines.length, purchases: purchases.length };
+}
+
+function create({ app, admin }: Review, { rowId, cookie = admin }: { readonly rowId: string; readonly cookie?: string }) {
+  return app.inject({ method: 'POST', url: '/api/v1/factory-reports/in-transit/' + encodeURIComponent(rowId) + '/create-line',
+    headers: { cookie }, payload: {} });
+}
+
 async function order({ app, api }: Review, nameRaw: string) {
   const response = await app.inject({ method: 'POST', url: '/api/v1/lines', headers: { cookie: api.cookie },
     payload: { lane: 'material', nameRaw, qtyOrdered: 100, receiverPartyId: '0199f0a0-0000-7000-8000-000000000010' } });
@@ -105,11 +187,11 @@ async function order({ app, api }: Review, nameRaw: string) {
   return OrderLineDetailSchema.parse(response.json()).line.id;
 }
 
-async function publish({ api, factoryId }: Review, delivered: number) {
+async function publish({ api, factoryId }: Review, { delivered, po = 'PO20261104000201' }: { readonly delivered: number; readonly po?: string }) {
   const bytes = write({ sheets: [SHEETS.inTransit, SHEETS.shipment, SHEETS.stock].map((sheet) => ({
     name: sheet.title,
     rows: [sheet.columns.map(({ name }) => name),
-      ...(sheet === SHEETS.inTransit ? [['PO20261104000201', '合成待审厂报', '', '6975853662700', '2026-11-04', 100, delivered, 0, 100 - delivered, '否', '70007018']] : [])],
+      ...(sheet === SHEETS.inTransit ? [[po, '合成待审厂报', '', '6975853662700', '2026-11-04', 100, delivered, 0, 100 - delivered, '否', '70007018']] : [])],
   })) });
   const batch = await api.uploadFactory({ name: '合成审核厂报.xlsx', bytes: Buffer.from(bytes), factoryPartyId: factoryId });
   const committed = await api.commit(batch);
