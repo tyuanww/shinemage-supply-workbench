@@ -20,7 +20,8 @@ import { useShellViewport } from '../../features/shell/index.js';
 import { StuckSelection, stuckTriggerId, useStuckSelection } from './StuckSelection.js';
 import { mobileStuckColumns } from './stuck-mobile.js';
 import { CAUSE_LABEL, CauseFilter, SourceLinks } from './cause-filter.js';
-import { CoordinationSummary, type CoordinationOverview } from './CoordinationSummary.js';
+import { CoordinationSummary } from './CoordinationSummary.js';
+import type { CoordinationOverview } from './overview-load.js';
 import { PriorityMetrics } from './PriorityMetrics.js';
 import './stuck-panel.css';
 
@@ -61,7 +62,7 @@ export function StuckPanel(props: {
   return (
     <div className="stuck-board">
       {overview === undefined ? null : <PriorityMetrics data={data} schedule={overview.schedule} query={query} onSearch={filterList} />}
-      <div className="stuck-board__results" data-has-overview={overview !== undefined}>
+      <div className="stuck-board__results dashboard-split" data-split={overview !== undefined}>
         <StuckList ref={listRef} data={data} query={query} rows={stuck.rows} isUpdating={isUpdating} now={props.now} isPhone={isPhone}
           supplierName={supplierName} selection={selection} onSearch={onSearch} onClear={() => filterList(CLEAR_FILTERS)}
           showOverdueFilter={overview === undefined}
@@ -92,7 +93,8 @@ function useStuckListFocus(supplierPartyId: DashboardQuery['supplierPartyId']) {
 }
 
 function selectedSupplierName(id: DashboardQuery['supplierPartyId'], overview: CoordinationOverview | undefined): string | null {
-  return overview?.suppliers.state.loaded?.suppliers.find(({ partyId }) => partyId === id)?.displayName ?? null;
+  const state = overview?.suppliers.state;
+  return state?.kind === 'ready' ? state.data.suppliers.find(({ partyId }) => partyId === id)?.displayName ?? null : null;
 }
 
 function StuckList({ ref, data, query, rows, isUpdating, now, isPhone, supplierName, selection, onSearch, onClear, onOpen, showOverdueFilter }: {
@@ -111,10 +113,10 @@ function StuckList({ ref, data, query, rows, isUpdating, now, isPhone, supplierN
   readonly onOpen: (row: StuckTableRow) => void;
 }) {
   return <section ref={ref} aria-label="卡点明细" tabIndex={-1} className="stuck-surface stuck-list" style={{ scrollMarginBlockStart: topBar + 12 }}>
-    <header className="stuck-list__header">
+    <header className="dashboard-panel-heading dashboard-panel-heading--inset stuck-list__header">
       <div>
         <h2>卡点清单{isUpdating ? '' : `（${formatQuantity(data.total)} 批）`}</h2>
-        <p>快照日期 <time dateTime={data.asOf}>{data.asOf}</time></p>
+        <p>{isUpdating ? <span role="status">正在更新卡点清单…</span> : <>快照日期 <time dateTime={data.asOf}>{data.asOf}</time></>}</p>
       </div>
       <CauseFilter counts={data.causeCounts} cause={query.cause} onSearch={onSearch} isSupplierScoped={query.supplierPartyId != null} />
     </header>
@@ -155,8 +157,10 @@ function DwellTable(props: {
 }) {
   return (
     <section className="stuck-surface stuck-dwell" aria-labelledby="stuck-dwell-heading">
-      <h2 id="stuck-dwell-heading">阶段停留</h2>
-      <p>选择批次数筛选清单</p>
+      <header className="dashboard-panel-heading">
+        <h2 id="stuck-dwell-heading">阶段停留</h2>
+        <p>选择批次数筛选清单</p>
+      </header>
       <table aria-label="各批次阶段停留天数分布">
         <thead><tr><th scope="col">阶段</th>{STUCK_BUCKETS.map((bucket) => <th key={bucket} scope="col">{bucket} 天</th>)}</tr></thead>
         <tbody>{props.dwell.map((row) => <tr key={row.stage}>

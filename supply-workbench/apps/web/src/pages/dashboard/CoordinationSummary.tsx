@@ -3,20 +3,12 @@ import { ArrowUpRight, Building2, CalendarRange, UsersRound, type LucideIcon } f
 import type { ProjectProgress } from '@sw/contracts';
 import { useId, type ReactNode } from 'react';
 import { createPath, Link, useLocation } from 'react-router';
-import type { BuyerInput, DashboardLoad, DashboardQuery, SupplierInput } from '../../features/performance/index.js';
+import type { BuyerInput, DashboardQuery, SupplierInput } from '../../features/performance/index.js';
 import { useDetailFocusLink, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
 import { formatQuantity } from '../../shared/ui/format.js';
 import type { BoardLoad } from './board-load.js';
 import { buyerOverduePath, coordinationSchedulePath, supplierOrdersPath, supplierOverduePath } from './coordination-links.js';
-
-type SupplierLoad = Extract<DashboardLoad, { view: 'suppliers' }>;
-type BuyerLoad = Extract<DashboardLoad, { view: 'buyers' }>;
-
-export type CoordinationOverview = {
-  readonly suppliers: BoardLoad<SupplierLoad>;
-  readonly buyers: BoardLoad<BuyerLoad>;
-  readonly schedule: BoardLoad<ProjectProgress>;
-};
+import type { CoordinationOverview } from './overview-load.js';
 
 const SUMMARY_LIMIT = 3;
 
@@ -28,9 +20,9 @@ export function CoordinationSummary({ overview, query, asOf }: {
   const { schedule, suppliers, buyers } = overview;
   const sourcePath = createPath(useLocation());
   const heading = useId();
-  useDetailReturnFocus(!suppliers.state.isUpdating && !buyers.state.isUpdating && !schedule.state.isUpdating, { sourcePath });
+  useDetailReturnFocus(Object.values(overview).every(({ state }) => state.kind !== 'loading'), { sourcePath });
   return <aside className="workbench-surface coordination-summary" aria-labelledby={heading}>
-    <header className="coordination-summary__header">
+    <header className="dashboard-panel-heading dashboard-panel-heading--inset">
       <h2 id={heading}>协同摘要</h2>
       <p>批次快照 <time dateTime={asOf}>{asOf}</time></p>
     </header>
@@ -49,7 +41,7 @@ export function CoordinationSummary({ overview, query, asOf }: {
 }
 
 function ScheduleSummary({ board, query }: { readonly board: CoordinationOverview['schedule']; readonly query: DashboardQuery }) {
-  const project = board.state.isUpdating || board.state.error !== undefined ? null : board.state.loaded;
+  const project = board.state.kind === 'ready' ? board.state.data : null;
   const { from, to } = project ?? query;
   return <SummaryGroup title="排期任务" icon={CalendarRange} action={
     <SummaryLink to={coordinationSchedulePath(query)} sourceLink="coordination-card:排期任务" className="coordination-group__more">
@@ -145,14 +137,14 @@ function SummaryRead<T>({ board, title, children }: {
   readonly title: string;
   readonly children: (value: T) => ReactNode;
 }) {
-  const { error, isUpdating, loaded } = board.state;
-  if (error !== undefined) return <div className="coordination-read-error">
-    <p role="status">{title}没有读出来，{error}</p>
+  const { state } = board;
+  if (state.kind === 'error') return <div className="coordination-read-error">
+    <p role="alert">{title}没有读出来，{state.message}</p>
     <button className="stuck-link" type="button" onClick={board.reload}>重试{title}</button>
   </div>;
-  return isUpdating || loaded === null
-    ? <div aria-busy="true" aria-label={`正在读取${title}`}><Skeleton active title={false} paragraph={{ rows: 2 }} /></div>
-    : children(loaded);
+  return state.kind === 'loading'
+    ? <div aria-busy="true" role="status" aria-label={`正在读取${title}`}><Skeleton title={false} paragraph={{ rows: 2 }} /></div>
+    : children(state.data);
 }
 
 function SummaryGroup({ title, icon: Icon, action, children }: {

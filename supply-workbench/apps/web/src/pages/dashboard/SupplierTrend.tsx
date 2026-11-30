@@ -24,7 +24,7 @@ export function SupplierTrend({ supplier, rows, onSupplier, onWeek }: {
   const supplierId = useId();
   const plotValues = supplier.weekly.map(plotRate);
   return <section className="workbench-surface dashboard-performance-panel dashboard-supplier-trend" aria-labelledby={title}>
-    <header className="dashboard-performance-heading">
+    <header className="dashboard-panel-heading dashboard-performance-heading">
       <h2 id={title}>近 8 周准时率</h2>
       <p>按统计结束日所在周向前计算</p>
     </header>

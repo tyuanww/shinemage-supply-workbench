@@ -2,9 +2,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: .625rem 1rem;
+  gap: .5rem 1rem;
   min-inline-size: 0;
-  padding: .625rem .875rem;
+  padding: .5rem .75rem;
   border: 1px solid var(--sw-color-border);
   border-radius: .5rem;
   background: var(--sw-color-background-surface);
@@ -59,7 +59,7 @@
 .dashboard-filters__segments span {
   display: flex;
   align-items: center;
-  min-block-size: 1.875rem;
+  min-block-size: 1.625rem;
   padding-inline: .625rem;
   border: 1px solid transparent;
   border-radius: .375rem;
@@ -98,20 +98,20 @@
   }
 }
 
-@media (max-width: 767px) {
-  .dashboard-filters[data-view="stuck"] .dashboard-filters__choices {
-    position: relative;
-    padding-inline-start: 2.25rem;
-  }
+.dashboard-filters[data-view="stuck"] .dashboard-filters__choices {
+  position: relative;
+  padding-inline-start: 2.25rem;
+}
 
-  .dashboard-filters[data-view="stuck"] .dashboard-filters__choices legend {
-    position: absolute;
-    inset-block-start: 50%;
-    inset-inline-start: 0;
-    margin: 0;
-    translate: 0 -50%;
-  }
+.dashboard-filters[data-view="stuck"] .dashboard-filters__choices legend {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 0;
+  margin: 0;
+  translate: 0 -50%;
+}
 
+@media (max-width: 767px), (pointer: coarse) {
   .dashboard-filters select,
   .dashboard-filters__segments span {
     min-block-size: 2.75rem;

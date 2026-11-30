@@ -1,19 +1,7 @@
-.dashboard-supplier-layout,
 .dashboard-buyer-layout {
   display: grid;
   min-inline-size: 0;
-  gap: 12px;
-}
-
-.dashboard-supplier-layout {
-  align-items: start;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-@media (min-width: 1180px) {
-  .dashboard-supplier-layout {
-    grid-template-columns: minmax(0, 1.8fr) minmax(280px, 1fr);
-  }
+  gap: 16px;
 }
 
 .dashboard-performance-panel {
@@ -22,21 +10,9 @@
 }
 
 .dashboard-performance-heading {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 2px 12px;
   margin-block-end: 12px;
 }
 
-.dashboard-performance-heading h2 {
-  margin: 0;
-  color: var(--sw-color-text-primary);
-  font-size: 16px;
-  font-weight: 650;
-}
-
-.dashboard-performance-heading p,
 .dashboard-performance-note,
 .dashboard-performance-muted,
 .dashboard-performance-item-hint,
@@ -46,7 +22,6 @@
   font-size: 13px;
 }
 
-.dashboard-performance-heading p,
 .dashboard-performance-note p {
   margin: 0;
 }

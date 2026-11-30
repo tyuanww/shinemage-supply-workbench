@@ -4,8 +4,8 @@ import { createPath, Link, useLocation } from 'react-router';
 import type { DashboardPatch, DashboardQuery } from '../../features/performance/index.js';
 import { useDetailFocusLink } from '../../shared/hooks/detail-return-focus.js';
 import { formatQuantity } from '../../shared/ui/format.js';
-import type { CoordinationOverview } from './CoordinationSummary.js';
 import { coordinationSchedulePath } from './coordination-links.js';
+import type { CoordinationOverview } from './overview-load.js';
 
 export function PriorityMetrics({ data, schedule, query, onSearch }: {
   readonly data: StuckDashboard;
@@ -15,7 +15,7 @@ export function PriorityMetrics({ data, schedule, query, onSearch }: {
 }) {
   const sourcePath = createPath(useLocation());
   const scheduleLink = useDetailFocusLink(sourcePath, 'coordination-schedule-metric');
-  const blocked = schedule.state.isUpdating || schedule.state.error !== undefined ? null : schedule.state.loaded?.blocked ?? null;
+  const blocked = schedule.state.kind === 'ready' ? schedule.state.data.blocked : null;
   return <section className="stuck-surface coordination-focus" aria-labelledby="coordination-focus-title">
     <h2 id="coordination-focus-title">今天先协调什么</h2>
     <div className="coordination-priority">
@@ -44,7 +44,9 @@ function ActionContents({ icon: Icon, label, count, unit }: {
     <span className="coordination-action__icon"><Icon aria-hidden="true" size={18} /></span>
     <span className="coordination-action__body">
       <span>{label}</span>
-      <span className="coordination-action__count">{formatQuantity(count)} <small>{unit}</small></span>
+      {count === null
+        ? <span className="coordination-action__unavailable">暂未读到</span>
+        : <span className="coordination-action__count">{formatQuantity(count)} <small>{unit}</small></span>}
     </span>
     <ChevronRight className="coordination-action__arrow" aria-hidden="true" size={16} />
   </>;
