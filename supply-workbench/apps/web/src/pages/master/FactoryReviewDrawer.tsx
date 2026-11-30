@@ -63,7 +63,7 @@ export function FactoryReviewDrawer(props: DrawerProps) {
     <Flex vertical gap={space[4]}>
       <SourceFields row={row} />
       <CandidateOptions state={candidates.state} isBusy={isBusy || choice.isStale} selected={choice.target} onSelect={choice.setTarget}
-        onPage={(page) => { choice.setTarget(''); candidates.setPage(page); }} onRetry={candidates.retry} />
+        onPage={(page) => { choice.clearTarget(); candidates.setPage(page); }} onRetry={candidates.retry} />
       {choice.error === null ? null : <Alert type="error" showIcon title={choice.error} />}
       {choice.target === '' ? null : choice.reasonField}
     </Flex>
@@ -71,8 +71,9 @@ export function FactoryReviewDrawer(props: DrawerProps) {
 }
 
 function useChoice({ onAction, link, dismiss, isBusy }: DrawerProps) {
-  const [target, setTarget] = useState('');
-  const [reason, setReason] = useState('');
+  const [draft, setDraft] = useState<Choice | null>(null);
+  const target = draft?.orderLineId ?? '';
+  const reason = draft?.reason ?? '';
   const [error, setError] = useState<string | null>(null);
   const [isStale, setStale] = useState(false);
   const id = useId();
@@ -94,9 +95,14 @@ function useChoice({ onAction, link, dismiss, isBusy }: DrawerProps) {
     });
   };
   return {
-    target, setTarget, canSubmit, submit, error, isStale,
+    target, canSubmit, submit, error, isStale,
+    setTarget: (orderLineId: string) => setDraft((current) => current?.orderLineId === orderLineId ? current : { orderLineId, reason: '' }),
+    clearTarget: () => setDraft(null),
     reasonField: <Form.Item label="挂接原因" htmlFor={id} required colon={false} style={{ margin: 0 }}>
-      <Input.TextArea id={id} value={reason} disabled={isBusy || isStale} required onChange={(event) => setReason(event.target.value)}
+      <Input.TextArea id={id} value={reason} disabled={isBusy || isStale} required onChange={(event) => {
+        const value = event.target.value;
+        setDraft((current) => current === null ? null : { ...current, reason: value });
+      }}
         autoSize={{ minRows: 2, maxRows: 4 }} />
     </Form.Item>,
   };

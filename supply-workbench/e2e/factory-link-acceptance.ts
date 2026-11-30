@@ -65,6 +65,8 @@ export async function checkFactoryLinkBoard({ reviewer, openAdmin, origin, out, 
   reviewer.on('request', (request) => {
     if (request.method() === 'POST' && new URL(request.url()).pathname === linkRoute) linkWrites += 1;
   });
+  await checkCandidateReason(reviewer);
+  assert.equal(linkWrites, 0);
   await link.click();
   await currentPanel.getByText('请输入挂接原因。', { exact: true }).waitFor();
   await reason.and(reviewer.locator(':focus')).waitFor();
@@ -145,6 +147,31 @@ export async function checkFactoryLinkBoard({ reviewer, openAdmin, origin, out, 
   await adminPanel.getByLabel('筛选本页表名或行号', { exact: true }).fill('');
   await admin.screenshot({ path: join(out, 'factory-link-board.png'), animations: 'disabled' });
   return { legacyPath, scopeTotals: [22, 21, 21], uniqueRows: keys.length, linked: linked.linkedOrderLineId, staleLinkStatus, created: created.line.id, staleCreateState: rejected.error.details.state, remaining: 20, bulkActions: 3, backfillUpdated: 1 };
+}
+
+async function checkCandidateReason(page: Page): Promise<void> {
+  const candidatesPath = new URL('/api/v1/master/factory-review/in_transit/sc06-active-121/candidates', page.url()).pathname;
+  const matchesPath = (url: URL) => url.pathname === candidatesPath;
+  const items = ['甲', '乙'].map((name) => ({
+    orderLineId: 'sc06-candidate-' + name, nameRaw: 'SC06 合成候选' + name, poRaw: 'SC06-ACTIVE-121', itemCodeRaw: null, barcodeRaw: null,
+  }));
+  await page.route(matchesPath, (route) => route.fulfill({ json: { items, basis: 'po', page: { page: 1, pageSize: 20, total: 2 } } }));
+  try {
+    await page.getByRole('main').getByRole('button', { name: '查看候选', exact: true }).click();
+    const drawer = page.getByRole('dialog', { name: '核对候选订单' });
+    const reason = drawer.getByLabel('挂接原因', { exact: true });
+    const confirm = drawer.getByRole('button', { name: '确认挂接', exact: true });
+    await drawer.getByText('SC06 合成候选甲', { exact: true }).click();
+    await reason.fill('核对了候选甲的原始订单');
+    assert.equal(await confirm.isEnabled(), true);
+    await drawer.getByText('SC06 合成候选乙', { exact: true }).click();
+    assert.equal(await reason.inputValue(), '');
+    assert.equal(await confirm.isDisabled(), true);
+    await drawer.getByRole('button', { name: '取消', exact: true }).click();
+    await drawer.waitFor({ state: 'hidden' });
+  } finally {
+    await page.unroute(matchesPath);
+  }
 }
 
 async function prepareStaleLink(page: Page, linkRoute: string) {
