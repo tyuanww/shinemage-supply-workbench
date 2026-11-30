@@ -17,6 +17,7 @@ import { checkCrossPageFulfillment } from './cross-page-fulfillment-acceptance.t
 import { checkFactoryImportScope } from './factory-import-scope-acceptance.ts';
 import { checkFrontendCloseout } from './frontend-closeout-acceptance.ts';
 import { checkHomeOverdueLayout } from './home-overdue-layout-acceptance.ts';
+import { checkHomeRiskInline } from './home-risk-inline-acceptance.ts';
 import {
   checkAccountLogout, checkEmptyProductArchive, checkImportFactoryDetail, checkImportReviewNavigation, IMPORT_LABEL, REVIEW_GROUP_LABEL,
 } from './import-review-navigation-acceptance.ts';
@@ -128,6 +129,9 @@ function recordFailure(error: unknown): void {
 async function procurementAcceptance(): Promise<void> {
   const { page: overdueHome } = await open('manager', '/', '/home');
   result.checks.homeOverdueLayout = await checkHomeOverdueLayout({ page: overdueHome, origin, out });
+  const { page: touchHome } = await open('manager', '/', '/home', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  result.checks.homeRiskInline = await checkHomeRiskInline({ desktop: overdueHome, mobile: touchHome, origin, out });
+  await touchHome.context().close();
   await overdueHome.context().close();
   seedChaseSample();
   const { page: buyer, entry, devtools: buyerDevtools } = await open('buyer', '/', '/today');
@@ -371,8 +375,8 @@ function unexpectedResponses(network: readonly ResponseRecord[]): ResponseRecord
   return unexpected;
 }
 
-async function open(role: Role, path: string, landing = path) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+async function open(role: Role, path: string, landing = path, options?: Parameters<typeof browser.newContext>[0]) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options });
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
   const devtools = await context.newCDPSession(page);

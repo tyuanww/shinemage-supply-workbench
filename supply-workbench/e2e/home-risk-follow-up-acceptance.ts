@@ -20,13 +20,11 @@ export async function checkHomeRiskFollowUp({ page, origin, out, material, finis
     await register.getByRole('button', { name: '展开事项搜索', exact: true }).click();
     const search = register.getByRole('textbox', { name: '搜索事项', exact: true });
     await search.fill('测试');
-    const sort = register.getByRole('columnheader', { name: /下一到货日/u });
+    const sort = register.getByRole('columnheader', { name: /^(?:下一到货日|交期)$/u });
     await sort.click();
     await sort.and(register.locator('[aria-sort="ascending"]')).waitFor();
     const risk = page.getByRole('group', { name: '事项概览' }).getByRole('button', { name: /^交期风险/u });
     await risk.waitFor();
-    assert.equal(await risk.getAttribute('aria-haspopup'), 'dialog');
-    assert.equal(await risk.getAttribute('aria-expanded'), 'false');
     const reads: string[] = [];
     const watch = (request: Request) => {
       const path = new URL(request.url()).pathname;
@@ -34,12 +32,11 @@ export async function checkHomeRiskFollowUp({ page, origin, out, material, finis
     };
     page.on('request', watch);
     const drawer = page.getByRole('dialog', { name: '交期风险', exact: true });
-    await risk.press('Enter');
+    const legacy = new URL(page.url());
+    if (width === 1440) legacy.searchParams.set('view', 'risk');
+    legacy.searchParams.set('drawer', 'risk');
+    await page.goto(legacy.href);
     await drawer.waitFor();
-    assert.equal(await risk.getAttribute('aria-expanded'), 'true');
-    const dialogId = await drawer.getAttribute('id');
-    assert.ok(dialogId);
-    assert.equal(await risk.getAttribute('aria-controls'), dialogId);
     assert.equal(new URL(page.url()).pathname, '/home');
     await drawer.getByText(/^达肤妍 · \d{4}-\d{2}-\d{2} · \d+ 件$/u).waitFor();
     await drawer.getByText('已逾期', { exact: true }).first().waitFor();
@@ -62,7 +59,7 @@ export async function checkHomeRiskFollowUp({ page, origin, out, material, finis
       await sort.hover();
       await sortHint.waitFor();
     }
-    await risk.press('Enter');
+    await page.goto(legacy.href);
     await drawer.waitFor();
     assert.equal(await sortHint.isVisible(), false);
     const homeUrl = page.url();
@@ -121,7 +118,7 @@ export async function checkHomeRiskFollowUp({ page, origin, out, material, finis
     }
   }
   await page.setViewportSize({ width: 1440, height: 900 });
-  return { widths, originalIds, openOnHome: true, escapeReturnsToTrigger: true, orderBatchAndGroupReturn: true, missingRiskFocusFallback: true };
+  return { widths, originalIds, legacyDeepLink: true, escapeReturnsToTrigger: true, orderBatchAndGroupReturn: true, missingRiskFocusFallback: true };
 }
 
 async function withRiskHiddenOnReturn(page: Page, lineId: string, verify: () => Promise<void>) {
@@ -157,7 +154,13 @@ async function checkOrigin({ page, homeUrl, shop, search, sort, link }: {
   readonly sort: Locator;
   readonly link: Locator;
 }) {
-  await page.waitForURL(homeUrl);
+  const expected = new URL(homeUrl);
+  expected.searchParams.sort();
+  await page.waitForURL((url) => {
+    const current = new URL(url);
+    current.searchParams.sort();
+    return current.href === expected.href;
+  });
   await link.and(page.locator(':focus')).waitFor();
   assert.equal(await shop.isChecked(), true);
   assert.equal(await search.inputValue(), '测试');

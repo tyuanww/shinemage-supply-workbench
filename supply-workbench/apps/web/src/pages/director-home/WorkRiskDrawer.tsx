@@ -2,19 +2,16 @@ import { Alert, Card, Descriptions, Drawer, Empty, Flex, Tag, Typography } from 
 import type { ProcurementStore } from '@sw/contracts';
 import type { LocalDate } from '@sw/domain';
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
-import { DELIVERY_RISK_REASONS, deliveryRiskReasons, homeDeliveryRiskAddress } from '../../features/follow-up/index.js';
-import { useDetailFocusLink, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
+import { DELIVERY_RISK_REASONS, deliveryRiskReasons } from '../../features/follow-up/index.js';
+import { useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
 import { MissingValue } from '../../shared/ui/widgets.js';
 import { drawerWidth, space } from '../../theme/tokens.js';
-import { homeAddress, HOME_RISK_GROUP_FOCUS, HOME_RETURN_PARAM, homeRiskLineFocus } from './home-location.js';
-import { productName, type WorkRow } from './work-register.js';
+import { orderIdentity, RiskGroupLink, RiskOrderLink, type RiskSource } from './work-risk-links.js';
+import type { WorkRow } from './work-register.js';
 
-type RiskSource = { readonly store: ProcurementStore; readonly search: string };
-
-export function WorkRiskDrawer({ id, isOpen, rows, store, scopeLabel, today, search, onClose, onClosed }: {
-  readonly id: string; readonly isOpen: boolean; readonly rows: readonly WorkRow[];
-  readonly store: ProcurementStore | null; readonly scopeLabel: string; readonly today: LocalDate; readonly search: string;
+export function WorkRiskDrawer({ isOpen, rows, store, scopeLabel, today, search, onClose, onClosed }: {
+  readonly isOpen: boolean; readonly rows: readonly WorkRow[];
+  readonly store: ProcurementStore | null; readonly scopeLabel: string; readonly today: LocalDate; readonly search: URLSearchParams;
   readonly onClose: () => void; readonly onClosed: () => void;
 }) {
   const heading = useRef<HTMLElement>(null);
@@ -32,11 +29,11 @@ export function WorkRiskDrawer({ id, isOpen, rows, store, scopeLabel, today, sea
   useDetailReturnFocus(isOpen && isShown, { allowContainerFocus: true, fallback: { heading, onMissing: () => setMissing(true) } });
   const source = store === null ? null : { store, search };
 
-  return <Drawer id={id} title={<Typography.Title level={2} ref={heading} tabIndex={-1} style={{ margin: 0, font: 'inherit' }}>交期风险</Typography.Title>}
+  return <Drawer title={<Typography.Title level={2} ref={heading} tabIndex={-1} style={{ margin: 0, font: 'inherit' }}>交期风险</Typography.Title>}
     size={`min(${drawerWidth}px, 100vw)`} open={isOpen} destroyOnHidden
     closable={{ 'aria-label': '关闭交期风险' }} focusable={{ trap: true, focusTriggerAfterClose: false }} onClose={onClose}
     afterOpenChange={setShown}
-    footer={source !== null && rows.length !== 0 ? <RiskGroupLink source={source} rows={rows} today={today} /> : null}>
+    footer={source !== null && rows.length !== 0 ? <Flex justify="end"><RiskGroupLink source={source} rows={rows} today={today} /></Flex> : null}>
     <Flex vertical gap={space[2]}>
       <Typography.Text type="secondary">{scopeLabel} · {today} · {rows.length} 件</Typography.Text>
       {isMissing ? <Alert type="warning" showIcon title="原记录已不在当前交期风险范围内，已保留首页筛选。" /> : null}
@@ -55,7 +52,7 @@ function RiskOrder({ row, today, source }: {
 }) {
   const { line } = row;
   const due = line.nextDue;
-  const { name, po, identity, subtitle } = orderIdentity(row);
+  const { name, subtitle } = orderIdentity(row);
   return <Card size="small" style={{ overflowWrap: 'anywhere' }}>
     <Flex vertical gap={space[2]}>
       <div>
@@ -69,41 +66,9 @@ function RiskOrder({ row, today, source }: {
         { key: 'required', label: '对应需求日', children: due?.dateFactoryRequired ?? <MissingValue reason="not_provided" /> },
       ]} />
       {source === null ? null : <Flex wrap align="center" gap={space[2]}>
-        <RiskOrderLink source={source} lineId={line.id} identity={identity} po={po} batchId={null} />
-        {due === null ? null : <RiskOrderLink source={source} lineId={line.id} identity={identity} po={po} batchId={due.batchId} />}
+        <RiskOrderLink source={source} row={row} batchId={null} />
+        {due === null ? null : <RiskOrderLink source={source} row={row} batchId={due.batchId} />}
       </Flex>}
     </Flex>
   </Card>;
-}
-
-function orderIdentity(row: WorkRow) {
-  const { line } = row;
-  const name = productName(row);
-  const po = line.po.poRaw || '无单号';
-  const code = line.itemCodeRaw ?? line.barcodeRaw;
-  const kind = line.lane === 'finished' ? '成品' : '物料';
-  return {
-    name, po, identity: [po, name, code === name ? null : code].filter(Boolean).join(' · '),
-    subtitle: [kind, po, code === name ? null : code].filter(Boolean).join(' · '),
-  };
-}
-
-function RiskOrderLink({ source, lineId, identity, po, batchId }: {
-  readonly source: RiskSource; readonly lineId: string; readonly identity: string; readonly po: string; readonly batchId: string | null;
-}) {
-  const href = new URLSearchParams({ store: source.store, [HOME_RETURN_PARAM]: source.search });
-  if (batchId !== null) href.set('focusBatch', batchId);
-  const link = useDetailFocusLink(homeAddress(new URLSearchParams(source.search)), homeRiskLineFocus(lineId, batchId));
-  return <Link to={`/lines/${encodeURIComponent(lineId)}?${href}`} {...link}
-    style={{ paddingBlock: space[1] }}
-    aria-label={batchId === null ? `查看订单 ${identity}` : `查看下一要货批次 · ${identity}`}>
-    {batchId === null ? `查看订单 ${po}` : '查看下一要货批次'}
-  </Link>;
-}
-
-function RiskGroupLink({ source, rows, today }: { readonly source: RiskSource; readonly rows: readonly WorkRow[]; readonly today: LocalDate }) {
-  const target = homeDeliveryRiskAddress({ store: source.store, date: today, ids: rows.map(({ line }) => line.id),
-    returnQuery: new URLSearchParams({ [HOME_RETURN_PARAM]: source.search }) });
-  const link = useDetailFocusLink(homeAddress(new URLSearchParams(source.search)), HOME_RISK_GROUP_FOCUS);
-  return <Flex justify="end"><Link to={target} {...link} style={{ paddingBlock: space[1] }}>查看这组订单</Link></Flex>;
 }

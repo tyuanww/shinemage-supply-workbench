@@ -2,13 +2,16 @@ import { ArrowRightOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import { Button, Drawer, Flex, Table, Tag, Typography, type TableColumnsType } from 'antd';
 import { WorkFilters } from './WorkFilters.js';
 import { DirectorCard } from './DirectorCard.js';
-import { lineStageLabel } from '@sw/domain';
-import { useRef, useState, type ReactNode } from 'react';
+import { lineStageLabel, type LocalDate } from '@sw/domain';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router';
+import { useShellViewport } from '../../features/shell/index.js';
 import { useDetailFocusLink, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
+import { MissingValue } from '../../shared/ui/widgets.js';
 import { drawerWidth, space } from '../../theme/tokens.js';
-import { homeAddress, homePreviewFocus, homeWorkParams, HOME_RETURN_PARAM, workSortOf, type HomeWorkLocation, type WorkSort } from './home-location.js';
-import { dateOf, inView, matchesSearch, productName, SIGNALS, type OwnerLoad, type Signal, type WorkRow } from './work-register.js';
+import { homeAddress, homePreviewFocus, homeRiskStore, homeWorkParams, HOME_RETURN_PARAM, isHomeRiskFocus, workSortOf, type HomeWorkLocation, type WorkSort } from './home-location.js';
+import { dateOf, inView, matchesSearch, productName, SIGNALS, VIEWS, type OwnerLoad, type Signal, type WorkRow } from './work-register.js';
+import { RiskGroupLink, RiskOrderLink, type RiskSource } from './work-risk-links.js';
 
 const pageSize = 8;
 
@@ -26,54 +29,99 @@ function Signals({ row }: { readonly row: WorkRow }) {
 
 const workTriggerId = (id: string) => 'home-work-preview:' + id;
 
-function columns(open: (row: WorkRow) => void, sort: WorkSort | null): TableColumnsType<WorkRow> {
+function columns({ open, sort, isRisk, isPhoneRisk, source }: {
+  readonly open: (row: WorkRow) => void; readonly sort: WorkSort | null; readonly isRisk: boolean;
+  readonly isPhoneRisk: boolean; readonly source: RiskSource | null;
+}): TableColumnsType<WorkRow> {
   const sortOrder = (column: WorkSort['column']) => sort?.column === column ? sort.order : null;
   return [
     { title: '产品 / 物料', key: 'product', rowScope: 'row', sortOrder: sortOrder('product'), sorter: (a, b) => productName(a).localeCompare(productName(b), 'zh-CN'),
       render: (_, row) => <Flex vertical align="start" gap={space[0]}>
         <Button type="link" id={workTriggerId(row.line.id)} aria-haspopup="dialog" onClick={() => open(row)} style={{ padding: 0, height: 'auto', whiteSpace: 'normal', textAlign: 'start' }}>{productName(row)}</Button>
         <Typography.Text type="secondary">{row.line.lane === 'finished' ? '成品' : '物料'} · {row.line.po.poRaw ?? '无单号'}</Typography.Text>
+        {isPhoneRisk ? <Typography.Text type="secondary">{row.line.buyer?.name ?? '待分配'}</Typography.Text> : null}
       </Flex> },
     { title: '关注原因', key: 'signals', render: (_, row) => <Signals row={row} /> },
     { title: '采购负责人', key: 'owner', width: 110, sortOrder: sortOrder('owner'), sorter: (a, b) => (a.line.buyer?.name ?? '').localeCompare(b.line.buyer?.name ?? '', 'zh-CN'),
+      ...(isRisk ? { responsive: ['md'] } : {}),
       render: (_, row) => row.line.buyer?.name ?? '待分配' },
-    { title: '下一到货日', key: 'date', width: 124, sortOrder: sortOrder('date'), sorter: (a, b) => dateOf(a).localeCompare(dateOf(b)),
-      render: (_, row) => row.line.nextDue?.dateBuyerConfirmed ?? (row.line.stage === 'no_batch' ? '尚未建批' : '待确认') },
+    { title: isRisk ? '交期' : '下一到货日', key: 'date', width: isPhoneRisk ? 100 : 124,
+      sortOrder: sortOrder('date'), sorter: (a, b) => dateOf(a).localeCompare(dateOf(b)),
+      render: (_, row) => isRisk ? <RiskDates row={row} source={source} />
+        : row.line.nextDue?.dateBuyerConfirmed ?? (row.line.stage === 'no_batch' ? '尚未建批' : '待确认') },
   ];
 }
 
-export function WorkDetails({ rows, owners, location, onLocationChange }: {
+function RiskDates({ row, source }: { readonly row: WorkRow; readonly source: RiskSource | null }) {
+  const due = row.line.nextDue;
+  return <>
+    <dl className="director-risk-dates">
+      <Fact label="确认到货日">{due?.dateBuyerConfirmed ?? '待确认'}</Fact>
+      <Fact label="对应需求日">{due?.dateFactoryRequired ?? <MissingValue reason="not_provided" />}</Fact>
+    </dl>
+    {due !== null && source !== null ? <RiskOrderLink source={source} row={row} batchId={due.batchId} /> : null}
+  </>;
+}
+
+function useInlineRiskSource(location: HomeWorkLocation, heading: RefObject<HTMLElement | null>): RiskSource | null {
+  const store = homeRiskStore(location.scope);
+  const source = location.filter.view === 'risk' && location.drawer === null && store !== null
+    ? { store, search: homeWorkParams(location) } : null;
+  useDetailReturnFocus(source !== null, {
+    allowContainerFocus: true, matchesSourceLink: isHomeRiskFocus, fallback: { heading },
+    ...(source === null ? {} : { sourcePath: homeAddress(source.search) }),
+  });
+  return source;
+}
+
+export function WorkDetails({ rows, owners, location, onLocationChange, today, heading }: {
   readonly rows: readonly WorkRow[]; readonly owners: readonly OwnerLoad[]; readonly location: HomeWorkLocation;
-  readonly onLocationChange: (next: HomeWorkLocation) => void;
+  readonly onLocationChange: (next: HomeWorkLocation) => void; readonly today: LocalDate;
+  readonly heading: RefObject<HTMLElement | null>;
 }) {
-  const { filter, isSearchOpen, sort, page, drawer } = location;
+  const { filter, isSearchOpen, page, drawer } = location;
+  const source = useInlineRiskSource(location, heading);
   const results = useRef<HTMLDivElement>(null);
   const open = (row: WorkRow) => onLocationChange({ ...location, drawer: { kind: 'order', lineId: row.line.id } });
   const selected = drawer?.kind === 'order' ? rows.find(({ line }) => line.id === drawer.lineId) : undefined;
   const filtered = rows.filter((row) => inView(row, filter.view) && (filter.owner === undefined || row.ownerId === filter.owner)
     && (filter.signal === undefined || row.signals.includes(filter.signal)) && matchesSearch(row, filter.search));
-  return <DirectorCard sectionClass="director-work-details" title="事项跟踪明细" icon={<UnorderedListOutlined />}
-    meta={<Typography.Text type="secondary" className="director-caption" role="status">{filtered.length} 件</Typography.Text>}
+  return <DirectorCard sectionClass="director-work-details" title="事项跟踪明细" icon={<UnorderedListOutlined />} heading={heading}
+    meta={<Typography.Text type="secondary" className="director-caption">{VIEWS[filter.view]} · <span role="status">{filtered.length} 件</span></Typography.Text>}
     action={<WorkFilters owners={owners} filter={filter} isSearchOpen={isSearchOpen}
       onFilter={(next) => onLocationChange({ ...location, filter: next, page: 1 })}
       onSearchOpen={(open) => onLocationChange(open ? { ...location, isSearchOpen: true }
-        : { ...location, isSearchOpen: false, filter: { ...filter, search: '' }, page: filter.search === '' ? page : 1 })} />}>
-    <div ref={results} tabIndex={-1}><Table<WorkRow> size="small" rowKey={(row) => row.line.id} columns={columns(open, sort)} dataSource={filtered}
-      showSorterTooltip={drawer === null}
-      scroll={{ x: 520 }}
-      pagination={{ current: page, pageSize, hideOnSinglePage: true, showSizeChanger: false, size: 'small' }}
-      onChange={(...args) => {
-        const [pagination, , sorter, { action }] = args;
-        if (action === 'paginate') onLocationChange({ ...location, page: pagination.current ?? 1 });
-        else if (action === 'sort' && !Array.isArray(sorter)) onLocationChange({ ...location, sort: workSortOf(sorter.columnKey, sorter.order) });
-      }}
-      locale={{ emptyText: '当前条件没有匹配事项' }} /></div>
+        : { ...location, isSearchOpen: false, filter: { ...filter, search: '' }, page: filter.search === '' ? page : 1 })}>
+      {source !== null && filtered.length > 0 ? <RiskGroupLink source={source} rows={filtered} today={today} /> : null}
+    </WorkFilters>}>
+    <div ref={results} tabIndex={-1}>
+      <WorkTable rows={filtered} location={location} source={source} open={open} onLocationChange={onLocationChange} />
+    </div>
     {selected === undefined ? null : <WorkDrawer key={selected.line.id} row={selected} search={homeWorkParams(location)} onClose={() => {
       onLocationChange({ ...location, drawer: null });
       const target = document.getElementById(workTriggerId(selected.line.id)) ?? results.current;
       target?.focus({ preventScroll: true });
     }} />}
   </DirectorCard>;
+}
+
+function WorkTable({ rows, location, source, open, onLocationChange }: {
+  readonly rows: readonly WorkRow[]; readonly location: HomeWorkLocation; readonly source: RiskSource | null;
+  readonly open: (row: WorkRow) => void; readonly onLocationChange: (next: HomeWorkLocation) => void;
+}) {
+  const { filter, page, sort, drawer } = location;
+  const isRisk = filter.view === 'risk';
+  const isPhoneRisk = useShellViewport().band === 'phone' && isRisk;
+  return <Table<WorkRow> size="small" rowKey={(row) => row.line.id} columns={columns({ open, sort, isRisk, isPhoneRisk, source })} dataSource={rows}
+    showSorterTooltip={drawer === null}
+    {...(isPhoneRisk ? { className: 'director-risk-table-phone', tableLayout: 'fixed' } : { scroll: { x: 520 } })}
+    pagination={{ current: page, pageSize, hideOnSinglePage: true, showSizeChanger: false, size: 'small' }}
+    onChange={(...args) => {
+      const [pagination, , sorter, { action }] = args;
+      if (action === 'paginate') onLocationChange({ ...location, page: pagination.current ?? 1 });
+      else if (action === 'sort' && !Array.isArray(sorter)) onLocationChange({ ...location, sort: workSortOf(sorter.columnKey, sorter.order) });
+    }}
+    locale={{ emptyText: '当前条件没有匹配事项' }} />;
 }
 
 function WorkDrawer({ row, search, onClose }: {

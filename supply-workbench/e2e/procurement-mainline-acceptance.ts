@@ -715,21 +715,19 @@ async function checkDirectorRegister({ page, materialPo }: { readonly page: Page
   const position = await risk.boundingBox();
   assert.ok(position && position.y < 500, '总监在首屏看到交期风险');
   await risk.click();
-  const riskDrawer = page.getByRole('dialog', { name: '交期风险', exact: true });
-  await riskDrawer.waitFor();
-  await page.keyboard.press('Escape');
-  await riskDrawer.waitFor({ state: 'hidden' });
+  await page.waitForURL((url) => url.pathname === '/home' && url.searchParams.get('view') === 'risk');
+  await risk.and(page.getByRole('button', { pressed: true })).waitFor();
   const table = page.getByRole('region', { name: '事项跟踪明细' });
-  const scope = table.getByRole('combobox', { name: '事项范围' });
-  await select(scope, page, '交期风险');
-  await table.getByTitle('交期风险', { exact: true }).waitFor();
+  await table.getByRole('heading', { name: '事项跟踪明细', exact: true }).and(page.locator(':focus')).waitFor();
+  assert.equal(await table.getByRole('combobox', { name: '事项范围' }).count(), 0);
+  const owner = table.getByRole('combobox', { name: '筛选采购负责人' });
   const originalCount = await table.getByRole('status').innerText();
   const search = table.getByRole('textbox', { name: '搜索事项' });
   assert.equal(await search.count(), 0);
-  const before = await scope.boundingBox();
+  const before = await owner.boundingBox();
   await table.getByRole('button', { name: '展开事项搜索' }).click();
   await search.and(page.locator(':focus')).waitFor();
-  await page.waitForFunction((x) => (document.querySelector('[aria-label="事项范围"]')?.getBoundingClientRect().x ?? Infinity) < x - 16, before?.x ?? 0);
+  await page.waitForFunction((x) => (document.querySelector('[aria-label="筛选采购负责人"]')?.getBoundingClientRect().x ?? Infinity) < x - 16, before?.x ?? 0);
   await search.fill(materialPo);
   const first = table.getByRole('row').filter({ hasText: materialPo }).first();
   await first.getByText('已逾期', { exact: true }).waitFor();
@@ -760,7 +758,7 @@ async function checkDirectorRegister({ page, materialPo }: { readonly page: Page
   await table.getByRole('button', { name: '展开事项搜索' }).and(page.locator(':focus')).waitFor();
   assert.equal(await search.count(), 0);
   await table.getByRole('status').and(page.getByText(originalCount, { exact: true })).waitFor();
-  await table.getByRole('columnheader', { name: /下一到货日/ }).click();
+  await table.getByRole('columnheader', { name: /^交期/u }).click();
   await table.locator('th[aria-sort="ascending"]').waitFor();
 }
 
@@ -815,7 +813,9 @@ async function checkDirectorReload(page: Page, home: string) {
   await page.reload();
   await page.waitForURL(home + '?acceptance=home#current');
   const table = page.getByRole('region', { name: '事项跟踪明细' });
-  await table.getByText('需要关注', { exact: true }).waitFor();
+  await page.getByRole('group', { name: '事项概览' })
+    .getByRole('button', { name: /^需要关注/u, pressed: true }).waitFor();
+  await table.getByText(/^需要关注 · \d+ 件$/u).waitFor();
   assert.equal(await table.getByRole('textbox', { name: '搜索事项' }).count(), 0);
   assert.equal(await table.locator('th[aria-sort]').count(), 0);
   assert.equal(await page.getByRole('dialog').count(), 0);
