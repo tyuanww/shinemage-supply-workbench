@@ -60,7 +60,7 @@ export function TodayDrawer(props: TodayDrawerProps) {
       afterOpenChange={afterOpenChange}
       closable={{ 'aria-label': '关闭' }}
       focusable={{ trap: true, focusTriggerAfterClose: true }}
-      title={drawerTitle({ row: props.row, draft, receipt: props.receipt })}
+      title={drawerTitle({ ...props, draft })}
       extra={links.order}
       footer={draft === null ? null : <RecordFooter formId={formId} isSaving={props.isSaving} onCancel={props.onClose} submitLabel={draft.kind === 'note' ? '保存跟进记录' : '确认'} />}
     >
