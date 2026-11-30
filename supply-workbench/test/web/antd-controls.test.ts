@@ -9,7 +9,7 @@ import { ActionForm, formErrors } from '../../apps/web/src/features/today/TodayF
 const WEB_ROOT = fileURLToPath(new URL('../../apps/web', import.meta.url));
 const requireWeb = createRequire(new URL('../../apps/web/package.json', import.meta.url));
 
-const adminKitNativeTags = new Map<string, readonly string[]>([
+const adaptedNativeTags = new Map<string, readonly string[]>([
   ['src/features/performance/DashboardChrome.tsx', ['input', 'select']],
   ['src/pages/dashboard/BuyerPanel.tsx', ['button', 'h2']],
   ['src/pages/dashboard/CoordinationSummary.tsx', ['button', 'h2']],
@@ -19,6 +19,9 @@ const adminKitNativeTags = new Map<string, readonly string[]>([
   ['src/pages/dashboard/SupplierPanel.tsx', ['button', 'h2']],
   ['src/pages/dashboard/SupplierTrend.tsx', ['button', 'h2']],
   ['src/pages/dashboard/cause-filter.tsx', ['button', 'h2', 'select']],
+  ['src/pages/director-home/DirectorHomePage.tsx', ['input']],
+  ['src/pages/director-home/DirectorScheduleList.tsx', ['h2']],
+  ['src/pages/director-home/WorkDetails.tsx', ['h2']],
   ['src/pages/lines/list/LineListPage.tsx', ['h2']],
   ['src/pages/lines/list/line-filters.tsx', ['button', 'form', 'input']],
   ['src/pages/lines/list/line-summary.tsx', ['button']],
@@ -33,12 +36,12 @@ const adminKitNativeTags = new Map<string, readonly string[]>([
   ['src/pages/products/product-showcase-rail.tsx', ['button']],
 ]);
 
-describe('页面按组件约定使用 antd 和 Admin Kit', () => {
-  it('原生控件仅在已适配的 Admin Kit 模块使用', async () => {
+describe('页面按组件约定使用 antd、Admin Kit 和 shadcn', () => {
+  it('原生控件仅在已适配的模块使用', async () => {
     const files = await collectTsx(path.join(WEB_ROOT, 'src'));
     const offenders = files.flatMap(({ path: filePath, text }) => {
       const relativePath = path.relative(WEB_ROOT, filePath).split(path.sep).join('/');
-      const allowed = adminKitNativeTags.get(relativePath) ?? [];
+      const allowed = adaptedNativeTags.get(relativePath) ?? [];
       const tags = new Set(Array.from(text.matchAll(/<(h1|h2|table|select|button|form|input|details|dialog)(?:\s|>)/g), match => match[1] ?? ''));
       return [...tags].filter(tag => !allowed.includes(tag)).map(tag => `${relativePath}: <${tag}>`);
     });
