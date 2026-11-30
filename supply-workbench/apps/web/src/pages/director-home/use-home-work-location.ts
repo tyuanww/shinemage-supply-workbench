@@ -11,18 +11,17 @@ export function useHomeWorkLocation(unassignedExists: boolean | undefined) {
   const navigate = useNavigate();
   const params = new URLSearchParams(search);
   const requested = readHomeWork(params);
-  const reset = isInitialHomeReload;
-  const noUnassigned = requested.scope === 'unassigned' && unassignedExists === false;
-  const location = reset ? initialHomeWork : noUnassigned ? { ...requested, scope: initialHomeWork.scope } : requested;
+  const isUnassignedGone = requested.scope === 'unassigned' && unassignedExists === false;
+  const location = isInitialHomeReload ? initialHomeWork : isUnassignedGone ? { ...requested, scope: initialHomeWork.scope } : requested;
   const canonicalSearch = homeWorkParams(location, params).toString();
 
   useEffect(() => {
-    if (!isInitialHomeReload && !noUnassigned) return;
+    if (!isInitialHomeReload && !isUnassignedGone) return;
     isInitialHomeReload = false;
     if (canonicalSearch !== new URLSearchParams(search).toString()) {
       void navigate({ pathname, search: canonicalSearch, hash }, { replace: true, preventScrollReset: true, state });
     }
-  }, [canonicalSearch, hash, navigate, noUnassigned, pathname, search, state]);
+  }, [canonicalSearch, hash, navigate, isUnassignedGone, pathname, search, state]);
 
   return { location, changeLocation: (next: HomeWorkLocation) => {
     void navigate({ pathname, search: homeWorkParams(next, params).toString(), hash }, { replace: true, preventScrollReset: true, state });

@@ -14,7 +14,7 @@ export async function checkHomeRiskFollowUp({ page, origin, out, material, finis
   for (const width of widths) {
     await page.setViewportSize({ width, height: width === 320 ? 667 : 900 });
     await page.goto(new URL('/home', origin).href);
-    const shop = page.getByRole('group', { name: '店铺范围' }).getByRole('button', { name: '达肤妍', exact: true });
+    const shop = page.getByRole('group', { name: '店铺范围' }).getByRole('radio', { name: '达肤妍', exact: true });
     await shop.click();
     const register = page.getByRole('region', { name: '事项跟踪明细' });
     await register.getByRole('button', { name: '展开事项搜索', exact: true }).click();
@@ -159,7 +159,7 @@ async function checkOrigin({ page, homeUrl, shop, search, sort, link }: {
 }) {
   await page.waitForURL(homeUrl);
   await link.and(page.locator(':focus')).waitFor();
-  assert.equal(await shop.getAttribute('aria-pressed'), 'true');
+  assert.equal(await shop.isChecked(), true);
   assert.equal(await search.inputValue(), '测试');
   assert.equal(await sort.getAttribute('aria-sort'), 'ascending');
 }

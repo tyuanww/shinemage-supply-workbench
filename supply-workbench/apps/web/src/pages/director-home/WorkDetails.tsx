@@ -93,32 +93,47 @@ function WorkDrawer({ row, search, onClose }: {
       打开订单跟进记录 <ArrowRightOutlined aria-hidden="true" />
     </WorkOrderLink></div>}>
     <div className="director-preview">
-      <section className="director-preview-risk">
-        <h3>交期与风险</h3>
-        <dl>
-          <Fact label="下一确认到货日">{line.nextDue?.dateBuyerConfirmed ?? (line.stage === 'no_batch' ? '尚未建批' : '待确认')}</Fact>
-          <Fact label="对应需求日">{line.nextDue?.dateFactoryRequired ?? '未填写'}</Fact>
-        </dl>
-        <Signals row={row} />
-      </section>
-      <section>
-        <h3>订单信息</h3>
-        <dl>
-          <Fact label="采购单号">{line.po.poRaw ?? '无单号'}</Fact>
-          <Fact label="当前阶段">{lineStageLabel(line.stage)}</Fact>
-          <Fact label="采购负责人">{line.buyer?.name ?? '待分配'}</Fact>
-          <Fact label="供应商">{line.supplier.displayName ?? line.supplier.rawName ?? '未填写'}</Fact>
-        </dl>
-      </section>
-      {line.lane === 'material' && <section>
-        <h3>关联成品</h3>
-        {row.related.length === 0 ? <Typography.Text type="secondary">当前范围未查到关联成品</Typography.Text>
-          : <ul>{row.related.map((parent) => <li key={parent.id}><WorkOrderLink targetId={parent.id} source={source}>
-            {parent.nameRaw ?? parent.po.poRaw ?? '品名待补'}
-          </WorkOrderLink><span>{parent.buyer?.name ?? '待分配'}</span></li>)}</ul>}
-      </section>}
+      <PreviewDelivery row={row} />
+      <PreviewOrder line={line} />
+      {line.lane === 'material' && <PreviewRelations row={row} source={source} />}
     </div>
   </Drawer>;
+}
+
+function PreviewDelivery({ row }: { readonly row: WorkRow }) {
+  const { line } = row;
+  return <section className="director-preview-risk">
+    <h3>交期与风险</h3>
+    <dl>
+      <Fact label="下一确认到货日">{line.nextDue?.dateBuyerConfirmed ?? (line.stage === 'no_batch' ? '尚未建批' : '待确认')}</Fact>
+      <Fact label="对应需求日">{line.nextDue?.dateFactoryRequired ?? '未填写'}</Fact>
+    </dl>
+    <Signals row={row} />
+  </section>;
+}
+
+function PreviewOrder({ line }: { readonly line: WorkRow['line'] }) {
+  return <section>
+    <h3>订单信息</h3>
+    <dl>
+      <Fact label="采购单号">{line.po.poRaw ?? '无单号'}</Fact>
+      <Fact label="当前阶段">{lineStageLabel(line.stage)}</Fact>
+      <Fact label="采购负责人">{line.buyer?.name ?? '待分配'}</Fact>
+      <Fact label="供应商">{line.supplier.displayName ?? line.supplier.rawName ?? '未填写'}</Fact>
+    </dl>
+  </section>;
+}
+
+type PreviewSource = { readonly lineId: string; readonly search: URLSearchParams };
+
+function PreviewRelations({ row, source }: { readonly row: WorkRow; readonly source: PreviewSource }) {
+  return <section>
+    <h3>关联成品</h3>
+    {row.related.length === 0 ? <Typography.Text type="secondary">当前范围未查到关联成品</Typography.Text>
+      : <ul>{row.related.map((parent) => <li key={parent.id}><WorkOrderLink targetId={parent.id} source={source}>
+        {parent.nameRaw ?? parent.po.poRaw ?? '品名待补'}
+      </WorkOrderLink><span>{parent.buyer?.name ?? '待分配'}</span></li>)}</ul>}
+  </section>;
 }
 
 function Fact({ label, children }: { readonly label: string; readonly children: ReactNode }) {
@@ -126,7 +141,7 @@ function Fact({ label, children }: { readonly label: string; readonly children: 
 }
 
 function WorkOrderLink({ targetId, source, main = false, children }: {
-  readonly targetId: string; readonly source: { lineId: string; search: URLSearchParams }; readonly main?: boolean; readonly children: ReactNode;
+  readonly targetId: string; readonly source: PreviewSource; readonly main?: boolean; readonly children: ReactNode;
 }) {
   const link = useDetailFocusLink(homeAddress(source.search), homePreviewFocus(source.lineId, targetId));
   const params = new URLSearchParams({ [HOME_RETURN_PARAM]: source.search.toString() });

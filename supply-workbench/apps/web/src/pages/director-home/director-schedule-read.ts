@@ -7,7 +7,9 @@ export const readDirectorSchedule = (signal: AbortSignal) =>
 
 type Load<T> = { value: T; error?: never } | { value?: never; error: string };
 
-export function useDirectorRead<T>(read: (signal: AbortSignal) => Promise<T>) {
+export type DirectorRead<T> = { readonly load: Load<T> | undefined; readonly retry: () => void };
+
+export function useDirectorRead<T>(read: (signal: AbortSignal) => Promise<T>): DirectorRead<T> {
   const [load, setLoad] = useState<Load<T>>();
   const [revision, setRevision] = useState(0);
   useEffect(() => {

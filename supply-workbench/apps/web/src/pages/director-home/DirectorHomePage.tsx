@@ -13,7 +13,7 @@ import { DirectorWorkBoard } from './DirectorWorkBoard.js';
 import { DirectorProjects } from './DirectorProjects.js';
 import { initialHomeWork } from './home-location.js';
 import { brandIndex, hasUnassignedWork, type BrandScope } from './project-register.js';
-import { readDirectorSchedule, useDirectorRead } from './director-schedule-read.js';
+import { readDirectorSchedule, useDirectorRead, type DirectorRead } from './director-schedule-read.js';
 import { useHomeWorkLocation } from './use-home-work-location.js';
 import { useWorkRegister } from './use-work-register.js';
 
@@ -25,24 +25,32 @@ export function DirectorHomePage() {
   const schedule = useDirectorRead(readDirectorSchedule);
   const register = useWorkRegister(today);
   const memberships = useMemo(() => brandIndex(brands.load?.value ?? []), [brands.load]);
-  const brandsReady = brands.load?.value !== undefined;
-  const unassignedExists = brandsReady && register.load?.kind === 'ready'
+  const isBrandsReady = brands.load?.value !== undefined;
+  const hasUnassigned = isBrandsReady && register.load?.kind === 'ready'
     ? hasUnassignedWork(register.load.rows, memberships) : undefined;
-  const { location, changeLocation } = useHomeWorkLocation(unassignedExists);
+  const { location, changeLocation } = useHomeWorkLocation(hasUnassigned);
   const { scope } = location;
   const names = brandNames(brands.load?.value, schedule.load?.value?.brands);
   return <WorkbenchPage title="首页"><Flex vertical gap={space[3]}>
     <style>{projectStyles}</style>
-    <BrandButtons names={names} scope={scope} includeUnassigned={unassignedExists === true} onChange={(nextScope) => {
+    <BrandButtons names={names} scope={scope} includeUnassigned={hasUnassigned === true} onChange={(nextScope) => {
       if (nextScope !== scope) changeLocation({ ...initialHomeWork, scope: nextScope });
     }} />
     {brands.load?.error ? <Alert type="error" title="采购店铺归属暂未读出" action={<Button onClick={brands.retry}>重试</Button>} /> : null}
-    <DirectorWorkBoard location={location} onLocationChange={changeLocation} today={today} memberships={memberships} brandsReady={brandsReady} register={register}>
-      {!schedule.load ? <Skeleton active /> : schedule.load.error !== undefined
-        ? <Alert type="error" title="新品开发排期暂未读出" description={schedule.load.error} action={<Button onClick={schedule.retry}>重试</Button>} />
-        : <DirectorProjects key={scope} schedule={schedule.load.value} scope={scope} today={today} />}
+    <DirectorWorkBoard location={location} onLocationChange={changeLocation} today={today} memberships={memberships} brandsReady={isBrandsReady} register={register}>
+      <HomeProjects state={schedule} scope={scope} today={today} />
     </DirectorWorkBoard>
   </Flex></WorkbenchPage>;
+}
+
+function HomeProjects({ state, scope, today }: {
+  readonly state: DirectorRead<Awaited<ReturnType<typeof readDirectorSchedule>>>;
+  readonly scope: BrandScope; readonly today: string;
+}) {
+  if (state.load === undefined) return <Skeleton active />;
+  if (state.load.error !== undefined) return <Alert type="error" title="新品开发排期暂未读出" description={state.load.error}
+    action={<Button onClick={state.retry}>重试</Button>} />;
+  return <DirectorProjects key={scope} schedule={state.load.value} scope={scope} today={today} />;
 }
 
 function brandNames(members: Awaited<ReturnType<typeof readBrands>> | undefined, sources: readonly string[] | undefined) {
