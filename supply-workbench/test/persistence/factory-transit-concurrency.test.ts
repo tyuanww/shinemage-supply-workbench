@@ -7,6 +7,7 @@ import { migrate } from '../../packages/persistence/src/migrate.js';
 import { requireDatabase } from '../../packages/persistence/src/require-database.js';
 import { auditRepository } from '../../packages/persistence/src/repositories/audit-log.js';
 import { factoryReportRepository } from '../../packages/persistence/src/repositories/factory-reports.js';
+import { importBatchRepository } from '../../packages/persistence/src/repositories/import-batches.js';
 import { placeholderStores } from '../../packages/persistence/src/repositories/index.js';
 import { orderLineRepository } from '../../packages/persistence/src/repositories/order-lines.js';
 import { purchaseOrderRepository } from '../../packages/persistence/src/repositories/purchase-orders.js';
@@ -25,22 +26,30 @@ it.skipIf(databaseUrl === undefined)('PostgreSQL 同一在途行并发转单只�
     await migrate(handle.exec);
     await seed(handle.exec);
     const rowId = entityId(randomUUID());
+    const importBatchId = entityId(`transit-concurrency-${rowId}`);
+    const factoryPartyId = entityId(`transit-factory-${rowId}`);
     const rawPo = `PO20261121${randomInt(100000, 1000000)}`;
     const code = `TRANSIT-${rowId}`;
+    const actor = { id: entityId('0199f0a0-0000-7000-8000-000000000002'), name: '采购甲', roles: ['buyer'] as const };
+    const at = '2026-11-21T00:00:00.000Z';
+    await importBatchRepository(handle.db).save({
+      id: importBatchId, fileId: importBatchId, factoryPartyId, template: 'factory-progress-v1',
+      status: 'committed', createdAt: at, updatedAt: at, createdBy: actor.id, committedAt: at, committedBy: actor.id,
+      fileMeta: {}, stats: {}, decisions: {}, rolledBackAt: null, rolledBackBy: null, error: null,
+    });
     const reports = factoryReportRepository(handle.db);
     await reports.save({
-      id: rowId, kind: 'in_transit', importBatchId: entityId('transit-concurrency'), fingerprint: rowId,
-      factoryPartyId: entityId('transit-factory'), raw: {}, sheetName: '在途订单汇总', rowNo: 1,
+      id: rowId, kind: 'in_transit', importBatchId, fingerprint: rowId,
+      factoryPartyId, raw: {}, sheetName: '在途订单汇总', rowNo: 1,
       linkedOrderLineId: null, linkStatus: 'unlinked', linkReason: null, shipment: null, demand: null,
       inTransit: { poRaw: rawPo, poNorm: rawPo, nameRaw: '并发测试面霜', itemCodeRaw: code, barcodeRaw: null, qtyRequired: 10 },
     });
     const command = makeCreateLineFromInTransit(transitWrites(handle.db));
-    const actor = { id: entityId('0199f0a0-0000-7000-8000-000000000002'), name: '采购甲', roles: ['buyer'] as const };
     const result = await Promise.allSettled([command({ rowId }, actor), command({ rowId }, actor)]);
     const succeeded = result.find((entry) => entry.status === 'fulfilled');
     const rejected = result.find((entry) => entry.status === 'rejected');
     if (succeeded === undefined || rejected === undefined) throw new Error(JSON.stringify(result));
-    expect(rejected.reason).toMatchObject({ code: 'STATE_CONFLICT', details: { state: '在途行已关联订单' } });
+    expect(rejected.reason).toMatchObject({ code: 'STATE_CONFLICT', details: { state: 'factory_review_row_changed' } });
     const linked = await reports.get(rowId);
     expect(linked.linkedOrderLineId).toBe(succeeded.value.lineId);
     const lines = await orderLineRepository(handle.db).listByCodeNorm(code);

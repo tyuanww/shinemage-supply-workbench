@@ -49,6 +49,7 @@ type Hooks = {
   readonly afterOriginRead?: () => Promise<void>;
   readonly afterMaterialOrderLock?: () => Promise<void>;
   readonly afterDemandSave?: () => Promise<void>;
+  readonly afterFactoryReviewLink?: () => Promise<void>;
   readonly afterLineLock?: (id: string) => Promise<void>;
   readonly afterLineSave?: (id: string) => Promise<void>;
   readonly afterFactoryLinkSave?: () => Promise<void>;
@@ -102,6 +103,11 @@ function reportsWithHooks(tx: AppDatabase, hooks: Hooks) {
     async save(row: Parameters<typeof repo.save>[0]) {
       await repo.save(row);
       await hooks.afterDemandSave?.();
+    },
+    async linkForReview(input: Parameters<typeof repo.linkForReview>[0]) {
+      const result = await repo.linkForReview(input);
+      if (result === 'linked') await hooks.afterFactoryReviewLink?.();
+      return result;
     },
     async lockSnapshotSource(factoryPartyId: string) {
       await repo.lockSnapshotSource(factoryPartyId);

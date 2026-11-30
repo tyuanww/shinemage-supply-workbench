@@ -125,7 +125,7 @@ it.skipIf(url === undefined)('真实 PostgreSQL 重联持有写锁时仍生成�
     const generationRead = gate();
     const relinkWrite = gate();
     const generate = makeGenerateBatchesFromDemand(writes(main.db, { afterOriginRead: generationRead.hold }));
-    const link = makeLinkFactoryRow(writes(competing.db, { afterDemandSave: relinkWrite.hold }));
+    const link = makeLinkFactoryRow(writes(competing.db, { afterFactoryReviewLink: relinkWrite.hold }));
     const generated = settled(generate({ rowIds: [sample.id] }, sample.buyer));
     let linked: ReturnType<typeof link> | undefined;
     try {

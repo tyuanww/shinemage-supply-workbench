@@ -241,6 +241,7 @@ async function cleanPoSample(handle: AppHandle, sample: Awaited<ReturnType<typeo
     delete from order_line_snapshots where order_line_id in ('${sample.low}', '${sample.high}');
     delete from order_lines where id in ('${sample.low}', '${sample.high}');
     delete from import_rows where import_batch_id = '${sample.batchId}';
+    delete from procurement_import_files where import_batch_id = '${sample.batchId}';
     delete from import_batches where id = '${sample.batchId}';
     delete from item_codes where id in ('${sample.first.id}', '${sample.second.id}');
     ${items.flatMap((id) => id === null ? [] : [`delete from items where id = '${id}';`]).join(' ')}
