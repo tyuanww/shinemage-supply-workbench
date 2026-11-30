@@ -84,7 +84,7 @@ export const projectStyles = `
 .director-risk-delivery, .director-risk-dates { display: grid; gap: ${space[0]}px; }
 .director-risk-dates { margin: 0; font-variant-numeric: tabular-nums; }
 .director-risk-dates dt { color: ${text.secondary}; font-size: ${fontSize.meta}px; }
-.director-risk-dates dd { margin: 0; }
+.director-risk-dates dd { margin: 0; white-space: nowrap; }
 .director-risk-link { display: inline-flex; align-items: center; min-block-size: 32px; }
 .director-risk-delivery > .director-risk-link { justify-self: start; min-block-size: 28px; line-height: 1.35; }
 .director-filters .director-risk-link { white-space: nowrap; }
@@ -150,6 +150,8 @@ export const projectStyles = `
 @container director-work (max-width: 420px) {
   .director-work-details .ant-card-extra { flex-basis: 100%; }
   .director-filters .ant-select { flex: 1 1 90px; width: auto; }
+  .director-risk-table .ant-table.ant-table-small .ant-table-cell { padding-inline: 6px; }
+  .director-risk-dates dd { font-size: 13px; }
 }
 @media (min-width: 992px) {
   .director-board-columns { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }

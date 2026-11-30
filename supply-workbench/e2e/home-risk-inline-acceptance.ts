@@ -18,6 +18,7 @@ export async function checkHomeRiskInline({ desktop, mobile, origin, out }: {
   seedDemoFixture(new URL('../fixtures/demo/home-overdue-layout.sql', import.meta.url));
   try {
     seedDemoFixture(new URL('../fixtures/demo/home-risk-inline-dates.sql', import.meta.url));
+    await desktop.setViewportSize({ width: 1440, height: 900 });
     await checkFirstScreenByHoldingBrandRead(desktop, origin);
     const checks = [
       await checkAtWidth(desktop, origin, out, { width: 1440, touch: false }),
@@ -60,6 +61,7 @@ async function checkFirstScreenByHoldingBrandRead(page: Page, origin: URL) {
 }
 
 async function checkAtWidth(page: Page, origin: URL, out: string, { width, touch }: { width: number; touch: boolean }) {
+  assert.equal(page.viewportSize()?.width, width);
   await page.goto(new URL(legacyOverdue, origin).href);
   const register = page.getByRole('region', { name: '事项跟踪明细', exact: true });
   const metric = page.getByRole('group', { name: '事项概览' }).getByRole('button', { name: /^交期风险/u });
@@ -155,8 +157,9 @@ async function checkDateLayout(row: Locator, batch: Locator, touch: boolean) {
     dates.nth(0).boundingBox(), dates.nth(1).boundingBox(), batch.boundingBox(), row.boundingBox(),
   ]);
   assert.ok(confirmed && required && action && line);
-  if (touch) assert.ok(required.y >= confirmed.y + confirmed.height, '手机逐项显示两个日期');
-  else assert.ok(Math.abs(confirmed.y - required.y) <= 1 && confirmed.x < required.x, '桌面应在同一行比较两个日期');
+  const evidence = JSON.stringify({ confirmed, required, action, line });
+  if (touch) assert.ok(required.y >= confirmed.y + confirmed.height, '手机逐项显示两个日期。' + evidence);
+  else assert.ok(Math.abs(confirmed.y - required.y) <= 1 && confirmed.x < required.x, '桌面应在同一行比较两个日期。' + evidence);
   assert.ok(action.y >= required.y + required.height && action.x + action.width <= line.x + line.width + 1,
     '批次入口位于日期下方且完整留在行内');
 }
