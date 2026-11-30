@@ -19,6 +19,10 @@ export const initialHomeWork: HomeWorkLocation = {
   scope: 'all', filter: initialFilter, sort: null, page: 1, isSearchOpen: false, drawer: null,
 };
 
+export function switchHomeScope(location: HomeWorkLocation, scope: BrandScope): HomeWorkLocation {
+  return { ...location, scope, filter: { ...location.filter, owner: undefined }, page: 1, drawer: null };
+}
+
 const STORE_SCOPES = {
   all: 'all', unassigned: 'unassigned', dafuyan: `brand:${meetingStoreLabels.dafuyan}`, yiling: `brand:${meetingStoreLabels.yiling}`,
 } as const satisfies Record<ProcurementStore, BrandScope>;

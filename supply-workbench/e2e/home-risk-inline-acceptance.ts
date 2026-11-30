@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import type { Locator, Page } from '../node_modules/.pnpm/node_modules/playwright/index.js';
+import type { Locator, Page, Route } from '../node_modules/.pnpm/node_modules/playwright/index.js';
 import { writeAcceptanceJson } from './acceptance-diagnostics.ts';
 import { seedDemoFixture } from './procurement-today-acceptance.ts';
 
@@ -18,16 +18,44 @@ export async function checkHomeRiskInline({ desktop, mobile, origin, out }: {
   seedDemoFixture(new URL('../fixtures/demo/home-overdue-layout.sql', import.meta.url));
   try {
     seedDemoFixture(new URL('../fixtures/demo/home-risk-inline-dates.sql', import.meta.url));
+    await checkFirstScreenByHoldingBrandRead(desktop, origin);
     const checks = [
       await checkAtWidth(desktop, origin, out, { width: 1440, touch: false }),
       await checkAtWidth(mobile, origin, out, { width: 390, touch: true }),
     ];
     await checkStoreScope(desktop, origin);
-    const result = { checks, legacyOverdue, legacyDrawer: true, storeScope: true };
+    const result = { checks, firstScreenTogether: true, legacyOverdue, legacyDrawer: true, storeScope: true };
     await writeAcceptanceJson(join(out, 'home-risk-inline.json'), result);
     return result;
   } finally {
     seedDemoFixture(new URL('../fixtures/demo/home-overdue-layout-cleanup.sql', import.meta.url));
+  }
+}
+
+async function checkFirstScreenByHoldingBrandRead(page: Page, origin: URL) {
+  const brands = new URL('/api/v1/dashboard/director/brands', origin).href;
+  const gate = Promise.withResolvers<void>();
+  const hold = async (route: Route) => { await gate.promise; await route.continue(); };
+  await page.route(brands, hold);
+  try {
+    const lines = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/lines' && response.ok());
+    const schedule = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/dashboard/director/schedule' && response.ok());
+    await page.goto(new URL('/home', origin).href);
+    await Promise.all([lines, schedule]);
+    const preparing = page.getByRole('status').and(page.getByText('正在加载首页数据', { exact: true }));
+    await preparing.waitFor();
+    await page.locator('.director-metrics[data-pending="true"]').waitFor();
+    assert.equal(await page.getByRole('group', { name: '事项概览' }).count(), 0);
+    assert.equal(await page.getByRole('region', { name: '事项跟踪明细' }).count(), 0);
+    assert.equal(await page.getByRole('region', { name: '新品开发进度' }).count(), 0);
+    gate.resolve();
+    await preparing.waitFor({ state: 'hidden' });
+    await page.getByRole('group', { name: '事项概览' }).getByRole('button', { name: /^交期风险/u }).waitFor();
+    await page.getByRole('region', { name: '事项跟踪明细' }).getByRole('table').waitFor();
+    await page.getByRole('region', { name: '新品开发进度' }).waitFor();
+  } finally {
+    gate.resolve();
+    await page.unroute(brands, hold);
   }
 }
 
@@ -86,6 +114,8 @@ async function checkAtWidth(page: Page, origin: URL, out: string, { width, touch
   assert.deepEqual(new URL(await group.getAttribute('href') ?? '', origin).searchParams.getAll('riskLine')
     .filter((id) => id.startsWith(fixtureId)).sort(), [late, fixtureId + '3'], '整组应遵循当前原因筛选');
   const batch = lateRow.getByRole('link', { name: /^查看下一要货批次/u });
+  await checkDateLayout(lateRow, batch, touch);
+  if (!touch) await checkDesktopCardHeads(page);
   await lateRow.screenshot({ path: join(out, `home-risk-late-row-${width}.png`), animations: 'disabled' });
   await activate(batch, touch);
   await page.waitForURL((url) => decodeURIComponent(url.pathname) === '/lines/' + late
@@ -119,6 +149,31 @@ async function checkAtWidth(page: Page, origin: URL, out: string, { width, touch
   return { width, input: touch ? 'touch' : 'keyboard', risks: ['已逾期', '确认到货晚于需求'], fixtureOrders: ids.length, batchReturnFocus: true, groupReturnFocus: true };
 }
 
+async function checkDateLayout(row: Locator, batch: Locator, touch: boolean) {
+  const dates = row.locator('dd');
+  const [confirmed, required, action, line] = await Promise.all([
+    dates.nth(0).boundingBox(), dates.nth(1).boundingBox(), batch.boundingBox(), row.boundingBox(),
+  ]);
+  assert.ok(confirmed && required && action && line);
+  if (touch) assert.ok(required.y >= confirmed.y + confirmed.height, '手机逐项显示两个日期');
+  else assert.ok(Math.abs(confirmed.y - required.y) <= 1 && confirmed.x < required.x, '桌面应在同一行比较两个日期');
+  assert.ok(action.y >= required.y + required.height && action.x + action.width <= line.x + line.width + 1,
+    '批次入口位于日期下方且完整留在行内');
+}
+
+async function checkDesktopCardHeads(page: Page) {
+  const tracking = page.getByRole('region', { name: '事项跟踪明细', exact: true });
+  const projects = page.getByRole('region', { name: '新品开发进度', exact: true });
+  const [workTitle, projectTitle, workHead, projectHead] = await Promise.all([
+    tracking.getByRole('heading').boundingBox(), projects.getByRole('heading').boundingBox(),
+    tracking.locator('.ant-card-head').boundingBox(), projects.locator('.ant-card-head').boundingBox(),
+  ]);
+  const evidence = JSON.stringify({ workTitle, projectTitle, workHead, projectHead });
+  assert.ok(workTitle && projectTitle && workHead && projectHead);
+  assert.ok(Math.abs(workTitle.y - projectTitle.y) <= 1, '桌面卡片标题同一基线。' + evidence);
+  assert.ok(Math.abs(workHead.y + workHead.height - projectHead.y - projectHead.height) <= 1, '桌面卡片头部底边对齐。' + evidence);
+}
+
 function activate(control: Locator, touch: boolean) {
   return touch ? control.tap() : control.press('Enter');
 }
@@ -139,9 +194,11 @@ async function selectReason(page: Page, signal: string, reason: string, touch: b
 async function checkStoreScope(page: Page, origin: URL) {
   const register = page.getByRole('region', { name: '事项跟踪明细', exact: true });
   await page.goto(new URL('/home?store=dafuyan&view=risk&q=SYN-HOME-', origin).href);
-  await register.getByText('当前条件没有匹配事项', { exact: true }).waitFor();
+  await register.getByText(/^当前店铺暂无已确认归属的进行中事项/u).waitFor();
   assert.equal(await register.getByRole('link', { name: '查看这组订单', exact: true }).count(), 0);
-  await page.goto(new URL('/home?store=unassigned&view=risk&q=SYN-HOME-', origin).href);
+  await page.getByRole('radio', { name: '未分店铺', exact: true }).check();
+  await page.waitForURL((url) => url.searchParams.get('store') === 'unassigned'
+    && url.searchParams.get('view') === 'risk' && url.searchParams.get('q') === 'SYN-HOME-');
   await register.locator(`tr[data-row-key="${overdue}"]`).getByText('已逾期', { exact: true }).waitFor();
   assert.equal(await register.getByRole('link', { name: '查看这组订单', exact: true }).count(), 0);
   assert.equal(await register.getByRole('link', { name: /^查看下一要货批次/u }).count(), 0);

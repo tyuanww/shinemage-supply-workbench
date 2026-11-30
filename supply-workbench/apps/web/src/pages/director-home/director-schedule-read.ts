@@ -7,7 +7,7 @@ export const readDirectorSchedule = (signal: AbortSignal) =>
 
 type Load<T> = { value: T; error?: never } | { value?: never; error: string };
 
-export type DirectorRead<T> = { readonly load: Load<T> | undefined; readonly retry: () => void };
+export type DirectorRead<T> = { readonly load: Load<T> | undefined; readonly isInitialPending: boolean; readonly retry: () => void };
 
 export function useDirectorRead<T>(read: (signal: AbortSignal) => Promise<T>): DirectorRead<T> {
   const [load, setLoad] = useState<Load<T>>();
@@ -21,5 +21,5 @@ export function useDirectorRead<T>(read: (signal: AbortSignal) => Promise<T>): D
     });
     return () => controller.abort();
   }, [read, revision]);
-  return { load, retry: () => { setLoad(undefined); setRevision((previous) => previous + 1); } };
+  return { load, isInitialPending: revision === 0 && load === undefined, retry: () => { setLoad(undefined); setRevision((previous) => previous + 1); } };
 }
