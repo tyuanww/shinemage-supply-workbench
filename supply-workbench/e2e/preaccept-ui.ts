@@ -16,6 +16,7 @@ import { checkFollowUpOrderQuery } from './follow-up-order-query-acceptance.ts';
 import { checkCrossPageFulfillment } from './cross-page-fulfillment-acceptance.ts';
 import { checkFactoryImportScope } from './factory-import-scope-acceptance.ts';
 import { checkFrontendCloseout } from './frontend-closeout-acceptance.ts';
+import { checkHomeOverdueLayout } from './home-overdue-layout-acceptance.ts';
 import {
   checkAccountLogout, checkEmptyProductArchive, checkImportFactoryDetail, checkImportReviewNavigation, IMPORT_LABEL, REVIEW_GROUP_LABEL,
 } from './import-review-navigation-acceptance.ts';
@@ -125,6 +126,9 @@ function recordFailure(error: unknown): void {
 }
 
 async function procurementAcceptance(): Promise<void> {
+  const { page: overdueHome } = await open('manager', '/', '/home');
+  result.checks.homeOverdueLayout = await checkHomeOverdueLayout({ page: overdueHome, origin, out });
+  await overdueHome.context().close();
   seedChaseSample();
   const { page: buyer, entry, devtools: buyerDevtools } = await open('buyer', '/', '/today');
   await checkShell(buyer, entry);
