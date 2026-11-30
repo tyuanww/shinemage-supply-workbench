@@ -16,6 +16,7 @@ export async function checkLargeHomeRiskGroup({ page, origin }: { readonly page:
   await register.getByRole('button', { name: '展开事项搜索', exact: true }).click();
   await register.getByRole('textbox', { name: '搜索事项', exact: true }).fill('合成大组交期');
   await page.waitForURL((url) => url.searchParams.get('q') === '合成大组交期');
+  await register.getByRole('status').filter({ hasText: /^300 件$/u }).waitFor();
   const group = register.getByRole('link', { name: '查看这组订单', exact: true });
   await group.waitFor();
   const address = new URL(await group.getAttribute('href') ?? '', origin);
