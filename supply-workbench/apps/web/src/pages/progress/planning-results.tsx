@@ -66,7 +66,7 @@ export function PlanningResults(props: Results) {
     {toolbar({ resultCount, managementLink })}
     <div className="planning-dashboard-layout"><div className="planning-dashboard-main">{records}</div>
       {isLoading ? <ScheduleRailPlaceholder /> : null}
-      {resultState === 'ready' ? <OrderDashboardRail rows={dashboardRows(visible)} open={onOpenOrder} /> : null}
+      {!isLoading && (resultState === 'ready' || visible.length > 0) ? <OrderDashboardRail rows={dashboardRows(visible)} open={onOpenOrder} /> : null}
     </div>
   </section>;
 }
