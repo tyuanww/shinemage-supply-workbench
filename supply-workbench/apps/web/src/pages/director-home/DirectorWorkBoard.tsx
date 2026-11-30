@@ -1,5 +1,5 @@
 import { ClockCircleOutlined, EyeOutlined, UnorderedListOutlined } from '@ant-design/icons';
-import { Alert, Button, Col, Flex, Row, Skeleton } from 'antd';
+import { Alert, Button, Skeleton } from 'antd';
 import { lineInScope } from './project-register.js';
 import type { LocalDate } from '@sw/domain';
 import { useCallback, useId, useMemo, useRef, type ReactNode } from 'react';
@@ -7,7 +7,6 @@ import { Link, useOutletContext } from 'react-router';
 import type { ShellView } from '../../features/shell/index.js';
 import { MetricStrip, type MetricItem } from '../../shared/ui/analytics.js';
 import { navGlyph } from '../../shared/ui/nav-glyph.js';
-import { space } from '../../theme/tokens.js';
 import { WorkDetails } from './WorkDetails.js';
 import { WorkRiskDrawer } from './WorkRiskDrawer.js';
 import { homeRiskStore, homeScopeLabel, homeWorkParams, type HomeWorkLocation } from './home-location.js';
@@ -32,7 +31,7 @@ export function DirectorWorkBoard({ location, onLocationChange, today, children,
   readonly location: HomeWorkLocation; readonly onLocationChange: ChangeLocation;
   readonly today: LocalDate; readonly children: ReactNode; readonly register: ReturnType<typeof useWorkRegister>;
 }) {
-  const { scope } = location;
+  const { drawer, filter, scope } = location;
   const { load, retry } = register;
   const rows = useMemo(() => {
     if (load?.kind !== 'ready') return [];
@@ -40,23 +39,8 @@ export function DirectorWorkBoard({ location, onLocationChange, today, children,
     const includes = (id: string) => lineInScope(scope, memberships.get(id));
     return load.rows.filter((row) => includes(row.line.id)).map((row) => ({ ...row, related: row.related.filter((p) => includes(p.id)) }));
   }, [load, memberships, scope]);
-  return <Row className="director-board" align="stretch" gutter={[space[3], space[3]]}>
-    <Col xs={24} lg={16} style={{ minWidth: 0 }}><Flex vertical gap={space[3]}>
-      <Shortcuts />
-      {load === undefined || (scope !== 'all' && !brandsReady) ? <Skeleton active /> : load.kind === 'error'
-        ? <Alert type="error" showIcon title="事项清单暂未读出" description={load.message} action={<Button onClick={retry}>重试</Button>} />
-        : <FilteredWork key={scope} rows={rows} today={today} location={location} onLocationChange={onLocationChange} />}
-    </Flex></Col>
-    <Col xs={24} lg={8} style={{ minWidth: 0 }}><Flex vertical gap={space[3]}>
-      {children}
-    </Flex></Col>
-  </Row>;
-}
-
-function FilteredWork({ rows, location, onLocationChange, today }: {
-  readonly rows: WorkRow[]; readonly location: HomeWorkLocation; readonly onLocationChange: ChangeLocation; readonly today: LocalDate;
-}) {
-  const { filter, drawer, scope } = location;
+  const isPending = load === undefined || (scope !== 'all' && !brandsReady);
+  const isReady = !isPending && load.kind === 'ready';
   const riskRows = rows.filter((row) => inView(row, 'risk'));
   const riskControl = useRef<HTMLButtonElement>(null);
   const focusRiskControl = useCallback(() => riskControl.current?.focus({ preventScroll: true }), []);
@@ -65,14 +49,22 @@ function FilteredWork({ rows, location, onLocationChange, today }: {
     dialog: { id: riskId, isOpen: drawer?.kind === 'risk', trigger: riskControl },
     select: () => onLocationChange({ ...location, drawer: { kind: 'risk' } }),
   };
-  return <>
-    <WorkMetrics rows={rows} riskCount={riskRows.length} view={filter.view} riskAction={riskAction}
-      onSelect={(view) => onLocationChange({ ...location, filter: { ...initialFilter, view }, page: 1 })} />
-    <WorkDetails rows={rows} owners={ownerLoads(rows)} location={location} onLocationChange={onLocationChange} />
-    <WorkRiskDrawer id={riskId} rows={riskRows} isOpen={drawer?.kind === 'risk'} store={homeRiskStore(scope)} scopeLabel={homeScopeLabel(scope)} today={today}
+  return <div className="director-board">
+    {isPending ? <Skeleton active /> : load.kind === 'error'
+      ? <Alert type="error" showIcon title="事项清单暂未读出" description={load.message} action={<Button onClick={retry}>重试</Button>} />
+      : <WorkMetrics rows={rows} riskCount={riskRows.length} view={filter.view} riskAction={riskAction}
+        onSelect={(view) => onLocationChange({ ...location, filter: { ...initialFilter, view }, page: 1 })} />}
+    <div className="director-board-columns">
+      <div className="director-tracking-column">
+        {isReady && <WorkDetails key={scope} rows={rows} owners={ownerLoads(rows)} location={location} onLocationChange={onLocationChange} />}
+        <Shortcuts />
+      </div>
+      <div className="director-projects-column">{children}</div>
+    </div>
+    {isReady && <WorkRiskDrawer key={scope} id={riskId} rows={riskRows} isOpen={drawer?.kind === 'risk'} store={homeRiskStore(scope)} scopeLabel={homeScopeLabel(scope)} today={today}
       search={homeWorkParams(location).toString()} onClose={() => onLocationChange({ ...location, drawer: null })}
-      onClosed={focusRiskControl} />
-  </>;
+      onClosed={focusRiskControl} />}
+  </div>;
 }
 
 function WorkMetrics({ rows, riskCount, view, riskAction, onSelect }: {
