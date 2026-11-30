@@ -4,6 +4,7 @@ import {
   ApproveCodeRequestSchema,
   CreatePartyRequestSchema,
   EntityIdSchema,
+  FactoryReviewCandidatesSchema,
   MultiNameViewSchema,
   OrderLineDetailSchema,
   OrderLineIdSchema,
@@ -25,9 +26,15 @@ const LinkRowBody = ReasonRequestSchema.partial().extend({
   orderLineId: OrderLineIdSchema, approveCodeLink: z.boolean().optional(), reviewScope: z.literal('pending').optional(),
 });
 const CodeParams = z.object({ codeId: z.string().min(1) }).strict();
+const FactoryReviewParams = z.object({
+  kind: z.enum(['in_transit', 'shipment', 'stock', 'schedule', 'demand', 'packaging_combo']),
+  rowId: EntityIdSchema,
+}).strict();
+const FactoryReviewPage = z.object({ importBatchId: EntityIdSchema, page: z.coerce.number().int().positive().default(1) }).strict();
 
 export function registerMasterDataRoutes(app: FastifyInstance, api: MasterApi): void {
   app.get('/api/v1/master/review-queue/counts', async (req) => api.reviewCounts({}, requireActor(req)));
+  app.get('/api/v1/master/factory-review/:kind/:rowId/candidates', async (req) => factoryReviewCandidates(api, req));
   app.get('/api/v1/master/aliases', async (req) => wire(listResponseSchema(PartyAliasViewSchema), await api.listAliases(aliasQuery(req), requireActor(req))));
   app.post('/api/v1/master/aliases/:id/approve', async (req) => afterAlias(api, req));
   app.post('/api/v1/master/aliases/:id/reject', async (req) => afterRejectAlias(api, req));
@@ -51,6 +58,12 @@ export function registerMasterDataRoutes(app: FastifyInstance, api: MasterApi): 
   app.post('/api/v1/factory-reports/in-transit/:rowId/create-line', async (req) => createFromTransit(api, req));
   app.get('/api/v1/factory-reports/demand', async (req) => api.listDemand(pageQuery(req), requireActor(req)));
   app.get('/api/v1/factory-reports/customer-supplied', async (req) => api.listSupplied(pageQuery(req), requireActor(req)));
+}
+
+async function factoryReviewCandidates(api: MasterApi, req: FastifyRequest) {
+  const actor = requireActor(req);
+  const input = { ...parse(FactoryReviewParams, req.params), ...parse(FactoryReviewPage, req.query) };
+  return wire(FactoryReviewCandidatesSchema, await api.listFactoryReviewCandidates(input, actor));
 }
 
 async function afterAlias(api: MasterApi, req: FastifyRequest) {

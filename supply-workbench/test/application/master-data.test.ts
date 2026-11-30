@@ -146,6 +146,7 @@ function partyQuery(kpi: KpiInput): MasterDataQueries {
     listItems: async () => page(),
     getItem: async () => { throw new Error('unused'); },
     listUnlinked: async () => page(),
+    readFactoryReviewMatch: async () => undefined,
     listDemand: async () => page(),
     listCustomerSupplied: async () => page(),
   };

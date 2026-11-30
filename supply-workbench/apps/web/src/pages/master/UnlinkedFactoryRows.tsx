@@ -7,6 +7,7 @@ import { surfaceStyle } from '../../shared/ui/page.js';
 import { SectionRow } from '../../shared/ui/section.js';
 import { fontSize, space } from '../../theme/tokens.js';
 import { FactoryRowsPage, factoryRowsReader } from './FactoryRowsPage.js';
+import { FactoryReviewDrawer, useFactoryReviewSelection, type ReviewableFactoryRow } from './FactoryReviewDrawer.js';
 import { unlinkedRowText } from './unlinked-row-text.js';
 
 const base = '/api/v1/factory-reports';
@@ -31,40 +32,61 @@ export function UnlinkedRows({ batchId, revision, ...actions }: RowActionState &
   const read = useMemo(() => batchId === null ? readUnlinked : factoryRowsReader(
     `${base}/unlinked?${new URLSearchParams({ importBatchId: batchId })}`, FactoryReportRowViewSchema,
   ), [batchId]);
+  const canLink = useCanWrite('master.review');
+  const canReadImport = useCanWrite('imports.read');
+  const canCreate = useCanWrite('records.write');
+  const { term, lineId, controls, requestLink } = useQueueFilters(canLink, actions);
+  const selection = useFactoryReviewSelection();
+  const matches = (row: FactoryReportRowView) => row.sheetName.includes(term) || String(row.rowNo).includes(term);
+  return <>
+    <div role="region" aria-label="工厂待审结果" tabIndex={-1} ref={selection.queue}>
+      <FactoryRowsPage key={revision} title={batchId === null ? '当前待处理上报' : '本批待处理上报'} read={read} disabled={actions.busy} controls={controls}
+        renderStatus={(rows) => <Typography.Text role="status" type="secondary" style={{ fontSize: fontSize.meta }}>
+          {rows === null || term === '' ? '' : `本页 ${rows.filter(matches).length} 条匹配`}
+        </Typography.Text>}>
+        {(rows) => {
+          const visible = rows.filter(matches);
+          return <>
+            {visible.length === 0 ? emptyQueue(batchId, rows.length > 0) : null}
+            {visible.map((row) => <UnlinkedRow key={`${row.kind}:${row.id}`} row={row} orderLineId={lineId}
+              canLink={canLink} canCreate={canCreate} onLink={requestLink} onReview={canLink && canReadImport ? selection.show : undefined} {...actions} />)}
+          </>;
+        }}
+      </FactoryRowsPage>
+    </div>
+    {reviewDrawer({ selection, actions })}
+  </>;
+}
+
+function useQueueFilters(canLink: boolean, { busy, onAction }: RowActionState) {
   const id = useId();
   const [query, setQuery] = useState('');
   const [lineId, setLineId] = useState('');
-  const canLink = useCanWrite('master.review');
-  const canCreate = useCanWrite('records.write');
-  const reason = useLinkReason({ id: `${id}-reason`, busy: actions.busy, onAction: actions.onAction });
+  const reason = useLinkReason({ id: `${id}-reason`, busy, onAction });
   const controls = (
     <Space wrap align="start" size={space[1]} style={{ ...surfaceStyle(), display: 'flex', padding: space[2], marginBottom: space[3] }}>
       <Form.Item label="筛选本页表名或行号" htmlFor={`${id}-filter`} colon={false} style={{ margin: 0 }}>
         <Input id={`${id}-filter`} value={query} onChange={(event) => setQuery(event.target.value)} allowClear />
       </Form.Item>
       {canLink ? <Form.Item label="订单行编号" htmlFor={`${id}-line`} colon={false} style={{ margin: 0 }}>
-        <Input id={`${id}-line`} value={lineId} onChange={(event) => setLineId(event.target.value)} disabled={actions.busy} />
+        <Input id={`${id}-line`} value={lineId} onChange={(event) => setLineId(event.target.value)} disabled={busy} />
       </Form.Item> : null}
       {canLink ? reason.field : null}
     </Space>
   );
-  const term = query.trim();
-  const matches = (row: FactoryReportRowView) => row.sheetName.includes(term) || String(row.rowNo).includes(term);
-  return (
-    <FactoryRowsPage key={revision} title={batchId === null ? '当前待处理上报' : '本批待处理上报'} read={read} disabled={actions.busy} controls={controls}
-      renderStatus={(rows) => <Typography.Text role="status" type="secondary" style={{ fontSize: fontSize.meta }}>
-        {rows === null || term === '' ? '' : `本页 ${rows.filter(matches).length} 条匹配`}
-      </Typography.Text>}>
-      {(rows) => {
-        const visible = rows.filter(matches);
-        return <>
-          {visible.length === 0 ? emptyQueue(batchId, rows.length > 0) : null}
-          {visible.map((row) => <UnlinkedRow key={`${row.kind}:${row.id}`} row={row} orderLineId={lineId.trim()}
-            canLink={canLink} canCreate={canCreate} onLink={reason.requestLink} {...actions} />)}
-        </>;
-      }}
-    </FactoryRowsPage>
-  );
+  return { term: query.trim(), lineId: lineId.trim(), controls, requestLink: reason.requestLink };
+}
+
+function reviewDrawer({ selection, actions }: { readonly selection: ReturnType<typeof useFactoryReviewSelection>; readonly actions: RowActionState }) {
+  const selected = selection.selection;
+  if (selected === null) return null;
+  const row = selected.row;
+  const table = tableName(row.kind);
+  if (table === null) return null;
+  return <FactoryReviewDrawer key={`${row.kind}:${row.id}`} row={row} isOpen={selection.isOpen}
+    isBusy={actions.busy} dismiss={selection.dismiss} onAfterClose={selection.afterClose}
+    onAction={(write) => actions.onAction({ kind: 'link', rowKey: `${row.kind}:${row.id}` }, write)}
+    link={(choice) => linkReport({ table, rowId: row.id, ...choice })} />;
 }
 
 function emptyQueue(batchId: string | null, hasRows: boolean) {
@@ -103,17 +125,20 @@ function useLinkReason({ id, busy, onAction }: { readonly id: string; readonly b
   };
 }
 
-function UnlinkedRow({ row, orderLineId, canLink, canCreate, busy, pending, onAction, onLink }: RowActionState & {
+function UnlinkedRow({ row, orderLineId, canLink, canCreate, busy, pending, onAction, onLink, onReview }: RowActionState & {
   readonly row: FactoryReportRowView;
   readonly orderLineId: string;
   readonly canLink: boolean;
   readonly canCreate: boolean;
   readonly onLink: (input: RowLink) => void;
+  readonly onReview: ((row: ReviewableFactoryRow, trigger: HTMLElement) => void) | undefined;
 }) {
   const rowKey = `${row.kind}:${row.id}`;
   const table = tableName(row.kind);
   const operation = pending?.rowKey === rowKey ? pending.kind : null;
   return <SectionRow action={<Space wrap>
+    {row.kind !== 'customer_supplied' && onReview !== undefined ? <Button disabled={busy}
+      onClick={(event) => onReview(row, event.currentTarget)}>查看候选</Button> : null}
     {canLink && table !== null ? <Button loading={operation === 'link'} disabled={orderLineId === '' || busy}
       onClick={() => onLink({ table, rowId: row.id, orderLineId, rowKey })}>挂接</Button> : null}
     {canCreate && row.kind === 'in_transit' ? <Button loading={operation === 'create'} disabled={busy}

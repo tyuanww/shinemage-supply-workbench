@@ -1,43 +1,45 @@
 import type { FactoryRowMatchRef, OrderLineMatchRef } from './views.js';
-
-type Basis = 'po' | 'item_code' | 'barcode';
+import type { FactoryMatchKeys, FactoryReviewMatchBasis } from '../ports/factory-link-views.js';
 
 type Tier = {
-  readonly basis: Basis;
-  readonly line: (line: OrderLineMatchRef) => string | null;
-  readonly row: (row: FactoryRowMatchRef) => string | null;
+  readonly basis: FactoryReviewMatchBasis;
+  readonly key: keyof FactoryMatchKeys;
 };
 
 const TIERS: readonly Tier[] = [
-  { basis: 'po', line: (line) => line.poNorm, row: (row) => row.poNorm },
-  { basis: 'item_code', line: (line) => line.itemCodeNorm, row: (row) => row.itemCodeNorm },
-  { basis: 'barcode', line: (line) => line.barcodeNorm, row: (row) => row.barcodeNorm },
+  { basis: 'po', key: 'poNorm' },
+  { basis: 'item_code', key: 'itemCodeNorm' },
+  { basis: 'barcode', key: 'barcodeNorm' },
 ];
 
 export type FactoryMatch =
-  | { readonly kind: 'matched'; readonly row: FactoryRowMatchRef; readonly line: OrderLineMatchRef; readonly basis: Basis }
+  | { readonly kind: 'matched'; readonly row: FactoryRowMatchRef; readonly line: OrderLineMatchRef; readonly basis: FactoryReviewMatchBasis }
   | { readonly kind: 'conflict'; readonly row: FactoryRowMatchRef }
   | { readonly kind: 'none'; readonly row: FactoryRowMatchRef };
 
 /** 单行匹配：PO 优先；命中多个时用品号、条码逐级收窄；仍不唯一就是冲突。 */
 export function matchFactoryRow(row: FactoryRowMatchRef, lines: readonly OrderLineMatchRef[]): FactoryMatch {
-  let pool: readonly OrderLineMatchRef[] | undefined;
+  const result = factoryMatchCandidates(row, lines);
+  if (result === null) return { kind: 'none', row };
+  const [line] = result.lines;
+  if (line === undefined || result.lines.length !== 1) return { kind: 'conflict', row };
+  return { kind: 'matched', row, line, basis: result.basis };
+}
+
+export function factoryMatchCandidates<T extends FactoryMatchKeys>(row: FactoryMatchKeys, lines: readonly T[]) {
+  let candidates = lines;
+  let basis: FactoryReviewMatchBasis | null = null;
   for (const tier of TIERS) {
-    const key = textOf(tier.row(row));
+    const key = textOf(row[tier.key]);
     if (key === null) continue;
-    const hits = (pool ?? lines).filter((line) => textOf(tier.line(line)) === key);
-    if (hits.length === 1) {
-      const line = hits[0];
-      if (line === undefined) return { kind: 'none', row };
-      return { kind: 'matched', row, line, basis: tier.basis };
-    }
-    if (hits.length > 1) {
-      pool = hits;
-      continue;
-    }
     // 已收窄的池子没有被这个键命中时，保留池子交给后面的键继续收窄。
+    const hits = candidates.filter((line) => textOf(line[tier.key]) === key);
+    if (hits.length === 0) continue;
+    basis = tier.basis;
+    candidates = hits;
+    if (hits.length === 1) break;
   }
-  return pool === undefined ? { kind: 'none', row } : { kind: 'conflict', row };
+  return basis === null ? null : { basis, lines: candidates };
 }
 
 /** 同一订单行只接受一个工厂行；后来的行记为冲突，避免重复关联。 */

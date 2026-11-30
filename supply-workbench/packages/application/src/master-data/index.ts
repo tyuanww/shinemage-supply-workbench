@@ -19,6 +19,7 @@ export { makeGetPartyDetail } from './use-cases/get-party-detail.js';
 export { makeListItems } from './use-cases/list-items.js';
 export { makeGetItem } from './use-cases/get-item.js';
 export { makeListUnlinkedFactoryRows } from './use-cases/list-unlinked-factory-rows.js';
+export { makeListFactoryReviewCandidates } from './use-cases/list-factory-review-candidates.js';
 export { makeListDemandRows } from './use-cases/list-demand-rows.js';
 export { makeListCustomerSupplied } from './use-cases/list-customer-supplied.js';
 export type * from './boundary.js';

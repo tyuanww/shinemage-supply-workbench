@@ -16,7 +16,8 @@ import type {
   PackagingComboPayload,
   ScheduleCellPayload,
 } from '../ports/parsed-rows.js';
-import type { PageQuery } from '../shared/page.js';
+import type { FactoryReviewMatchBasis } from '../ports/factory-link-views.js';
+import type { ListResult, PageQuery } from '../shared/page.js';
 
 export type ReviewCounts = {
   readonly aliases: number;
@@ -158,6 +159,20 @@ export type PartyListQuery = PageQuery & { readonly q?: string; readonly role?: 
 export type ItemListQuery = PageQuery & { readonly q?: string };
 export type PartyDetailQuery = { readonly partyId: string; readonly from?: LocalDate; readonly to?: LocalDate };
 export type UnlinkedQuery = PageQuery & { readonly factoryPartyId?: string; readonly sheet?: string; readonly importBatchId?: EntityId };
+export type FactoryReviewQuery = {
+  readonly kind: Exclude<FactoryReportRowView['kind'], 'customer_supplied'>;
+  readonly rowId: string;
+  readonly importBatchId: EntityId;
+  readonly page: number;
+};
+export type FactoryReviewCandidate = {
+  readonly orderLineId: string;
+  readonly poRaw: string | null;
+  readonly nameRaw: string | null;
+  readonly itemCodeRaw: string | null;
+  readonly barcodeRaw: string | null;
+};
+export type FactoryReviewCandidates = ListResult<FactoryReviewCandidate> & { readonly basis: FactoryReviewMatchBasis | null };
 export type DemandListQuery = PageQuery & { readonly factoryPartyId?: string; readonly onlyWithoutBatches?: boolean };
 export type CustomerSuppliedQuery = PageQuery & { readonly factoryPartyId?: string };
 

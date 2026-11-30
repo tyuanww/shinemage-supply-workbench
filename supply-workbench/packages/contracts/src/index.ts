@@ -138,6 +138,7 @@ export {
   CustomerSuppliedRowViewSchema,
   DemandRowViewSchema,
   FactoryReportRowViewSchema,
+  FactoryReviewCandidatesSchema,
   FactoryStockRowViewSchema,
   ItemCodeViewSchema,
   ItemDetailSchema,
@@ -148,6 +149,7 @@ export {
   PartyViewSchema,
   ReviewCountsSchema,
 } from './master-views.js';
+export type { FactoryReviewCandidate, FactoryReviewCandidates } from '@sw/application';
 export type {
   CodeLinkView,
   CustomerSuppliedRowView,

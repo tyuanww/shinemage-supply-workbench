@@ -3,6 +3,7 @@ import type {
   CustomerSuppliedRowView,
   DemandRowView,
   FactoryReportRowView,
+  FactoryReviewCandidates,
   FactoryStockRowView,
   ItemCodeView,
   ItemDetail,
@@ -32,6 +33,18 @@ const envelope = {
   linkStatus: LinkStatusSchema,
   linkReason: nullable(z.string()),
 };
+
+export const FactoryReviewCandidatesSchema: z.ZodType<FactoryReviewCandidates> = strictObject({
+  basis: nullable(z.enum(['po', 'item_code', 'barcode'])),
+  items: z.array(strictObject({
+    orderLineId: z.string(),
+    poRaw: nullable(z.string()),
+    nameRaw: nullable(z.string()),
+    itemCodeRaw: nullable(z.string()),
+    barcodeRaw: nullable(z.string()),
+  })),
+  page: strictObject({ page: z.number(), pageSize: z.number(), total: z.number() }),
+});
 
 export const ItemCodeViewSchema: z.ZodType<ItemCodeView> = strictObject({
   id: z.string(),

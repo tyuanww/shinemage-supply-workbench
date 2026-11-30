@@ -11,13 +11,13 @@ import {
   type RelinkScheduleCellsResult,
   type UnmatchedFactoryRowView,
 } from '@sw/contracts';
-import { ApiError, apiErrorMessage, apiGetWithSignal, apiSend } from '../../shared/api/client.js';
+import { apiErrorMessage, apiGetWithSignal, apiSend } from '../../shared/api/client.js';
 import { SectionGroup, SectionRow } from '../../shared/ui/section.js';
 import { space, statusColor } from '../../theme/tokens.js';
 import type { LoadState } from './OwnerMapTab.js';
 import { FactoryReadError, FactoryRowsPage, factoryRowsReader } from './FactoryRowsPage.js';
 import { UnlinkedRows, type RowAction } from './UnlinkedFactoryRows.js';
-import type { TabNotice } from './notice.js';
+import { reviewConflictMessage, type TabNotice } from './notice.js';
 
 const base = '/api/v1/factory-links';
 const diagnosticReaders = {
@@ -74,15 +74,6 @@ function FactoryLinkQueue({ batchId, refreshReviewQueue }: { readonly batchId: s
       </> : null}
     </Space>
   );
-}
-
-function reviewConflictMessage(error: unknown): string | undefined {
-  if (!(error instanceof ApiError) || error.code !== 'STATE_CONFLICT') return undefined;
-  const { details } = error;
-  if (typeof details !== 'object' || details === null || !('state' in details)) return undefined;
-  if (details.state === 'factory_review_batch_replaced') return '这份厂报已有新快照，请从最新批次回执重新审核。';
-  if (details.state === 'factory_review_row_changed') return '这条厂报的关联已变化，请重新核对待处理列表。';
-  return undefined;
 }
 
 function FactoryLinkSummary(): ReactNode {

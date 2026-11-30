@@ -10,6 +10,7 @@ import { oneOf } from '../follow-up/guards.js';
 import { loadPartyKpi as supplierKpi } from './party-kpi.js';
 import { batchSupplierNames } from './supplier-evidence.js';
 import { linkedReportView, listUnlinkedPage } from './unlinked.js';
+import { readFactoryReviewMatch } from './factory-review-candidates.js';
 
 const PAGE_MAX = 200;
 const PAGE_DEFAULT = 50;
@@ -38,6 +39,7 @@ export function masterDataQueries(db: AppDatabase, clock: Clock): MasterLookup {
     listItems: async (query) => pageOf((await db.select().from(items)).filter((row) => query.q === undefined || row.displayName.includes(query.q)).map(itemView), query),
     getItem: (itemId) => itemDetail(db, itemId),
     listUnlinked: (query) => listUnlinkedPage(db, { ...query, ...pageBounds(query) }),
+    readFactoryReviewMatch: (query) => readFactoryReviewMatch(db, query),
     listDemand: async (query) => pageOf([], query),
     listCustomerSupplied: async (query) => pageOf([], query),
     aliasById: (id) => aliasById(db, id),

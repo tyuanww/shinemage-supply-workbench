@@ -18,6 +18,8 @@ import type {
   DemandListQuery,
   DemandRowView,
   FactoryReportRowView,
+  FactoryReviewCandidates,
+  FactoryReviewQuery,
   ItemCodeView,
   ItemDetail,
   ItemListQuery,
@@ -43,6 +45,8 @@ export type * from './views.js';
 
 type ReviewWrite = { readonly uow: UnitOfWork; readonly clock: Clock; readonly ids: IdGenerator };
 type Read = { readonly master: MasterDataQueries };
+
+export type ListFactoryReviewCandidates = (input: FactoryReviewQuery, actor: Actor) => Promise<FactoryReviewCandidates>;
 
 export type ApproveAliasDeps = ReviewWrite;
 export type ApproveAlias = (input: ApproveAliasInput, actor: Actor) => Promise<{ readonly aliasId: string }>;
