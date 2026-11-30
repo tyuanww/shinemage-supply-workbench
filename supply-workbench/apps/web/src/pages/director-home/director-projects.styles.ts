@@ -130,10 +130,7 @@ export const projectStyles = `
   .director-filters .ant-select { flex: 1 1 90px; width: auto; }
 }
 @media (min-width: 992px) {
-  .director-board-columns { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
-  .director-board :is(.director-work-details, .director-staff),
-  .director-board :is(.director-work-details, .director-staff) > .ant-card { flex: 1 1 auto; }
-  .director-board :is(.director-work-details, .director-staff) { display: flex; flex-direction: column; }
+  .director-board-columns { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
 }
 @media (min-width: 992px) and (max-height: 800px) {
   .director-board { --director-card-block-inset: ${space[1]}px; --director-card-divider-gap: ${space[1]}px; }
