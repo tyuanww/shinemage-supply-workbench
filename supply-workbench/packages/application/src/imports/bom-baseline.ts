@@ -8,7 +8,6 @@ export function bomBaseline(lines: readonly BomSnapshotLine[]): Promise<string> 
   ).map((line) => [
     line.productBarcodeRaw, line.productName, line.partCodeRaw, line.partName,
     line.reorderCount, line.cumulativeQty, line.mergedFill, line.importBatchId, line.rowNo,
-    // Older previews can still be used when the group has no assignments to remove.
     ...(line.ownerName === null ? [] : [line.ownerName]),
   ]);
   return sha256Hex(new TextEncoder().encode(JSON.stringify(values)));

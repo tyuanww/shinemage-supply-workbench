@@ -9,7 +9,6 @@ export async function batchSupplierNames(db: AppDatabase, batchId: string): Prom
     .where(and(eq(importBatches.id, batchId), eq(importBatches.template, 'po-master-v1'), eq(importBatches.status, 'committed')));
   if (batch === undefined) return null;
 
-  // 成品提交会写入目标订单行，子件提交只统计已关联物料订单行的观察。
   const [finished, components] = await Promise.all([
     db.selectDistinct({ name: textOf(sql`${importRows.parsed}->'supplierRaw'->'value'`) }).from(importRows)
       .where(and(eq(importRows.importBatchId, batchId), isNotNull(importRows.targetId), ne(importRows.action, 'skip'))),

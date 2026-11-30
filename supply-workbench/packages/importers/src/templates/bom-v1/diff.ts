@@ -62,7 +62,6 @@ function compareGroup({ first, rows, current, actions }: {
     return 'unchanged';
   };
   const rowActions = parts.map(actionFor);
-  // 完整组仅移除子件时仍需写入，保留原有导入行 action 协议。
   if (removed.length > 0 && !rowActions.includes('update')) {
     const firstRetained = rowActions.indexOf('unchanged');
     if (firstRetained !== -1) rowActions[firstRetained] = 'update';
