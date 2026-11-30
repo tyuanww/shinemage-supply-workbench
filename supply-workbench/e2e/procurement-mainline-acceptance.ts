@@ -716,6 +716,7 @@ async function checkDirectorRegister({ page, materialPo }: { readonly page: Page
   assert.ok(position && position.y < 500, '总监在首屏看到交期风险');
   await risk.click();
   await page.waitForURL((url) => url.pathname === '/home' && url.searchParams.get('view') === 'risk');
+  await risk.and(page.getByRole('button', { pressed: true })).waitFor();
   const table = page.getByRole('region', { name: '事项跟踪明细' });
   await table.getByRole('heading', { name: '事项跟踪明细', exact: true }).and(page.locator(':focus')).waitFor();
   assert.equal(await table.getByRole('combobox', { name: '事项范围' }).count(), 0);
