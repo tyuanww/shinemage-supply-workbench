@@ -37,7 +37,9 @@ node --import ./docker/register.mts scripts/issue-factory-report-attestation.ts 
   "$APPROVAL_JSON" "$FACTORY_WORKBOOK" > "$ATTESTATION_FILE"
 ```
 
-用有导入权限的账号向 `POST /api/v1/imports/detect` 上传同一原件，取得 `fileId`。在 `POST /api/v1/imports` 提供该 `fileId`、`factory-progress-v1` 模板及同一工厂，声明放在 `x-import-coverage-attestation` 请求头。用返回的批次 ID 打开 `/imports/<批次 ID>` 核对预览，再按权限确认。预览使用过的声明 ID 无法再预览。同日修订如果前序已变化，须核对现行版本并重新审批。
+用有导入权限的账号打开「数据接入」，选择同一原件和代工厂。展开「填写厂报签发声明」，粘贴完整声明并点「开始解析」。核对回执的报表业务日和修订依据后确认。
+
+程序调用时先向 `POST /api/v1/imports/detect` 上传同一原件，取得 `fileId`。在 `POST /api/v1/imports` 提供该 `fileId`、`factory-progress-v1` 模板及同一工厂，声明放在 `x-import-coverage-attestation` 请求头。用返回的批次 ID 打开 `/imports/<批次 ID>` 核对预览。预览使用过的声明 ID 无法再预览。同日修订如果前序已变化，须核对现行版本并重新审批。
 
 ## 切换本机端口
 
