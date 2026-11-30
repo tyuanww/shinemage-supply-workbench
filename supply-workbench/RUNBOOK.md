@@ -189,6 +189,31 @@ node --experimental-strip-types --import ./docker/register.mts \
 
 报告用原件摘要、页签和行号匹配，保留漏项、重复、未登记来源、字段变化和首页尚需映射的里程碑。完整日期同时核对规范值和页面显示原文，月份或文字交期保留原样。命令退出 0 表示本次字段和范围核对通过，退出 2 需处理差异，退出 1 需核对输入。报告供业务签收，项目键跨版本规则与首页来源切换按已批准的范围单独验收。
 
+### 离线核对采购 Excel 与 API 快照
+
+先按已签收的范围留存采购总表 XLSX、原始生效回执 `GET /api/v1/imports/<批次 ID>` 和该批次的全量明细分页响应 `GET /api/v1/imports/<批次 ID>/rows`。把分页响应按页码保存成一个 JSON 数组，保留每页的 `items` 和 `page`。重传批次请从原回执采集。
+
+在受控目录保存已授权上游的原始响应和映射文件。接入方把该次采集转换成留存快照 `{ source, records }`。每条 `records` 含请求游标 `cursor`、规范化页原文 `raw` 和按原文字节计算的 `sha256`。首页游标为 `null`。规范化页含 `scope`、`from`、`through`、`snapshot`、`nextCursor` 和 `rows`，末页的 `nextCursor` 为 `null`。每行记录 `externalId`、`version`、`po`、`barcode`、`name`、`quantity`、`unit` 和 `status`。标识与条码用字符串，未明确的单位用 `null`。
+
+范围合同 JSON 使用以下字段。把已签收的业务依据和四份文件的 SHA-256 摘要填进去。
+
+| 字段 | 填写方式 |
+| --- | --- |
+| `period` | 同一业务范围 `scope` 和起止业务日 `from`、`through`，两端都包含。 |
+| `periodField`、`keyFields` | 当前支持 `oaSubmittedOn` 与 `["po","barcode","name"]`。不同来源需要先验证再使用该映射。 |
+| `scopeEvidence`、`excelUnit` | 记录已批准的范围依据。只有确认了 Excel 单位及其依据时才填写 `excelUnit.value` 和 `excelUnit.evidence`。 |
+| `batchId`、`apiSource` | 原始生效回执的批次号，以及与留存快照 `source` 一致的来源标识。使用便于追溯的标识，凭据留在受控配置。 |
+| `workbookSha256`、`receiptSha256`、`rowsSha256`、`captureSha256` | 依次填写工作簿、原始回执、明细页数组、API 留存快照四份文件的摘要。 |
+
+在应用目录运行。把报告写到同一受控目录，业务人员可按页签、行号和订单行定位差异。
+
+```sh
+node --import ./tools/reconcile/register.mts scripts/reconcile-procurement-api.ts \
+  "$SCOPE_JSON" "$WORKBOOK" "$RECEIPT_JSON" "$RECEIPT_PAGES_JSON" "$API_CAPTURE_JSON" > "$REPORT_JSON"
+```
+
+退出 0 表示输入范围内的行已对齐，退出 2 表示仍有差异或单位待核实，退出 1 表示输入或证据不完整。命令读取本地留存文件，并把报告写到标准输出。保留标准化映射和授权记录供复核。正式连接器、试运行和切换走各自验收与批准。
+
 ## 停止工作台
 
 ```sh

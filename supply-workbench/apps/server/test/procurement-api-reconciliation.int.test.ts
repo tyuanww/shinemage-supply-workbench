@@ -14,6 +14,7 @@ import { PO_MASTER_SHEET_NAME, REQUIRED_COLUMNS } from '../../../packages/import
 import { write } from '../../../packages/report-renderers/src/xlsx/writer.js';
 import { must, openProcurementImport, procurementImportClient } from './helpers/procurement-import.js';
 import { compareProofRows, pullProofPages, readProofJournal, type ProofPeriod, type ProofRow, type ProofSourceRow } from './helpers/procurement-api-proof.js';
+import { verifyOfflineProcurementCommand, type OfflineReceipt } from './helpers/procurement-api-offline.js';
 
 const window: ProofPeriod = { scope: 'synthetic-procurement-finished', from: '2026-11-23', through: '2026-11-29' };
 const syntheticUnitContract = { period: window, unit: '个' };
@@ -39,7 +40,7 @@ type Answer = {
 };
 
 it('同范围同期采购对账在限流和超时后接续，重复页数据只计一次', async () => {
-  await withPublishedWorkbook(async ({ reference, journal }) => {
+  await withPublishedWorkbook(async ({ reference, journal, offline }) => {
     const endpoint = await serve([
       supply({ rows: [firstRow, secondRow], nextCursor: 'next' }),
       { cursor: 'next', reply: { kind: 'limited' } },
@@ -63,7 +64,7 @@ it('同范围同期采购对账在限流和超时后接续，重复页数据只�
       expect(endpoint.requested).toEqual([null, 'next', 'next', 'next', 'last']);
       const comparison = { staged, expected: window };
       expect(compareProofRows(withSyntheticUnit(reference), comparison)).toEqual({
-        aligned: true, distinctApiRows: 3, replayedApiRows: 2, differences: [],
+        aligned: true, snapshot: demoSnapshotId, distinctApiRows: 3, replayedApiRows: 2, differences: [],
         excelTotalsByUnit: { 个: 100 }, apiTotalsByUnit: { 个: 100 },
       });
       const unverified = compareProofRows(reference, comparison);
@@ -73,6 +74,7 @@ it('同范围同期采购对账在限流和超时后接续，重复页数据只�
       const initial = must(staged[0]);
       const corrupted = [{ ...initial, raw: initial.raw + '\n' }, ...staged.slice(1)];
       expect(() => compareProofRows(reference, { ...comparison, staged: corrupted })).toThrow('STAGE_CORRUPT');
+      await verifyOfflineProcurementCommand({ offline, journal, period: window });
     } finally {
       await endpoint.close();
     }
@@ -119,7 +121,8 @@ it('采购拉取进程中断后从已保留的游标恢复，另一个来源不�
 
 function startPullWorker({ endpoint, journal, expected }: Parameters<typeof pullProofPages>[0]) {
   const entry = fileURLToPath(new URL('./helpers/procurement-api-proof-worker.ts', import.meta.url));
-  const worker = spawn(process.execPath, [entry, endpoint.href, journal, JSON.stringify(expected)], { stdio: 'inherit' });
+  const register = fileURLToPath(new URL('../../../tools/reconcile/register.mts', import.meta.url));
+  const worker = spawn(process.execPath, ['--import', register, entry, endpoint.href, journal, JSON.stringify(expected)], { stdio: 'inherit' });
   return { worker, exited: once(worker, 'close') };
 }
 
@@ -184,7 +187,9 @@ it('出现非同期页、游标重复或同一外部 ID 内容冲突时无法得
   }
 });
 
-async function withPublishedWorkbook(run: (input: { readonly reference: readonly ProofRow[]; readonly journal: string }) => Promise<void>) {
+async function withPublishedWorkbook(run: (input: {
+  readonly reference: readonly ProofRow[]; readonly journal: string; readonly offline: OfflineReceipt;
+}) => Promise<void>) {
   const directory = await mkdtemp(join(tmpdir(), 'sw-procurement-api-reference-'));
   const { app, handle, close } = await openProcurementImport();
   try {
@@ -212,7 +217,13 @@ async function withPublishedWorkbook(run: (input: { readonly reference: readonly
     }))));
     const imports = importBatchRepository(handle.db);
     const before = await imports.list();
-    await run({ reference, journal: join(directory, 'raw-pages.json') });
+    const readPages = async () => Promise.all([1, 2].map(async (page) => {
+      const response = await app.inject({ url: `/api/v1/imports/${publishedId}/rows?page=${page}&pageSize=2`, headers: { cookie: api.cookie } });
+      expect(response.statusCode, response.body).toBe(200);
+      return response.json<unknown>();
+    }));
+    await run({ reference, journal: join(directory, 'raw-pages.json'),
+      offline: { directory, workbook: xlsx, receipt: original.json<unknown>(), batchId: publishedId, readPages } });
     expect(await publishedOrders(api)).toEqual(published);
     expect(await imports.list()).toEqual(before);
   } finally {
