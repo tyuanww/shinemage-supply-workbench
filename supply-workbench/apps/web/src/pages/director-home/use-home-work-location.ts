@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { homeWorkParams, initialHomeWork, readHomeWork, switchHomeScope, type HomeWorkLocation } from './home-location.js';
+import { homeWorkParams, initialHomeWork, readHomeWork, type HomeWorkLocation } from './home-location.js';
 
 // Navigation timing describes the document load. Consume a homepage reload once so SPA Back still restores the entry.
 let isInitialHomeReload = typeof window !== 'undefined' && /^\/home\/?$/u.test(window.location.pathname)
@@ -12,7 +12,7 @@ export function useHomeWorkLocation(unassignedExists: boolean | undefined) {
   const params = new URLSearchParams(search);
   const requested = readHomeWork(params);
   const isUnassignedGone = requested.scope === 'unassigned' && unassignedExists === false;
-  const location = isInitialHomeReload ? initialHomeWork : isUnassignedGone ? switchHomeScope(requested, initialHomeWork.scope) : requested;
+  const location = isInitialHomeReload ? initialHomeWork : isUnassignedGone ? { ...requested, scope: initialHomeWork.scope } : requested;
   const canonicalSearch = homeWorkParams(location, params).toString();
 
   useEffect(() => {
