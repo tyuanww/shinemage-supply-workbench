@@ -1,4 +1,4 @@
-import { FreshnessResponseSchema, ImportBatchSummarySchema } from '@sw/contracts';
+import { DataSourcesResponseSchema, FreshnessResponseSchema, ImportBatchSummarySchema } from '@sw/contracts';
 import type { FactoryReportRevision } from '@sw/domain';
 import { factoryReportRepository, importBatchRepository } from '@sw/persistence';
 import { expect, it } from 'vitest';
@@ -33,6 +33,7 @@ it('已签厂报可补传历史，当前读面不变，同一原件按来源和�
     expect(FreshnessResponseSchema.parse(freshness.json()).sources).toContainEqual(expect.objectContaining({
       factoryPartyId, lastCommittedAt: currentSaved.committedAt,
     }));
+    await expectFactoryDataSource(api, { batchId: current.id, reportDay: '2026-11-19' });
 
     const duplicate = await stageFactory({ api, factoryPartyId, delivered: 10, day: '2026-11-12' });
     const replay = await api.commit(duplicate);
@@ -61,6 +62,7 @@ it('日期序列要求继续签署业务日，未签的同日修订和无日期�
     const legacyParty = 'factory-legacy-baseline';
     const legacy = await stageFactory({ api, factoryPartyId: legacyParty, delivered: 60 });
     await requireCommitted(api, legacy);
+    await expectFactoryDataSource(api, { batchId: legacy.id, reportDay: null });
     const signed = await stageFactory({ api, factoryPartyId: legacyParty, delivered: 70, day: '2026-11-26' });
     await expectFactoryConflict(api, { batch: signed, state: 'factory_report_day_baseline_required' });
     const imports = importBatchRepository(handle.db);
@@ -113,6 +115,7 @@ it('获准修订替换同日当前完整快照并留下批准依据，原样重�
     const candidate = await stageFactory({ ...base, delivered: 45, revision: approval });
     expect(candidate.source).toMatchObject({ revisionApproval: approval });
     const revised = await requireCommitted(api, candidate);
+    await expectFactoryDataSource(api, { batchId: revised.id, reportDay: '2026-11-19' });
     const imports = importBatchRepository(handle.db);
     expect((await imports.get(current.id)).supersededAt).toEqual(revised.committedAt);
     expect((await imports.get(other.id)).supersededAt).toBeNull();
@@ -167,6 +170,19 @@ it('旧期修订只更新该期历史，过期的修订决定返回冲突', asyn
 
 function revisionOf(replacesBatchId: string): FactoryReportRevision {
   return { replacesBatchId, approvedBy: '合成批准人', reason: '修正出货统计', evidenceRef: 'SYNTHETIC-APPROVAL-42' };
+}
+
+async function expectFactoryDataSource(api: Client, { batchId, reportDay }: {
+  readonly batchId: string; readonly reportDay: string | null;
+}) {
+  const cookie = await loginAs(api.app, 'admin');
+  const response = await api.app.inject({ url: '/api/v1/settings/data-sources', headers: { cookie } });
+  expect(response.statusCode, response.body).toBe(200);
+  const { sources } = DataSourcesResponseSchema.parse(response.json());
+  const publication = sources.find(({ template }) => template === 'factory-progress-v1')?.lastPublication;
+  expect(publication).toMatchObject({ batchId });
+  if (reportDay === null) expect(publication).not.toHaveProperty('reportDay');
+  else expect(publication).toHaveProperty('reportDay', reportDay);
 }
 
 async function expectRevisionAudit(api: Client, { id, approval }: { readonly id: string; readonly approval: FactoryReportRevision }) {

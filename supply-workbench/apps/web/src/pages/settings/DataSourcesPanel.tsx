@@ -124,11 +124,17 @@ function Publication({ source: { template, lastPublication } }: { readonly sourc
       <Link to={{ pathname: '/imports', search: writeUrlState('', { template }) }}>查看接入记录</Link>
     </Empty>
   );
+  const { reportDay } = lastPublication;
   return (
     <dl className="settings-source-fields">
       <SourceField label="发布于"><time dateTime={lastPublication.committedAt}>{formatDateTime(lastPublication.committedAt) ?? '时间无法识别'}</time></SourceField>
       {template === 'factory-progress-v1' ? (
-        <SourceField label="最近一笔所属工厂">{lastPublication.factoryName ?? '工厂未记录'}</SourceField>
+        <>
+          <SourceField label="最近一笔所属工厂">{lastPublication.factoryName ?? '工厂未记录'}</SourceField>
+          <SourceField label="报表业务日">
+            {reportDay === undefined ? '未登记' : <time dateTime={reportDay}>{reportDay}</time>}
+          </SourceField>
+        </>
       ) : null}
       <SourceField label="批次"><Link {...focus} to={detailPath}>查看发布批次</Link></SourceField>
     </dl>

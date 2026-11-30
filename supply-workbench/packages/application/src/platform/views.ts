@@ -39,6 +39,7 @@ export type DataSourcePublication = {
   readonly committedAt: string;
   readonly coverage: ImportCoverage;
   readonly factoryName: string | null;
+  readonly reportDay?: LocalDate | undefined;
 };
 
 export type DataSourceView = {

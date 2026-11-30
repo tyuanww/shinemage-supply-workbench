@@ -3,6 +3,7 @@ import { FIRST_ROUND_EXCEL_TEMPLATES } from '@sw/domain';
 import { z } from 'zod';
 import { ImportCoverageSchema } from './enums.js';
 import { nullable, strictObject } from './shape.js';
+import { LocalDateSchema } from './values.js';
 
 export const DataSourcesResponseSchema: z.ZodType<DataSourcesResponse> = strictObject({
   sources: z.array(strictObject({
@@ -12,6 +13,7 @@ export const DataSourcesResponseSchema: z.ZodType<DataSourcesResponse> = strictO
       committedAt: z.iso.datetime(),
       coverage: ImportCoverageSchema,
       factoryName: nullable(z.string()),
+      reportDay: LocalDateSchema.optional(),
     })),
   })),
 });
