@@ -1,0 +1,12 @@
+.import-receipt-outcomes > div {
+  flex: 1 1 7rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .import-touch-action {
+    min-block-size: 48px;
+    min-inline-size: 48px;
+  }
+}

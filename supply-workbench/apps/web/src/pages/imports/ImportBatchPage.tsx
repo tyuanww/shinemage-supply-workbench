@@ -1,17 +1,18 @@
-import { useState } from 'react';
-import { Link, useLocation, useParams, useSearchParams } from 'react-router';
+import { useState, type ReactNode } from 'react';
+import { Link, useLocation, useParams, useSearchParams, type Location } from 'react-router';
 import { Alert, Button, Descriptions, Flex, Typography } from 'antd';
-import { ImportBatchSummarySchema, ProcurementStoreSchema, type ImportBatchSummary } from '@sw/contracts';
-import { importStatusLabel, templateIdLabel, type FactoryReportRevision } from '@sw/domain';
+import { ImportBatchSummarySchema, type ImportBatchSummary } from '@sw/contracts';
+import { type FactoryReportRevision } from '@sw/domain';
 import { apiErrorMessage, apiSend } from '../../shared/api/client.js';
 import { useCanWrite } from '../../shared/actor.js';
 import { detailReturnState } from '../../shared/hooks/detail-return-focus.js';
 import { writeUrlState } from '../../shared/hooks/url-state.js';
-import { BATCH_IMPORT_SOURCE, decisionsWithDateDecision, issueGroupText, PROCUREMENT_BATCH_IMPORT_SOURCE } from '../../features/imports/index.js';
+import { decisionsWithDateDecision, issueGroupText } from '../../features/imports/index.js';
 import { surfaceStyle, WorkbenchPage } from '../../shared/ui/page.js';
 import { SectionGroup } from '../../shared/ui/section.js';
 import { space } from '../../theme/tokens.js';
 import { BatchResult, ImportBatchBanner } from './import-batch-banner.js';
+import { ImportBatchReceipt } from './ImportBatchReceipt.js';
 import { ImportConflictPortal } from './ImportConflictPortal.js';
 import { commitSummary, ImportCommitPanel, type CommitRequest } from './import-commit-panel.js';
 import { commitFailure } from './import-commit-result.js';
@@ -20,12 +21,13 @@ import { ProcurementPreview } from './ProcurementPreview.js';
 import { StandaloneProcurementPreview } from './StandaloneProcurementPreview.js';
 import { ConfirmedArrivalPreview } from './ConfirmedArrivalPreview.js';
 import { OwnerMapPreview } from './OwnerMapPreview.js';
-import { BomImportPreview, canCommitBom } from './BomImportPreview.js';
+import { BomImportPreview, bomCommitFailureText, canCommitBom } from './BomImportPreview.js';
 import { useImportBatch } from './use-import-batch.js';
 import { ImportWorkflow } from './import-workflow.js';
-import { ImportSourceButton, ImportSourceDrawer } from './ImportSourceDrawer.js';
-import { importBatchOrigin, importPreviewKeys, useImportSource } from './import-source.js';
+import { importBatchOrigin, importPreviewKeys } from './import-source.js';
 import { OWNER_MAP_IMPORT_VIEW, ownerMapReturn } from './owner-map-return.js';
+import { CONFIRMED_ARRIVAL_IMPORT_VIEW, confirmedArrivalReturn } from './dedicated-import.js';
+import './import-batch.css';
 
 export function ImportBatchPage() {
   const { id = '' } = useParams();
@@ -36,7 +38,7 @@ function ImportBatchContent({ id }: { readonly id: string }) {
   const location = useLocation();
   const { state } = location;
   const [search, setParams] = useSearchParams();
-  const back = search.get('view') === OWNER_MAP_IMPORT_VIEW ? ownerMapReturn(importBatchOrigin(state)) : importCenterReturn(location);
+  const back = batchReturn(location, search.get('view'));
   const { load, retry, setSummary } = useImportBatch(id);
   const [request, setRequest] = useState<CommitRequest>({ kind: 'idle' });
   const [reasons, setReasons] = useState<readonly string[]>([]);
@@ -63,6 +65,13 @@ function ImportBatchContent({ id }: { readonly id: string }) {
       )}
     </WorkbenchPage>
   );
+}
+
+function batchReturn(location: Location, view: string | null) {
+  const origin = importBatchOrigin(location.state);
+  if (view === OWNER_MAP_IMPORT_VIEW) return ownerMapReturn(origin);
+  if (view === CONFIRMED_ARRIVAL_IMPORT_VIEW) return confirmedArrivalReturn(origin);
+  return importCenterReturn(location);
 }
 
 export function importCenterReturn({ pathname, search, state }: { readonly pathname: string; readonly search: string; readonly state: unknown }) {
@@ -98,11 +107,12 @@ function ImportBatchReady(props: ImportBatchReadyProps) {
       <ImportWorkflow stage={summary.status} />
       <Flex vertical gap={space[3]}>
         <BatchOverview summary={summary} />
-        {summary.hasProcurementPreview === true ? <ProcurementPreview key={id} summary={summary} /> : <StandaloneProcurementPreview key={id} summary={summary} />}
-        <TemplatePreview key={id} summary={summary} />
-        <ImportBatchReview {...props} canEdit={canEdit} canReviewAliases={canReviewAliases} />
-        {summary.status === 'parsed' || isReplay ? null :
-          <ImportBatchReceipt summary={summary} request={props.request} canReviewAliases={canReviewAliases} />}
+        {summary.status !== 'committed' && !isReplay ? null :
+          <ImportBatchReceipt isReplay={isReplay} summary={summary} request={props.request} canReviewAliases={canReviewAliases} />}
+        <ImportBatchReview {...props} canEdit={canEdit} canReviewAliases={canReviewAliases}>
+          {summary.hasProcurementPreview === true ? <ProcurementPreview key={id} summary={summary} /> : <StandaloneProcurementPreview key={id} summary={summary} />}
+          <TemplatePreview key={id} summary={summary} />
+        </ImportBatchReview>
       </Flex>
       {canEdit && !needsCorrectedWorkbook(summary.template) ? <ImportConflictPortal id={id} summary={summary} setSummary={props.setSummary}
         isOpen={readImportConflictDrawer(props.search)}
@@ -165,48 +175,10 @@ function factoryRevisionDescriptions(approval: FactoryReportRevision | undefined
   ];
 }
 
-function ImportBatchReceipt({ summary, request, canReviewAliases }: {
-  readonly summary: ImportBatchSummary;
-  readonly request: CommitRequest;
-  readonly canReviewAliases: boolean;
-}) {
-  if (summary.status === 'failed') return null;
-  const hasOrderSource = summary.status === 'committed' && ['po-master-v1', 'factory-progress-v1'].includes(summary.template);
-  return <SectionGroup title="提交结果">
-    <Flex vertical align="start" gap={space[1]} style={{ ...surfaceStyle(), padding: space[3] }}>
-      {summary.source?.historyOnly === true ? null : <ImportCommitPanel summary={commitSummary(summary, canReviewAliases)} request={request} />}
-      {hasOrderSource ? <CommittedImportSource summary={summary} /> : null}
-    </Flex>
-  </SectionGroup>;
-}
-
-function CommittedImportSource({ summary }: { readonly summary: ImportBatchSummary }) {
-  const source = useImportSource();
-  const isFactory = summary.template === 'factory-progress-v1';
-  const batchSource = isFactory ? BATCH_IMPORT_SOURCE : PROCUREMENT_BATCH_IMPORT_SOURCE;
-  const recordKey = source.sourceKey;
-  const isBatch = recordKey === batchSource || (!isFactory && recordKey === BATCH_IMPORT_SOURCE);
-  const store = isFactory ? ProcurementStoreSchema.safeParse(source.params.get('store')).data : undefined;
-  return <>
-    <ImportSourceButton source={source} recordKey={batchSource} />
-    <ImportSourceDrawer source={source} fileName={summary.file.originalName} record={isBatch ? {
-      key: recordKey,
-      items: [
-        { key: 'status', label: '导入状态', children: importStatusLabel(summary.status) },
-        { key: 'id', label: '导入批次 ID', children: summary.id },
-        { key: 'template', label: '导入模板', children: templateIdLabel(summary.template) },
-        ...(summary.factoryParty === null ? [] : [{ key: 'factory', label: '代工厂', children: summary.factoryParty.displayName }]),
-      ],
-      result: summary.source?.historyOnly === true
-        ? { kind: 'local', text: '此批为历史厂报，保留原始行和批次回执。' }
-        : { kind: 'scope', importId: summary.id, ...(store === undefined ? {} : { store }) },
-    } : null} />
-  </>;
-}
-
-function ImportBatchReview({ canEdit, canReviewAliases, summary, ...props }: ImportBatchReadyProps & {
+function ImportBatchReview({ canEdit, canReviewAliases, summary, children, ...props }: ImportBatchReadyProps & {
   readonly canEdit: boolean;
   readonly canReviewAliases: boolean;
+  readonly children: ReactNode;
 }) {
   const [isDeciding, setDeciding] = useState(false);
   const isBusy = isDeciding || props.request.kind === 'pending';
@@ -214,6 +186,15 @@ function ImportBatchReview({ canEdit, canReviewAliases, summary, ...props }: Imp
   const save = { id: props.id, revision: summary.revision, setSummary: props.setSummary, setRequest: props.setRequest };
   return (
     <>
+      {showPreviewControls(summary, canEdit) ? <SectionGroup title="核对本次变更">
+        <Flex vertical gap={space[2]} style={{ ...surfaceStyle(), padding: space[3] }}>
+          <PreviewBlock summary={summary} />
+          {canEdit && hasConflicts && !needsCorrectedWorkbook(summary.template) ? <Button className="import-touch-action" disabled={isBusy} style={{ alignSelf: 'start' }}
+            onClick={() => props.setSearch(writeImportConflictDrawer({ search: props.search, isOpen: true }))}>处理冲突（{summary.unresolvedConflicts}）</Button> : null}
+          {canEdit ? <ImportCommitPanel summary={commitSummary(summary, canReviewAliases)} request={props.request} disabled={isDeciding} onCommit={() => { void commit(save); }} /> : null}
+        </Flex>
+      </SectionGroup> : null}
+      {children}
       {summary.issueGroups.length === 0 && !hasConflicts ? null : <SectionGroup title="导入问题">
         <Flex vertical gap={space[1]} align="start" style={{ ...surfaceStyle(), padding: space[3] }}>
           <IssueGroups summary={summary} canEdit={canEdit} isDeciding={isDeciding} isBusy={isBusy} onDecide={() => {
@@ -221,23 +202,31 @@ function ImportBatchReview({ canEdit, canReviewAliases, summary, ...props }: Imp
             void decide({ ...save, decisions: summary.decisions, setReasons: props.setReasons }).finally(() => setDeciding(false));
           }} />
           {props.reasons.map((reason) => <Alert key={reason} type="error" title={reason} />)}
-          {hasConflicts && needsCorrectedWorkbook(summary.template) ? <Alert type="warning" title="请核对冲突行，修正或重新导出表格后再上传。" /> : null}
-          {canEdit && hasConflicts && !needsCorrectedWorkbook(summary.template) ? <Button type="primary" disabled={isBusy}
-            onClick={() => props.setSearch(writeImportConflictDrawer({ search: props.search, isOpen: true }))}>处理冲突（{summary.unresolvedConflicts}）</Button> : null}
         </Flex>
       </SectionGroup>}
-      {canEdit ? <SectionGroup title="提交导入">
-        <div style={{ ...surfaceStyle(), padding: space[3] }}>
-          <ImportCommitPanel summary={commitSummary(summary, canReviewAliases)} request={props.request} disabled={isDeciding} onCommit={() => { void commit(save); }} />
-        </div>
-      </SectionGroup> : null}
     </>
   );
 }
 
-
 function needsCorrectedWorkbook(template: ImportBatchSummary['template']) {
   return template === 'batch-confirmed-arrival-v1' || template === 'owner-map-v1';
+}
+
+function showPreviewControls(summary: ImportBatchSummary, canEdit: boolean) {
+  return summary.status === 'parsed' && reusedBatchId(summary) === undefined && (canEdit || !canCommitBom(summary));
+}
+
+function PreviewBlock({ summary }: { readonly summary: ImportBatchSummary }) {
+  if (!canCommitBom(summary)) {
+    return <Alert type="warning" title={bomCommitFailureText(summary.bomPreview === undefined ? 'BOM_PREVIEW_REQUIRED' : 'BOM_PREVIEW_CHANGED')} />;
+  }
+  if (summary.unresolvedConflicts === 0) {
+    const removed = summary.bomPreview?.groups.flatMap(({ parts }) => parts).filter(({ kind }) => kind === 'removed').length ?? 0;
+    return removed === 0 ? null : <Alert type="warning" title={`本批将移除 ${removed} 条子件关联，请核对完整 BOM。`} />;
+  }
+  const conflict = summary.issueGroups.find(({ severity }) => severity === 'conflict');
+  return <Alert type="warning" title={conflict === undefined ? '请先核对冲突行。' : issueGroupText(conflict)}
+    description={needsCorrectedWorkbook(summary.template) ? '请修正或重新导出表格，再上传预览。' : undefined} />;
 }
 
 function IssueGroups({ summary, canEdit, isDeciding, isBusy, onDecide }: {

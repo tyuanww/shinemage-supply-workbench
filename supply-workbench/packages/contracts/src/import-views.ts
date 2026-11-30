@@ -113,6 +113,11 @@ export const ImportBatchSummarySchema: z.ZodType<ImportBatchSummary> = strictObj
   hasProcurementPreview: optional(z.boolean()),
   bomPreview: optional(bomPreview),
   procurementReplayOf: optional(z.string()),
+  pendingProcurementAliases: optional(z.number().int().nonnegative()),
+  factoryReceipt: optional(strictObject({
+    publishedRows: z.number().int().nonnegative(),
+    pendingRows: z.number().int().nonnegative(),
+  })),
   stats: strictObject({
     rows: z.number(),
     byAction: actionCounts,

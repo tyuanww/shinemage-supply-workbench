@@ -97,7 +97,7 @@ it('已提交的汇总直接画出下一步，请求仍是空闲', () => {
     request: idle(),
     onCommit: () => undefined,
   });
-  expect(html).toContain('26 个新主体待审核');
+  expect(html).not.toContain('26 个新主体待审核');
   expect(html).not.toContain('href="/master');
   expect(html).not.toContain('href="/lines');
   expect(html).not.toContain('按总表首批生成待确认批次');

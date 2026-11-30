@@ -3,14 +3,14 @@ import type { TemplateId } from '@sw/domain';
 import { templateNeedsFactory } from '../../features/imports/index.js';
 import { ApiError, apiErrorMessage, apiSend } from '../../shared/api/client.js';
 
+type StartResult = { readonly kind: 'opened'; readonly path: string } | { readonly kind: 'failed'; readonly message: string };
+
 export async function startImportPreview(input: {
   readonly detected: DetectResponse;
   readonly template: TemplateId;
   readonly factoryPartyId: string;
   readonly factoryAttestation: string;
-  readonly navigate: (path: string) => void;
-  readonly setError: (value: string) => void;
-}) {
+}): Promise<StartResult> {
   const shouldSendFactory = templateNeedsFactory(input.template) && input.factoryPartyId !== '';
   const attestation = shouldSendFactory ? input.factoryAttestation.trim() : '';
   try {
@@ -25,9 +25,9 @@ export async function startImportPreview(input: {
       },
       schema: ImportBatchSummarySchema,
     });
-    input.navigate(`/imports/${created.id}`);
+    return { kind: 'opened', path: `/imports/${encodeURIComponent(created.id)}` };
   } catch (error) {
-    input.setError(factoryAttestationError(error, attestation) ?? importErrorMessage(error, '解析没有开始。请确认模板和代工厂后再试。'));
+    return { kind: 'failed', message: factoryAttestationError(error, attestation) ?? importErrorMessage(error, '预览没有打开。请核对文件后重试。') };
   }
 }
 

@@ -7,7 +7,7 @@ export function ImportTypeChoices(props: {
   readonly choice: ImportTypeChoice;
   readonly onChoose: (template: TemplateId) => void;
 }) {
-  const options = props.candidates.map((item) => ({ value: item.template, label: candidateLabel(item) }));
+  const options = props.candidates.filter((item) => item.score > 0).map((item) => ({ value: item.template, label: candidateLabel(item) }));
   return (
     <>
       <Select<TemplateId>

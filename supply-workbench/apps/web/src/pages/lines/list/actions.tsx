@@ -1,11 +1,14 @@
 import { DownOutlined } from '@ant-design/icons';
 import { Alert, Button, Dropdown, Grid } from 'antd';
 import { useState, type CSSProperties } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { useCanWrite } from '../../../shared/actor.js';
 import { HintBatchResultSchema, UpdatedCountSchema } from '@sw/contracts';
 import { apiDownload, apiErrorMessage, apiSend } from '../../../shared/api/client.js';
+import { useDetailFocusLink, useDetailReturnFocus } from '../../../shared/hooks/detail-return-focus.js';
 import { hintSkipText, saveView } from '../../../features/follow-up/index.js';
 import { brand, radius } from '../../../theme/tokens.js';
+import { CONFIRMED_ARRIVAL_IMPORT_PATH, confirmedArrivalDeparture } from '../../imports/dedicated-import.js';
 import { OwnerControls } from './owners.js';
 
 type DeskWriters = {
@@ -103,32 +106,23 @@ function LineBatchActions({ picked, setMessage, onGenerate }: {
   readonly onGenerate: (() => void) | undefined;
 }) {
   const canExport = useCanWrite('records.write');
+  const importDates = useConfirmedArrivalAction({ picked, canExport });
   const isCompact = Grid.useBreakpoint().xs === true;
   const [isExporting, setExporting] = useState(false);
   const isExportDisabled = picked.length === 0;
   const generateLabel = '按总表生成批次';
   const exportLabel = '导出确认日表';
 
-  async function download() {
-    setExporting(true);
-    try {
-      await apiDownload({ path: '/api/v1/lines/bulk/confirmed-arrival.xlsx', fileName: '采购确认到货日.xlsx', body: { lineIds: picked } });
-    } catch {
-      setMessage('导出失败。请确认所选订单有未关闭、未取消的批次。');
-    } finally {
-      setExporting(false);
-    }
-  }
-
-  const exportDates = () => { void download(); };
+  const exportDates = () => { void downloadConfirmedArrivalDates({ picked, setMessage, setExporting }); };
   if (isCompact && onGenerate !== undefined && canExport) {
     const items = [
       { key: 'generate', label: generateLabel, onClick: onGenerate },
       { key: 'export', label: exportLabel, onClick: exportDates, disabled: isExportDisabled || isExporting },
+      ...(importDates === null ? [] : [{ key: 'import', label: importDates.label, onClick: importDates.open }]),
     ];
     return (
-      <Dropdown trigger={['click']} menu={{ items }}>
-        <Button aria-haspopup="menu" icon={<DownOutlined aria-hidden />} loading={isExporting}>批次操作</Button>
+      <Dropdown trigger={['click']} menu={{ items, className: 'line-confirmation-menu' }}>
+        <Button id={importDates?.focus.id} aria-haspopup="menu" icon={<DownOutlined aria-hidden />} loading={isExporting}>批次操作</Button>
       </Dropdown>
     );
   }
@@ -137,8 +131,37 @@ function LineBatchActions({ picked, setMessage, onGenerate }: {
     <>
       {onGenerate === undefined ? null : <Button onClick={onGenerate}>{generateLabel}</Button>}
       {canExport ? <Button disabled={isExportDisabled} loading={isExporting} onClick={exportDates}>{exportLabel}</Button> : null}
+      {importDates === null ? null : <Link {...importDates.focus} to={CONFIRMED_ARRIVAL_IMPORT_PATH} state={importDates.state}
+        className="line-desk-secondary-action">{importDates.label}</Link>}
     </>
   );
+}
+
+async function downloadConfirmedArrivalDates({ picked, setMessage, setExporting }: {
+  readonly picked: readonly string[];
+  readonly setMessage: (message: string) => void;
+  readonly setExporting: (value: boolean) => void;
+}) {
+  setExporting(true);
+  try {
+    await apiDownload({ path: '/api/v1/lines/bulk/confirmed-arrival.xlsx', fileName: '采购确认到货日.xlsx', body: { lineIds: picked } });
+  } catch {
+    setMessage('导出失败。请确认所选订单有未关闭、未取消的批次。');
+  } finally {
+    setExporting(false);
+  }
+}
+
+function useConfirmedArrivalAction({ picked, canExport }: { readonly picked: readonly string[]; readonly canExport: boolean }) {
+  const canImport = useCanWrite('imports.write');
+  const here = useLocation();
+  const navigate = useNavigate();
+  const focus = useDetailFocusLink(CONFIRMED_ARRIVAL_IMPORT_PATH);
+  const canReturn = canExport && canImport;
+  useDetailReturnFocus(canReturn, { sourcePath: CONFIRMED_ARRIVAL_IMPORT_PATH });
+  if (!canReturn) return null;
+  const state = { ...focus.state, ...confirmedArrivalDeparture(here, picked) };
+  return { focus, state, label: '回填确认日', open: () => { void navigate(CONFIRMED_ARRIVAL_IMPORT_PATH, { state }); } };
 }
 
 export function LineAlerts(props: {

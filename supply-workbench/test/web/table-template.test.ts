@@ -129,10 +129,16 @@ function bulkBarElement(): unknown {
 function render(type: unknown, props: unknown): string {
   const react = requireWeb('react');
   const server = requireWeb('react-dom/server');
-  if (!isCreator(react) || !isRenderer(server)) throw new Error('web 渲染模块不齐');
-  const html = server.renderToStaticMarkup(react.createElement(type, props));
+  const router: unknown = requireWeb('react-router');
+  if (!isCreator(react) || !isRenderer(server) || !isRouter(router)) throw new Error('web 渲染模块不齐');
+  const page = react.createElement(router.MemoryRouter, { children: react.createElement(type, props) });
+  const html = server.renderToStaticMarkup(page);
   if (typeof html !== 'string') throw new Error('没有渲染成字符串');
   return html;
+}
+
+function isRouter(value: unknown): value is { MemoryRouter: unknown } {
+  return typeof value === 'object' && value !== null && 'MemoryRouter' in value;
 }
 
 function isCreator(value: unknown): value is { createElement: (type: unknown, props: unknown) => unknown } {

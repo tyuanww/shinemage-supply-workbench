@@ -57,7 +57,9 @@ it('同一订单发布采购总表和工厂周表，可回查两份来源且重�
     const report = await api.uploadFactory({ name: FACTORY_FILE, bytes: factoryBytes, factoryPartyId });
     expect(report).toMatchObject({ status: 'parsed', factoryParty: { id: factoryPartyId }, stats: { byAction: { create: 3 } } });
     expect(await factoryQueue(api, queue)).toEqual([]);
-    expect(await readOk(api.commit(report), ImportBatchSummarySchema)).toMatchObject({ status: 'committed', source: { supersededAt: null } });
+    expect(await readOk(api.commit(report), ImportBatchSummarySchema)).toMatchObject({
+      status: 'committed', source: { supersededAt: null }, factoryReceipt: { publishedRows: 3, pendingRows: 3 },
+    });
     const observations = await factoryQueue(api, queue);
     expect(observations).toHaveLength(3);
     expect((await api.detail(lineId)).line.factoryDeliveredQty.value).toBeNull();
@@ -103,7 +105,9 @@ it('同一订单发布采购总表和工厂周表，可回查两份来源且重�
     expect(reportResult.status).toBe('discarded');
     expect(reportResult.error).toContain(report.id);
     const active = await readOk(app.inject({ url: `/api/v1/imports/${report.id}`, headers: { cookie: api.cookie } }), ImportBatchSummarySchema);
-    expect(active).toMatchObject({ status: 'committed', source: { supersededAt: null } });
+    expect(active).toMatchObject({
+      status: 'committed', source: { supersededAt: null }, factoryReceipt: { publishedRows: 3, pendingRows: 0 },
+    });
     const after = await api.detail(lineId);
     expect(after.batches).toEqual([delivery]);
     expect(after.factoryReports).toEqual(published.factoryReports);

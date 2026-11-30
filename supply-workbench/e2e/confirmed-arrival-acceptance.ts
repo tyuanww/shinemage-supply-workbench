@@ -54,11 +54,50 @@ export async function checkConfirmedArrivalDownload({ page, devtools, browser, h
       [secondBatchId, po, '合成待催 3', '2', '我方仓库', '未确认', '', '', warehouse, lineId],
     ]);
     const roundTrip = await importOneConfirmedDate({ page, origin, book, secondBatchId, expectSourceFailure });
+    const staleWorkbook = await checkStaleWorkbook({ page, origin, book, secondBatchId, out });
     const pagination = await checkArrivalPagination(page, origin, expectSourceFailure);
-    return { ...evidence, roundTrip, pagination };
+    return { ...evidence, roundTrip, staleWorkbook, pagination };
   } finally {
     await browserDevtools.detach();
   }
+}
+
+async function checkStaleWorkbook({ page, origin, book, secondBatchId, out }: {
+  readonly page: Page;
+  readonly origin: URL;
+  readonly book: ReturnType<typeof xlsx.read>;
+  readonly secondBatchId: string;
+  readonly out: string;
+}) {
+  const manualDate = '2099-01-15';
+  const manualReason = '合成验证：采购手工改期';
+  const changed = await page.request.patch(new URL(`/api/v1/batches/${secondBatchId}`, origin).href, {
+    data: { dateBuyerConfirmed: manualDate, reason: manualReason },
+  });
+  assert.ok(changed.ok(), `采购手工改期 HTTP ${changed.status()}`);
+  const sheet = book.Sheets[sheetName];
+  assert.ok(sheet);
+  sheet['G3'] = { t: 's', v: '2099-01-18' };
+  sheet['H3'] = { t: 's', v: '合成验证：旧表拟改日期' };
+  const file: Buffer = xlsx.write(book, { type: 'buffer', bookType: 'xlsx' });
+  await page.goto(new URL(`/lines?lane=finished&q=${po}`, origin).href);
+  await page.getByRole('row').filter({ has: page.getByRole('link', { name: po, exact: true }) })
+    .getByRole('checkbox', { name: /^勾选订单行/ }).check();
+  await page.getByRole('link', { name: '回填确认日', exact: true }).click();
+  await page.locator('input[type="file"]').setInputFiles({ name: fileName, mimeType: mime, buffer: file });
+  await page.getByRole('button', { name: '预览变更', exact: true }).click();
+  const controls = page.locator('section').filter({ has: page.getByRole('heading', { name: '核对本次变更', exact: true }) });
+  await controls.getByRole('alert').getByText(/工作台确认日已变更，请重新导出核对/u).waitFor();
+  assert.ok(await controls.getByRole('button', { name: '确认导入', exact: true }).isDisabled());
+  await page.getByRole('link', { name: '去跟进中心重新导出', exact: true }).first().waitFor();
+  await page.screenshot({ path: join(out, 'confirmed-arrival-stale-preview.png'), animations: 'disabled' });
+  const detail = await page.request.get(new URL(`/api/v1/lines/${lineId}`, origin).href);
+  assert.ok(detail.ok());
+  const { batches } = await detail.json();
+  const record = batches.find((batch: { id: string }) => batch.id === secondBatchId);
+  assert.equal(record.dateBuyerConfirmed, manualDate);
+  assert.ok(record.dateChanges.some((change: { reason: string }) => change.reason === manualReason));
+  return { confirmationDisabled: true, manualDate, manualReason };
 }
 
 async function splitSyntheticOrder(page: Page, origin: URL, warehouse: string): Promise<string> {
@@ -140,15 +179,17 @@ async function importOneConfirmedDate({ page, origin, book, secondBatchId, expec
   assert.ok(sheet);
   sheet['G3'] = { t: 's', v: date };
   const buffer: Buffer = xlsx.write(book, { type: 'buffer', bookType: 'xlsx' });
-  await page.goto(new URL('/imports', origin).href);
+  const ordersUrl = page.url();
+  await page.getByRole('link', { name: '回填确认日', exact: true }).click();
+  await page.waitForURL((url) => url.pathname === '/imports' && url.searchParams.get('view') === 'confirmed-arrival');
   const [detected] = await Promise.all([
     page.waitForResponse((response) => response.url() === new URL('/api/v1/imports/detect', origin).href && response.request().method() === 'POST'),
     page.locator('input[type="file"]').setInputFiles({ name: fileName, mimeType: mime, buffer }),
   ]);
   assert.ok(detected.ok(), `确认日表识别 HTTP ${detected.status()}`);
   assert.equal((await detected.json()).candidates[0]?.template, 'batch-confirmed-arrival-v1');
-  await page.getByRole('button', { name: '开始解析', exact: true }).click();
-  await page.waitForURL(/\/imports\/[^/]+$/);
+  await page.getByRole('button', { name: '预览变更', exact: true }).click();
+  await page.waitForURL((url) => /^\/imports\/[^/]+$/u.test(url.pathname) && url.searchParams.get('view') === 'confirmed-arrival');
   const importUrl = new URL(page.url());
   const preview = page.getByRole('region', { name: '确认到货日明细' });
   const batchRow = (id: string) => preview.getByRole('row').filter({ hasText: id });
@@ -156,6 +197,12 @@ async function importOneConfirmedDate({ page, origin, book, secondBatchId, expec
   await batchRow(firstBatchId).getByRole('cell', { name: /^跳过/ }).waitFor();
   await page.getByRole('button', { name: '确认导入', exact: true }).click();
   await page.getByText('已提交 · 共 2 行 · 更新 1 行 · 跳过 1 行', { exact: true }).waitFor();
+  await page.getByRole('link', { name: '返回跟进中心', exact: true }).click();
+  await page.waitForURL(ordersUrl);
+  await page.getByRole('row').filter({ has: page.getByRole('link', { name: po, exact: true }) })
+    .getByRole('checkbox', { name: /^勾选订单行/, checked: true }).waitFor();
+  await page.goBack();
+  await page.waitForURL(importUrl.href);
   const drawer = page.getByRole('dialog', { name: '核对导入记录来源', exact: true });
   const target = drawer.getByRole('link', { name: '查看关联要货批次', exact: true });
   const firstSource = batchRow(firstBatchId).getByRole('button', { name: /^查看来源/u });
@@ -244,7 +291,7 @@ async function checkArrivalPagination(page: Page, origin: URL, expectSourceFailu
   const buffer: Buffer = xlsx.write(book, { type: 'buffer', bookType: 'xlsx' });
   await page.goto(new URL('/imports', origin).href);
   await page.locator('input[type="file"]').setInputFiles({ name: '合成确认日分页.xlsx', mimeType: mime, buffer });
-  await page.getByRole('button', { name: '开始解析', exact: true }).click();
+  await page.getByRole('button', { name: '预览变更', exact: true }).click();
   await page.waitForURL(/\/imports\/[^/]+$/);
   const preview = page.getByRole('region', { name: '确认到货日明细', exact: true });
   await preview.getByRole('cell', { name: '分页合成 20', exact: true }).waitFor();

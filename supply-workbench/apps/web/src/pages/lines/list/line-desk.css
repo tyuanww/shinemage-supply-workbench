@@ -189,6 +189,13 @@
   min-block-size: 44px;
 }
 
+@media (max-width: 48rem), (pointer: coarse) {
+  .line-desk-toolbar-bulk :is(.ant-btn, .line-desk-secondary-action),
+  .line-confirmation-menu .ant-dropdown-menu-item {
+    min-block-size: 48px;
+  }
+}
+
 .line-desk-list-actions > [aria-expanded="true"] svg {
   rotate: 180deg;
 }

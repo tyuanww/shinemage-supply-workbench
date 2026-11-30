@@ -54,6 +54,13 @@ export type ImportBatchSummary = {
   readonly hasProcurementPreview?: boolean;
   readonly bomPreview?: BomImportPreview;
   readonly procurementReplayOf?: string;
+  readonly pendingProcurementAliases?: number;
+  readonly factoryReceipt?: {
+    /** 该批写入的工厂记录。排产按日单元格计数。 */
+    readonly publishedRows: number;
+    /** 当前可在订单关联队列处理的该批工厂记录。 */
+    readonly pendingRows: number;
+  };
   readonly stats: {
     readonly rows: number;
     readonly byAction: Readonly<Record<ImportAction, number>>;

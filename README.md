@@ -34,7 +34,7 @@ docker compose -p shinemage-demo -f docker/compose.yml up -d app
 ### 导入一份样本
 
 1. 打开[本机登录页](http://127.0.0.1:8080/login)。**用户**填演示采购员 `0199f0a0-0000-7000-8000-000000000002`，**访问码**填 `dev-code`。点击 **登录**，进入 **今日事项**。
-2. 打开 **导入中心**，上传[合成采购表](supply-workbench/fixtures/synthetic/po-master-procurement.xlsx?raw=true)。**导入类型**选择 **采购订单总表**，点击 **开始解析**。
+2. 打开 **数据接入**，上传[合成采购表](supply-workbench/fixtures/synthetic/po-master-procurement.xlsx?raw=true)。工作台识别为 **采购订单总表** 后自动打开预览。
 3. 在 **采购事项关联预览** 核对成品和共用子件，再点击 **确认导入**。
 4. 在子件采购单 `PO20261117009103` 这一行点击 **查看来源**，核对文件、工作表和原行，再点 **查看关联订单**。在 **关联成品** 查看三条成品订单行，展开 **来源版本** 回查原表。填一条跟进记录，刷新后可以在时间线回读。
 

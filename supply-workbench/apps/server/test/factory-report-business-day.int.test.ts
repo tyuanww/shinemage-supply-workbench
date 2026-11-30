@@ -14,10 +14,12 @@ it('已签厂报可补传历史，当前读面不变，同一原件按来源和�
     const factoryPartyId = 'factory-business-day';
     const current = await stageFactory({ api, factoryPartyId, delivered: 30, day: '2026-11-19' });
     const currentSaved = await requireCommitted(api, current);
+    expect(currentSaved.factoryReceipt).toEqual({ publishedRows: 1, pendingRows: 1 });
     const old = await stageFactory({ api, factoryPartyId, delivered: 10, day: '2026-11-12' });
     expect(old.source).toMatchObject({ reportDay: '2026-11-12', isArchivePreview: true });
     const archived = await requireCommitted(api, old);
     expect(archived.source).toMatchObject({ reportDay: '2026-11-12', historyOnly: true, supersededAt: expect.any(String) });
+    expect(archived.factoryReceipt).toEqual({ publishedRows: 0, pendingRows: 0 });
     const rows = await app.inject({ url: `/api/v1/imports/${old.id}/rows`, headers: { cookie: api.cookie } });
     expect(rows.statusCode, rows.body).toBe(200);
     expect(rows.json()).toMatchObject({ items: [{ sheetName: '在途订单汇总', rowNo: 2 }] });
@@ -39,10 +41,29 @@ it('已签厂报可补传历史，当前读面不变，同一原件按来源和�
     const replay = await api.commit(duplicate);
     expect(replay.statusCode, replay.body).toBe(200);
     expect(replay.json()).toMatchObject({ status: 'discarded', source: { replayOf: old.id } });
+    expect(ImportBatchSummarySchema.parse(replay.json()).factoryReceipt).toBeUndefined();
     const next = await stageFactory({ api, factoryPartyId, delivered: 30, day: '2026-11-26' });
     expect((await requireCommitted(api, next)).source).toMatchObject({ reportDay: '2026-11-26', supersededAt: null });
     expect((await imports.get(current.id)).supersededAt).not.toBeNull();
     expect(await pendingSize(api, { cookie: reviewer, batchId: old.id })).toBe(0);
+    expect((await readBatch(api, current.id)).factoryReceipt).toEqual({ publishedRows: 1, pendingRows: 0 });
+  } finally {
+    await close();
+  }
+});
+
+it('无发布记录的旧版已提交工作簿保留解析行，回执统计为零', async () => {
+  const { app, handle, close } = await openProcurementImport();
+  try {
+    const api = await procurementImportClient(app, handle);
+    const preview = await stageFactory({ api, factoryPartyId: 'factory-legacy-file-only', delivered: 30 });
+    const imports = importBatchRepository(handle.db);
+    const batch = await imports.get(preview.id);
+    await imports.save({ ...batch, status: 'committed', sourceKey: null, committedAt: batch.createdAt, committedBy: batch.createdBy });
+    expect(await readBatch(api, preview.id)).toMatchObject({
+      status: 'committed', file: { originalName: 'factory.xlsx' }, stats: { rows: 1 },
+      factoryReceipt: { publishedRows: 0, pendingRows: 0 },
+    });
   } finally {
     await close();
   }
@@ -213,6 +234,12 @@ async function requireCommitted(api: Client, batch: { readonly id: string; reado
   const saved = ImportBatchSummarySchema.parse(result.json());
   expect(saved.status).toBe('committed');
   return saved;
+}
+
+async function readBatch(api: Client, batchId: string) {
+  const response = await api.app.inject({ url: '/api/v1/imports/' + batchId, headers: { cookie: api.cookie } });
+  expect(response.statusCode, response.body).toBe(200);
+  return ImportBatchSummarySchema.parse(response.json());
 }
 
 async function stageFactory({ api, factoryPartyId, delivered, day, revision }: {

@@ -11,6 +11,7 @@ import { DeliveryOrders } from '../../progress/DeliveryOrders.js';
 import { space, topBar } from '../../../theme/tokens.js';
 import { useCan } from '../../../shared/actor.js';
 import { importFollowUpReturn, readImportBatchOriginState } from '../../imports/import-source.js';
+import { useConfirmedArrivalReturnSelection } from '../../imports/dedicated-import.js';
 import { OWNER_MAP_IMPORT_PATH, ownerMapDeparture, useOwnerMapReturnSelection } from '../../imports/owner-map-return.js';
 import { LineAlerts, LineBulkBar } from './actions.js';
 import { loadDeskOwners } from './owners.js';
@@ -127,7 +128,9 @@ function OwnerMapImportLink({ picked }: { readonly picked: readonly string[] }) 
 }
 
 function useDeskSelection(request: Parameters<typeof useDeskLoad>[0], load: ReturnType<typeof useDeskLoad>) {
-  const restored = useOwnerMapReturnSelection();
+  const confirmedArrivalPicked = useConfirmedArrivalReturnSelection();
+  const ownerMapPicked = useOwnerMapReturnSelection();
+  const restored = confirmedArrivalPicked ?? ownerMapPicked;
   const [selection, setSelection] = useState<typeof request & { readonly picked: readonly string[] }>(() => ({ ...request, picked: restored }));
   const isCurrent = selection.query === request.query && selection.reload === request.reload;
   if (!isCurrent) setSelection({ ...request, picked: [] });

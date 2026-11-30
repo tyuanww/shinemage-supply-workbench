@@ -28,7 +28,7 @@ export function recommendedTemplate(candidates: readonly DetectCandidate[]): Imp
 
 export function topIsTied(candidates: readonly DetectCandidate[]): boolean {
   const top = highestScore(candidates);
-  if (top === null) return false;
+  if (top === null || top <= 0) return false;
   return candidates.filter((item) => item.score === top).length > 1;
 }
 
@@ -39,7 +39,7 @@ export function canSubmitImport(input: {
 }): boolean {
   const template = selectedTemplate(input.choice);
   if (template === null) return false;
-  if (!input.candidates.some((item) => item.template === template)) return false;
+  if (!input.candidates.some((item) => item.template === template && item.score > 0)) return false;
   if (!templateNeedsFactory(template)) return true;
   return input.factoryPartyId !== null && input.factoryPartyId !== '';
 }

@@ -104,9 +104,6 @@ async function uploadWorkbook(page: Page, file: Upload): Promise<void> {
 async function importWorkbook({ page, origin, file, action }: { readonly page: Page; readonly origin: URL; readonly file: Upload; readonly action: '新建' | '不变' }) {
   await page.goto(new URL('/imports', origin).href);
   await uploadWorkbook(page, file);
-  await page.getByRole('button', { name: '查看识别说明', exact: true }).click();
-  await page.getByText(/采购订单总表 · 100 分 · 17 列表头齐全/u).waitFor();
-  await page.getByRole('button', { name: '开始解析', exact: true }).click();
   await page.waitForURL(/\/imports\/[^/]+$/u);
   await page.getByText('待确认 · 共 1 行 · ' + action + ' 1 行', { exact: true }).waitFor();
   await page.getByText('完整快照', { exact: true }).waitFor();

@@ -7,13 +7,15 @@ import type { AppDatabase } from '../../client.js';
 import { importBatches, importRows } from '../../schema/archive.js';
 import { itemCodes, parties, partyAliases, storedFiles, users } from '../../schema/platform.js';
 import { and, asc, count, desc, eq, getTableColumns, sql } from 'drizzle-orm';
-import { procurementSubmission } from './procurement.js';
+import { pendingProcurementAliasCount, procurementSubmission } from './procurement.js';
+import { factoryReceipt } from './factory-receipt.js';
 import { toSummary } from './summary.js';
 import { rowFilter, rowView } from './rows.js';
 import { bomLineRepository } from '../../repositories/products.js';
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_PAGE_SIZE = 50;
+type ReadDatabase = Pick<AppDatabase, 'select'>;
 const { fileMeta, ...batchFields } = getTableColumns(importBatches);
 const batchColumns = {
   ...batchFields,
@@ -23,9 +25,9 @@ const batchColumns = {
 export function importQueries(db: AppDatabase): ImportQueries {
   return {
     getBatch: async (input) => {
-      const batch = await oneBatch(db, input.importBatchId);
-      const rows = await db.select().from(importRows).where(eq(importRows.importBatchId, batch.id));
-      const summary = toSummary({ batch, rows, names: await lookup(db), hasProcurementPreview: batch.hasProcurementPreview });
+      const { batch, summary } = await db.transaction((read) => batchSummary(read, input.importBatchId), {
+        isolationLevel: 'repeatable read', accessMode: 'read only',
+      });
       if (batch.bomGroups === null) return summary;
       const isStale = batch.status === 'parsed' && await hasChangedBom(db, { groups: batch.bomGroups, expected: storedBomBaseline(batch.fileMeta) });
       return { ...summary, bomPreview: { groups: batch.bomGroups, stale: isStale } };
@@ -60,7 +62,20 @@ export function importQueries(db: AppDatabase): ImportQueries {
   };
 }
 
-async function oneBatch(db: AppDatabase, id: string) {
+async function batchSummary(db: ReadDatabase, id: string) {
+  const batch = await oneBatch(db, id);
+  const rows = await db.select().from(importRows).where(eq(importRows.importBatchId, batch.id));
+  const summary = toSummary({ batch, rows, names: await lookup(db), hasProcurementPreview: batch.hasProcurementPreview });
+  if (summary.status === 'committed' && summary.template === 'factory-progress-v1') {
+    return { batch, summary: { ...summary, factoryReceipt: await factoryReceipt(db, id) } };
+  }
+  if (summary.status === 'committed' && summary.template === 'po-master-v1' && summary.procurementReplayOf === undefined) {
+    return { batch, summary: { ...summary, pendingProcurementAliases: await pendingProcurementAliasCount(db, id) } };
+  }
+  return { batch, summary };
+}
+
+async function oneBatch(db: ReadDatabase, id: string) {
   const row = (await db.select({
     ...batchColumns,
     bomGroups: sql<readonly BomPreviewGroup[] | null>`case when ${importBatches.template} = 'bom-v1' then ${fileMeta} -> 'bomPreview' end`,
@@ -75,15 +90,14 @@ async function hasChangedBom(db: AppDatabase, { groups, expected }: { readonly g
   return await bomBaseline(current) !== expected;
 }
 
-async function lookup(db: AppDatabase) {
-  const [userRows, partyRows, fileRows, aliasRows, codeRows] = await Promise.all([
-    db.select().from(users),
-    db.select().from(parties),
-    db.select().from(storedFiles),
-    db.select().from(partyAliases),
-    db.select().from(itemCodes),
-  ]);
-  return { userRows, partyRows, fileRows, aliasRows, codeRows };
+async function lookup(db: ReadDatabase) {
+  return {
+    userRows: await db.select().from(users),
+    partyRows: await db.select().from(parties),
+    fileRows: await db.select().from(storedFiles),
+    aliasRows: await db.select().from(partyAliases),
+    codeRows: await db.select().from(itemCodes),
+  };
 }
 
 function batchFilter(query: { readonly template?: string; readonly status?: string; readonly factoryPartyId?: string }) {
