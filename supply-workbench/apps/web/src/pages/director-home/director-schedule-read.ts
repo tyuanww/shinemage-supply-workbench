@@ -23,4 +23,3 @@ export function useDirectorRead<T>(read: (signal: AbortSignal) => Promise<T>): D
   }, [read, revision]);
   return { load, retry: () => { setLoad(undefined); setRevision((previous) => previous + 1); } };
 }
-
