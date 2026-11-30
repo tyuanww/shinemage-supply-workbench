@@ -24,8 +24,9 @@ export async function checkHomeRiskInline({ desktop, mobile, origin, out }: {
       await checkAtWidth(desktop, origin, out, { width: 1440, touch: false }),
       await checkAtWidth(mobile, origin, out, { width: 390, touch: true }),
     ];
+    const widePhoneRiskDates = await checkWidePhoneRiskDates(mobile, origin);
     await checkStoreScope(desktop, origin);
-    const result = { checks, firstScreenTogether: true, legacyOverdue, legacyDrawer: true, storeScope: true };
+    const result = { checks, firstScreenTogether: true, legacyOverdue, legacyDrawer: true, storeScope: true, widePhoneRiskDates };
     await writeAcceptanceJson(join(out, 'home-risk-inline.json'), result);
     return result;
   } finally {
@@ -149,6 +150,24 @@ async function checkAtWidth(page: Page, origin: URL, out: string, { width, touch
   await metric.and(page.locator(':focus')).waitFor();
   await page.waitForURL(new URL(legacyOverdue, origin).href);
   return { width, input: touch ? 'touch' : 'keyboard', risks: ['已逾期', '确认到货晚于需求'], fixtureOrders: ids.length, batchReturnFocus: true, groupReturnFocus: true };
+}
+
+async function checkWidePhoneRiskDates(page: Page, origin: URL) {
+  const width = 700;
+  const previous = page.viewportSize();
+  assert.ok(previous);
+  await page.setViewportSize({ ...previous, width });
+  try {
+    await page.goto(new URL('/home?view=risk&signal=late', origin).href);
+    const register = page.getByRole('region', { name: '事项跟踪明细', exact: true });
+    const row = register.locator(`tr[data-row-key="${late}"]`);
+    const batch = row.getByRole('link', { name: /^查看下一要货批次/u });
+    await batch.waitFor();
+    await checkDateLayout(row, batch, true);
+    return { width, stacked: true };
+  } finally {
+    await page.setViewportSize(previous);
+  }
 }
 
 async function checkDateLayout(row: Locator, batch: Locator, touch: boolean) {
