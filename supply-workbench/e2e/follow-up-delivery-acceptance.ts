@@ -192,14 +192,17 @@ async function checkSavedDailyPages({ page, daily, orders, results }: {
   readonly page: Page; readonly daily: URL; readonly orders: Locator; readonly results: Locator;
 }) {
   const next = results.getByRole('button', { name: '下一页', exact: true });
+  const firstOrder = orders.first();
+  const twentyRowPage = firstOrder.getByRole('link', { name: /^DELIVERY-PAGE-21\s/u });
+  const fiftyRowPage = firstOrder.getByRole('link', { name: /^DELIVERY-PAGE-51\s/u });
   await next.click();
   await page.waitForURL((url) => url.searchParams.get('page') === '2' && url.searchParams.get('pageSize') === '20');
-  await orders.first().getByText('DELIVERY-PAGE-21', { exact: true }).waitFor();
+  await twentyRowPage.waitFor();
   await page.reload();
-  await orders.first().getByText('DELIVERY-PAGE-21', { exact: true }).waitFor();
+  await twentyRowPage.waitFor();
   for (const path of ['/lines?lens=delivery&store=dafuyan&page=2', '/progress/current?store=dafuyan&page=2']) {
     await page.goto(new URL(path, daily).href);
-    await orders.first().getByText('DELIVERY-PAGE-51', { exact: true }).waitFor();
+    await fiftyRowPage.waitFor();
     await waitForOrderRows(orders, 15);
   }
   await page.goto(daily.href);
