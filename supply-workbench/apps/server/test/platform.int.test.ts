@@ -92,7 +92,7 @@ async function seedDataSourceHistory(db: Awaited<ReturnType<typeof createTestSer
     { ...defaults, id: 'po-created-last', fileId: 'file-created-last', createdAt: laterUpload, committedAt: firstCommit },
     { ...defaults, id: 'po-last-a', fileId: 'file-last-a', committedAt: lastCommit },
     { ...defaults, id: 'po-last-b', fileId: 'file-last-b', committedAt: lastCommit, coverage: 'partial' },
-    { ...defaults, id: 'po-replay', fileId: 'file-last-b', committedAt: replayCommit },
+    { ...defaults, id: 'po-replay', fileId: 'file-last-b', committedAt: replayCommit, fileMeta: { procurementReplayOf: 'po-last-b' } },
     { ...defaults, id: 'po-skipped-only', fileId: 'file-skipped-only', committedAt: skippedCommit },
     { ...defaults, id: 'factory-last', fileId: 'file-factory', template: 'factory-progress-v1', factoryPartyId: 'factory-test', committedAt: lastCommit },
     { ...defaults, id: 'factory-discarded', fileId: 'file-factory-discarded', template: 'factory-progress-v1', status: 'discarded', factoryPartyId: 'factory-test' },

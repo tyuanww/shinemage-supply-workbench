@@ -1,9 +1,8 @@
 import { and, eq, sql, type SQLWrapper } from 'drizzle-orm';
 import { importBatches, importRows } from '../../schema/archive.js';
-import { procurementImportFiles } from '../../schema/procurement.js';
 
 export function isAppliedImportBatch() {
-  return and(eq(importBatches.status, 'committed'), isOriginalImportBatch(importBatches));
+  return and(eq(importBatches.status, 'committed'), isNotProcurementReplay(importBatches));
 }
 
 export function isPublishedImportBatch() {
@@ -20,9 +19,9 @@ export function isPublishedImportBatch() {
   end`);
 }
 
-export function isOriginalImportBatch({ id, fileId, template }: { readonly id: SQLWrapper; readonly fileId: SQLWrapper; readonly template: SQLWrapper }) {
-  return sql`(${template} <> 'po-master-v1' or not exists (
-    select 1 from ${procurementImportFiles}
-    where ${procurementImportFiles.fileId} = ${fileId} and ${procurementImportFiles.importBatchId} <> ${id}
-  ))`;
+export function isNotProcurementReplay({ template, fileMeta }: {
+  readonly template: SQLWrapper;
+  readonly fileMeta: SQLWrapper;
+}) {
+  return sql`(${template} <> 'po-master-v1' or not (${fileMeta} ? 'procurementReplayOf'))`;
 }
