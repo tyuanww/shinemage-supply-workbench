@@ -25,13 +25,14 @@ const IN_PROGRESS = '进行中';
 export function overviewOf(facts: ProductArchiveFacts): ProductOverview {
   const product = facts.product;
   const purchases = purchaseDistribution({ lines: facts.purchaseLines, product, scope: 'all_channels' });
+  const purchaseTotal = Object.values(purchases.byStage).reduce((total, count) => total + count, 0);
   return {
     product: productFields(product),
     ...(facts.ownerName === undefined ? {} : { ownerName: facts.ownerName }),
     images: facts.images.map((image) => ({ id: image.id, slot: image.slot, fileId: image.fileId, source: image.source, hidden: image.hiddenAt !== null })),
     contacts: PRODUCT_CONTACT_ROLES.map((role) => ({ role, people: peopleOf(facts, role) })),
     cards: {
-      purchases: { open: countOpenPurchaseLines({ lines: facts.purchaseLines, product, scope: 'all_channels' }), total: facts.purchaseLines.length, ...purchases },
+      purchases: { open: countOpenPurchaseLines({ lines: facts.purchaseLines, product, scope: 'all_channels' }), total: purchaseTotal, ...purchases },
       stock: stockCard(facts),
       materials: materialsCard(facts),
     },
