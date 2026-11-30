@@ -55,8 +55,6 @@ export function PlanningResults(props: Results) {
   const shouldShowBatchFirst = hasUnambiguousWeeklyBatch({ groups: visible, rows: lookup, keyword });
   const orderMatches = <PlanningOrderMatches rows={lookup} onOpen={onOpenOrder} selectedRow={selectedRow} detail={orderDetail} page={props.orderPage} onPage={props.onOrderPage} />;
   const resultCount = planningCount(resultState, total);
-  const isDashboard = props.display === 'gantt';
-  const rows = isDashboard ? dashboardRows(visible) : [];
   const isLoading = resultState === 'loading';
   const records = <>
     {isLoading ? null : <>{props.weeklySummary}{errors}</>}
@@ -66,10 +64,10 @@ export function PlanningResults(props: Results) {
   </>;
   return <section className="planning-results" aria-label="排期结果" aria-busy={isLoading}>
     {toolbar({ resultCount, managementLink })}
-    {isDashboard ? <div className="planning-dashboard-layout"><div className="planning-dashboard-main">{records}</div>
+    <div className="planning-dashboard-layout"><div className="planning-dashboard-main">{records}</div>
       {isLoading ? <ScheduleRailPlaceholder /> : null}
-      {resultState === 'ready' ? <OrderDashboardRail rows={rows} open={onOpenOrder} /> : null}
-    </div> : records}
+      {resultState === 'ready' ? <OrderDashboardRail rows={dashboardRows(visible)} open={onOpenOrder} /> : null}
+    </div>
   </section>;
 }
 

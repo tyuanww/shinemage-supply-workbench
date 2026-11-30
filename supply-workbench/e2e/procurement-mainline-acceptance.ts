@@ -218,8 +218,15 @@ async function checkScheduleWindow(page: Page, origin: URL, out: string) {
   await page.setViewportSize({ width: 320, height: 800 });
   await gantt.waitFor({ state: 'hidden' });
   await page.getByRole('region', { name: '排期结果' }).getByRole('button', { name: /下单/u }).first().waitFor();
+  const orderSummary = page.getByRole('region', { name: '排期订单', exact: true });
+  await orderSummary.getByRole('button', { name: `查看订单排期 ${finishedName}`, exact: true }).waitFor();
+  const [listBox, summaryBox] = await Promise.all([
+    page.getByRole('article', { name: '排期清单', exact: true }).boundingBox(), orderSummary.boundingBox(),
+  ]);
+  assert.ok(listBox && summaryBox && listBox.y + listBox.height <= summaryBox.y, '默认手机列表也应在清单后提供排期订单');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
   await page.screenshot({ path: join(out, 'procurement-schedule-320.png'), animations: 'disabled' });
+  await orderSummary.screenshot({ path: join(out, 'procurement-schedule-orders-320.png'), animations: 'disabled' });
   await page.setViewportSize(desktop);
 }
 
