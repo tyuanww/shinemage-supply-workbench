@@ -25,7 +25,7 @@ export function DirectorProjects({ schedule, scope, today }: { readonly today: s
   });
   return <>
     <ProjectProgress projectsAddress={homeProjectsAddress(scope)} projects={projects} today={today} empty={empty} onList={setList} onProject={setDetail} />
-    <DirectorCard sectionClass="director-staff" title="员工负责事项" icon={<TeamOutlined />}
+    <DirectorCard sectionClass="director-staff" title="新品项目分工" icon={<TeamOutlined />}
       meta={<Typography.Text type="secondary" className="director-caption">
         按项目对接人负责的新品数量排行
       </Typography.Text>}>

@@ -51,6 +51,12 @@ export const projectStyles = `
   --director-card-block-inset: var(--director-card-inset);
   --director-card-divider-gap: ${space[2]}px;
 }
+.director-board, .director-board-columns {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: ${space[3]}px;
+}
+.director-tracking-column, .director-projects-column {
+  display: flex; flex-direction: column; gap: ${space[3]}px; min-inline-size: 0;
+}
 .director-card.ant-card,
 .director-shortcuts > a { box-shadow: var(--sw-card-shadow); }
 .director-card.ant-card { border-radius: ${radiusCard}px; background: ${bg.surface}; border-color: ${border}; }
@@ -124,8 +130,7 @@ export const projectStyles = `
   .director-filters .ant-select { flex: 1 1 90px; width: auto; }
 }
 @media (min-width: 992px) {
-  .director-board > .ant-col { display: flex; flex-direction: column; }
-  .director-board > .ant-col > .ant-flex,
+  .director-board-columns { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
   .director-board :is(.director-work-details, .director-staff),
   .director-board :is(.director-work-details, .director-staff) > .ant-card { flex: 1 1 auto; }
   .director-board :is(.director-work-details, .director-staff) { display: flex; flex-direction: column; }
@@ -135,12 +140,6 @@ export const projectStyles = `
   .director-project-focus { padding-block: ${space[1]}px; }
   .director-rank-list { max-block-size: 56px; }
   .director-rank.ant-btn[data-rank="1"] { padding-block-end: ${space[1]}px; }
-}
-@media (max-width: 991px) {
-  .director-board.ant-row { display: grid; grid-template-columns: minmax(0, 1fr); margin-inline: 0 !important; }
-  .director-board > .ant-col, .director-board > .ant-col > .ant-flex { display: contents; }
-  .director-board .director-development { order: -1; }
-  .director-board .director-staff { order: 1; }
 }
 @media (max-width: 767px) {
   .director-board { --director-card-inset: ${space[2]}px; }
