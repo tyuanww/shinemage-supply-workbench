@@ -1,8 +1,9 @@
 import type { ProcurementStore } from '@sw/contracts';
 import { useState, type ReactNode, type RefObject } from 'react';
 import { Link, useLocation, type LinkProps } from 'react-router';
-import { deliveryBackAddress, followUpAddress } from '../../features/follow-up/index.js';
+import { deliveryBackAddress, followUpAddress, isDailyDeliveryQuery } from '../../features/follow-up/index.js';
 import { useDetailFocusLinks, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
+import { progressPagination } from './store-query.js';
 
 type DeliveryLinkInput = {
   readonly id: string;
@@ -48,6 +49,7 @@ export function useDeliveryReturnFocus({ search, isReady, region }: {
 
 function deliverySourceParams(search: string) {
   const source = new URLSearchParams(search);
+  if (isDailyDeliveryQuery(source)) source.set('pageSize', String(progressPagination(source, 'daily-delivery').pageSize));
   source.delete('focusLine');
   return source;
 }

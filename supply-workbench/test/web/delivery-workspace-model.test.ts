@@ -30,7 +30,7 @@ it('所选周有未确认的另一批时，同一订单行同时出现在应到�
   expect(order).toMatchObject({ requiredBatches: line.deliveryRequirements.slice(0, 2) });
   const search = 'lens=delivery&deliveryView=required&deliveryWeek=2026-11-23';
   const results = element(DeliveryResults, { data, orders, search, isLoaded: true, error: '', retry: vi.fn(), notes: {},
-    page: 1, pageSize: 50, setPage: vi.fn(), setPageSize: vi.fn(), expanded: [], setExpanded: vi.fn(),
+    page: 1, pageSize: 20, setPage: vi.fn(), setPageSize: vi.fn(), expanded: [], setExpanded: vi.fn(),
     hasFilters: true, showRequiredBatches: true });
   const mounted = mount(memoryRouter(results, `/lines?${search}`));
   try {
@@ -39,7 +39,7 @@ it('所选周有未确认的另一批时，同一订单行同时出现在应到�
     if (pending === null) throw new Error('没有第 2 批的核对入口');
     const target = new URL(pending.href);
     expect(target.searchParams.get('focusBatch')).toBe('pending-second');
-    expect(target.searchParams.get('backToDelivery')).toBe(search);
+    expect(target.searchParams.get('backToDelivery')).toBe(search + '&pageSize=20');
     expect(pending.parentElement?.textContent).toContain('2026-11-27');
     expect(document.body.textContent).toContain('2026-11-29');
     expect(document.body.textContent).not.toContain('2026-12-03');

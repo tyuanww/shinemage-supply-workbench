@@ -12,7 +12,7 @@ export function dashboardRows(groups: readonly PlanningGroup[]) {
   return [...new Map(groups.flatMap(({ rows }) => rows.map((row) => [row.id, row] as const))).values()];
 }
 
-export function OrderDashboardRail({ rows }: { readonly rows: readonly PlanningRow[] }) {
+export function OrderDashboardRail({ rows, open }: { readonly rows: readonly PlanningRow[]; readonly open: OpenPlanningOrder }) {
   const events: DashboardEvent[] = [];
   const statuses: WorkItemStatus[] = [];
   for (const row of rows) {
@@ -27,6 +27,7 @@ export function OrderDashboardRail({ rows }: { readonly rows: readonly PlanningR
     }
   }
   return <PlanningDashboardRail events={events.sort((left, right) => left.date.localeCompare(right.date))}
+    leading={<DashboardOrders rows={rows} open={open} />}
     eventTitle="交付与任务日程" statusTitle="任务与节点状态" statuses={statuses} people={rows.flatMap(({ source }) => issueOwner(source) ?? [])} />;
 }
 
@@ -53,7 +54,7 @@ function relatedOrders(rows: readonly PlanningRow[]) {
   return orders;
 }
 
-export function DashboardOrders({ rows, open }: { readonly rows: readonly PlanningRow[]; readonly open: OpenPlanningOrder }) {
+function DashboardOrders({ rows, open }: { readonly rows: readonly PlanningRow[]; readonly open: OpenPlanningOrder }) {
   const [isExpanded, setExpanded] = useState(false);
   const canReadOrders = useCan('data.read');
   const orders = relatedOrders(rows);

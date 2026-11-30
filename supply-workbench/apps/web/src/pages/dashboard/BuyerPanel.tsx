@@ -33,7 +33,7 @@ export function BuyerPanel({ data, today }: { readonly data: BuyerLoad; readonly
   return <div className="dashboard-buyer-layout">
     <BuyerLoadSummary inputs={data.buyers} />
     <section className="workbench-surface dashboard-performance-panel" aria-labelledby={headingId}>
-      <header className="dashboard-performance-heading">
+      <header className="dashboard-panel-heading dashboard-performance-heading">
         <h2 id={headingId} ref={heading} tabIndex={-1}>已归属负责人</h2>
         <p>{rows.length} 位负责人 · 当前负荷截至 {today}</p>
       </header>

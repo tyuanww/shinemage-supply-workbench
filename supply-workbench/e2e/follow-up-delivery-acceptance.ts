@@ -34,17 +34,35 @@ export async function checkFollowUpDelivery({ page, buyer, origin, out, warehous
   const requests: URL[] = [];
   const watch = (request: { url(): string }) => requests.push(new URL(request.url()));
   page.on('request', watch);
-  for (const { width, height } of [{ width: 1440, height: 900 }, { width: 320, height: 667 }]) {
+  for (const { width, height } of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize({ width, height });
     await page.goto(new URL('/lines?store=dafuyan', origin).href);
     await page.getByRole('radiogroup', { name: '订单查法' }).getByRole('radio', { name: '按店铺交付', exact: true }).press('Space');
     const region = page.getByRole('region', { name: '按店铺交付结果' });
     const sourceRow = region.locator(`tr[data-row-key="${finished.id}"]`);
-    await sourceRow.getByRole('link', { name: width === 320 ? new RegExp(finishedPo) : finishedName }).first().waitFor();
+    await sourceRow.getByRole('link', { name: width === 390 ? new RegExp(finishedPo) : finishedName }).first().waitFor();
     const start = requests.length;
-    await sourceRow.getByRole('button', { name: /展开|expand/iu }).press('Enter');
+    const open = sourceRow.getByRole('button', { name: '展开来源', exact: true });
+    const close = sourceRow.getByRole('button', { name: '收起来源', exact: true });
     const detail = region.getByRole('region', { name: '成品与关联采购事项' }).filter({ hasText: materialPo });
     const source = detail.getByRole('link', { name: new RegExp(materialPo) });
+    assert.equal(await open.getAttribute('aria-expanded'), 'false');
+    await open.press('Enter');
+    await source.waitFor();
+    await close.and(page.locator(':focus')).waitFor();
+    assert.equal(await close.getAttribute('aria-expanded'), 'true');
+    assert.equal(await close.evaluate((button) => {
+      const panelId = button.getAttribute('aria-controls');
+      return panelId !== null && button.closest('tr')?.nextElementSibling?.contains(document.getElementById(panelId));
+    }), true, '来源内容必须紧贴对应订单行');
+    if (width === 390) {
+      const target = await close.boundingBox();
+      assert.ok(target && target.height >= 44);
+    }
+    await close.press('Space');
+    await detail.waitFor({ state: 'hidden' });
+    await open.and(page.locator(':focus')).waitFor();
+    await open.press('Space');
     await source.waitFor();
     assert.equal(rowDetails(requests.slice(start)).length, 0, '展开只使用店铺列表已有的数据');
     assert.match(await source.ariaSnapshot(), new RegExp(materialPo));
@@ -68,6 +86,7 @@ export async function checkFollowUpDelivery({ page, buyer, origin, out, warehous
   assert.deepEqual([...visitedDetails], [material.id]);
   await page.setViewportSize({ width: 1440, height: 900 });
 
+  const dailyPagination = await checkDailyPagination({ page, origin, out, templateId: finished.id });
   const today = businessDate(0);
   const tomorrow = businessDate(1);
   const overdue = businessDate(-2);
@@ -107,9 +126,92 @@ export async function checkFollowUpDelivery({ page, buyer, origin, out, warehous
     finished: { id: late.id, batch: lateBatch, arrivalDate: tomorrow } });
   await checkDailyReturn({ page: buyer, daily, lineId: due.id, batches: dueBatches, newDate: tomorrow });
   const largeRiskGroup = await checkLargeHomeRiskGroup({ page, origin });
-  return { source: finished.id, material: material.id, relatedFinished: 3, views: [1440, 320],
+  return { source: finished.id, material: material.id, relatedFinished: 3, views: [1440, 390], dailyPagination,
     wideAndNarrowReturnFocus: true, secondRiskPageReturnFocus: true, dailyReturnFocusAndFallback: true, explicitlySelectedDetailIds: [...visitedDetails],
     originalRiskRows: [material.id, late.id], chronologicalOpenOverdueRowsBefore: before, chronologicalOpenOverdueRowsAfter: after, homeRisk, largeRiskGroup };
+}
+
+async function checkDailyPagination({ page, origin, out, templateId }: {
+  readonly page: Page; readonly origin: URL; readonly out: string; readonly templateId: string;
+}) {
+  const daily = new URL('/lines?lens=delivery&store=dafuyan', origin);
+  const listing = (url: URL) => url.pathname === '/api/v1/lines' && url.searchParams.get('store') === store
+    && url.searchParams.get('includeDeliveryRequirements') === 'true';
+  const fixture = async (route: Route) => {
+    const response = await route.fetch();
+    assert.ok(response.ok(), await response.text());
+    const { items, page: pagination }: { items: readonly ScopedLine[]; page: { page: number; pageSize: number; total: number } } = await response.json();
+    const template = items.find(({ id }) => id === templateId);
+    assert.ok(template);
+    const rows = Array.from({ length: 65 }, (_, index) => {
+      const po = `DELIVERY-PAGE-${String(index + 1).padStart(2, '0')}`;
+      return { ...template, id: `${template.id}-${index + 1}`, po: { ...template.po, poRaw: po } };
+    });
+    await route.fulfill({ response, json: { items: rows, page: { ...pagination, total: rows.length } } });
+  };
+  await page.route(listing, fixture);
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(daily.href);
+    const results = page.getByRole('region', { name: '按店铺交付结果' });
+    const orders = results.getByRole('table', { name: '成品交付订单行' }).locator('tr[data-row-key]');
+    await waitForOrderRows(orders, 20);
+    await checkSavedDailyPages({ page, daily, orders, results });
+    const size = results.getByRole('combobox', { name: '每页行数' });
+    await size.scrollIntoViewIfNeeded();
+    await size.press('ArrowDown');
+    const fifty = results.getByRole('option', { name: /^50\s*条\/页$/u });
+    await fifty.waitFor();
+    await page.screenshot({ path: join(out, 'follow-up-delivery-pager-390.png'), animations: 'disabled' });
+    await fifty.click();
+    await page.waitForURL((url) => url.searchParams.get('pageSize') === '50');
+    await waitForOrderRows(orders, 50);
+    await results.getByRole('button', { name: '下一页', exact: true }).click();
+    await page.waitForURL((url) => url.searchParams.get('page') === '2' && url.searchParams.get('pageSize') === '50');
+    await waitForOrderRows(orders, 15);
+    await page.reload();
+    await waitForOrderRows(orders, 15);
+
+    const legacy = new URL('/progress/current?store=dafuyan&pageSize=100', origin);
+    await page.goto(legacy.href);
+    await page.waitForURL((url) => url.pathname === '/lines' && url.searchParams.get('lens') === 'delivery' && url.searchParams.get('pageSize') === '100');
+    await waitForOrderRows(orders, 65);
+    await size.press('ArrowDown');
+    await results.getByRole('option', { name: /^20\s*条\/页$/u }).click();
+    await page.waitForURL((url) => !url.searchParams.has('pageSize'));
+    await waitForOrderRows(orders, 20);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    return { defaultRows: 20, explicitSizes: [50, 100], secondPageRows: 15, savedPageSizeRestored: true };
+  } finally {
+    await page.unroute(listing, fixture);
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
+}
+
+async function checkSavedDailyPages({ page, daily, orders, results }: {
+  readonly page: Page; readonly daily: URL; readonly orders: Locator; readonly results: Locator;
+}) {
+  const next = results.getByRole('button', { name: '下一页', exact: true });
+  const firstOrder = orders.first();
+  const twentyRowPage = firstOrder.getByRole('link', { name: /^DELIVERY-PAGE-21\s/u });
+  const fiftyRowPage = firstOrder.getByRole('link', { name: /^DELIVERY-PAGE-51\s/u });
+  await next.click();
+  await page.waitForURL((url) => url.searchParams.get('page') === '2' && url.searchParams.get('pageSize') === '20');
+  await twentyRowPage.waitFor();
+  await page.reload();
+  await twentyRowPage.waitFor();
+  for (const path of ['/lines?lens=delivery&store=dafuyan&page=2', '/progress/current?store=dafuyan&page=2']) {
+    await page.goto(new URL(path, daily).href);
+    await fiftyRowPage.waitFor();
+    await waitForOrderRows(orders, 15);
+  }
+  await page.goto(daily.href);
+  await waitForOrderRows(orders, 20);
+}
+
+async function waitForOrderRows(orders: Locator, count: number) {
+  await orders.nth(count - 1).waitFor();
+  await orders.nth(count).waitFor({ state: 'detached' });
 }
 
 async function checkRiskPageReturn({ page, daily, today, lineId, batchId }: {

@@ -57,10 +57,10 @@ function useCurrentFilter() {
   const savedStay = PROGRESS_STAYS.find(({ bucket }) => bucket === params.get('stay'));
   const stay = savedStay?.bucket ?? (savedDrill.kind === 'stay' ? savedDrill.bucket : null);
   const drill: ProgressDrill = savedDrill.kind === 'stay' ? { kind: 'all' } : savedDrill;
-  const { page, pageSize } = progressPagination(params);
+  const { page, pageSize } = progressPagination(params, 'daily-delivery');
   const tableRef = useRef<HTMLDivElement>(null);
   const writePage = (nextPage: number, nextSize: number) => setParams(
-    withProgressPagination(params, { page: nextPage, pageSize: nextSize }), { preventScrollReset: true },
+    withProgressPagination(params, { page: nextPage, pageSize: nextSize, view: 'daily-delivery' }), { preventScrollReset: true },
   );
   const writeFilters = (nextDrill: ProgressDrill, nextStay: ProgressStay | null) => {
     const next = withProgressDrill(resetProgressPagination(params), nextDrill);
@@ -71,7 +71,7 @@ function useCurrentFilter() {
   return {
     oa, stay, drill, tableRef, page, pageSize, search: params.toString(),
     expanded: params.getAll('openLine'),
-    setExpanded: (keys: readonly Key[]) => setParams(expandedLineParams(params, keys), { replace: true, preventScrollReset: true }),
+    setExpanded: (keys: readonly Key[]) => setParams(expandedLineParams(params, { keys, pageSize }), { replace: true, preventScrollReset: true }),
     clearFilters: () => {
       const next = oaParams(withProgressDrill(resetProgressPagination(params), { kind: 'all' }), null);
       next.delete('stay');
@@ -117,11 +117,14 @@ function useCurrentData({ store, isMine }: ProgressScope) {
     retry: () => setReload((value) => value + 1) };
 }
 
-function expandedLineParams(params: URLSearchParams, keys: readonly Key[]): URLSearchParams {
+function expandedLineParams(params: URLSearchParams, { keys, pageSize }: {
+  readonly keys: readonly Key[]; readonly pageSize: number;
+}): URLSearchParams {
   const next = new URLSearchParams(params);
   next.delete('openLine');
   next.delete('focusLine');
   for (const key of keys) next.append('openLine', String(key));
+  if (keys.length > 0) next.set('pageSize', String(pageSize));
   return next;
 }
 

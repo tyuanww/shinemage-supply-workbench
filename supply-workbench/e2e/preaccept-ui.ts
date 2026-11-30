@@ -14,6 +14,7 @@ import { checkFactoryLinkBoard } from './factory-link-acceptance.ts';
 import { checkFollowUpDelivery } from './follow-up-delivery-acceptance.ts';
 import { checkFollowUpOrderQuery } from './follow-up-order-query-acceptance.ts';
 import { checkCrossPageFulfillment } from './cross-page-fulfillment-acceptance.ts';
+import { checkDashboardWorkspace } from './dashboard-workspace-acceptance.ts';
 import { checkFactoryImportScope } from './factory-import-scope-acceptance.ts';
 import { checkFrontendCloseout } from './frontend-closeout-acceptance.ts';
 import { checkHomeOverdueLayout } from './home-overdue-layout-acceptance.ts';
@@ -186,6 +187,7 @@ async function procurementAcceptance(): Promise<void> {
   const { page: lead, retiredReportRequests: leadRetiredRequests } = await open('lead', '/', '/dashboard');
   result.checks.managementNavigation = await checkManagementNavigation({ manager, lead, buyer, reviewer });
   assert.deepEqual([...managerRetiredRequests, ...leadRetiredRequests], [], '日常入口不应读取周会或周报');
+  result.checks.dashboardWorkspace = await checkDashboardWorkspace({ page: manager, origin, out });
   const meeting = await checkManagementMeeting({ page: manager, origin, out, materialPo: componentPo });
   result.checks.managementMeeting = meeting;
   result.checks.historicalReport = await checkHistoricalReport({ lead, buyer, reviewer, reportPath: meeting.frozenReport });

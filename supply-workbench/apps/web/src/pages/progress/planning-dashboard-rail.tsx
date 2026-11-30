@@ -16,13 +16,15 @@ type RailProps = {
   readonly people: readonly IssuePerson[];
   readonly statuses: readonly WorkItemStatus[];
   readonly statusTitle: string;
+  readonly leading?: ReactNode;
   readonly children?: ReactNode;
 };
 
-export function PlanningDashboardRail({ eventTitle, events, people, statuses, statusTitle, children }: RailProps) {
+export function PlanningDashboardRail({ eventTitle, events, people, statuses, statusTitle, leading, children }: RailProps) {
   const now = new Date();
   const members = [...new Map(people.map((item) => [item.id, item])).values()];
   return <aside className="planning-dashboard-rail" aria-label="排期摘要">
+    {leading}
     <section className="workbench-surface dashboard-panel">
       <h3><Activity size={18} />{eventTitle}</h3>
       {events.length === 0 ? <p>当前范围暂无记录</p> : <ol className="dashboard-activity">{events.slice(0, 4).map((event) =>

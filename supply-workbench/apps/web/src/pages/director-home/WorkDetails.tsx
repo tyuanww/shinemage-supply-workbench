@@ -14,6 +14,12 @@ import { dateOf, inView, matchesSearch, productName, SIGNALS, VIEWS, type OwnerL
 import { RiskGroupLink, RiskOrderLink, type RiskSource } from './work-risk-links.js';
 
 const pageSize = 8;
+const trackingTitle = '事项跟踪明细';
+const trackingIcon = <UnorderedListOutlined />;
+
+export function WorkDetailsStatus({ children }: { readonly children: ReactNode }) {
+  return <DirectorCard sectionClass="director-work-details" title={trackingTitle} icon={trackingIcon}>{children}</DirectorCard>;
+}
 
 function signalColor(signal: Signal) {
   if (signal === 'overdue') return 'error';
@@ -35,17 +41,17 @@ function columns({ open, sort, isRisk, isPhoneRisk, source }: {
 }): TableColumnsType<WorkRow> {
   const sortOrder = (column: WorkSort['column']) => sort?.column === column ? sort.order : null;
   return [
-    { title: '产品 / 物料', key: 'product', rowScope: 'row', sortOrder: sortOrder('product'), sorter: (a, b) => productName(a).localeCompare(productName(b), 'zh-CN'),
+    { title: '产品 / 物料', key: 'product', rowScope: 'row', ...(isRisk ? { width: isPhoneRisk ? '33%' : '28%' } : {}), sortOrder: sortOrder('product'), sorter: (a, b) => productName(a).localeCompare(productName(b), 'zh-CN'),
       render: (_, row) => <Flex vertical align="start" gap={space[0]}>
         <Button type="link" id={workTriggerId(row.line.id)} aria-haspopup="dialog" onClick={() => open(row)} style={{ padding: 0, height: 'auto', whiteSpace: 'normal', textAlign: 'start' }}>{productName(row)}</Button>
         <Typography.Text type="secondary">{row.line.lane === 'finished' ? '成品' : '物料'} · {row.line.po.poRaw ?? '无单号'}</Typography.Text>
         {isPhoneRisk ? <Typography.Text type="secondary">{row.line.buyer?.name ?? '待分配'}</Typography.Text> : null}
       </Flex> },
-    { title: '关注原因', key: 'signals', render: (_, row) => <Signals row={row} /> },
-    { title: '采购负责人', key: 'owner', width: 110, sortOrder: sortOrder('owner'), sorter: (a, b) => (a.line.buyer?.name ?? '').localeCompare(b.line.buyer?.name ?? '', 'zh-CN'),
+    { title: '关注原因', key: 'signals', ...(isRisk ? { width: isPhoneRisk ? '30%' : '20%' } : {}), render: (_, row) => <Signals row={row} /> },
+    { title: '采购负责人', key: 'owner', width: isRisk ? '16%' : 110, sortOrder: sortOrder('owner'), sorter: (a, b) => (a.line.buyer?.name ?? '').localeCompare(b.line.buyer?.name ?? '', 'zh-CN'),
       ...(isRisk ? { responsive: ['md'] } : {}),
       render: (_, row) => row.line.buyer?.name ?? '待分配' },
-    { title: isRisk ? '交期' : '下一到货日', key: 'date', width: isPhoneRisk ? 100 : 124,
+    { title: isRisk ? '交期' : '下一到货日', key: 'date', width: isRisk ? (isPhoneRisk ? '37%' : '36%') : 124,
       sortOrder: sortOrder('date'), sorter: (a, b) => dateOf(a).localeCompare(dateOf(b)),
       render: (_, row) => isRisk ? <RiskDates row={row} source={source} />
         : row.line.nextDue?.dateBuyerConfirmed ?? (row.line.stage === 'no_batch' ? '尚未建批' : '待确认') },
@@ -54,13 +60,13 @@ function columns({ open, sort, isRisk, isPhoneRisk, source }: {
 
 function RiskDates({ row, source }: { readonly row: WorkRow; readonly source: RiskSource | null }) {
   const due = row.line.nextDue;
-  return <>
+  return <div className="director-risk-delivery">
     <dl className="director-risk-dates">
       <Fact label="确认到货日">{due?.dateBuyerConfirmed ?? '待确认'}</Fact>
       <Fact label="对应需求日">{due?.dateFactoryRequired ?? <MissingValue reason="not_provided" />}</Fact>
     </dl>
     {due !== null && source !== null ? <RiskOrderLink source={source} row={row} batchId={due.batchId} /> : null}
-  </>;
+  </div>;
 }
 
 function useInlineRiskSource(location: HomeWorkLocation, heading: RefObject<HTMLElement | null>): RiskSource | null {
@@ -74,10 +80,10 @@ function useInlineRiskSource(location: HomeWorkLocation, heading: RefObject<HTML
   return source;
 }
 
-export function WorkDetails({ rows, owners, location, onLocationChange, today, heading }: {
+export function WorkDetails({ rows, owners, location, onLocationChange, today, heading, emptyText }: {
   readonly rows: readonly WorkRow[]; readonly owners: readonly OwnerLoad[]; readonly location: HomeWorkLocation;
   readonly onLocationChange: (next: HomeWorkLocation) => void; readonly today: LocalDate;
-  readonly heading: RefObject<HTMLElement | null>;
+  readonly heading: RefObject<HTMLElement | null>; readonly emptyText: string;
 }) {
   const { filter, isSearchOpen, page, drawer } = location;
   const source = useInlineRiskSource(location, heading);
@@ -86,7 +92,7 @@ export function WorkDetails({ rows, owners, location, onLocationChange, today, h
   const selected = drawer?.kind === 'order' ? rows.find(({ line }) => line.id === drawer.lineId) : undefined;
   const filtered = rows.filter((row) => inView(row, filter.view) && (filter.owner === undefined || row.ownerId === filter.owner)
     && (filter.signal === undefined || row.signals.includes(filter.signal)) && matchesSearch(row, filter.search));
-  return <DirectorCard sectionClass="director-work-details" title="事项跟踪明细" icon={<UnorderedListOutlined />} heading={heading}
+  return <DirectorCard sectionClass="director-work-details" title={trackingTitle} icon={trackingIcon} heading={heading}
     meta={<Typography.Text type="secondary" className="director-caption">{VIEWS[filter.view]} · <span role="status">{filtered.length} 件</span></Typography.Text>}
     action={<WorkFilters owners={owners} filter={filter} isSearchOpen={isSearchOpen}
       onFilter={(next) => onLocationChange({ ...location, filter: next, page: 1 })}
@@ -95,7 +101,7 @@ export function WorkDetails({ rows, owners, location, onLocationChange, today, h
       {source !== null && filtered.length > 0 ? <RiskGroupLink source={source} rows={filtered} today={today} /> : null}
     </WorkFilters>}>
     <div ref={results} tabIndex={-1}>
-      <WorkTable rows={filtered} location={location} source={source} open={open} onLocationChange={onLocationChange} />
+      <WorkTable rows={filtered} emptyText={emptyText} location={location} source={source} open={open} onLocationChange={onLocationChange} />
     </div>
     {selected === undefined ? null : <WorkDrawer key={selected.line.id} row={selected} search={homeWorkParams(location)} onClose={() => {
       onLocationChange({ ...location, drawer: null });
@@ -105,8 +111,8 @@ export function WorkDetails({ rows, owners, location, onLocationChange, today, h
   </DirectorCard>;
 }
 
-function WorkTable({ rows, location, source, open, onLocationChange }: {
-  readonly rows: readonly WorkRow[]; readonly location: HomeWorkLocation; readonly source: RiskSource | null;
+function WorkTable({ rows, emptyText, location, source, open, onLocationChange }: {
+  readonly rows: readonly WorkRow[]; readonly emptyText: string; readonly location: HomeWorkLocation; readonly source: RiskSource | null;
   readonly open: (row: WorkRow) => void; readonly onLocationChange: (next: HomeWorkLocation) => void;
 }) {
   const { filter, page, sort, drawer } = location;
@@ -114,14 +120,14 @@ function WorkTable({ rows, location, source, open, onLocationChange }: {
   const isPhoneRisk = useShellViewport().band === 'phone' && isRisk;
   return <Table<WorkRow> size="small" rowKey={(row) => row.line.id} columns={columns({ open, sort, isRisk, isPhoneRisk, source })} dataSource={rows}
     showSorterTooltip={drawer === null}
-    {...(isPhoneRisk ? { className: 'director-risk-table-phone', tableLayout: 'fixed' } : { scroll: { x: 520 } })}
+    {...(isRisk ? { className: 'director-risk-table', tableLayout: 'fixed' } : { scroll: { x: 520 } })}
     pagination={{ current: page, pageSize, hideOnSinglePage: true, showSizeChanger: false, size: 'small' }}
     onChange={(...args) => {
       const [pagination, , sorter, { action }] = args;
       if (action === 'paginate') onLocationChange({ ...location, page: pagination.current ?? 1 });
       else if (action === 'sort' && !Array.isArray(sorter)) onLocationChange({ ...location, sort: workSortOf(sorter.columnKey, sorter.order) });
     }}
-    locale={{ emptyText: '当前条件没有匹配事项' }} />;
+    locale={{ emptyText }} />;
 }
 
 function WorkDrawer({ row, search, onClose }: {

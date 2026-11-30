@@ -109,13 +109,26 @@ export async function checkStoreSchedule({ page, manager, origin, out }: Scenari
   await page.getByText('月', { exact: true }).click();
   await page.waitForURL((url) => url.searchParams.get('scale') === 'month' && url.searchParams.get('store') === store);
   const scheduleResult = page.getByRole('region', { name: '排期结果' });
-  await page.reload();
+  await checkScheduleLoading(page, out);
   assert.equal(new URL(page.url()).searchParams.get('scale'), 'month');
   assert.equal(new URL(page.url()).searchParams.get('store'), store);
   const monthChart = scheduleResult.getByRole('region', { name: '排期甘特图' });
   await monthChart.locator('[data-scale=month] .planning-record-link').filter({ hasText: '生产' }).first().waitFor();
   assert.equal(await page.getByText(/按负责人分组|点任务条打开|本月排期/u).count(), 0);
+  const orderSummary = scheduleResult.getByRole('region', { name: '排期订单', exact: true });
+  await orderSummary.waitFor();
+  const summaryRail = scheduleResult.getByRole('complementary', { name: '排期摘要', exact: true });
+  assert.equal(await summaryRail.getByRole('region', { name: '排期订单', exact: true }).count(), 1, '排期订单应在右侧摘要栏');
+  assert.equal(await orderSummary.count(), 1, '同一排期清单只出现一次');
+  const [chartBox, summaryBox] = await Promise.all([monthChart.boundingBox(), orderSummary.boundingBox()]);
+  assert.ok(chartBox && summaryBox && chartBox.x + chartBox.width <= summaryBox.x, '桌面排期订单位于时间轴右侧');
   await page.screenshot({ path: join(out, 'procurement-schedule.png'), animations: 'disabled' });
+  const railOrder = orderSummary.getByRole('button', { name: `查看订单排期 ${finishedName}`, exact: true });
+  await railOrder.press('Enter');
+  await panel.waitFor();
+  await panel.getByRole('button', { name: /^关\s*闭$/u }).first().press('Enter');
+  await panel.waitFor({ state: 'hidden' });
+  await railOrder.and(page.locator(':focus')).waitFor();
   await page.getByRole('region', { name: '匹配成品订单' }).getByRole('button', { name: new RegExp(`^(查看|建立)排期 ${finishedName}$`, 'u') }).click();
   await stages.getByRole('button', { name: '下单', exact: true }).click();
   const stageDetail = page.getByRole('dialog').filter({ has: page.getByRole('link', { name: '打开订单行', exact: true }) });
@@ -145,7 +158,41 @@ export async function checkStoreSchedule({ page, manager, origin, out }: Scenari
   await page.getByRole('tab', { name: '订单与任务排期', selected: true }).waitFor();
   await planning.and(page.locator('[aria-current="page"]')).waitFor();
   const taskContext = await checkScheduleTaskContext({ page, manager, origin, out });
-  return { store, excludedStore: 'yiling', po: finishedPo, stages: ['下单', '齐料', '生产', '交付'], plannedDelivery: '2026-11-26', restoredScale: 'month', todayScheduleLink: true, taskContext };
+  return { store, excludedStore: 'yiling', po: finishedPo, stages: ['下单', '齐料', '生产', '交付'], plannedDelivery: '2026-11-26',
+    restoredScale: 'month', todayScheduleLink: true, coordinatedLoad: true, rightRailReturnFocus: true, taskContext };
+}
+
+async function checkScheduleLoading(page: Page, out: string): Promise<void> {
+  const isOrderLookup = (url: URL) => url.pathname === '/api/v1/lines'
+    && url.searchParams.get('store') === store && url.searchParams.get('pageSize') === '200';
+  const release = Promise.withResolvers<void>();
+  const lookups: Promise<void>[] = [];
+  const hold: Parameters<Page['route']>[1] = async (route) => {
+    const resumed = release.promise.then(() => route.continue());
+    lookups.push(resumed);
+    await resumed;
+  };
+  await page.route(isOrderLookup, hold);
+  try {
+    const timetableRead = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/plan/schedule');
+    const lookupStarted = page.waitForRequest((request) => isOrderLookup(new URL(request.url())));
+    const [timetable] = await Promise.all([timetableRead, lookupStarted, page.reload()]);
+    await timetable.finished();
+    const results = page.getByRole('region', { name: '排期结果' });
+    await results.getByRole('complementary', { name: '正在读取排期摘要' }).waitFor();
+    await page.evaluate(() => new Promise<void>((resolve) => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(() => resolve()))));
+    assert.equal(await results.getAttribute('aria-busy'), 'true');
+    assert.equal(await results.getByRole('region', { name: '排期甘特图' }).count(), 0, '排期时间轴等待同页的订单检索');
+    assert.equal(await results.getByRole('region', { name: '排期订单', exact: true }).count(), 0);
+    await page.screenshot({ path: join(out, 'procurement-schedule-loading.png'), animations: 'disabled' });
+  } finally {
+    release.resolve();
+    try {
+      await Promise.all(lookups);
+    } finally {
+      await page.unroute(isOrderLookup, hold);
+    }
+  }
 }
 
 async function checkScheduleWindow(page: Page, origin: URL, out: string) {
@@ -171,8 +218,15 @@ async function checkScheduleWindow(page: Page, origin: URL, out: string) {
   await page.setViewportSize({ width: 320, height: 800 });
   await gantt.waitFor({ state: 'hidden' });
   await page.getByRole('region', { name: '排期结果' }).getByRole('button', { name: /下单/u }).first().waitFor();
+  const orderSummary = page.getByRole('region', { name: '排期订单', exact: true });
+  await orderSummary.getByRole('button', { name: `查看订单排期 ${finishedName}`, exact: true }).waitFor();
+  const [listBox, summaryBox] = await Promise.all([
+    page.getByRole('article', { name: '排期清单', exact: true }).boundingBox(), orderSummary.boundingBox(),
+  ]);
+  assert.ok(listBox && summaryBox && listBox.y + listBox.height <= summaryBox.y, '默认手机列表也应在清单后提供排期订单');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
   await page.screenshot({ path: join(out, 'procurement-schedule-320.png'), animations: 'disabled' });
+  await orderSummary.screenshot({ path: join(out, 'procurement-schedule-orders-320.png'), animations: 'disabled' });
   await page.setViewportSize(desktop);
 }
 
@@ -188,6 +242,10 @@ async function checkNarrowMonthAxis(page: Page, origin: URL) {
     const end = gantt.locator('time[datetime="2026-11-30"] .planning-axis-date');
     await today.waitFor();
     await end.waitFor();
+    const orders = phone.getByRole('complementary', { name: '排期摘要' }).getByRole('region', { name: '排期订单', exact: true });
+    await orders.waitFor();
+    const [chartBox, ordersBox] = await Promise.all([gantt.boundingBox(), orders.boundingBox()]);
+    assert.ok(chartBox && ordersBox && chartBox.y + chartBox.height <= ordersBox.y, '手机上先读时间轴，再读排期订单');
     await gantt.evaluate((chart) => { chart.scrollLeft = chart.scrollWidth; });
     await today.scrollIntoViewIfNeeded();
     assert.equal(await today.evaluate((label) => {

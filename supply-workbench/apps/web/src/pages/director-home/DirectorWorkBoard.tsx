@@ -6,11 +6,10 @@ import { Link, useOutletContext } from 'react-router';
 import { useShellViewport, type ShellView } from '../../features/shell/index.js';
 import { MetricStrip } from '../../shared/ui/analytics.js';
 import { navGlyph } from '../../shared/ui/nav-glyph.js';
-import { WorkDetails } from './WorkDetails.js';
+import { WorkDetails, WorkDetailsStatus } from './WorkDetails.js';
 import { WorkRiskDrawer } from './WorkRiskDrawer.js';
 import { homeRiskStore, homeScopeLabel, homeWorkParams, type HomeWorkLocation } from './home-location.js';
 import { lineInScope, type BrandScope } from './project-register.js';
-import type { useWorkRegister } from './use-work-register.js';
 import { initialFilter, inView, ownerLoads, VIEWS, type View, type WorkRow } from './work-register.js';
 
 function Shortcuts() {
@@ -36,16 +35,18 @@ function scopedWorkRows({ rows, scope, memberships }: {
     .map((row) => ({ ...row, related: row.related.filter((parent) => includes(parent.id)) }));
 }
 
-export function DirectorWorkBoard({ location, onLocationChange, today, children, memberships, brandsReady, register }: {
-  readonly memberships: StoreMemberships; readonly brandsReady: boolean;
+export type WorkBoardRead =
+  | { readonly kind: 'pending' }
+  | { readonly kind: 'ready'; readonly rows: readonly WorkRow[] }
+  | { readonly kind: 'error'; readonly title: string; readonly message: string; readonly retry: () => void };
+
+export function DirectorWorkBoard({ location, onLocationChange, today, children, memberships, hasUnassigned, work }: {
+  readonly memberships: StoreMemberships; readonly hasUnassigned: boolean;
   readonly location: HomeWorkLocation; readonly onLocationChange: ChangeLocation;
-  readonly today: LocalDate; readonly children: ReactNode; readonly register: ReturnType<typeof useWorkRegister>;
+  readonly today: LocalDate; readonly children: ReactNode; readonly work: WorkBoardRead;
 }) {
   const { drawer, filter, scope } = location;
-  const { load, retry } = register;
-  const rows = useMemo(() => load?.kind === 'ready' ? scopedWorkRows({ rows: load.rows, scope, memberships }) : [], [load, memberships, scope]);
-  const isPending = load === undefined || (scope !== 'all' && !brandsReady);
-  const isReady = !isPending && load.kind === 'ready';
+  const rows = useMemo(() => work.kind === 'ready' ? scopedWorkRows({ rows: work.rows, scope, memberships }) : [], [work, memberships, scope]);
   const riskRows = rows.filter((row) => inView(row, 'risk'));
   const riskControl = useRef<HTMLButtonElement>(null);
   const focusRiskControl = useCallback(() => riskControl.current?.focus({ preventScroll: true }), []);
@@ -59,33 +60,51 @@ export function DirectorWorkBoard({ location, onLocationChange, today, children,
     }
   };
   return <div className="director-board">
-    {isPending ? <Skeleton active /> : load.kind === 'error'
-      ? <Alert type="error" showIcon title="事项清单暂未读出" description={load.message} action={<Button onClick={retry}>重试</Button>} />
-      : <WorkMetrics rows={rows} riskCount={riskRows.length} view={filter.view}
-        riskControl={riskControl} onSelect={selectView} />}
+    <WorkMetrics rows={rows} riskCount={riskRows.length} view={filter.view} riskControl={riskControl}
+      onSelect={work.kind === 'ready' ? selectView : undefined} isPending={work.kind === 'pending'} />
     <div className="director-board-columns">
       <div className="director-tracking-column">
-        {isReady && <WorkDetails key={scope} rows={rows} owners={ownerLoads(rows)} location={location} onLocationChange={onLocationChange} today={today} heading={heading} />}
+        {work.kind === 'ready' ? <WorkDetails key={scope} rows={rows} owners={ownerLoads(rows)} location={location}
+          onLocationChange={onLocationChange} today={today} heading={heading} emptyText={emptyWorkText({ scope, rows, hasUnassigned })} />
+          : <WorkUnavailable work={work} />}
         <Shortcuts />
       </div>
       <div className="director-projects-column">{children}</div>
     </div>
-    {isReady && <WorkRiskDrawer key={scope} rows={riskRows} isOpen={drawer?.kind === 'risk'} store={homeRiskStore(scope)} scopeLabel={homeScopeLabel(scope)} today={today}
+    {work.kind === 'ready' && <WorkRiskDrawer key={scope} rows={riskRows} isOpen={drawer?.kind === 'risk'} store={homeRiskStore(scope)} scopeLabel={homeScopeLabel(scope)} today={today}
       search={homeWorkParams(location)} onClose={() => onLocationChange({ ...location, drawer: null })}
       onClosed={focusRiskControl} />}
   </div>;
 }
 
-function WorkMetrics({ rows, riskCount, view, riskControl, onSelect }: {
+function emptyWorkText({ scope, rows, hasUnassigned }: {
+  readonly scope: BrandScope; readonly rows: readonly WorkRow[]; readonly hasUnassigned: boolean;
+}) {
+  if (rows.length > 0 || scope === 'all' || scope === 'unassigned') return '当前条件没有匹配事项';
+  return hasUnassigned ? '当前店铺暂无已确认归属的进行中事项。可切到「未分店铺」查看未归属事项。'
+    : '当前店铺暂无已确认归属的进行中事项。';
+}
+
+function WorkUnavailable({ work }: { readonly work: Exclude<WorkBoardRead, { kind: 'ready' }> }) {
+  if (work.kind === 'pending') return <div className="director-work-skeleton" aria-hidden="true"><WorkDetailsStatus>
+    <Skeleton title={{ width: '100%' }} paragraph={{ rows: 6, width: '100%' }} />
+  </WorkDetailsStatus></div>;
+  return <WorkDetailsStatus><Alert type="error" showIcon title={work.title} description={work.message}
+    action={<Button onClick={work.retry}>重试</Button>} /></WorkDetailsStatus>;
+}
+
+function WorkMetrics({ rows, riskCount, view, riskControl, onSelect, isPending }: {
   readonly rows: readonly WorkRow[]; readonly riskCount: number; readonly view: View;
-  readonly riskControl: Ref<HTMLButtonElement>; readonly onSelect: (view: View) => void;
+  readonly riskControl: Ref<HTMLButtonElement>; readonly onSelect: ((view: View) => void) | undefined; readonly isPending: boolean;
 }) {
   const keys: readonly View[] = ['all', 'risk', 'watch'];
   const hints = { all: '每条成品或物料订单行算一件', risk: '已逾期或确认到货晚于需求', watch: '交期、异常或负责人需要跟踪' };
   const icons = { all: <UnorderedListOutlined />, risk: <ClockCircleOutlined />, watch: <EyeOutlined /> };
-  return <div className="director-metrics"><MetricStrip ariaLabel="事项概览" items={keys.map((key) => ({
-    key, label: VIEWS[key], value: key === 'risk' ? riskCount : rows.filter((row) => inView(row, key)).length, unit: '件',
+  return <div className="director-metrics" aria-hidden={isPending || undefined} data-pending={isPending}><MetricStrip ariaLabel="事项概览" items={keys.map((key) => ({
+    key, label: VIEWS[key], value: onSelect === undefined ? '—' : key === 'risk' ? riskCount : rows.filter((row) => inView(row, key)).length,
+    ...(onSelect === undefined ? {} : { unit: '件' }),
     hint: hints[key], icon: icons[key],
-    action: { isActive: key === view, select: () => onSelect(key), ...(key === 'risk' ? { trigger: riskControl } : {}) },
+    ...(onSelect === undefined ? {} : { action: { isActive: key === view, select: () => onSelect(key),
+      ...(key === 'risk' ? { trigger: riskControl } : {}) } }),
   }))} /></div>;
 }

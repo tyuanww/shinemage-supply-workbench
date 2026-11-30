@@ -20,11 +20,108 @@ const base: StuckDashboard = {
   pageSize: 50,
   items: [older],
 };
+const suppliersPath = '/api/v1/dashboard/suppliers?';
+const buyersPath = '/api/v1/dashboard/buyers?';
+const schedulePath = '/api/v1/plan/progress?';
+
 let page: ReturnType<typeof mount> | undefined;
 afterEach(async () => {
   await act(() => page?.unmount());
   page = undefined;
   resetDom();
+});
+
+it('协调总览并行读取首屏，所有区块有结果后一起显示，失败项可单独重试', async () => {
+  installMatchMedia();
+  installFetch();
+  page = mount(memoryRouter(element(ActorRoles, { roles: ['manager'], children: element(DashboardPage) }),
+    '/dashboard?lane=finished&from=2026-09-01&to=2026-09-30'));
+  await waitFor(() => [suppliersPath, buyersPath, schedulePath, '/api/v1/dashboard/stuck?']
+    .every((path) => calls.some(({ url }) => url.startsWith(path))));
+
+  await respond('lane=finished', base);
+  expect(textOf('body')).not.toContain('卡点清单（201 批）');
+  await respondSummary(buyersPath, { body: { rows: [], unassignedExceptions: 0 } });
+  await respondSummary(suppliersPath, { body: { error: { code: 'INTERNAL' } }, status: 503 });
+  expect(textOf('body')).not.toContain('协同摘要');
+  await respondSummary(schedulePath, { body: scheduleResult('2026-09-01', '2026-09-30') });
+
+  expect(textOf('body')).toContain('卡点清单（201 批）');
+  expect(textOf('body')).toContain('供应商风险没有读出来');
+  expect(textOf('body')).toContain('当前线别没有已分派的开放批次');
+  expect(textOf('body')).toMatch(/受阻排期\s*2 项/);
+  click(button('重试供应商风险'));
+  expect(textOf('body')).toContain('卡点清单（201 批）');
+  expect(calls.filter(({ url }) => url.startsWith(suppliersPath))).toHaveLength(1);
+  expect(calls.some(({ url }) => url.startsWith(buyersPath) || url.startsWith(schedulePath) || url.includes('/dashboard/stuck?'))).toBe(false);
+  await respondSummary(suppliersPath, { body: { rows: [] } });
+  expect(textOf('body')).toContain('当前线别没有已归属的逾期或开放异常');
+  expect(textOf('body')).not.toContain('供应商风险没有读出来');
+});
+
+it('卡点首次失败时可在排期仍加载期间重试', async () => {
+  installMatchMedia();
+  installFetch();
+  page = mount(memoryRouter(element(ActorRoles, { roles: ['manager'], children: element(DashboardPage) }),
+    '/dashboard?lane=finished&from=2026-09-01&to=2026-09-30'));
+  await respondSummary(suppliersPath, { body: { rows: [] } });
+  await respondSummary(buyersPath, { body: { rows: [], unassignedExceptions: 0 } });
+  await respondSummary('/api/v1/dashboard/stuck?', { body: {}, status: 503 });
+
+  expect(textOf('body')).toContain('看板没有读出来');
+  click(button('重试'));
+  await respond('lane=finished', base);
+  expect(textOf('body')).not.toContain('卡点清单（201 批）');
+  expect(calls.map(({ url }) => url)).toEqual([`${schedulePath}from=2026-09-01&to=2026-09-30`]);
+
+  await respondSummary(schedulePath, { body: scheduleResult('2026-09-01', '2026-09-30') });
+  expect(textOf('body')).toContain('卡点清单（201 批）');
+  expect(textOf('body')).toMatch(/受阻排期\s*2 项/);
+});
+
+it('切换线别时一起读取新线别结果，沿用同一期间的排期汇总', async () => {
+  installMatchMedia();
+  installFetch();
+  page = mount(memoryRouter(element(ActorRoles, { roles: ['manager'], children: element(DashboardPage) }),
+    '/dashboard?lane=finished&from=2026-09-01&to=2026-09-30'));
+  await respond('lane=finished', base);
+  await respondEmptyOverview('2026-09-01', '2026-09-30');
+  expect(textOf('tbody')).toContain('旧批次');
+  expect(textOf('body')).toMatch(/受阻排期\s*2 项/);
+
+  const material = document.querySelector<HTMLInputElement>('[aria-label="线别"] input[value="material"]');
+  if (material === null) throw new Error('没有物料线别选项');
+  click(material);
+  await respond('lane=material', { ...base, items: [pending] });
+  await respondSummary(buyersPath, { body: { rows: [], unassignedExceptions: 0 } });
+  expect(calls.filter(({ url }) => url.startsWith(schedulePath))).toHaveLength(0);
+  expect(textOf('body')).toContain('正在读取协调总览');
+  expect(textOf('tbody')).toBe('');
+
+  await respondSummary(suppliersPath, { body: { rows: [] } });
+  expect(textOf('tbody')).toContain('待确认的最新批次');
+  expect(textOf('body')).toMatch(/受阻排期\s*2 项/);
+});
+
+it('切换到采购负荷只读取所选页签，旧供应商查询完成后不替换结果', async () => {
+  installMatchMedia();
+  installFetch();
+  page = mount(memoryRouter(element(ActorRoles, { roles: ['manager'], children: element(DashboardPage) }),
+    '/dashboard?view=suppliers&lane=material&from=2026-06-01&to=2026-06-30'));
+  await waitFor(() => calls.some(({ url }) => url.startsWith(suppliersPath)));
+  const [previous] = calls;
+  expect(previous?.url).toBe(`${suppliersPath}from=2026-06-01&to=2026-06-30&lane=material`);
+  expect(calls).toHaveLength(1);
+  const next = document.querySelector<HTMLAnchorElement>('nav[aria-label="管理看板视图"] a[href*="view=buyers"]');
+  if (next === null || previous === undefined) throw new Error('没有采购负荷入口或供应商请求');
+  click(next);
+  await waitFor(() => calls.some(({ url }) => url.startsWith(buyersPath)));
+  expect(previous.signal?.aborted).toBe(true);
+  expect(calls.at(-1)?.url).toBe(`${buyersPath}from=2026-06-01&to=2026-06-30&lane=material`);
+  await respondSummary(buyersPath, { body: { rows: [], unassignedExceptions: null } });
+  await act(async () => { previous.resolve(new Response(JSON.stringify({ rows: [] }))); });
+  expect(textOf('body')).toContain('已归属负责人');
+  expect(textOf('body')).not.toContain('供应商交付');
 });
 
 it('卡点翻页和卡片下钻沿用所选线别并显示服务端匹配清单', async () => {
@@ -58,7 +155,8 @@ it('卡点翻页和卡片下钻沿用所选线别并显示服务端匹配清单'
 it('同单同品同日的要货批次按序号区分，抽屉链接定位所选批次', async () => {
   installMatchMedia();
   installFetch();
-  page = mount(memoryRouter(element(ActorRoles, { roles: ['manager'], children: element(DashboardPage) }), '/dashboard?lane=finished'));
+  page = mount(memoryRouter(element(ActorRoles, { roles: ['manager'], children: element(DashboardPage) }),
+    '/dashboard?lane=finished&from=2026-10-01&to=2026-10-31'));
   const shared = { ...older, poRaw: 'PO-01', nameRaw: '面膜', orderLineId: 'line-01', dateBuyerConfirmed: localDate('2026-10-20') };
   await respond('lane=finished', { ...base, total: 2, items: [
     { ...shared, batchId: 'batch-1', batchSeq: 1 },
@@ -71,6 +169,7 @@ it('同单同品同日的要货批次按序号区分，抽屉链接定位所选�
       },
     },
   ] });
+  await respondEmptyOverview('2026-10-01', '2026-10-31');
 
   expect(button('查看卡点明细 PO-01 第 1 批').textContent).toContain('第 1 批');
   click(button('查看卡点明细 PO-01 第 2 批'));
@@ -105,6 +204,8 @@ it('旧卡点链接按服务端实际展示的页码返回并保留筛选', asyn
   page = mount(memoryRouter(element(ActorRoles, { roles: ['manager'], children: element(DashboardPage) }), address));
   const visible = { ...base, total: 151, page: 4, items: [{ ...late, poRaw: 'PO-01', batchSeq: 2, orderLineId: 'line-01' }] };
   await respond('lane=finished&card=overdue&page=99', visible);
+  const period = new URLSearchParams(calls.find(({ url }) => url.startsWith(schedulePath))?.url.split('?')[1]);
+  await respondEmptyOverview(period.get('from') ?? '', period.get('to') ?? '');
   click(button('查看卡点明细 PO-01 第 2 批'));
   await respond('lane=finished&card=overdue&page=4', visible);
   const selector = '[role="dialog"] a';
@@ -183,4 +284,19 @@ async function respond(filter: string, body: StuckDashboard): Promise<void> {
   await waitFor(() => calls.some((call) => call.url.startsWith(urlPart)));
   expect(calls.find((call) => call.url.startsWith(urlPart))?.url).toMatch(new RegExp(`&${filter}$`));
   await act(async () => { fulfill({ urlPart, status: 200, body }); });
+}
+
+async function respondSummary(urlPart: string, { body, status = 200 }: { readonly body: unknown; readonly status?: number }): Promise<void> {
+  await waitFor(() => calls.some((call) => call.url.startsWith(urlPart)));
+  await act(async () => { fulfill({ urlPart, status, body }); });
+}
+
+async function respondEmptyOverview(from: string, to: string): Promise<void> {
+  await respondSummary(suppliersPath, { body: { rows: [] } });
+  await respondSummary(buyersPath, { body: { rows: [], unassignedExceptions: null } });
+  await respondSummary(schedulePath, { body: scheduleResult(from, to) });
+}
+
+function scheduleResult(from: string, to: string) {
+  return { from, to, total: 3, done: 1, overdue: 1, blocked: 2, completionRate: 1 / 3, byOwner: [], bySupplier: [], byFactory: [] };
 }

@@ -45,9 +45,9 @@ export function SupplierPanel({ data, query, today }: {
   const titleId = useId();
 
   return (
-    <div className="dashboard-supplier-layout">
+    <div className="dashboard-split" data-split={trend !== undefined}>
       <section className="workbench-surface dashboard-performance-panel" aria-labelledby={titleId}>
-        <header className="dashboard-performance-heading">
+        <header className="dashboard-panel-heading dashboard-performance-heading">
           <h2 id={titleId} ref={heading} tabIndex={-1}>供应商交付</h2>
           <p>{rows.length} 家主体 · 当前风险截至 {today}</p>
         </header>

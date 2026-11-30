@@ -31,7 +31,7 @@ it.each(['desktop', 'phone'])('总排期 %s 展示依赖冲突并打开正确的
     removeEventListener: () => undefined,
   }));
   installFetch();
-  const schedule = element(ProgressSchedule, { store: 'all', filters: null });
+  const schedule = element(ProgressSchedule, { store: 'all', entry: 'orders' } satisfies Parameters<typeof ProgressSchedule>[0]);
   mounted = mount(memoryRouter(element(ActorRoles, { roles: ['buyer'], children: schedule }), '/progress?view=schedule&from=2026-11-09'));
   await waitFor(() => calls.some((call) => call.url === '/api/v1/plan/schedule?from=2026-11-09&to=2026-11-15&includeClosed=true&includeDelivery=true'));
   await act(async () => { fulfill({ urlPart: '/api/v1/plan/schedule?', status: 200, body: {
@@ -42,7 +42,7 @@ it.each(['desktop', 'phone'])('总排期 %s 展示依赖冲突并打开正确的
   const warning = '依赖冲突 · 齐料（计划完成 2026-11-08）仍阻塞';
   expect(textOf('body')).toContain(warning);
   const taskButton = viewport === 'desktop'
-    ? document.querySelector('button[aria-label="生产 进行中"]')
+    ? document.querySelector('button[aria-label^="生产 · 任务计划"]')
     : [...document.querySelectorAll('button')].find((candidate) => candidate.textContent?.includes(warning));
   if (!(taskButton instanceof HTMLButtonElement)) throw new Error('没有找到生产按钮');
   if (viewport === 'desktop') {
@@ -50,4 +50,22 @@ it.each(['desktop', 'phone'])('总排期 %s 展示依赖冲突并打开正确的
   }
   click(taskButton);
   await waitFor(() => calls.some((call) => call.url.endsWith(`/plan/work-items/${encodeURIComponent(id)}`)));
+});
+
+it('成品检索失败后仍可查看已读出的排期订单', async () => {
+  installFetch();
+  const schedule = element(ProgressSchedule, { store: 'all', entry: 'orders' } satisfies Parameters<typeof ProgressSchedule>[0]);
+  const address = '/progress/schedule?from=2026-11-09&planSearch=生产&planDisplay=gantt';
+  mounted = mount(memoryRouter(element(ActorRoles, { roles: ['buyer'], children: schedule }), address));
+  await waitFor(() => calls.some(({ url }) => url.startsWith('/api/v1/lines?')));
+  await act(async () => {
+    fulfill({ urlPart: '/api/v1/plan/schedule?', status: 200, body: {
+      from: '2026-11-09', to: '2026-11-15', total: 1, items: [production],
+      dependencyConflicts: {},
+    } });
+    fulfill({ urlPart: '/api/v1/lines?', status: 503, body: { error: { code: 'INTERNAL', message: '暂时不可用' } } });
+  });
+  expect(textOf('body')).toContain('成品订单读取失败');
+  expect(document.querySelector('button[aria-label^="生产 · 任务计划"]')).not.toBeNull();
+  expect(document.querySelector('[aria-label="排期订单"] [aria-label^="查看订单排期"]')).not.toBeNull();
 });

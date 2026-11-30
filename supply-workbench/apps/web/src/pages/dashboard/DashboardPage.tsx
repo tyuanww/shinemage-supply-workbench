@@ -1,16 +1,14 @@
-import { Button, Flex, Result, Skeleton, Typography } from 'antd';
-import { businessDay } from '@sw/domain';
-import { useCallback, useState, type ReactNode } from 'react';
+import { Button, Flex, Result } from 'antd';
+import { businessDay, type LocalDate } from '@sw/domain';
+import { useCallback, useState } from 'react';
 import { createPath, Link, Navigate, useLocation, useSearchParams } from 'react-router';
 import { useCan } from '../../shared/actor.js';
-import { read } from '../../shared/api/reads.js';
 import { businessTimeZone } from '../../shared/business-time-zone.js';
 import {
   DashboardChrome,
   dashboardQuery,
   dashboardSearch,
   loadDashboard,
-  loadStuck,
   type DashboardPatch,
   type DashboardQuery,
 } from '../../features/performance/index.js';
@@ -20,8 +18,10 @@ import { space } from '../../theme/tokens.js';
 import { BuyerPanel } from './BuyerPanel.js';
 import { StuckPanel } from './StuckPanel.js';
 import { SupplierPanel } from './SupplierPanel.js';
-import { useBoardLoad, type BoardLoad } from './board-load.js';
+import { useBoardLoad } from './board-load.js';
 import { COORDINATION_VIEW_LABELS, coordinationViewPath, type CoordinationView } from './coordination-links.js';
+import { DashboardLoading } from './DashboardLoading.js';
+import { useOverviewLoad, useOverviewSchedule, type CoordinationOverview } from './overview-load.js';
 import './coordination.css';
 
 const COORDINATION_VIEWS: readonly CoordinationView[] = ['stuck', 'suppliers', 'buyers'];
@@ -39,7 +39,9 @@ export function DashboardPage() {
     <Flex vertical gap={space[3]}>
       {canReadOverview ? <DashboardViewNav query={query} /> : null}
       <DashboardChrome query={query} onSearch={onSearch} />
-      <DashboardContent query={query} now={now} onSearch={onSearch} canReadOverview={canReadOverview} />
+      <div className="dashboard-content">
+        <DashboardContent query={query} now={now} onSearch={onSearch} canReadOverview={canReadOverview} />
+      </div>
     </Flex>
   </WorkbenchPage>;
 }
@@ -62,63 +64,52 @@ function DashboardContent({ query, now, onSearch, canReadOverview }: {
   readonly canReadOverview: boolean;
 }) {
   const today = businessDay(now.toISOString(), businessTimeZone());
-  const boards = useDashboardBoards(query, { today, canReadOverview });
-  if (query.view === 'suppliers') return <BoardBody board={boards.suppliers}>
-    {(data) => <SupplierPanel data={data} query={query} today={today} />}
-  </BoardBody>;
-  if (query.view === 'buyers') return <BoardBody board={boards.buyers}>
-    {(data) => <BuyerPanel data={data} today={today} />}
-  </BoardBody>;
-  return <BoardBody board={boards.stuck} keepWhileUpdating>
-    {(data, isUpdating) => <StuckPanel data={data} query={query} now={now} onSearch={onSearch} isUpdating={isUpdating}
-      overview={canReadOverview ? boards : undefined} />}
-  </BoardBody>;
-}
-
-function useDashboardBoards(query: DashboardQuery, { today, canReadOverview }: {
-  readonly today: DashboardQuery['from'];
-  readonly canReadOverview: boolean;
-}) {
-  const { from, to, lane, stage, bucket, cause, card, supplierPartyId, page, view } = query;
-  const shouldShowOverview = canReadOverview && view === 'stuck';
-  const suppliers = useCallback((signal: AbortSignal) => loadDashboard({ view: 'suppliers', from, to, lane }, signal), [from, to, lane]);
-  const buyers = useCallback((signal: AbortSignal) => loadDashboard({ view: 'buyers', from, to, lane }, signal), [from, to, lane]);
-  const schedule = useCallback((signal: AbortSignal) => read({ name: 'planProgress', from, to, includeItems: false, signal }), [from, to]);
-  const stuck = useCallback(
-    (signal: AbortSignal) => loadStuck({ from: today, to: today, lane, stage, bucket, cause, card, page,
-      ...(supplierPartyId === undefined ? {} : { supplierPartyId }) }, signal),
-    [today, lane, stage, bucket, cause, card, supplierPartyId, page],
-  );
-  return {
-    stuck: useBoardLoad(stuck, view === 'stuck'),
-    suppliers: useBoardLoad(suppliers, shouldShowOverview || view === 'suppliers'),
-    buyers: useBoardLoad(buyers, shouldShowOverview || view === 'buyers'),
-    schedule: useBoardLoad(schedule, shouldShowOverview),
-  };
-}
-
-function BoardBody<T>({ board, children, keepWhileUpdating }: {
-  readonly board: BoardLoad<T>;
-  readonly children: (loaded: T, isUpdating: boolean) => ReactNode;
-  readonly keepWhileUpdating?: boolean;
-}) {
-  const { loaded, error, isUpdating } = board.state;
-  if (error !== undefined) {
-    return (
-      <Result
-        status="error"
-        title="看板没有读出来"
-        subTitle={error}
-        extra={[
-          <Button key="retry" type="primary" onClick={board.reload}>重试</Button>,
-          <Button key="back" onClick={() => window.history.back()}>返回</Button>,
-        ]}
-      />
-    );
+  if (query.view === 'suppliers' || query.view === 'buyers') {
+    return <PerformanceContent key={query.view} view={query.view} query={query} today={today} />;
   }
-  if (loaded === null || (isUpdating && !keepWhileUpdating)) return <Skeleton active paragraph={{ rows: 8 }} />;
-  return <>
-    {isUpdating ? <Typography.Text type="secondary" role="status">数据在更新</Typography.Text> : null}
-    {children(loaded, isUpdating)}
-  </>;
+  const overviewScope = canReadOverview ? `${query.from}:${query.to}` : 'list';
+  return <OverviewContent key={overviewScope} query={query} now={now} today={today} onSearch={onSearch} canReadOverview={canReadOverview} />;
+}
+
+type OverviewContentProps = {
+  readonly query: DashboardQuery;
+  readonly now: Date;
+  readonly today: LocalDate;
+  readonly onSearch: (patch: DashboardPatch) => void;
+  readonly canReadOverview: boolean;
+};
+
+function OverviewContent(props: OverviewContentProps) {
+  const schedule = useOverviewSchedule(props.query, props.canReadOverview);
+  return <OverviewLaneContent key={props.query.lane} {...props} schedule={schedule} />;
+}
+
+function OverviewLaneContent({ query, now, today, onSearch, canReadOverview, schedule }: OverviewContentProps & {
+  readonly schedule: CoordinationOverview['schedule'];
+}) {
+  const state = useOverviewLoad(query, { today, canReadOverview, schedule });
+  if (state.kind === 'loading') return <DashboardLoading view="stuck" showOverview={canReadOverview} />;
+  if (state.kind === 'error') return <DashboardError message={state.message} onRetry={state.reload} />;
+  return <StuckPanel data={state.list} query={query} now={now} onSearch={onSearch} isUpdating={state.isUpdating} overview={state.summary} />;
+}
+
+function PerformanceContent({ view, query, today }: {
+  readonly view: 'suppliers' | 'buyers';
+  readonly query: DashboardQuery;
+  readonly today: LocalDate;
+}) {
+  const { from, to, lane } = query;
+  const load = useCallback((signal: AbortSignal) => loadDashboard({ view, from, to, lane }, signal), [view, from, to, lane]);
+  const { state, reload } = useBoardLoad(load);
+  if (state.kind === 'loading') return <DashboardLoading view={view} />;
+  if (state.kind === 'error') return <DashboardError message={state.message} onRetry={reload} />;
+  const { data } = state;
+  return data.view === 'suppliers' ? <SupplierPanel data={data} query={query} today={today} /> : <BuyerPanel data={data} today={today} />;
+}
+
+function DashboardError({ message, onRetry }: { readonly message: string; readonly onRetry: () => void }) {
+  return <Result status="error" title="看板没有读出来" subTitle={message} extra={[
+    <Button key="retry" type="primary" onClick={onRetry}>重试</Button>,
+    <Button key="back" onClick={() => window.history.back()}>返回</Button>,
+  ]} />;
 }
