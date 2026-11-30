@@ -15,7 +15,7 @@ export const projectStyles = `
 .director-store-choices label { position: relative; display: flex; min-inline-size: 0; }
 .director-store-choices input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .director-store-choices span {
-  display: flex; align-items: center; min-block-size: 28px; padding-inline: ${space[2]}px;
+  display: flex; align-items: center; min-block-size: 26px; padding-inline: ${space[2]}px;
   border-radius: ${radius}px; color: ${text.secondary}; overflow-wrap: anywhere;
 }
 .director-store-choices input:hover + span { background: ${bg.surface}; color: ${text.primary}; }
