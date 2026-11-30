@@ -88,6 +88,12 @@ function WorkDrawer({ row, search, onClose }: {
   return <Drawer title={<h2 className="director-preview-title">{productName(row)}</h2>} open={isOpen} onClose={() => setOpen(false)}
     size={`min(${drawerWidth}px, 100vw)`} focusable={{ trap: true, focusTriggerAfterClose: false }}
     closable={{ 'aria-label': '关闭订单预览', placement: 'end' }}
+    onKeyDown={(event) => {
+      if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+    }}
     afterOpenChange={(visible) => { if (visible) setShown(true); else onClose(); }}
     footer={<div className="director-preview-footer"><WorkOrderLink targetId={line.id} source={source} main>
       打开订单跟进记录 <ArrowRightOutlined aria-hidden="true" />

@@ -752,9 +752,13 @@ async function checkDirectorRegister({ page, materialPo }: { readonly page: Page
   await page.getByRole('link', { name: '返回首页', exact: true }).click();
   await page.waitForURL(preview.href);
   await orderLink.and(page.locator(':focus')).waitFor();
-  await page.keyboard.press('Escape');
+  const desktop = page.viewportSize();
+  assert.ok(desktop);
+  await page.setViewportSize({ width: 390, height: 740 });
+  await orderLink.press('Escape');
   await drawer.waitFor({ state: 'hidden' });
   await product.and(page.locator(':focus')).waitFor();
+  await page.setViewportSize(desktop);
   await search.fill('不存在的合成订单');
   await table.getByText('当前条件没有匹配事项', { exact: true }).waitFor();
   await search.press('Escape');
