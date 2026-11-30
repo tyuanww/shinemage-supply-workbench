@@ -57,10 +57,10 @@ function useCurrentFilter() {
   const savedStay = PROGRESS_STAYS.find(({ bucket }) => bucket === params.get('stay'));
   const stay = savedStay?.bucket ?? (savedDrill.kind === 'stay' ? savedDrill.bucket : null);
   const drill: ProgressDrill = savedDrill.kind === 'stay' ? { kind: 'all' } : savedDrill;
-  const { page, pageSize } = progressPagination(params);
+  const { page, pageSize } = progressPagination(params, 'daily-delivery');
   const tableRef = useRef<HTMLDivElement>(null);
   const writePage = (nextPage: number, nextSize: number) => setParams(
-    withProgressPagination(params, { page: nextPage, pageSize: nextSize }), { preventScrollReset: true },
+    withProgressPagination(params, { page: nextPage, pageSize: nextSize, view: 'daily-delivery' }), { preventScrollReset: true },
   );
   const writeFilters = (nextDrill: ProgressDrill, nextStay: ProgressStay | null) => {
     const next = withProgressDrill(resetProgressPagination(params), nextDrill);

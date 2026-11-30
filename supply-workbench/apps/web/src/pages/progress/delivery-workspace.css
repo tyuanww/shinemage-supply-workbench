@@ -17,50 +17,31 @@
   display: grid;
 }
 
-.delivery-controls-heading { padding: .875rem 1rem 0; }
-
-.delivery-controls-heading :is(h2, p) { margin: 0; }
-
-.delivery-controls-heading h2 { font-size: 1rem; }
-
-.delivery-controls-heading p {
-  color: var(--sw-color-text-secondary);
-  font-size: .8125rem;
-}
-
 .delivery-controls-main,
 .delivery-controls-secondary {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.625rem 0.875rem;
+  gap: 0.5rem;
   min-inline-size: 0;
-  padding: 0.875rem 1rem;
+  padding: 0.75rem 1rem;
 }
 
 .delivery-more-filters {
-  border-block-start: 1px solid var(--sw-color-border);
+  padding-inline: 1rem;
+  padding-block-end: 0.75rem;
 }
 
 .delivery-controls-secondary {
-  padding-block: 0.625rem;
+  padding: 0.625rem 0 0;
 }
 
 .delivery-more-filters summary {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-block-size: 44px;
-  padding-inline: 0.75rem;
-  color: var(--sw-color-text-secondary);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  cursor: pointer;
+  inline-size: fit-content;
+  list-style: none;
 }
 
-.delivery-more-filters summary svg:last-child {
-  margin-inline-start: auto;
-}
+.delivery-more-filters summary::-webkit-details-marker { display: none; }
 
 .delivery-more-filters[open] summary svg:last-child {
   rotate: 180deg;
@@ -93,9 +74,7 @@
 }
 
 .delivery-oa-filter input,
-.delivery-pagination select,
-.delivery-outline-action,
-.delivery-icon-action {
+.delivery-outline-action {
   min-block-size: 2.25rem;
   padding: 0.25rem 0.625rem;
   border: 1px solid var(--sw-color-control-border);
@@ -105,14 +84,12 @@
   font: inherit;
 }
 
-.delivery-oa-filter input,
-.delivery-pagination select {
+.delivery-oa-filter input {
   max-inline-size: 100%;
   min-inline-size: 0;
 }
 
 .delivery-outline-action,
-.delivery-icon-action,
 .delivery-quiet-action {
   display: inline-flex;
   justify-content: center;
@@ -134,13 +111,12 @@
 }
 
 .delivery-outline-action:hover,
-.delivery-icon-action:not(:disabled):hover,
 .delivery-quiet-action:hover {
   color: var(--sw-color-primary-hover);
   background: var(--sw-color-background-muted);
 }
 
-.delivery-outline-action[aria-pressed=true] {
+.delivery-results .delivery-overdue-filter[aria-pressed=true] {
   border-color: var(--sw-color-primary-hover);
   color: var(--sw-color-brand-800);
   background: var(--sw-color-brand-200);
@@ -218,17 +194,14 @@
 
 .delivery-result-heading,
 .delivery-result-tools,
-.delivery-active-filters,
-.delivery-pagination,
-.delivery-pagination > :is(div, label) {
+.delivery-active-filters {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   flex-wrap: wrap;
 }
 
-.delivery-result-heading,
-.delivery-pagination {
+.delivery-result-heading {
   justify-content: space-between;
   padding: 0.875rem 1rem;
 }
@@ -242,8 +215,7 @@
   font-size: 1rem;
 }
 
-.delivery-result-heading p,
-.delivery-pagination {
+.delivery-result-heading p {
   color: var(--sw-color-text-secondary);
   font-size: 0.8125rem;
 }
@@ -260,55 +232,25 @@
   font-size: 0.75rem;
 }
 
-.delivery-table {
-  inline-size: 100%;
-  table-layout: fixed;
-  border-collapse: separate;
-  border-spacing: 0;
-  font-size: 0.875rem;
-}
+.delivery-table table { border-block-start: 1px solid var(--sw-color-border); }
 
-.delivery-table :is(th, td) {
-  padding: 0.75rem;
-  border-block-start: 1px solid var(--sw-color-border);
-  text-align: start;
+.delivery-table .ant-table-cell {
   vertical-align: top;
   overflow-wrap: anywhere;
 }
 
-.delivery-table thead th {
-  padding-block: 0.625rem;
-  color: var(--sw-color-text-secondary);
-  background: var(--sw-color-background-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
+.delivery-table .delivery-order-row th { font-weight: 400; }
 
-.delivery-table thead th:first-child {
-  inline-size: 24%;
-  padding-inline-start: 1rem;
-}
-
-.delivery-table thead th:nth-child(2) {
-  inline-size: 18%;
-}
-
-.delivery-table thead th:nth-child(3) {
-  inline-size: 18%;
-}
-
-.delivery-table thead th:last-child {
-  inline-size: 14%;
-}
-
-.delivery-order-row:hover,
-.delivery-order-row:focus-within,
-.delivery-order-row[data-expanded=true] {
+.delivery-table .ant-table .delivery-order-open > .ant-table-cell,
+.delivery-table .ant-table .delivery-order-row:focus-within > .ant-table-cell {
   background: var(--sw-color-background-muted);
 }
 
-.delivery-order-row th {
-  font-weight: 400;
+.delivery-quantity-cell .delivery-cell-line { justify-content: flex-end; }
+
+.delivery-table .ant-table-pagination {
+  flex-wrap: wrap;
+  padding-inline: 0.75rem;
 }
 
 .delivery-order-link {
@@ -406,12 +348,20 @@
   font-size: 0.75rem;
 }
 
-.delivery-expanded-row td {
-  padding: 0.875rem 1rem;
-  background: var(--sw-color-background-page);
+.delivery-table .ant-table .delivery-expanded-row > .ant-table-cell {
+  padding: 0;
+  background: var(--sw-color-background-surface);
 }
 
-.delivery-expanded-row section p {
+.delivery-source-panel {
+  margin: 0 0.75rem 0.75rem;
+  padding: 0.625rem 0.875rem;
+  border-inline-start: 2px solid var(--sw-color-brand-600);
+  border-radius: 0.375rem;
+  background: var(--sw-color-background-muted);
+}
+
+.delivery-source-panel :is(p, ul) {
   margin-block: 0.375rem;
 }
 
@@ -419,22 +369,6 @@
   gap: 0.375rem 1rem;
   margin-block-end: 0.75rem;
   font-size: 0.8125rem;
-}
-
-.delivery-pagination {
-  border-block-start: 1px solid var(--sw-color-border);
-}
-
-.delivery-icon-action {
-  min-inline-size: 2.25rem;
-  padding: 0.25rem;
-}
-
-.delivery-icon-action:disabled {
-  border-color: var(--sw-color-border);
-  color: var(--sw-color-text-tertiary);
-  opacity: 0.65;
-  cursor: default;
 }
 
 .delivery-empty {
@@ -471,19 +405,17 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .delivery-table,
-  .delivery-table tbody,
-  .delivery-table :is(tr, td, th) {
+  .delivery-table :is(table, tbody, tr, td, th) {
     display: block;
     inline-size: auto;
   }
 
-  .delivery-table thead,
+  .delivery-table :is(thead, colgroup),
   .delivery-order-row .delivery-po-desktop {
     display: none;
   }
 
-  .delivery-table-container {
+  .delivery-table .ant-table-content {
     padding-inline: 0.75rem;
   }
 
@@ -497,9 +429,20 @@
     border-radius: 0.5rem;
   }
 
-  .delivery-table .delivery-order-row :is(td, th) {
+  .delivery-table .ant-table .delivery-order-row > .ant-table-cell {
     padding: 0;
     border: 0;
+  }
+
+  .delivery-table .ant-table .delivery-order-open > .ant-table-cell,
+  .delivery-table .ant-table .delivery-order-row:focus-within > .ant-table-cell {
+    background: transparent;
+  }
+
+  .delivery-table .delivery-order-open {
+    margin-block-end: 0;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
   }
 
   .delivery-table .delivery-order-row :is(th, .delivery-actions-cell) {
@@ -524,18 +467,23 @@
     margin: 0;
   }
 
-  .delivery-expanded-row td {
-    margin-block: -0.375rem 0.5rem;
+  .delivery-table .ant-table .delivery-expanded-row > .ant-table-cell {
+    margin-block-end: 0.5rem;
+    padding: 0.625rem;
     border: 1px solid var(--sw-color-border);
-    border-radius: 0.5rem;
+    border-block-start: 0;
+    border-end-start-radius: 0.5rem;
+    border-end-end-radius: 0.5rem;
   }
+
+  .delivery-source-panel { margin: 0; }
 }
 
 @container (width < 32rem) {
   .delivery-controls :is(input, select),
-  :is(.delivery-outline-action, .delivery-quiet-action, .delivery-icon-action),
-  .delivery-order-row :is(.delivery-order-link, .delivery-date-cell a, .delivery-order-note a),
-  .delivery-pagination select {
+  :is(.delivery-outline-action, .delivery-quiet-action),
+  .delivery-results :is(.delivery-overdue-filter, .delivery-expand),
+  .delivery-order-row :is(.delivery-order-link, .delivery-date-cell a, .delivery-order-note a) {
     min-block-size: 44px;
   }
 
@@ -545,9 +493,21 @@
   }
 
   .delivery-controls-main,
-  .delivery-controls-secondary {
+  .delivery-more-filters {
     padding-inline: 0.75rem;
   }
+
+  .delivery-table .ant-pagination .ant-pagination-options { display: inline-flex; }
+
+  .delivery-table .ant-pagination :is(.ant-pagination-prev, .ant-pagination-next, .ant-pagination-item) {
+    min-inline-size: 2rem;
+    min-block-size: 2rem;
+    line-height: 2rem;
+  }
+
+  .delivery-table .ant-pagination .ant-pagination-item-link { min-block-size: 2rem; }
+
+  .delivery-table .ant-pagination-options-size-changer { min-block-size: 2rem; }
 
   .delivery-controls .procurement-cutoff {
     inline-size: 100%;

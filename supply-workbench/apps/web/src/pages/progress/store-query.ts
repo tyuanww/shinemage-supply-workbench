@@ -1,14 +1,17 @@
 import { ProcurementStoreSchema, type ProcurementStore } from '@sw/contracts';
 import { PAGE_SIZE_OPTIONS } from '../../shared/ui/pagination.js';
 
+const defaultPageSizes = { 'daily-delivery': 20, 'home-risk': 50 };
+type ProgressPaginationView = keyof typeof defaultPageSizes;
+
 type ProgressPagination = { readonly page: number; readonly pageSize: number };
 
-export function progressPagination(params: URLSearchParams): ProgressPagination {
+export function progressPagination(params: URLSearchParams, view: ProgressPaginationView = 'home-risk'): ProgressPagination {
   const page = Number(params.get('page'));
   const pageSize = Number(params.get('pageSize'));
   return {
     page: Number.isSafeInteger(page) && page > 0 ? page : 1,
-    pageSize: PAGE_SIZE_OPTIONS.includes(pageSize) ? pageSize : 50,
+    pageSize: PAGE_SIZE_OPTIONS.includes(pageSize) ? pageSize : defaultPageSizes[view],
   };
 }
 
@@ -20,10 +23,12 @@ export function resetProgressPagination(params: URLSearchParams): URLSearchParam
   return next;
 }
 
-export function withProgressPagination(params: URLSearchParams, { page, pageSize }: ProgressPagination): URLSearchParams {
+export function withProgressPagination(params: URLSearchParams, { page, pageSize, view = 'home-risk' }: ProgressPagination & {
+  readonly view?: ProgressPaginationView;
+}): URLSearchParams {
   const next = resetProgressPagination(params);
   if (page > 1) next.set('page', String(page));
-  if (pageSize === 50) next.delete('pageSize');
+  if (pageSize === defaultPageSizes[view]) next.delete('pageSize');
   else next.set('pageSize', String(pageSize));
   return next;
 }

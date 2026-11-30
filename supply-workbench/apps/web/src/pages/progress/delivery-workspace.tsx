@@ -1,3 +1,4 @@
+import { Button } from 'antd';
 import { useState, type Key, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router';
 import { CalendarClock, CalendarDays, ChevronDown, ClipboardCheck, ClockArrowUp, RotateCcw, SlidersHorizontal } from 'lucide-react';
@@ -86,10 +87,6 @@ function DeliveryControls(props: DeliveryOrderFilterProps & {
   readonly onWeek: (value: LocalDate | null) => void;
 }) {
   return <section className="delivery-surface delivery-controls" aria-label="店铺交付筛选">
-    <header className="delivery-controls-heading">
-      <h2>店铺交付</h2>
-      <p>查成品订单什么时候到，以及哪笔还需要跟进。</p>
-    </header>
     <div className="delivery-controls-main">
       {props.filters}
       <DeliveryWeekPicker period={props.period} onWeek={props.onWeek} />
@@ -101,8 +98,8 @@ function DeliveryControls(props: DeliveryOrderFilterProps & {
 
 function DeliveryMoreFilters(props: DeliveryOrderFilterProps) {
   return <details className="delivery-more-filters">
-    <summary><SlidersHorizontal aria-hidden="true" size={16} /> 更多筛选 <ChevronDown aria-hidden="true" size={16} /></summary>
-    <div className="delivery-controls-secondary">
+    <summary className="delivery-outline-action"><SlidersHorizontal aria-hidden="true" size={16} /> 更多筛选 <ChevronDown aria-hidden="true" size={16} /></summary>
+    <div className="delivery-controls-secondary" role="group" aria-label="更多筛选条件">
       <DeliveryOaFilter data={props.data} oa={props.oa} setOa={props.setOa} />
       <FilterSelect name="stay" aria-label="停留天数" value={props.stay ?? ''} onChange={(event) => {
         props.setStay(PROGRESS_STAYS.find(({ bucket }) => bucket === event.currentTarget.value)?.bucket ?? null);
@@ -179,9 +176,9 @@ function DeliveryResultHeading(props: Pick<DeliveryWorkspaceProps, 'isLoaded' | 
         <p role="status">{status}</p>
       </div>
       <div className="delivery-result-tools">
-        {props.isReadable ? <button type="button" className="delivery-outline-action" aria-pressed={props.drill.kind === 'overdue'}
-          onClick={() => props.setDrill({ kind: props.drill.kind === 'overdue' ? 'all' : 'overdue' })}>成品逾期未到 {props.overdue} 行</button> : null}
-        {props.hasFilters ? <button type="button" className="delivery-quiet-action" onClick={props.clearFilters}><RotateCcw size={14} aria-hidden="true" /> 清空筛选</button> : null}
+        {props.isReadable ? <Button size="small" className="delivery-overdue-filter" aria-pressed={props.drill.kind === 'overdue'}
+          onClick={() => props.setDrill({ kind: props.drill.kind === 'overdue' ? 'all' : 'overdue' })}>成品逾期未到 {props.overdue} 行</Button> : null}
+        {props.hasFilters ? <Button type="text" size="small" className="delivery-quiet-action" icon={<RotateCcw size={14} aria-hidden="true" />} onClick={props.clearFilters}>清空筛选</Button> : null}
         <Link to="/today?view=arrivals" className="delivery-quiet-action">去在途待收</Link>
       </div>
     </div>
