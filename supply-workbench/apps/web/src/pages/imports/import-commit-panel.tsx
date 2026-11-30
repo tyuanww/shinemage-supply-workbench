@@ -37,6 +37,9 @@ export function ImportCommitPanel(props: {
 }
 
 function confirmationLabel(summary: CommitSummary): string {
+  if (summary.source?.revisionApproval !== undefined) {
+    return summary.source.isArchivePreview === true ? '确认修订历史厂报' : '确认修订本期厂报';
+  }
   if (summary.source?.isArchivePreview === true) return '确认归档历史厂报';
   return summary.hasBomRemovals === true ? '确认替换完整 BOM' : '确认导入';
 }

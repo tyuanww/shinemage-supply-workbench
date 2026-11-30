@@ -101,6 +101,7 @@ export const ImportBatchSummarySchema: z.ZodType<ImportBatchSummary> = strictObj
   source: optional(strictObject({
     key: z.string(), fingerprint: nullable(z.string()), effectiveAt: nullable(z.string()), supersededAt: nullable(z.string()),
     reportDay: optional(LocalDateSchema), historyOnly: optional(z.literal(true)), isArchivePreview: optional(z.literal(true)), replayOf: optional(z.string()),
+    revisionApproval: optional(strictObject({ replacesBatchId: z.string(), approvedBy: z.string(), reason: z.string(), evidenceRef: z.string() })),
   })),
   candidateKeyVersion: optional(z.string()),
   revision: z.number().int().nonnegative(),

@@ -1,4 +1,4 @@
-import { factoryReportDayOf, type ImportBatch, type LocalDate } from '@sw/domain';
+import { factoryReportDayOf, factoryRevisionOf, type ImportBatch, type LocalDate } from '@sw/domain';
 import { saveFactoryCodeLinks } from '../commit/code-links.js';
 import type { CommitContext } from '../commit/context.js';
 import type { ImportBatchRepository } from '../../ports/import-batch-repository.js';
@@ -44,29 +44,45 @@ async function publicationKind({ ctx, active, day }: {
     return 'publish';
   }
   if (active.length > 0 && currentDay === null) throw new StateConflictError('factory_report_day_baseline_required');
-  const conflict = await findFactoryPeriodConflict(ctx, day);
-  if (conflict !== undefined) {
-    throw new StateConflictError(conflict.sourceKey == null ? 'factory_report_day_baseline_required' : 'factory_report_period_revision_required');
-  }
+  validateRevision({ incoming: ctx.batch, head: await findFactoryPeriodHead(ctx, day) });
   return currentDay !== null && day < currentDay ? 'history' : 'publish';
 }
 
-async function findFactoryPeriodConflict({ tx, batch }: CommitContext, day: LocalDate): Promise<ImportBatch | undefined> {
+function validateRevision({ incoming, head }: { readonly incoming: ImportBatch; readonly head: ImportBatch | undefined }) {
+  if (head?.sourceKey === null) throw new StateConflictError('factory_report_day_baseline_required');
+  const revision = factoryRevisionOf(incoming.fileMeta);
+  if (revision === null) {
+    if (head !== undefined) throw new StateConflictError('factory_report_period_revision_required');
+    return;
+  }
+  if (head === undefined || head.id !== revision.replacesBatchId) throw new StateConflictError('factory_report_revision_changed');
+  if ((head.sourceFingerprint ?? head.fileId) === (incoming.sourceFingerprint ?? incoming.fileId)) {
+    throw new StateConflictError('factory_report_revision_no_change');
+  }
+}
+
+async function findFactoryPeriodHead({ tx, batch }: CommitContext, day: LocalDate): Promise<ImportBatch | undefined> {
   const repo = tx.imports;
-  if (repo.findFactoryPeriodConflict !== undefined) return repo.findFactoryPeriodConflict(batch, day);
-  return (await repo.list()).find((item) => item.id !== batch.id && item.template === 'factory-progress-v1'
-    && item.status === 'committed' && item.factoryPartyId === batch.factoryPartyId
-    && (item.sourceKey == null || (item.sourceKey === batch.sourceKey && factoryReportDayOf(item.fileMeta) === day)));
+  if (repo.findFactoryPeriodHead !== undefined) return repo.findFactoryPeriodHead(batch, day);
+  const factory = (await repo.list()).filter((item) => item.id !== batch.id && item.template === 'factory-progress-v1'
+    && item.status === 'committed' && item.factoryPartyId === batch.factoryPartyId);
+  const legacy = factory.find((item) => item.sourceKey == null);
+  if (legacy !== undefined) return { ...legacy, sourceKey: null };
+  const period = factory.filter((item) => item.sourceKey === batch.sourceKey && factoryReportDayOf(item.fileMeta) === day);
+  const replaced = new Set(period.map((item) => factoryRevisionOf(item.fileMeta)?.replacesBatchId));
+  return period.find((item) => !replaced.has(item.id));
 }
 
 async function findFactorySnapshotReplay(input: { readonly tx: CommitImportStores; readonly batch: ImportBatch }): Promise<ImportBatch | undefined> {
   if (input.batch.template !== 'factory-progress-v1' || input.batch.sourceKey === null || input.batch.sourceKey === undefined) return undefined;
   const fingerprint = input.batch.sourceFingerprint ?? input.batch.fileId;
   const day = factoryReportDayOf(input.batch.fileMeta);
+  const revision = factoryRevisionOf(input.batch.fileMeta);
   const repo = input.tx.imports;
   const existing = repo.findFactorySnapshotReplay === undefined
     ? (await repo.list()).find((item) => item.id !== input.batch.id && item.status === 'committed'
       && item.template === 'factory-progress-v1' && item.sourceKey === input.batch.sourceKey && factoryReportDayOf(item.fileMeta) === day
+      && (revision === null || factoryRevisionOf(item.fileMeta)?.replacesBatchId === revision.replacesBatchId)
       && (item.sourceFingerprint ?? item.fileId) === fingerprint)
     : await repo.findFactorySnapshotReplay(input.batch);
   return existing;

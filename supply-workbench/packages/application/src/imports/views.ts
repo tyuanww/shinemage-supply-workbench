@@ -1,5 +1,6 @@
 import type {
   EntityId,
+  FactoryReportRevision,
   ImportAction,
   ImportStatus,
   IssueCode,
@@ -41,6 +42,7 @@ export type ImportBatchSummary = {
     readonly historyOnly?: true;
     readonly isArchivePreview?: true;
     readonly replayOf?: string;
+    readonly revisionApproval?: FactoryReportRevision;
   };
   readonly candidateKeyVersion?: string;
   readonly revision: number;

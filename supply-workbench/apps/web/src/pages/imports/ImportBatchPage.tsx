@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { Alert, Button, Descriptions, Flex, Typography } from 'antd';
 import { ImportBatchSummarySchema, ProcurementStoreSchema, type ImportBatchSummary } from '@sw/contracts';
-import { importStatusLabel, templateIdLabel } from '@sw/domain';
+import { importStatusLabel, templateIdLabel, type FactoryReportRevision } from '@sw/domain';
 import { apiErrorMessage, apiSend } from '../../shared/api/client.js';
 import { useCanWrite } from '../../shared/actor.js';
 import { detailReturnState } from '../../shared/hooks/detail-return-focus.js';
@@ -127,6 +127,7 @@ function BatchOverview({ summary }: { readonly summary: ImportBatchSummary }) {
           { key: 'file', label: '文件', children: <Typography.Text strong>{summary.file.originalName}</Typography.Text> },
           ...(summary.factoryParty === null ? [] : [{ key: 'factory', label: '代工厂', children: summary.factoryParty.displayName }]),
           ...factoryReportDescriptions(summary.source),
+          ...factoryRevisionDescriptions(summary.source?.revisionApproval, { search, state }),
         ]} />
       <ImportBatchBanner template={summary.template} createdAt={summary.createdAt} committedAt={summary.committedAt} coverage={summary.coverage ?? 'full_snapshot'} />
       <BatchResult summary={summary} />
@@ -148,6 +149,19 @@ function factoryReportDescriptions(source: ImportBatchSummary['source']) {
   return [
     ...(reportDay === undefined ? [] : [{ key: 'report-day', label: '报表业务日', children: <time dateTime={reportDay}>{reportDay}</time> }]),
     ...(source?.historyOnly === true ? [{ key: 'publication', label: '发布结果', children: '已归档为历史厂报。' }] : []),
+  ];
+}
+
+function factoryRevisionDescriptions(approval: FactoryReportRevision | undefined, location: { readonly search: string; readonly state: unknown }) {
+  if (approval === undefined) return [];
+  const search = writeUrlState(location.search, importPreviewKeys);
+  return [
+    { key: 'replaced-factory', label: '被替代批次', children: (
+      <Link to={{ pathname: `/imports/${encodeURIComponent(approval.replacesBatchId)}`, search }} state={location.state}>查看被替代厂报</Link>
+    ) },
+    { key: 'revision-approver', label: '批准人', children: approval.approvedBy },
+    { key: 'revision-reason', label: '修订理由', children: approval.reason },
+    { key: 'revision-evidence', label: '修订依据', children: approval.evidenceRef },
   ];
 }
 

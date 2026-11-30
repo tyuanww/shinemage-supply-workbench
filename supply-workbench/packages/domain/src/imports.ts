@@ -33,12 +33,38 @@ export type ImportCoverageAttestation = {
   readonly issuedAt: string;
   readonly expiresAt: string;
   readonly factoryReportDay?: LocalDate;
+  readonly factoryRevision?: FactoryReportRevision;
 };
+
+export type FactoryReportRevision = {
+  readonly replacesBatchId: string;
+  readonly approvedBy: string;
+  readonly reason: string;
+  readonly evidenceRef: string;
+};
+
+const FACTORY_REVISION_FIELD_LIMITS = { replacesBatchId: 128, approvedBy: 128, reason: 500, evidenceRef: 256 } satisfies Record<keyof FactoryReportRevision, number>;
 
 export function factoryReportDayOf(metadata: unknown): LocalDate | null {
   if (typeof metadata !== 'object' || metadata === null || !('factoryReportDay' in metadata)) return null;
   const { factoryReportDay } = metadata;
   return typeof factoryReportDay === 'string' && isLocalDate(factoryReportDay) ? factoryReportDay : null;
+}
+
+export function factoryRevisionOf(metadata: unknown): FactoryReportRevision | null {
+  if (typeof metadata !== 'object' || metadata === null || !('factoryRevision' in metadata)) return null;
+  const { factoryRevision } = metadata;
+  if (typeof factoryRevision !== 'object' || factoryRevision === null) return null;
+  const read = (key: keyof FactoryReportRevision): string | null => {
+    const text: unknown = Reflect.get(factoryRevision, key);
+    return typeof text === 'string' && text.trim() !== '' && text.length <= FACTORY_REVISION_FIELD_LIMITS[key] ? text : null;
+  };
+  const replacesBatchId = read('replacesBatchId');
+  const approvedBy = read('approvedBy');
+  const reason = read('reason');
+  const evidenceRef = read('evidenceRef');
+  return replacesBatchId === null || approvedBy === null || reason === null || evidenceRef === null
+    ? null : { replacesBatchId, approvedBy, reason, evidenceRef };
 }
 
 export function factorySourceKey(factoryPartyId: string): string {

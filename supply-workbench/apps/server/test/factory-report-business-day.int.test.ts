@@ -1,4 +1,5 @@
 import { FreshnessResponseSchema, ImportBatchSummarySchema } from '@sw/contracts';
+import type { FactoryReportRevision } from '@sw/domain';
 import { factoryReportRepository, importBatchRepository } from '@sw/persistence';
 import { expect, it } from 'vitest';
 import { coverageAttestation, detect, factoryWorkbook, signCoverage, startFile, type FactoryImportClient as Client } from './helpers/factory-import.js';
@@ -82,6 +83,7 @@ it('只接收与原件和工厂一致的有效业务日声明', async () => {
       { ...claims, day: '2026-11-31' },
       { ...claims, fileId: '0'.repeat(64) },
       { ...claims, factoryPartyId: 'other-factory' },
+      { ...claims, revision: { ...revisionOf('invalid-previous'), reason: '' } },
     ];
     for (const claim of invalidClaims) {
       const response = await startFile(api, { fileId, template, factoryPartyId, coverageAttestationToken: signCoverage(claim) });
@@ -92,6 +94,90 @@ it('只接收与原件和工厂一致的有效业务日声明', async () => {
     await close();
   }
 });
+
+it('获准修订替换同日当前完整快照并留下批准依据，原样重传只复用回执', async () => {
+  const { app, handle, close } = await openProcurementImport({ coverageAttestation });
+  try {
+    const api = await procurementImportClient(app, handle);
+    const factoryPartyId = 'factory-approved-revision';
+    const base = { api, factoryPartyId, day: '2026-11-19' };
+    const current = await stageFactory({ ...base, delivered: 30 });
+    const other = await stageFactory({ ...base, factoryPartyId: 'other-approved-revision', delivered: 70 });
+    await requireCommitted(api, current);
+    await requireCommitted(api, other);
+    const wrongScope = await stageFactory({ ...base, delivered: 35, revision: revisionOf(other.id) });
+    await expectFactoryConflict(api, { batch: wrongScope, state: 'factory_report_revision_changed' });
+    const approval = revisionOf(current.id);
+    const sameBytes = await stageFactory({ ...base, delivered: 30, revision: approval });
+    await expectFactoryConflict(api, { batch: sameBytes, state: 'factory_report_revision_no_change' });
+    const candidate = await stageFactory({ ...base, delivered: 45, revision: approval });
+    expect(candidate.source).toMatchObject({ revisionApproval: approval });
+    const revised = await requireCommitted(api, candidate);
+    const imports = importBatchRepository(handle.db);
+    expect((await imports.get(current.id)).supersededAt).toEqual(revised.committedAt);
+    expect((await imports.get(other.id)).supersededAt).toBeNull();
+    const reviewer = await loginAs(app, 'reviewer');
+    expect(await pendingSize(api, { cookie: reviewer, batchId: current.id })).toBe(0);
+    expect(await pendingSize(api, { cookie: reviewer, batchId: revised.id })).toBe(1);
+    await expectRevisionAudit(api, { id: revised.id, approval });
+
+    const duplicate = await stageFactory({ ...base, delivered: 45, revision: approval });
+    const replay = await api.commit(duplicate);
+    expect(replay.statusCode, replay.body).toBe(200);
+    expect(replay.json()).toMatchObject({ status: 'discarded', source: { replayOf: revised.id } });
+    const revert = await stageFactory({ ...base, delivered: 30, revision: revisionOf(revised.id) });
+    expect((await requireCommitted(api, revert)).source).toMatchObject({ supersededAt: null });
+    expect((await imports.get(revised.id)).supersededAt).not.toBeNull();
+  } finally {
+    await close();
+  }
+});
+
+it('旧期修订只更新该期历史，过期的修订决定返回冲突', async () => {
+  const { app, handle, close } = await openProcurementImport({ coverageAttestation });
+  try {
+    const api = await procurementImportClient(app, handle);
+    const base = { api, factoryPartyId: 'factory-historical-revision', day: '2026-11-12' };
+    const current = await stageFactory({ ...base, day: '2026-11-19', delivered: 30 });
+    const currentSaved = await requireCommitted(api, current);
+    const history = await stageFactory({ ...base, delivered: 10 });
+    await requireCommitted(api, history);
+    const approval = revisionOf(history.id);
+    const first = await stageFactory({ ...base, delivered: 15, revision: approval });
+    const stale = await stageFactory({ ...base, delivered: 20, revision: approval });
+    expect((await requireCommitted(api, first)).source).toMatchObject({ historyOnly: true, revisionApproval: approval });
+    await expectFactoryConflict(api, { batch: stale, state: 'factory_report_revision_changed' });
+    const imports = importBatchRepository(handle.db);
+    const reports = factoryReportRepository(handle.db);
+    expect(await imports.get(current.id)).toMatchObject({ supersededAt: null });
+    expect(await imports.get(stale.id)).toMatchObject({ status: 'parsed', committedAt: null });
+    for (const [batchId, quantity] of [[history.id, 10], [first.id, 15]] as const) {
+      const [row] = await imports.listRows(batchId);
+      expect(row).toMatchObject({ parsed: { qtyDeliveredFactory: { value: quantity } } });
+      expect(await reports.find(`${row?.id}:report`)).toBeUndefined();
+    }
+    const freshness = await app.inject({ url: '/api/v1/meta/freshness', headers: { cookie: api.cookie } });
+    expect(FreshnessResponseSchema.parse(freshness.json()).sources).toContainEqual(expect.objectContaining({
+      factoryPartyId: base.factoryPartyId, lastCommittedAt: currentSaved.committedAt,
+    }));
+  } finally {
+    await close();
+  }
+});
+
+function revisionOf(replacesBatchId: string): FactoryReportRevision {
+  return { replacesBatchId, approvedBy: '合成批准人', reason: '修正出货统计', evidenceRef: 'SYNTHETIC-APPROVAL-42' };
+}
+
+async function expectRevisionAudit(api: Client, { id, approval }: { readonly id: string; readonly approval: FactoryReportRevision }) {
+  const admin = await loginAs(api.app, 'admin');
+  const response = await api.app.inject({ url: `/api/v1/audit?entityId=${id}`, headers: { cookie: admin } });
+  expect(response.statusCode, response.body).toBe(200);
+  const { items } = response.json<{ readonly items: readonly { readonly action: string }[] }>();
+  expect(items.filter(({ action }) => action === 'import.commit')).toMatchObject([
+    { after: { fileMeta: { factoryRevision: { ...approval, issuer: 'synthetic-test' } } } },
+  ]);
+}
 
 async function pendingSize(api: Client, { cookie, batchId }: { readonly cookie: string; readonly batchId: string }): Promise<number> {
   const result = await api.app.inject({ url: `/api/v1/factory-reports/unlinked?importBatchId=${batchId}`, headers: { cookie } });
@@ -113,14 +199,16 @@ async function requireCommitted(api: Client, batch: { readonly id: string; reado
   return saved;
 }
 
-async function stageFactory({ api, factoryPartyId, delivered, day }: {
-  readonly api: Client; readonly factoryPartyId: string; readonly delivered: number; readonly day?: string;
+async function stageFactory({ api, factoryPartyId, delivered, day, revision }: {
+  readonly api: Client; readonly factoryPartyId: string; readonly delivered: number; readonly day?: string; readonly revision?: FactoryReportRevision;
 }) {
   const fileId = await detect(api, factoryWorkbook(delivered));
   const template = 'factory-progress-v1';
   const response = await startFile(api, {
     fileId, template, factoryPartyId,
-    ...(day === undefined ? {} : { coverageAttestationToken: signCoverage({ fileId, template, factoryPartyId, day }) }),
+    ...(day === undefined ? {} : { coverageAttestationToken: signCoverage({
+      fileId, template, factoryPartyId, day, ...(revision === undefined ? {} : { revision }),
+    }) }),
   });
   expect(response.statusCode, response.body).toBe(200);
   return ImportBatchSummarySchema.parse(response.json());

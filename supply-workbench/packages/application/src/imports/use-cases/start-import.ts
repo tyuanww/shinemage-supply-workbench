@@ -1,4 +1,4 @@
-import { factoryReportDayOf, importCoverageOf, importSourceKey, type EntityId, type ImportBatch, type ImportCoverage, type LocalDate, type TemplateId } from '@sw/domain';
+import { factoryReportDayOf, factoryRevisionOf, importCoverageOf, importSourceKey, type EntityId, type FactoryReportRevision, type ImportBatch, type ImportCoverage, type LocalDate, type TemplateId } from '@sw/domain';
 import type { StartImport, StartImportDeps } from '../boundary.js';
 import type { StartImportInput } from '../views.js';
 import type { ImportFingerprint, ImportTemplate } from '../../ports/import-template.js';
@@ -120,10 +120,11 @@ async function saveStarted(input: { readonly tx: StartImportStores; readonly dep
 }
 
 function factoryReportMetadata({ coverage, factorySnapshot }: Started) {
-  const { factoryReportDay } = coverage;
+  const { factoryReportDay, factoryRevision } = coverage;
   if (factoryReportDay === undefined) return {};
   const current = factorySnapshot.factoryPreviewCurrentDay;
-  return { factoryReportDay, ...(current !== undefined && factoryReportDay < current ? { factoryArchivePreview: true } : {}) };
+  return { factoryReportDay, ...(factoryRevision === undefined ? {} : { factoryRevision }),
+    ...(current !== undefined && factoryReportDay < current ? { factoryArchivePreview: true } : {}) };
 }
 
 async function rejectUsedAttestation(tx: StartImportStores, attestationId: string | undefined): Promise<void> {
@@ -191,7 +192,14 @@ function batchOf(input: { readonly id: EntityId; readonly fileId: EntityId; read
   };
 }
 
-async function trustedCoverage(input: { readonly deps: StartImportDeps; readonly input: StartImportInput; readonly parsedCoverage: ImportCoverage; readonly bytes: Uint8Array; readonly at: string }): Promise<{ readonly coverage: ImportCoverage; readonly attestationId?: string; readonly factoryReportDay?: LocalDate }> {
+type TrustedCoverage = {
+  readonly coverage: ImportCoverage;
+  readonly attestationId?: string;
+  readonly factoryReportDay?: LocalDate;
+  readonly factoryRevision?: FactoryReportRevision & { readonly issuer: string };
+};
+
+async function trustedCoverage(input: { readonly deps: StartImportDeps; readonly input: StartImportInput; readonly parsedCoverage: ImportCoverage; readonly bytes: Uint8Array; readonly at: string }): Promise<TrustedCoverage> {
   if (input.input.coverageAttestationToken === undefined) {
     if (input.parsedCoverage === 'partial') throw new ValidationFailedError('partial 导入缺少受信声明', { field: 'coverage' });
     return { coverage: input.parsedCoverage };
@@ -206,7 +214,15 @@ async function trustedCoverage(input: { readonly deps: StartImportDeps; readonly
   if (attestation === undefined) throw new ValidationFailedError('导入覆盖声明缺失', { field: 'coverage' });
   const coverage = importCoverageOf(attestation.coverage);
   const factoryReportDay = validateReportDay({ factoryReportDay: attestation.factoryReportDay, coverage, sourceKey });
-  return { coverage, attestationId: attestation.attestationId, ...(factoryReportDay === undefined ? {} : { factoryReportDay }) };
+  return { coverage, attestationId: attestation.attestationId, ...factoryPeriodOf({ attestation, factoryReportDay }) };
+}
+
+function factoryPeriodOf({ attestation, factoryReportDay }: {
+  readonly attestation: import('@sw/domain').ImportCoverageAttestation; readonly factoryReportDay: LocalDate | undefined;
+}) {
+  if (factoryReportDay === undefined) return {};
+  const revision = factoryRevisionOf(attestation);
+  return { factoryReportDay, ...(revision === null ? {} : { factoryRevision: { ...revision, issuer: attestation.issuer } }) };
 }
 
 function validateReportDay({ factoryReportDay, coverage, sourceKey }: {

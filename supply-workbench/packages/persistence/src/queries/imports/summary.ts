@@ -1,4 +1,4 @@
-import { factoryReportDayOf, importCoverageOf, ISSUE_CODES, IMPORT_ACTIONS, ISSUE_CATALOG, TEMPLATE_IDS, IMPORT_STATUSES, normalizeText, type ImportAction, type IssueCode, type IssueSeverity } from '@sw/domain';
+import { factoryReportDayOf, factoryRevisionOf, importCoverageOf, ISSUE_CODES, IMPORT_ACTIONS, ISSUE_CATALOG, TEMPLATE_IDS, IMPORT_STATUSES, normalizeText, type ImportAction, type IssueCode, type IssueSeverity } from '@sw/domain';
 import type { ImportBatchSummary, ImportDecisions } from '../../../../application/src/imports/views.js';
 import { instant, instantOrNull } from '../../mappers/time.js';
 import { toIssueRecord } from '../../mappers/issues.js';
@@ -61,10 +61,11 @@ function sourceOf(batch: typeof importBatches.$inferSelect): ImportBatchSummary[
   const isHistoryOnly = meta.factoryHistoryOnly === true;
   const isArchivePreview = batch.status === 'parsed' && meta.factoryArchivePreview === true;
   const replayOf = textOf(batch.fileMeta, 'factoryReplayOf');
+  const revisionApproval = factoryRevisionOf(meta);
   return { key: batch.sourceKey, fingerprint: batch.sourceFingerprint, effectiveAt: instantOrNull(batch.effectiveAt),
     supersededAt: instantOrNull(batch.supersededAt), ...(reportDay === null ? {} : { reportDay }),
     ...(isHistoryOnly ? { historyOnly: true } : {}), ...(isArchivePreview ? { isArchivePreview: true } : {}),
-    ...(replayOf === null ? {} : { replayOf }) };
+    ...(replayOf === null ? {} : { replayOf }), ...(revisionApproval === null ? {} : { revisionApproval }) };
 }
 
 function fileOf(batch: typeof importBatches.$inferSelect, files: Lookup['fileRows']) {

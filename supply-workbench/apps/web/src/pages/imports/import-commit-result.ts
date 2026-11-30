@@ -11,6 +11,8 @@ const factoryPreviewConflicts = new Map([
   ['factory_report_day_required', '这家工厂已按报表业务日发布。请核对并提供有业务日声明的周报。'],
   ['factory_report_day_baseline_required', '这家工厂的既有周报缺少已核对的业务日。请先核对基线。'],
   ['factory_report_period_revision_required', '该业务日已有已接收的周报。请确认同期修订权限和原批次。'],
+  ['factory_report_revision_changed', '修订指向的厂报已变化或不属于本期。请核对该期最新批次并重新取得批准。'],
+  ['factory_report_revision_no_change', '原件与被替代批次一致。可从原批次回查。'],
 ]);
 
 const commitConflicts = new Map([
