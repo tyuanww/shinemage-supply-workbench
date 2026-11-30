@@ -813,7 +813,9 @@ async function checkDirectorReload(page: Page, home: string) {
   await page.reload();
   await page.waitForURL(home + '?acceptance=home#current');
   const table = page.getByRole('region', { name: '事项跟踪明细' });
-  await table.getByText('需要关注', { exact: true }).waitFor();
+  await page.getByRole('group', { name: '事项概览' })
+    .getByRole('button', { name: /^需要关注/u, pressed: true }).waitFor();
+  await table.getByText(/^需要关注 · \d+ 件$/u).waitFor();
   assert.equal(await table.getByRole('textbox', { name: '搜索事项' }).count(), 0);
   assert.equal(await table.locator('th[aria-sort]').count(), 0);
   assert.equal(await page.getByRole('dialog').count(), 0);
