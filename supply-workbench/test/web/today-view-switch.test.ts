@@ -118,7 +118,7 @@ it('点卡片选中对应批次，j 和 k 在当前面板切换，Enter 与标�
     expect(textOf('[role="dialog"]')).toContain('第 2 批');
     press('Escape');
     await waitFor(() => opened() === null);
-    click(button('查看详情 PO · 同名样品 · 第 1 批'));
+    click(button('查看批次详情 PO · 同名样品 · 第 1 批'));
     await waitFor(() => opened() === 'batch:batch-1');
     expect(textOf('[role="dialog"]')).toContain('第 1 批');
   } finally {

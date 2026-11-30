@@ -32,18 +32,19 @@ export async function checkChaseToday({ page, origin, out }: {
 }) {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: origin.origin });
   await page.goto(new URL('/today?view=board&reasons=unshipped', origin).href);
-  const sampleRows = page.locator('.today-row').filter({ has: page.getByRole('button', { name: /^查看详情 HZ09-\d{4}/ }) });
-  const order = (po: string) => sampleRows.filter({ has: page.getByRole('button', { name: `查看详情 ${po}`, exact: false }) });
+  const sampleRows = page.locator('.today-row').filter({ has: page.getByRole('button', { name: /^查看批次详情 HZ09-\d{4}/ }) });
+  const order = (po: string) => sampleRows.filter({ has: page.getByRole('button', { name: `查看批次详情 ${po}`, exact: false }) });
   await order('HZ09-0001').waitFor();
-  for (const lane of ['跟进供应商', '核对收货', '内部待办']) {
-    await page.getByRole('region', { name: lane, exact: true }).waitFor();
-  }
-  assert.equal(await sampleRows.count(), 50);
+  const populatedLanes = page.locator('.today-kanban-lane:visible');
+  await page.getByRole('region', { name: '跟进供应商', exact: true }).waitFor();
+  assert.equal(await populatedLanes.filter({ hasNot: page.locator('.today-row') }).count(), 0);
+  assert.equal(await sampleRows.count(), 10);
   await page.getByRole('status').filter({ hasText: /匹配\s*501\s*批未发.*第\s*1\s*页/ }).waitFor();
   await page.getByTitle('下一页', { exact: true }).click();
   await page.waitForURL((url) => url.searchParams.get('page') === '2');
   await page.getByRole('status').filter({ hasText: /匹配\s*501\s*批未发.*第\s*2\s*页/ }).waitFor();
-  await page.goto(new URL('/today?group=waiting&reasons=unshipped&page=11', origin).href);
+  assert.equal(await sampleRows.count(), 10);
+  await page.goto(new URL('/today?group=waiting&reasons=unshipped&page=51', origin).href);
   await order('HZ09-0501').waitFor();
   assert.equal(await sampleRows.count(), 1);
   await page.screenshot({ path: join(out, 'procurement-last-page.png'), animations: 'disabled' });
@@ -72,7 +73,7 @@ export async function checkChaseToday({ page, origin, out }: {
   await factoryDialog.getByRole('radio', { name: '合成催货乙厂 · 1 批', exact: true }).waitFor();
   const factoryOption = { name: '合成催货甲厂 · 500 批', exact: true };
   await factoryDialog.getByRole('radio', factoryOption).click();
-  await page.waitForURL((url) => url.searchParams.get('chaseFactory') === 'hz09-factory-a' && url.searchParams.get('page') === '11');
+  await page.waitForURL((url) => url.searchParams.get('chaseFactory') === 'hz09-factory-a' && url.searchParams.get('page') === '51');
   await factoryDialog.getByRole('radio', { ...factoryOption, checked: true }).waitFor();
   await factoryDialog.getByRole('button', { name: '复制该厂 500 批', exact: true }).click();
   await page.getByRole('status').filter({ hasText: '已复制 500 条催单' }).waitFor();
@@ -93,7 +94,7 @@ export async function checkChaseToday({ page, origin, out }: {
   await page.goto(bulk);
   await order('HZ09-0501').waitFor();
   await order('HZ09-0001').waitFor();
-  const sorted = await sampleRows.getByRole('button', { name: /^查看详情 HZ09-/ }).evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')));
+  const sorted = await sampleRows.getByRole('button', { name: /^查看批次详情 HZ09-/ }).evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')));
   assert.match(sorted[0] ?? '', /HZ09-0501/);
   assert.match(sorted[1] ?? '', /HZ09-0001/);
   assert.equal(await order('HZ09-0002').count(), 0);
@@ -154,7 +155,7 @@ export async function checkChaseToday({ page, origin, out }: {
   await page.reload();
   await order('HZ09-0501').getByText(/未发\s+5,000\s+件/).waitFor();
   await order('HZ09-0501').getByText(/在途待收\s+25,000\s+件/).waitFor();
-  assert.match((await sampleRows.first().getByRole('button', { name: /^查看详情/ }).getAttribute('aria-label')) ?? '', /HZ09-0001/);
+  assert.match((await sampleRows.first().getByRole('button', { name: /^查看批次详情/ }).getAttribute('aria-label')) ?? '', /HZ09-0001/);
   await checkBatchProgressChart(page, order('HZ09-0501'), out);
   const receiptDrawer = await checkInlineReceiptDrawer(page, order('HZ09-0501'), out);
   await order('HZ09-0501').getByRole('button', { name: /^更多操作 HZ09-0501/ }).click();
@@ -214,7 +215,7 @@ export async function checkChaseToday({ page, origin, out }: {
   await preview.waitFor({ state: 'hidden' });
   await page.keyboard.press('Escape');
   await factoryDialog.waitFor({ state: 'hidden' });
-  return { total: 501, lastPage: 11, allCopied: 501, factoryCopied: 500, oldDrawerLinkRestored: true, bulkFirst: 'HZ09-0501', batchCopied: 1, remainingAfterPartial: 5_000, inTransitAtEnd: 30_000,
+  return { total: 501, lastPage: 51, allCopied: 501, factoryCopied: 500, oldDrawerLinkRestored: true, bulkFirst: 'HZ09-0501', batchCopied: 1, remainingAfterPartial: 5_000, inTransitAtEnd: 30_000,
     receiptDrawer,
     followUp: await checkFollowUpReminder({ page, origin, row: order('HZ09-0501'), out }),
   };
@@ -278,10 +279,10 @@ async function checkActionViewSwitch(page: Page): Promise<void> {
 
   const historyEntries = await page.evaluate(() => window.history.length);
   await kanban.press('Space');
-  await page.waitForURL((url) => url.searchParams.get('view') === 'board' && url.searchParams.get('reasons') === 'unshipped' && url.searchParams.get('page') === '11');
+  await page.waitForURL((url) => url.searchParams.get('view') === 'board' && url.searchParams.get('reasons') === 'unshipped' && url.searchParams.get('page') === '51');
   await kanban.and(page.locator(':focus')).waitFor({ state: 'attached' });
   assert.equal(await page.evaluate(() => window.history.length), historyEntries);
-  await page.getByRole('region', { name: '跟进供应商', exact: true }).getByRole('button', { name: /^查看详情 HZ09-0501/ }).waitFor();
+  await page.getByRole('region', { name: '跟进供应商', exact: true }).getByRole('button', { name: /^查看批次详情 HZ09-0501/ }).waitFor();
   await filters.click();
   await dialog.getByRole('radiogroup', { name: '待办类型' }).getByRole('radio', { checked: true }).and(page.locator(':focus')).waitFor();
   await displayOptions.click();
@@ -289,7 +290,7 @@ async function checkActionViewSwitch(page: Page): Promise<void> {
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
   await list.press('Space');
-  await page.waitForURL((url) => url.searchParams.get('view') === 'list' && url.searchParams.get('page') === '11');
+  await page.waitForURL((url) => url.searchParams.get('view') === 'list' && url.searchParams.get('page') === '51');
   await list.and(page.locator(':focus')).waitFor({ state: 'attached' });
   await filters.click();
   await displayOptions.click();
@@ -314,7 +315,7 @@ async function checkActionViewSwitch(page: Page): Promise<void> {
   await page.getByRole('status').filter({ hasText: /匹配\s*500\s*批未发/ }).waitFor();
   await page.goBack();
   await page.waitForURL(before);
-  await page.getByRole('button', { name: /^查看详情 HZ09-0501/ }).waitFor();
+  await page.getByRole('button', { name: /^查看批次详情 HZ09-0501/ }).waitFor();
 }
 
 async function checkInlineReceiptDrawer(page: Page, row: Locator, out: string) {
@@ -454,7 +455,7 @@ async function checkTodayTabHistory({ page, sourceSearch, memo }: { readonly pag
   const selectedAction = action.and(page.locator('[aria-selected="true"]'));
   await selectedAction.waitFor();
   if (!new URLSearchParams(sourceSearch).has('focusId')) await selectedAction.and(page.locator(':focus')).waitFor();
-  await page.getByRole('button', { name: /^查看详情 HZ09-0501/ }).waitFor();
+  await page.getByRole('button', { name: /^查看批次详情 HZ09-0501/ }).waitFor();
   await page.goForward();
   await page.waitForURL(arrivalUrl);
   await selectedArrival.waitFor();
@@ -470,7 +471,7 @@ async function checkTodayTabHistory({ page, sourceSearch, memo }: { readonly pag
 }
 
 async function checkBatchProgressChart(page: Page, row: Locator, out: string): Promise<void> {
-  const trigger = row.getByRole('button', { name: /^查看详情 HZ09-0501/ });
+  const trigger = row.getByRole('button', { name: /^查看批次详情 HZ09-0501/ });
   await trigger.press('Enter');
   const drawer = page.getByRole('dialog');
   const quantities = drawer.getByRole('group', { name: '批次交付数量', exact: true });
@@ -492,18 +493,18 @@ async function checkBatchProgressChart(page: Page, row: Locator, out: string): P
 
 async function recordFollowUp(page: Page, row: Locator, time: string, text: string) {
   await page.getByRole('region', { name: '工作台待办' }).locator('[aria-busy="false"]:not([aria-live], [inert])').filter({ has: row }).waitFor();
-  const direct = row.getByRole('button', { name: /记跟进|跟进工厂/ });
+  const direct = row.getByRole('button', { name: /记录跟进|跟进工厂/ });
   if (await direct.count() !== 0) await direct.click();
   else {
     await row.getByRole('button', { name: /^更多操作/ }).click();
-    await page.getByRole('menuitem', { name: /记跟进/ }).click();
+    await page.getByRole('menuitem', { name: /记录跟进/ }).click();
   }
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('内容', { exact: true }).fill(text);
   await dialog.getByLabel('下次跟进时间（选填）', { exact: true }).fill(time);
   const [saved] = await Promise.all([
     page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/follow-ups' && response.request().method() === 'POST'),
-    dialog.getByRole('button', { name: /^确\s*认$/ }).click(),
+    dialog.getByRole('button', { name: '保存跟进记录', exact: true }).click(),
   ]);
   assert.equal(saved.status(), 200);
   await dialog.waitFor({ state: 'hidden' });
@@ -516,7 +517,7 @@ export async function checkKeyboardReceipt({ page, origin, out }: {
   readonly out: string;
 }) {
   const today = new URL('/today?reasons=follow_up_due', origin);
-  const row = page.getByRole('button', { name: /^查看详情 HZ09-0501/ });
+  const row = page.getByRole('button', { name: /^查看批次详情 HZ09-0501/ });
   const memo = arrivalMemos(page);
   const batchButton = memo.getByRole('button', { name: /HZ09-0501/ });
   const partial = '合成收货单 A · 第一车';
@@ -702,6 +703,7 @@ export async function checkFirstBatch({ page, origin, buyer, warehouse }: {
 
   await page.goto(new URL('/today?view=board', origin).href);
   const internal = page.getByRole('region', { name: '内部待办', exact: true });
+  await page.getByRole('radiogroup', { name: '行动板结果' }).getByRole('radio', { name: /^待建批次与排期/ }).click();
   const link = internal.getByRole('link', { name: '查看订单', exact: true }).and(order);
   await link.click();
   await page.getByRole('link', { name: '返回待建批次', exact: true }).click();
@@ -740,10 +742,10 @@ async function recordShipment(page: Page, origin: URL, qty: number): Promise<voi
 }
 
 export async function checkTodayDrawer(page: Page, origin: URL) {
-  const listUrl = new URL('/today?group=waiting&reasons=unshipped&page=11', origin);
+  const listUrl = new URL('/today?group=waiting&reasons=unshipped&page=51', origin);
   const detailUrl = new URL(listUrl);
   detailUrl.searchParams.set('drawer', 'batch:' + batch);
-  const detail = page.getByRole('button', { name: /^查看详情 HZ09-0501/ });
+  const detail = page.getByRole('button', { name: /^查看批次详情 HZ09-0501/ });
   const dialog = page.getByRole('dialog');
   const close = dialog.getByRole('button', { name: '关闭', exact: true });
 
@@ -772,7 +774,7 @@ export async function checkTodayDrawer(page: Page, origin: URL) {
   await checkEscapeBeforeDrawerPaint(page, detail, dialog, listUrl);
 
   await page.reload();
-  await page.getByRole('status').filter({ hasText: /匹配\s*501\s*批未发.*第\s*11\s*页/ }).waitFor();
+  await page.getByRole('status').filter({ hasText: /匹配\s*501\s*批未发.*第\s*51\s*页/ }).waitFor();
   await detail.waitFor();
   assert.equal(page.url(), listUrl.href);
   assert.equal(await dialog.isVisible(), false);

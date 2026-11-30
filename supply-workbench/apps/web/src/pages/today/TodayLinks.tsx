@@ -103,23 +103,28 @@ export function TodayAgendaShortcuts({ pendingCount, planCount, jump }: {
   </>;
 }
 
-export function useAgendaJump({ page, onReset, onShow }: {
+export function useAgendaJump({ page, onReset, onShow, onReveal }: {
   readonly page: ActionPageControls | undefined;
   readonly onReset: () => void;
   readonly onShow: () => void;
+  readonly onReveal: (id: string) => boolean;
 }) {
   const [jumpId, setJumpId] = useState<string | null>(null);
   const canJump = page?.isSettled !== false;
   useEffect(() => {
-    if (jumpId === null || !canJump || !focusSection(jumpId)) return;
-    onShow();
-    setJumpId(null);
-  }, [jumpId, canJump, onShow]);
+    if (jumpId === null || !canJump) return;
+    if (focusSection(jumpId)) {
+      onShow();
+      setJumpId(null);
+    } else if (document.getElementById(jumpId) === null) {
+      onReveal(jumpId);
+    }
+  }, [jumpId, canJump, onShow, onReveal]);
   const jump = (id: string) => {
     onShow();
     if (canJump && focusSection(id)) return;
     setJumpId(id);
-    if (!canJump || document.getElementById(id) === null) onReset();
+    if (!canJump || (document.getElementById(id) === null && !onReveal(id))) onReset();
   };
   return { jump, jumpId };
 }

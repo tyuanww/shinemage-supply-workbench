@@ -7,18 +7,18 @@ import { toBoardItem } from '../../apps/web/src/features/today/card.js';
 const SHIP = [
   { kind: 'ship', label: '登记发货' },
   { kind: 'date', label: '改确认日' },
-  { kind: 'note', label: '记跟进' },
+  { kind: 'note', label: '记录跟进' },
 ];
 const RECEIPT = [
   { kind: 'receipt', label: '登记收货' },
   { kind: 'date', label: '改确认日' },
-  { kind: 'note', label: '记跟进' },
+  { kind: 'note', label: '记录跟进' },
 ];
 const DATE = [
   { kind: 'date', label: '改确认日' },
-  { kind: 'note', label: '记跟进' },
+  { kind: 'note', label: '记录跟进' },
 ];
-const NOTE = [{ kind: 'note', label: '记跟进' }];
+const NOTE = [{ kind: 'note', label: '记录跟进' }];
 const BANNED = ['登记送货单', '关闭异常', '查看异常'];
 
 function row(overrides: Partial<BoardItem> & { readonly id: string }): BoardItem {

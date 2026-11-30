@@ -1,7 +1,7 @@
 import { BorderBeam, Button, Dropdown, Flex, Tooltip, Typography, type ButtonProps } from 'antd';
 import { CopyOutlined, EllipsisOutlined } from '@ant-design/icons';
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { actionIcon, actionReasonText, TodayOrderLink, type BoardRow, type QuickAction, type RowFace, type TodayOrderRef } from '../../features/today/index.js';
+import { actionIcon, actionReasonText, TodayOrderLink, type ActionDetail, type BoardRow, type QuickAction, type RowFace, type TodayOrderRef } from '../../features/today/index.js';
 import { useCanWrite } from '../../shared/actor.js';
 import { formatDateTime, formatQuantity, formatTableDate } from '../../shared/ui/format.js';
 import { isStatusKey } from '../../shared/ui/status.js';
@@ -23,6 +23,7 @@ type RowProps = {
   readonly arrivalFocusId: string | null | undefined;
   readonly copy: CopyAction | null;
   readonly isFactoryChase?: boolean;
+  readonly detail?: ActionDetail | undefined;
   readonly assignmentOrder?: TodayOrderRef | undefined;
   readonly isScheduled: boolean;
   readonly showReminder?: boolean;
@@ -41,6 +42,7 @@ type CardPresentation = {
   readonly title: string;
   readonly batch: string | undefined;
   readonly identity: string;
+  readonly detailLabel: string;
   readonly primary: PrimaryAction;
   readonly overflow: readonly QuickAction[];
   readonly inTransit: string | undefined;
@@ -63,20 +65,29 @@ export function TodayRow(props: RowProps): ReactNode {
     : <div className="today-row today-work-card today-batch-card today-grouped-row" role="group" aria-label={card.identity} {...state}>{content}</div>;
 }
 
-function presentRow({ row, batchSeq, receipt, copy, isScheduled, assignmentOrder }: RowProps, actions: readonly QuickAction[]): CardPresentation {
+function presentRow({ row, batchSeq, receipt, copy, isScheduled, assignmentOrder, detail }: RowProps, actions: readonly QuickAction[]): CardPresentation {
   const { face } = row;
   const orderNo = face.orderNo === '—' ? undefined : face.orderNo;
   const productName = face.productName === '—' ? undefined : face.productName;
   const batch = batchSeq === undefined ? undefined : `第 ${batchSeq} 批`;
-  const primary = choosePrimary({ actions, receipt, copy, isScheduled, assignmentOrder });
+  const label = detailLabel(row, detail);
+  const primary: PrimaryAction = label === '查看异常' ? { kind: 'detail' } : choosePrimary({ actions, receipt, copy, isScheduled, assignmentOrder });
   return {
     title: productName ?? '品名待补充',
     batch,
     identity: [orderNo, productName, batch].filter(Boolean).join(' · '),
+    detailLabel: label,
     primary,
     overflow: primary.kind === 'quick' ? actions.filter((action) => action.kind !== primary.action.kind) : actions,
     inTransit: face.inTransit ?? receiptQuantity(receipt),
   };
+}
+
+function detailLabel({ id }: BoardRow, detail: ActionDetail | undefined): string {
+  if (id.startsWith('exception:') || (detail?.kind === 'order' && detail.exception !== null)) return '查看异常';
+  if (detail?.kind === 'review') return '查看审核事项';
+  if (detail?.kind === 'import') return '查看导入批次';
+  return '查看批次详情';
 }
 
 function choosePrimary({ actions, receipt, copy, isScheduled, assignmentOrder }: Pick<RowProps, 'receipt' | 'copy' | 'isScheduled' | 'assignmentOrder'> & {
@@ -137,7 +148,7 @@ function RowHeading({ card, face, receipt, reason, headingLevel, onOpen }: Pick<
   return <div className="today-row-line today-batch-title">
     <RowStatus face={face} receipt={receipt} reason={reason} />
     <Typography.Title level={headingLevel} className="today-row-title">{card.primary.kind === 'detail' ? card.title
-      : <Button type="link" onClick={onOpen} aria-label={`查看详情 ${card.identity}`}>{card.title}</Button>}</Typography.Title>
+      : <Button type="link" onClick={onOpen} aria-label={`${card.detailLabel} ${card.identity}`}>{card.title}</Button>}</Typography.Title>
   </div>;
 }
 
@@ -219,7 +230,7 @@ function RowActions({ card, row, copy, isFactoryChase, onOpen, ...work }: Pick<R
     <RowWorkAction {...work} primary={primary} rowId={row.id} onOpen={onOpen} />
     {copyAction === null ? null : <Button {...(primary.kind === 'copy' ? mainButton : secondaryButton)} icon={<CopyOutlined aria-hidden />}
       disabled={copyAction.disabled} onClick={copyAction.run}>{copyAction.label}</Button>}
-    {primary.kind === 'detail' ? <Button {...mainButton} onClick={onOpen} aria-label={`查看详情 ${identity}`}>查看详情</Button> : null}
+    {primary.kind === 'detail' ? <Button {...mainButton} onClick={onOpen} aria-label={`${card.detailLabel} ${identity}`}>{card.detailLabel}</Button> : null}
     <RowMenu actions={card.overflow} copy={copyAction === null ? copy : null} identity={identity} onQuick={work.onQuick} />
   </Flex>;
 }

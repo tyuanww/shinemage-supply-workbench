@@ -87,7 +87,7 @@ function canReturnToBusinessDay({ query, search }: WorkspaceRoute, asOf: string)
 }
 
 function showPlanRows({ query, asOf }: { readonly query: ActionQuery; readonly asOf: string | undefined }): boolean {
-  return query.inbox === 'today' && query.page === 1 && query.work === undefined && query.reasons.length === 0 && query.sort.kind !== 'bulk'
+  return query.inbox === 'today' && (query.calendar === undefined || query.page === 1) && query.work === undefined && query.reasons.length === 0 && query.sort.kind !== 'bulk'
     && (query.calendar === undefined || query.calendar === 'today' || query.calendar === asOf);
 }
 
@@ -219,7 +219,7 @@ function screenProps(input: ScreenInput): TodayScreenProps {
     onCloseHelp: () => state.setHelp(false),
     isReady: state.isReady,
     loadError: state.loadError,
-    onGroup: (group) => setParams(new URLSearchParams(withGroup({ search, group }))),
+    onGroup: (group) => setParams(groupParams({ route, group })),
     onOpen: (id) => closeSession(id),
     onQuick: ({ id, kind }) => openQuick({ id, kind, targets: state.targets, noteRefs: state.noteRefs, setFocus: state.setFocus, setDraft: state.setDraft, setDrawerId: state.setDrawerId, setSaveError: state.setSaveError }),
     onCopy: (text) => { void copyNudge(text, state.setNotice); },
@@ -232,6 +232,15 @@ function screenProps(input: ScreenInput): TodayScreenProps {
     onRetry: state.retry,
     onBack: () => window.history.back(),
   };
+}
+
+function groupParams({ route, group }: { readonly route: WorkspaceRoute; readonly group: WorkspaceRoute['group'] }) {
+  const params = new URLSearchParams(withGroup({ search: route.search, group }));
+  if (route.isPlanMode && group !== route.group) {
+    params.delete('planPage');
+    params.delete('focusId');
+  }
+  return params;
 }
 
 async function copyNudge(text: string, setNotice: (notice: string) => void): Promise<void> {

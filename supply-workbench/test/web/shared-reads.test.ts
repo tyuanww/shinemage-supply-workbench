@@ -152,7 +152,7 @@ it('scope=all 和 scope=mine 不是同一份今日', async () => {
   });
   expect(seen.filter((url) => url.startsWith('/api/v1/today'))).toEqual([
     '/api/v1/today?scope=all',
-    '/api/v1/today?scope=mine&includePending=true&inbox=today&page=1&pageSize=50',
+    '/api/v1/today?scope=mine&includePending=true&inbox=today&page=1&pageSize=10',
   ]);
 });
 

@@ -2,6 +2,7 @@
 import { expect, it } from 'vitest';
 import type { PlanLoad, PlanRow } from '../../apps/web/src/features/today/index.js';
 import { ScheduleView } from '../../apps/web/src/pages/today/ScheduleView.js';
+import { ActorRoles } from '../../apps/web/src/shared/actor.js';
 import { emptyReads } from '../../apps/web/src/shared/api/reads.js';
 import { act, button, click, element, fulfill, installFetch, installMatchMedia, memoryRouter, mount, resetDom, textOf, waitFor } from './party-preview-dom.js';
 import { antdApp, LocationAndToday, pageBody } from './today-workspace-fixture.js';
@@ -39,10 +40,7 @@ it.each([true, false])('恢复本人受阻筛选，摘要、键盘与空结果�
   installFetch();
   const root = mount(memoryRouter(antdApp(element(LocationAndToday)), '/today?group=owner&mine=1&planFilter=blocked'));
   const day = '2026-11-21';
-  const due = { id: 'due', subjectType: 'standalone', subjectId: null, kind: 'task', title: '今日核对库存',
-    ownerUserId: 'buyer-1', ownerName: '采购甲', counterpartyPartyId: null, counterpartyRole: null, counterpartyName: null,
-    plannedStart: day, plannedEnd: day, status: 'planned', priority: 'normal', source: 'manual', parentId: null, version: 1,
-    overdueDays: null, orderLine: null, batch: null, supplierPartyId: null, supplierName: null, factoryPartyId: null, factoryName: null };
+  const due = dueTask(day);
   const blocked = { ...due, id: 'held', title: '逾期核对回单', status: hasBlockedTask ? 'blocked' : 'in_progress', plannedEnd: '2026-11-20', overdueDays: 1 };
   const other = { ...blocked, id: 'other', title: '另一人的任务', status: 'blocked', ownerUserId: 'buyer-2', ownerName: '采购乙' };
   const byOwner = [{ key: 'buyer-1', label: '采购甲', items: [due, blocked] }, { key: 'buyer-2', label: '采购乙', items: [other] }];
@@ -82,3 +80,53 @@ it.each([true, false])('恢复本人受阻筛选，摘要、键盘与空结果�
     emptyReads();
   }
 });
+
+it('今日排期按十条横跨分组，深链返回到任务所在页并聚焦，修改筛选后回第一页', async () => {
+  emptyReads();
+  installMatchMedia();
+  installFetch();
+  const today = element(ActorRoles, { roles: ['buyer'], children: element(LocationAndToday) });
+  const root = mount(memoryRouter(antdApp(today), '/today?group=schedule&drawer=task%3Aoverdue'));
+  const day = '2026-11-21';
+  const due = Array.from({ length: 10 }, (_, index) => ({ ...dueTask(day), id: `due-${index}`, title: `今天到期 ${index}` }));
+  const task = { ...dueTask(day), id: 'overdue', title: '逾期核查到货', plannedStart: '2026-11-18', plannedEnd: '2026-11-19', overdueDays: 2 };
+  const items = [...due, task];
+  const params = () => new URLSearchParams(textOf('output'));
+  try {
+    await act(() => {
+      fulfill({ urlPart: '/api/v1/me', status: 200, body: { id: 'buyer-1', name: '采购甲', roles: ['buyer'], devLogin: true } });
+      fulfill({ urlPart: '/api/v1/today', status: 200, body: pageBody(0) });
+      fulfill({ urlPart: '/api/v1/plan/daily', status: 200, body: { date: day, asOf: day, total: 11, overdueCount: 1,
+        items, byOwner: [{ key: 'buyer-1', label: '采购甲', items }], bySupplier: [], byFactory: [] } });
+    });
+    await act(() => {
+      fulfill({ urlPart: '/api/v1/plan/work-items/overdue', status: 200, body: { item: task, events: [], dependenciesOut: [], dependenciesIn: [] } });
+    });
+    await waitFor(() => textOf('.task-drawer').includes('逾期 2 天'));
+    expect(params().get('planPage')).toBe('2');
+    expect(textOf('.task-drawer')).toContain('计划完成 2026-11-19');
+    expect(document.querySelectorAll('.today-task-row')).toHaveLength(1);
+    expect(button('取消任务')).toBeDefined();
+    expect(button('开始任务')).toBeDefined();
+    click(button('返回清单'));
+    await waitFor(() => document.activeElement?.id === 'today-row-task:overdue');
+    expect(params().has('drawer')).toBe(false);
+    expect(params().get('planPage')).toBe('2');
+    click(button('今日到期10项'));
+    await waitFor(() => document.querySelectorAll('.today-task-row').length === 10);
+    expect(params().has('planPage')).toBe(false);
+    expect(params().get('planFilter')).toBe('today');
+    expect(button('已逾期1项')).toBeDefined();
+  } finally {
+    act(() => { root.unmount(); });
+    resetDom();
+    emptyReads();
+  }
+});
+
+function dueTask(day: string) {
+  return { id: 'due', subjectType: 'standalone', subjectId: null, kind: 'task', title: '今日核对库存',
+    ownerUserId: 'buyer-1', ownerName: '采购甲', counterpartyPartyId: null, counterpartyRole: null, counterpartyName: null,
+    plannedStart: day, plannedEnd: day, status: 'planned', priority: 'normal', source: 'manual', parentId: null, version: 1,
+    overdueDays: null, orderLine: null, batch: null, supplierPartyId: null, supplierName: null, factoryPartyId: null, factoryName: null };
+}

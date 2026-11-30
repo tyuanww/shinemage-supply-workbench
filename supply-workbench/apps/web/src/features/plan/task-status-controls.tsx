@@ -13,8 +13,9 @@ const STATUS_ACTIONS = [
   { target: 'cancelled', label: '取消任务' },
 ] satisfies readonly { readonly target: WorkItemStatus; readonly label: string }[];
 
-export function TaskStatusActions({ status, change: { flow, request, cancel, commit } }: {
+export function TaskStatusActions({ status, isExecution = false, change: { flow, request, cancel, commit } }: {
   readonly status: WorkItemStatus;
+  readonly isExecution?: boolean;
   readonly change: TaskStatusChange;
 }): ReactNode {
   const canRecord = useCanWrite('records.write');
@@ -24,6 +25,7 @@ export function TaskStatusActions({ status, change: { flow, request, cancel, com
   if (!canRecord || actions.length === 0) return null;
   const isLocked = isStatusLocked(flow);
   return <div ref={group} role="group" aria-label="任务操作" tabIndex={-1} className="task-drawer-actions">
+    {isExecution ? <Typography.Title level={2} className="task-drawer-action-title">处理任务</Typography.Title> : null}
     <Space wrap>
       {actions.map(({ target, label }, index) => <Button key={target}
         danger={target === 'cancelled'}
@@ -34,11 +36,11 @@ export function TaskStatusActions({ status, change: { flow, request, cancel, com
           trigger.current = event.currentTarget;
           request(target);
         }}>
-        {target === 'in_progress' && status === 'blocked' ? '恢复任务' : label}
+        {statusActionLabel(status, { target, label })}
       </Button>)}
       {flow.kind !== 'submitting' ? null : <Typography.Text type="secondary">保存中</Typography.Text>}
     </Space>
-    {flow.kind !== 'confirming' ? null : <StatusConfirmation step={flow}
+    {flow.kind !== 'confirming' ? null : <StatusConfirmation step={flow} actionLabel={isExecution ? actions.find(({ target }) => target === flow.to)?.label : undefined}
       onCancel={() => {
         cancel();
         requestAnimationFrame(() => trigger.current?.focus());
@@ -50,15 +52,20 @@ export function TaskStatusActions({ status, change: { flow, request, cancel, com
   </div>;
 }
 
-function StatusConfirmation({ step, onCancel, onCommit }: {
-  readonly step: StatusStep; readonly onCancel: () => void; readonly onCommit: () => void;
+function statusActionLabel(status: WorkItemStatus, { target, label }: { readonly target: WorkItemStatus; readonly label: string }): string {
+  return target === 'in_progress' && status === 'blocked' ? '恢复任务' : label;
+}
+
+function StatusConfirmation({ step, actionLabel, onCancel, onCommit }: {
+  readonly step: StatusStep; readonly actionLabel: string | undefined; readonly onCancel: () => void; readonly onCommit: () => void;
 }): ReactNode {
   const confirmationId = useId();
+  const label = actionLabel === undefined ? '确认更改' : '确认' + statusActionLabel(step.from, { target: step.to, label: actionLabel });
   return <Flex justify="space-between" align="center" wrap gap={space[2]}>
     <Typography.Text id={confirmationId}>{confirmText(step)}</Typography.Text>
     <Space wrap>
       <Button autoFocus aria-describedby={confirmationId} onClick={onCancel}>先不改</Button>
-      <Button type="primary" aria-describedby={confirmationId} onClick={onCommit}>确认更改</Button>
+      <Button type="primary" danger={actionLabel !== undefined && step.to === 'cancelled'} aria-describedby={confirmationId} onClick={onCommit}>{label}</Button>
     </Space>
   </Flex>;
 }

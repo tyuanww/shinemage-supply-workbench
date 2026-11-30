@@ -2,7 +2,8 @@ import { TODO_REASONS, normalizeUnit, type TodoReason } from '@sw/domain';
 import { LocalDateSchema, TodayInboxSchema, TodayWorkFilterSchema, type TodayInbox, type TodaySort, type TodayWorkFilter } from '@sw/contracts';
 import { readReasons, taskIdOf, withGroup, type GroupMode } from '../../features/today/index.js';
 
-export const ACTION_PAGE_SIZE = 50;
+export const ACTION_PAGE_SIZE = 10;
+const CALENDAR_PAGE_SIZE = 50;
 
 // The personal inbox adds shipped_not_received only for due or overdue receipts.
 export const PRIORITY_BATCH_REASONS = ['overdue', 'due_today', 'shipped_not_received'] as const satisfies readonly TodoReason[];
@@ -96,7 +97,7 @@ export function actionPageSearch(query: ActionQuery): string {
     if (query.inbox === 'today') params.set('calendarFollowUps', 'true');
   }
   params.set('page', String(query.page));
-  params.set('pageSize', String(ACTION_PAGE_SIZE));
+  params.set('pageSize', String(query.calendar === undefined ? ACTION_PAGE_SIZE : CALENDAR_PAGE_SIZE));
   return params.toString();
 }
 

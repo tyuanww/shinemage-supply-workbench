@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest';
-import { todayBoard } from '../../apps/web/src/features/today/index.js';
+import { toBoardItem, todayBoard } from '../../apps/web/src/features/today/index.js';
 import { ActorRoles } from '../../apps/web/src/shared/actor.js';
 import { TodayScreen, type TodayScreenProps } from '../../apps/web/src/pages/today/TodayBoard.js';
+import { batchTodo } from './today-workspace-fixture.js';
 import { act, button, click, element, fulfill, installFetch, installMatchMedia, memoryRouter, mount, resetDom, textOf, useHostState } from './party-preview-dom.js';
 
 const pendingRows: NonNullable<TodayScreenProps['pendingBatch']> = [{
@@ -64,7 +65,7 @@ it('从订单返回时定位到待建批次的原页和订单链接', () => {
   })));
   const dispose = renderScreen(element(TodayScreen, props({ pendingBatch, pendingFocusId: 'line-51' })));
   try {
-    expect(document.querySelector(`${lane} nav[aria-label="待建批次分页"]`)).not.toBeNull();
+    expect(document.querySelector(`${lane} nav[aria-label="内部待办分页"]`)).not.toBeNull();
     expect(document.querySelectorAll(`${lane} li article`)).toHaveLength(1);
     expect(document.activeElement?.getAttribute('href')).toBe('/lines/line-51');
   } finally {
@@ -83,6 +84,36 @@ it('生成最后一个待建批次后，卡片退出看板但成功反馈仍可�
     expect(document.querySelector(order)).toBeNull();
     expect(document.querySelector(lane)).toBeNull();
     expect([...document.querySelectorAll('[role="status"]')].some((status) => status.textContent === '已生成首批次')).toBe(true);
+  } finally {
+    dispose();
+  }
+});
+
+
+it.each(['list', 'board'] as const)('行动板%s同时有两类事项时，每次只显示一种结果且最多十条', (view) => {
+  const items = Array.from({ length: 10 }, (_, index) => toBoardItem(batchTodo(index + 1)));
+  const board = todayBoard({ items, reasons: [], group: view === 'list' ? 'priority' : 'kanban', buyerName: '' });
+  const tasks = myPlan.rows.flatMap((row) => Array.from({ length: 9 }, (_, index) => ({ ...row,
+    id: `task:plan-${index}`, workItemId: `plan-${index}`, title: `排期样例 ${index}`,
+  })));
+  const pendingBatch = pendingRows.flatMap((row) => Array.from({ length: 4 }, (_, index) => ({
+    ...row, orderLineId: 'line-' + (index + 1),
+  })));
+  const dispose = renderScreen(element(TodayScreen, props({ board, myPlan: { kind: 'ready', rows: tasks }, pendingBatch,
+    workspace: { inbox: 'today', view, onDay: () => undefined, onInbox: () => undefined, onView: () => undefined, onBusinessDay: undefined } })));
+  try {
+    expect(document.querySelectorAll('.today-work-card')).toHaveLength(10);
+    expect(document.querySelector(lane + ' .today-plan-card')).toBeNull();
+    const option = document.querySelectorAll('.today-action-scope input')[1];
+    if (!(option instanceof HTMLInputElement)) throw new Error('缺少待建批次与排期入口');
+    click(option);
+    expect(document.querySelectorAll('.today-work-card')).toHaveLength(10);
+    expect(document.querySelectorAll(lane + ' .today-plan-card')).toHaveLength(9);
+    const nextPage = document.querySelector('nav[aria-label="内部待办分页"] .ant-pagination-next button');
+    if (!(nextPage instanceof HTMLButtonElement)) throw new Error('缺少内部待办分页');
+    click(nextPage);
+    expect(document.querySelectorAll('.today-work-card')).toHaveLength(3);
+    expect(document.querySelector(lane + ' .today-plan-card')).toBeNull();
   } finally {
     dispose();
   }

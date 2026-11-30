@@ -132,7 +132,8 @@ function changeSession({ keepDrawerId, previousDrawer, selection, setParams, sta
   startTransition(() => {
     clearUnavailable?.(null);
     applySession({ session, state });
-    const shouldClearFocus = selection === undefined && (keepDrawerId ?? previousDrawer)?.startsWith('batch:') === true;
+    const drawer = keepDrawerId ?? previousDrawer;
+    const shouldClearFocus = selection === undefined && (drawer?.startsWith('batch:') === true || (drawer !== null && isTaskDrawerId(drawer)));
     setParams((current) => sessionSearch({ current: selection ?? current, session, shouldClearFocus }));
   });
 }

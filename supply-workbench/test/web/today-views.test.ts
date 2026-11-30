@@ -70,8 +70,8 @@ describe('今日视图各自渲染', () => {
     const content = { key: group, name: '待办组标题', counts: [{ label: '待办组计数', count: 1 }], nudgeText: '样例催单', rows: [row] };
     const board: TodayBoard = { group, chips: [], body: { kind: 'groups', groups: [content], rows: [row] } };
     const html = render(ActionBoard, todayProps({ board, batchSeqOf: () => 2 }));
-    expect(html).toContain('aria-label="查看详情 PO-1 · 样品 · 第 2 批"');
-    expect(html.indexOf('2026-11-24')).toBeLessThan(html.indexOf('aria-label="查看详情'));
+    expect(html).toContain('aria-label="查看批次详情 PO-1 · 样品 · 第 2 批"');
+    expect(html.indexOf('2026-11-24')).toBeLessThan(html.indexOf('aria-label="查看批次详情'));
     expect(html).toMatch(/<h3[^>]*>样品<\/h3>/);
     if (group === 'priority') {
       expect(html).toMatch(/<article[^>]+aria-label="PO-1 · 样品 · 第 2 批"/);

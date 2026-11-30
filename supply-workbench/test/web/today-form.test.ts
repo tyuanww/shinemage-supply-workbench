@@ -60,7 +60,7 @@ it.each(['shipments', 'receipts'] as const)('今日抽屉的 %s 把清空的单�
   }
 });
 
-it('行或批次缺失时记跟进不打开，两者都在时记跟进打开', async () => {
+it('行或批次缺失时记录跟进不打开，两者都在时记录跟进打开', async () => {
   const missing = await draftsFor(item({ line: null, batch: null }), 'note');
   expect(missing).toEqual([]);
   const present = await draftsFor(item({

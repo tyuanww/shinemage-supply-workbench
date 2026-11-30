@@ -141,10 +141,16 @@ function collectDetails(items: readonly TodoItemView[]): Record<string, ActionDe
 function actionDetail(item: TodoItemView): ActionDetail | undefined {
   if (item.subject === 'review') return { kind: 'review' };
   if (item.refs.importBatchId !== undefined) return { kind: 'import', batchId: item.refs.importBatchId };
+  return orderActionDetail(item);
+}
+
+function orderActionDetail(item: TodoItemView): ActionDetail | undefined {
   const lineId = item.line?.id ?? item.refs.orderLineId;
   if (lineId === undefined) return undefined;
   const batchId = item.batch?.id ?? item.refs.batchId;
-  return { kind: 'order', order: { lineId, ...(batchId === undefined ? {} : { batchId }) }, exception: item.exception };
+  const ownerName = item.line?.buyerName?.trim();
+  return { kind: 'order', order: { lineId, ...(batchId === undefined ? {} : { batchId }) }, exception: item.exception,
+    ...(ownerName ? { ownerName } : {}) };
 }
 
 function remember(input: { readonly item: TodoItemView; readonly targets: Record<string, Target>; readonly noteRefs: Record<string, NoteRef> }): BoardItem {
