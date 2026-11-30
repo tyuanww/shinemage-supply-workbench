@@ -154,7 +154,13 @@ async function checkOrigin({ page, homeUrl, shop, search, sort, link }: {
   readonly sort: Locator;
   readonly link: Locator;
 }) {
-  await page.waitForURL(homeUrl);
+  const expected = new URL(homeUrl);
+  expected.searchParams.sort();
+  await page.waitForURL((url) => {
+    const current = new URL(url);
+    current.searchParams.sort();
+    return current.href === expected.href;
+  });
   await link.and(page.locator(':focus')).waitFor();
   assert.equal(await shop.isChecked(), true);
   assert.equal(await search.inputValue(), '测试');
