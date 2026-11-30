@@ -15,9 +15,10 @@ type OverviewLoad =
   | { readonly kind: 'error'; readonly message: string; readonly reload: () => void }
   | { readonly kind: 'ready'; readonly list: StuckDashboard; readonly summary: CoordinationOverview | undefined; readonly isUpdating: boolean };
 
-export function useOverviewLoad(query: DashboardQuery, { today, canReadOverview }: {
+export function useOverviewLoad(query: DashboardQuery, { today, canReadOverview, schedule }: {
   readonly today: DashboardQuery['from'];
   readonly canReadOverview: boolean;
+  readonly schedule: CoordinationOverview['schedule'];
 }): OverviewLoad {
   const { lane, stage, bucket, cause, card, supplierPartyId, page } = query;
   const load = useCallback(
@@ -26,7 +27,7 @@ export function useOverviewLoad(query: DashboardQuery, { today, canReadOverview 
     [today, lane, stage, bucket, cause, card, supplierPartyId, page],
   );
   const { state, reload } = useBoardLoad(load);
-  const summary = useSummaryReads(query, canReadOverview);
+  const summary = useSummaryReads(query, { enabled: canReadOverview, schedule });
   if (state.kind === 'error') return { ...state, reload };
   if (summary !== undefined && Object.values(summary).some(({ state }) => isInitialRead(state))) return { kind: 'loading' };
   const current = state.kind === 'loading' ? state.previous : state;
@@ -34,12 +35,18 @@ export function useOverviewLoad(query: DashboardQuery, { today, canReadOverview 
   return { kind: 'ready', list: current.data, summary, isUpdating: state.kind === 'loading' };
 }
 
-function useSummaryReads({ from, to, lane }: DashboardQuery, enabled: boolean): CoordinationOverview | undefined {
+export function useOverviewSchedule({ from, to }: DashboardQuery, enabled: boolean): CoordinationOverview['schedule'] {
+  const load = useCallback((signal: AbortSignal) => read({ name: 'planProgress', from, to, includeItems: false, signal }), [from, to]);
+  return useBoardLoad(load, enabled);
+}
+
+function useSummaryReads({ from, to, lane }: DashboardQuery, { enabled, schedule }: {
+  readonly enabled: boolean;
+  readonly schedule: CoordinationOverview['schedule'];
+}): CoordinationOverview | undefined {
   const loadSuppliers = useCallback((signal: AbortSignal) => loadDashboard({ view: 'suppliers', from, to, lane }, signal), [from, to, lane]);
   const loadBuyers = useCallback((signal: AbortSignal) => loadDashboard({ view: 'buyers', from, to, lane }, signal), [from, to, lane]);
-  const loadSchedule = useCallback((signal: AbortSignal) => read({ name: 'planProgress', from, to, includeItems: false, signal }), [from, to]);
   const suppliers = useBoardLoad(loadSuppliers, enabled);
   const buyers = useBoardLoad(loadBuyers, enabled);
-  const schedule = useBoardLoad(loadSchedule, enabled);
   return enabled ? { suppliers, buyers, schedule } : undefined;
 }

@@ -79,6 +79,30 @@ it('卡点首次失败时可在排期仍加载期间重试', async () => {
   expect(textOf('body')).toMatch(/受阻排期\s*2 项/);
 });
 
+it('切换线别时一起读取新线别结果，沿用同一期间的排期汇总', async () => {
+  installMatchMedia();
+  installFetch();
+  page = mount(memoryRouter(element(ActorRoles, { roles: ['manager'], children: element(DashboardPage) }),
+    '/dashboard?lane=finished&from=2026-09-01&to=2026-09-30'));
+  await respond('lane=finished', base);
+  await respondEmptyOverview('2026-09-01', '2026-09-30');
+  expect(textOf('tbody')).toContain('旧批次');
+  expect(textOf('body')).toMatch(/受阻排期\s*2 项/);
+
+  const material = document.querySelector<HTMLInputElement>('[aria-label="线别"] input[value="material"]');
+  if (material === null) throw new Error('没有物料线别选项');
+  click(material);
+  await respond('lane=material', { ...base, items: [pending] });
+  await respondSummary(buyersPath, { body: { rows: [], unassignedExceptions: 0 } });
+  expect(calls.filter(({ url }) => url.startsWith(schedulePath))).toHaveLength(0);
+  expect(textOf('body')).toContain('正在读取协调总览');
+  expect(textOf('tbody')).toBe('');
+
+  await respondSummary(suppliersPath, { body: { rows: [] } });
+  expect(textOf('tbody')).toContain('待确认的最新批次');
+  expect(textOf('body')).toMatch(/受阻排期\s*2 项/);
+});
+
 it('切换到采购负荷只读取所选页签，旧供应商查询完成后不替换结果', async () => {
   installMatchMedia();
   installFetch();

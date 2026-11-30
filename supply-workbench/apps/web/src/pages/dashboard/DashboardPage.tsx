@@ -21,7 +21,7 @@ import { SupplierPanel } from './SupplierPanel.js';
 import { useBoardLoad } from './board-load.js';
 import { COORDINATION_VIEW_LABELS, coordinationViewPath, type CoordinationView } from './coordination-links.js';
 import { DashboardLoading } from './DashboardLoading.js';
-import { useOverviewLoad } from './overview-load.js';
+import { useOverviewLoad, useOverviewSchedule, type CoordinationOverview } from './overview-load.js';
 import './coordination.css';
 
 const COORDINATION_VIEWS: readonly CoordinationView[] = ['stuck', 'suppliers', 'buyers'];
@@ -67,18 +67,27 @@ function DashboardContent({ query, now, onSearch, canReadOverview }: {
   if (query.view === 'suppliers' || query.view === 'buyers') {
     return <PerformanceContent key={query.view} view={query.view} query={query} today={today} />;
   }
-  const overviewScope = [query.lane, canReadOverview ? query.from : '', canReadOverview ? query.to : '', canReadOverview].join(':');
+  const overviewScope = canReadOverview ? `${query.from}:${query.to}` : 'list';
   return <OverviewContent key={overviewScope} query={query} now={now} today={today} onSearch={onSearch} canReadOverview={canReadOverview} />;
 }
 
-function OverviewContent({ query, now, today, onSearch, canReadOverview }: {
+type OverviewContentProps = {
   readonly query: DashboardQuery;
   readonly now: Date;
   readonly today: LocalDate;
   readonly onSearch: (patch: DashboardPatch) => void;
   readonly canReadOverview: boolean;
+};
+
+function OverviewContent(props: OverviewContentProps) {
+  const schedule = useOverviewSchedule(props.query, props.canReadOverview);
+  return <OverviewLaneContent key={props.query.lane} {...props} schedule={schedule} />;
+}
+
+function OverviewLaneContent({ query, now, today, onSearch, canReadOverview, schedule }: OverviewContentProps & {
+  readonly schedule: CoordinationOverview['schedule'];
 }) {
-  const state = useOverviewLoad(query, { today, canReadOverview });
+  const state = useOverviewLoad(query, { today, canReadOverview, schedule });
   if (state.kind === 'loading') return <DashboardLoading view="stuck" showOverview={canReadOverview} />;
   if (state.kind === 'error') return <DashboardError message={state.message} onRetry={state.reload} />;
   return <StuckPanel data={state.list} query={query} now={now} onSearch={onSearch} isUpdating={state.isUpdating} overview={state.summary} />;
