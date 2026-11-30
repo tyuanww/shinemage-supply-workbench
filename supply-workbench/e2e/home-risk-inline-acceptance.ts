@@ -199,9 +199,11 @@ async function checkStoreScope(page: Page, origin: URL) {
   await page.goto(new URL('/home?store=dafuyan&view=risk&q=SYN-HOME-', origin).href);
   await register.getByText(/^当前店铺暂无已确认归属的进行中事项/u).waitFor();
   assert.equal(await register.getByRole('link', { name: '查看这组订单', exact: true }).count(), 0);
-  await page.getByRole('radio', { name: '未分店铺', exact: true }).check();
+  const unassigned = page.getByRole('radio', { name: '未分店铺', exact: true });
+  await unassigned.click();
   await page.waitForURL((url) => url.searchParams.get('store') === 'unassigned'
     && url.searchParams.get('view') === 'risk' && url.searchParams.get('q') === 'SYN-HOME-');
+  await unassigned.and(page.locator(':checked')).waitFor();
   await register.locator(`tr[data-row-key="${overdue}"]`).getByText('已逾期', { exact: true }).waitFor();
   assert.equal(await register.getByRole('link', { name: '查看这组订单', exact: true }).count(), 0);
   assert.equal(await register.getByRole('link', { name: /^查看下一要货批次/u }).count(), 0);
