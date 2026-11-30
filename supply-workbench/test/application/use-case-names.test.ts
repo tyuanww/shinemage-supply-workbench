@@ -32,6 +32,6 @@ it('follow-up 和 master-data 的用例名和 08 第 9 节一致', () => {
     'makeExportConfirmedArrivals', 'makeListLineOwners', 'updateLockedBatch',
   ]);
   names(masterData, [
-    'makeApproveAlias', 'makeRejectAlias', 'makeApproveCode', 'makeRejectCode', 'makeBulkCreateItems', 'makeApproveCodeLink', 'makeRejectCodeLink', 'makeResolveMultiName', 'makeLinkFactoryRow', 'makeCreateParty', 'makeUpdateParty', 'makeGetReviewCounts', 'makeListAliases', 'makeListCodes', 'makeListCodeLinks', 'makeListMultiName', 'makeListParties', 'makeGetPartyDetail', 'makeListItems', 'makeGetItem', 'makeListUnlinkedFactoryRows', 'makeListDemandRows', 'makeListCustomerSupplied',
+    'makeApproveAlias', 'makeRejectAlias', 'makeApproveCode', 'makeRejectCode', 'makeBulkCreateItems', 'makeApproveCodeLink', 'makeRejectCodeLink', 'makeResolveMultiName', 'makeLinkFactoryRow', 'makeCreateParty', 'makeUpdateParty', 'makeGetReviewCounts', 'makeListAliases', 'makeListCodes', 'makeListCodeLinks', 'makeListMultiName', 'makeListParties', 'makeGetPartyDetail', 'makeListItems', 'makeGetItem', 'makeListUnlinkedFactoryRows', 'makeListFactoryReviewCandidates', 'makeListDemandRows', 'makeListCustomerSupplied',
   ]);
 });

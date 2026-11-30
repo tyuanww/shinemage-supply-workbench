@@ -92,6 +92,7 @@ export const contractExportNames = [
   'ExceptionViewSchema',
   'FactoryReportRowView',
   'FactoryReportRowViewSchema',
+  'FactoryReviewCandidate', 'FactoryReviewCandidates', 'FactoryReviewCandidatesSchema',
   'FactoryStockRowViewSchema',
   'FollowUpKind',
   'FollowUpKindSchema',
