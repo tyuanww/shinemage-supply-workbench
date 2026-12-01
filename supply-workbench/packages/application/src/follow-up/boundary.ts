@@ -9,7 +9,6 @@ import type { LineQueries } from '../ports/line-queries.js';
 import type { SpreadsheetWriter } from '../ports/spreadsheet-writer.js';
 import type { TimelineQueries } from '../ports/timeline-queries.js';
 import type { UnitOfWork } from '../ports/unit-of-work.js';
-import type { ListResult } from '../shared/page.js';
 import type {
   AdoptFactoryShipmentInput,
   AssignLinesInput,
@@ -30,7 +29,7 @@ import type {
   LinesQuery,
   OpenExceptionInput,
   OrderLineDetail,
-  OrderLineRow,
+  OrderLineList,
   ReasonInput,
   RecordDeliveryNoteInput,
   RecordReceiptInput,
@@ -66,7 +65,7 @@ export type CreateHintBatches = (input: HintBatchesInput, actor: Actor) => Promi
 export type ListLineOwners = (actor: Actor) => Promise<readonly UserRef[]>;
 
 export type ListLinesDeps = { readonly lines: LineQueries };
-export type ListLines = (input: LinesQuery, actor: Actor) => Promise<ListResult<OrderLineRow>>;
+export type ListLines = (input: LinesQuery, actor: Actor) => Promise<OrderLineList>;
 export type LineExportInput = { readonly query: LinesQuery; readonly hiddenKeys: readonly string[]; readonly columnKeys: readonly string[] };
 export type ExportLinesDeps = { readonly lines: LineQueries; readonly sheets: SpreadsheetWriter };
 export type ExportLines = (input: LineExportInput, actor: Actor) => Promise<FileBytes>;

@@ -1,12 +1,11 @@
 import { and, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, ne, or, sql, type SQL } from 'drizzle-orm';
-import type { LinesQuery, LineSummary, OrderLineRow } from '@sw/application';
+import type { LinesQuery, LineSummary, OrderLineList, OrderLineRow } from '@sw/application';
 import { ValidationFailedError } from '@sw/application/errors';
-import { LINE_STAGES, type LocalDate } from '@sw/domain';
-import type { ListResult } from '../../../../application/src/shared/page.js';
+import { isStoreDeliveryStage, LINE_STAGES, type LocalDate } from '@sw/domain';
 import type { AppDatabase } from '../../client.js';
 import { orderLines, purchaseOrders } from '../../schema/orders.js';
 import { storeFilter } from '../store-progress/scope.js';
-import { storeProgressOf } from '../store-progress/rows.js';
+import { storeDeliveryOaOptions, storeProgressOf } from '../store-progress/rows.js';
 import { activeFactoryBatchIds } from '../factory-links/snapshot-scope.js';
 import { importedOrderLines } from './imported-order-lines.js';
 import { factoryPartyWhere, inTransitFactoryWhere } from './line-factory-filter.js';
@@ -14,6 +13,7 @@ import { deliveryRequirementsByLine, loadRelations, toRow } from './line-row.js'
 
 const PAGE_MAX = 200;
 const SORT_FIELDS = ['stage', 'nextDueDate', 'nameRaw', 'qtyOrdered', 'createdAt', 'daysInStage'] as const;
+const DELIVERY_STAGES = LINE_STAGES.filter(isStoreDeliveryStage);
 
 type SortField = (typeof SORT_FIELDS)[number];
 type Sort = { readonly field: SortField; readonly desc: boolean };
@@ -27,20 +27,35 @@ type RowScope = {
   readonly includeRiskInboxEligibility: boolean;
 };
 
-export async function listLines(read: Read, query: LinesQuery): Promise<ListResult<OrderLineRow>> {
+export async function listLines(read: Read, query: LinesQuery): Promise<OrderLineList> {
   const sorts = sortsOf(query.sort);
   const activeIds = await activeFactoryBatchIds(read.db);
   const where = await whereForRead({ db: read.db, query, today: read.clock.today(), activeIds });
-  const scope = { store: query.store, activeIds,
-    includeDeliveryRequirements: query.includeDeliveryRequirements === true && query.lane === 'finished' && query.store !== undefined,
-    includeRiskInboxEligibility: query.includeRiskInboxEligibility === true,
-  };
+  const { isDailyDelivery, ...scope } = listScope(query, activeIds);
   if (query.pageSize === undefined) return unpaged({ read, where, sorts, scope });
   const page = query.page ?? 1;
   assertPage(page, query.pageSize);
-  const total = await countLines(read.db, where);
-  const lines = await selectLines(read.db, { where, sorts, page: { limit: query.pageSize, offset: (page - 1) * query.pageSize } });
-  return { items: await rowsOf(read, { lines, ...scope }), page: { page, pageSize: query.pageSize, total } };
+  const listWhere = isDailyDelivery ? and(where, inArray(orderLines.stage, DELIVERY_STAGES)) : where;
+  const [total, deliveryOaOptions] = await Promise.all([
+    countLines(read.db, listWhere),
+    isDailyDelivery && page === 1 ? storeDeliveryOaOptions(read.db, where) : undefined,
+  ]);
+  const lines = await selectLines(read.db, { where: listWhere, sorts, page: { limit: query.pageSize, offset: (page - 1) * query.pageSize } });
+  return {
+    items: await rowsOf(read, { lines, ...scope }),
+    page: { page, pageSize: query.pageSize, total },
+    ...(deliveryOaOptions === undefined ? {} : { deliveryOaOptions }),
+  };
+}
+
+function listScope(query: LinesQuery, activeIds: ReadonlySet<string>) {
+  const hasDeliveryScope = query.lane === 'finished' && query.store !== undefined;
+  const isDailyDelivery = query.deliveryWorkspace === true && hasDeliveryScope && query.pageSize !== undefined;
+  return {
+    store: query.store, activeIds, isDailyDelivery,
+    includeDeliveryRequirements: isDailyDelivery || (query.includeDeliveryRequirements === true && hasDeliveryScope),
+    includeRiskInboxEligibility: query.includeRiskInboxEligibility === true,
+  };
 }
 
 export async function summarizeLines(read: Read, query: LinesQuery): Promise<LineSummary> {
@@ -69,7 +84,7 @@ async function summaryCounts(input: { readonly db: AppDatabase; readonly where: 
   return { overdue: countOf(row.overdue), dueToday: countOf(row.dueToday), missingDate: countOf(row.missingDate) };
 }
 
-async function unpaged({ read, where, sorts, scope }: { readonly read: Read; readonly where: SQL | undefined; readonly sorts: readonly Sort[]; readonly scope: RowScope }): Promise<ListResult<OrderLineRow>> {
+async function unpaged({ read, where, sorts, scope }: { readonly read: Read; readonly where: SQL | undefined; readonly sorts: readonly Sort[]; readonly scope: RowScope }): Promise<OrderLineList> {
   const lines = await selectLines(read.db, { where, sorts });
   return { items: await rowsOf(read, { lines, ...scope }), page: { page: 1, pageSize: lines.length, total: lines.length } };
 }

@@ -168,6 +168,7 @@ export const contractExportNames = [
   'OrderLineDetailSchema',
   'OrderLineId',
   'OrderLineIdSchema',
+  'OrderLineListSchema',
   'OrderLineRow',
   'OrderLineRowSchema',
   'Page',

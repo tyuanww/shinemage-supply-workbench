@@ -11,6 +11,7 @@ import type {
   LineSummary,
   LineTimeline,
   OrderLineDetail,
+  OrderLineList,
   OrderLineRow,
   ReceiptView,
   ShipmentView,
@@ -38,7 +39,7 @@ import {
   ShipmentSourceSchema,
 } from './enums.js';
 import { nullable, optional, strictObject } from './shape.js';
-import { LocalDateSchema, provenancedSchema } from './values.js';
+import { LocalDateSchema, PageSchema, provenancedSchema } from './values.js';
 
 const partyRef = strictObject({
   id: nullable(z.string()),
@@ -80,6 +81,12 @@ export const OrderLineRowSchema: z.ZodType<OrderLineRow> = strictObject({
   latestImportPresence: optional(LatestImportPresenceSchema),
   openExceptionCount: z.number(),
   origin: LineOriginSchema,
+});
+
+export const OrderLineListSchema: z.ZodType<OrderLineList> = strictObject({
+  items: z.array(OrderLineRowSchema),
+  page: PageSchema,
+  deliveryOaOptions: optional(z.array(z.string())),
 });
 
 export const LineSummarySchema: z.ZodType<LineSummary> = strictObject({

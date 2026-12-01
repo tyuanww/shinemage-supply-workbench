@@ -85,7 +85,7 @@ export {
   LatestNotesSchema,
   LatestNoteSchema,
   LineTimelineSchema,
-  OrderLineRowSchema,
+  OrderLineListSchema, OrderLineRowSchema,
   LineSummarySchema,
   ReceiptViewSchema,
   ShipmentViewSchema,
