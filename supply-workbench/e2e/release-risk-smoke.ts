@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
-const origin = new URL(process.env.SW_REHEARSAL_ORIGIN);
+const originValue = process.env.SW_REHEARSAL_ORIGIN;
+assert.ok(originValue, 'Missing rehearsal origin');
+const origin = new URL(originValue);
 assert.equal(origin.protocol, 'http:');
 assert.equal(origin.hostname, '127.0.0.1');
 assert.ok(origin.port && origin.port !== '8080', 'Use the isolated rehearsal port');
@@ -9,7 +11,7 @@ const accessCode = process.env.SW_REHEARSAL_LOGIN_CODE;
 assert.ok(accessCode, 'Missing synthetic login code');
 
 const requireWeb = createRequire(new URL('../packages/report-renderers/package.json', import.meta.url));
-const { chromium } = requireWeb('playwright');
+const { chromium }: typeof import('../node_modules/.pnpm/node_modules/playwright/index.js') = requireWeb('playwright');
 const browser = await chromium.launch({ channel: process.env.SW_REHEARSAL_BROWSER ?? 'chrome' });
 try {
   const page = await browser.newPage();

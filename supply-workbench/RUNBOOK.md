@@ -91,8 +91,8 @@ acceptance_compose up -d backup
 
 ```bash
 bash supply-workbench/docker/rehearse-release.sh \
-  "$CANDIDATE_SHA" "$PREVIOUS_SHA" /path/to/empty-evidence-dir -- \
-  node "$PWD/supply-workbench/e2e/release-risk-smoke.mjs"
+  "$CANDIDATE_SHA" "$PREVIOUS_SHA" /path/to/new-evidence-dir -- \
+  node --experimental-strip-types "$PWD/supply-workbench/e2e/release-risk-smoke.ts"
 ```
 
 脚本只创建独立 Compose 项目、合成库和临时上传卷，使用两个回环端口。它检查两版的数据库迁移文件一致，分别从指定提交构建镜像。候选验收和切换使用同一镜像 ID。采购身份经过「今日事项 → 交期风险」打开同一笔合成订单的第 1 批。需要换 Debian 源时，可设置 `SW_REHEARSAL_DEBIAN_MIRROR`，沿用上面的镜像源要求。

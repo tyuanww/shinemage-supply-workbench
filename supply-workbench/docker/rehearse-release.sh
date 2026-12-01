@@ -51,10 +51,10 @@ for port in "$live_port" "$candidate_port"; do
 done
 [[ $live_port != "$candidate_port" ]] || fail '两个演练端口必须不同'
 
-mkdir -p "$evidence_dir"
-evidence_dir=$(cd "$evidence_dir" && pwd -P)
+evidence_parent=$(cd "$(dirname "$evidence_dir")" && pwd -P) || fail '证据目录的上级目录必须存在'
+evidence_dir="$evidence_parent/$(basename "$evidence_dir")"
 case "$evidence_dir/" in "$repo/"*) fail '证据目录必须在工作树外' ;; esac
-[[ -z $(ls -A "$evidence_dir") ]] || fail '请提供空的证据目录'
+mkdir "$evidence_dir" || fail '请使用新的证据目录'
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/sw-release-rehearsal.XXXXXXXX")
 project="swrelease-$(openssl rand -hex 8)"
 previous_tag="$project:previous"
