@@ -1,6 +1,5 @@
-import { makeGetToday } from '@sw/application';
-import { ForbiddenError } from '@sw/application/errors';
-import { can, type LocalDate } from '@sw/domain';
+import { makeGetToday, makeListDeliveryRisks } from '@sw/application';
+import type { LocalDate } from '@sw/domain';
 import { listDeliveryRisks, settingsRepository, todayQueries, type AppDatabase } from '@sw/persistence';
 import type { TodayApi } from '../http/today/routes.js';
 import { systemClock } from '../system/clock.js';
@@ -15,11 +14,6 @@ export function composeToday(input: { readonly db: AppDatabase; readonly timeZon
   const clock = input.clock ?? systemClock(input.timeZone);
   return {
     getToday: makeGetToday({ today: todayQueries({ db: input.db, timeZone: input.timeZone }), settings: settingsRepository(input.db), clock, timeZone: input.timeZone }),
-    listDeliveryRisks: async (query, actor) => {
-      if (!can(actor, 'data.read')) throw new ForbiddenError('data.read');
-      return listDeliveryRisks(input.db, {
-        ...query, asOf: clock.today(), ...(can(actor, 'dashboard.read') ? {} : { buyerId: actor.id }),
-      });
-    },
+    listDeliveryRisks: makeListDeliveryRisks({ clock, read: (query) => listDeliveryRisks(input.db, query) }),
   };
 }

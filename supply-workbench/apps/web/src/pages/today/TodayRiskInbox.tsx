@@ -1,8 +1,9 @@
 import { Button, Card, Flex, Result, Skeleton, Table, Tag, Typography, type TableColumnsType } from 'antd';
-import { DeliveryRiskReasonSchema, ProcurementStoreSchema, type DeliveryRiskBatch, type DeliveryRiskPage } from '@sw/contracts';
+import { DeliveryRiskReasonSchema, ProcurementStoreSchema, type DeliveryRiskBatch, type DeliveryRiskPage, type ProcurementStore } from '@sw/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { createPath, Link, useLocation, useNavigate } from 'react-router';
 import { DELIVERY_RISK_REASONS } from '../../features/follow-up/index.js';
+import { meetingStoreLabels } from '../../features/reporting/index.js';
 import { useShellViewport } from '../../features/shell/index.js';
 import { HOME_RISK_INBOX_FOCUS, TODAY_RISK_RETURN, riskInboxAddress, riskInboxBatchFocus, riskInboxParams,
   type RiskInboxLocation } from '../../features/today/index.js';
@@ -13,10 +14,10 @@ import { FilterSelect } from '../../shared/ui/filter-select.js';
 import { formatQuantity } from '../../shared/ui/format.js';
 import { space, topBar } from '../../theme/tokens.js';
 import { homeAddress, homeWorkParams, readHomeWork } from '../director-home/home-location.js';
-import { storeLabels } from '../progress/store-query.js';
 
 const { Text, Title } = Typography;
 const label = '交期风险待处理';
+const storeLabels = { all: '全部店铺', ...meetingStoreLabels } satisfies Record<ProcurementStore, string>;
 type Load = { readonly kind: 'loading' } | { readonly kind: 'failed'; readonly message: string } |
   { readonly kind: 'ready'; readonly value: DeliveryRiskPage };
 

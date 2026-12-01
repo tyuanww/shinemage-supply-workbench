@@ -29,3 +29,4 @@ export type DeliveryRiskPage = {
 };
 
 export type ListDeliveryRisks = (query: DeliveryRiskQuery, actor: Actor) => Promise<DeliveryRiskPage>;
+export type DeliveryRiskRead = DeliveryRiskQuery & { readonly asOf: LocalDate; readonly buyerId?: string };

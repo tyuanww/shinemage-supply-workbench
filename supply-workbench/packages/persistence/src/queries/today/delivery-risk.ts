@@ -1,5 +1,5 @@
-import type { DeliveryRiskBatch, DeliveryRiskPage, DeliveryRiskQuery, DeliveryRiskReason } from '@sw/application';
-import { BATCH_STATUSES, isOpenBatch, localDate, type LocalDate } from '@sw/domain';
+import type { DeliveryRiskBatch, DeliveryRiskPage, DeliveryRiskRead, DeliveryRiskReason } from '@sw/application';
+import { BATCH_STATUSES, isOpenBatch, localDate } from '@sw/domain';
 import { and, asc, count, eq, inArray, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { AppDatabase } from '../../client.js';
 import { users } from '../../schema/platform.js';
@@ -10,9 +10,7 @@ import { storeFilter } from '../store-progress/scope.js';
 const PAGE_SIZE = 20;
 const openStatuses = BATCH_STATUSES.filter(isOpenBatch);
 
-type Input = DeliveryRiskQuery & { readonly asOf: LocalDate; readonly buyerId?: string };
-
-export async function listDeliveryRisks(db: AppDatabase, input: Input): Promise<DeliveryRiskPage> {
+export async function listDeliveryRisks(db: AppDatabase, input: DeliveryRiskRead): Promise<DeliveryRiskPage> {
   const overdue = lt(deliveryBatches.dateBuyerConfirmed, input.asOf);
   const late = lt(deliveryBatches.dateFactoryRequired, deliveryBatches.dateBuyerConfirmed);
   const where = and(
