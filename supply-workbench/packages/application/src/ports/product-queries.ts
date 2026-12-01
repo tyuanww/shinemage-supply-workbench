@@ -1,9 +1,8 @@
-import type { ApprovedCodeLink, BomUse, LineStage, PartLink, Product, ProductContact, ProductImage, PurchaseLine, StockRow } from '@sw/domain';
+import type { ApprovedCodeLink, BomUse, PartLink, Product, ProductContact, ProductImage, PurchaseLine, StockRow } from '@sw/domain';
 import type { Page } from '../shared/page.js';
 import type {
   ProductCard,
   ProductIdInput,
-  ProductList,
   ProductListQuery,
   ProductMaterials,
   ProductOverview,
@@ -12,24 +11,39 @@ import type {
   ProductStock,
 } from '../product-archive/views.js';
 
-/** 读模型只给事实。卡片和明细由用例调 D06。 */
-export type ProductArchiveFacts = {
+type ProductStockSources = {
   readonly asOf: string;
+  readonly stockRows: readonly StockRow[];
+  readonly approvedLinks: readonly ApprovedCodeLink[];
+};
+
+/** 读模型只给事实。卡片和明细由用例调 D06。 */
+export type ProductOverviewFacts = ProductStockSources & {
   readonly product: Product;
   readonly images: readonly ProductImage[];
   readonly contacts: readonly ProductContact[];
   readonly ownerName?: string | null;
   readonly purchaseLines: readonly PurchaseLine[];
-  readonly stockRows: readonly StockRow[];
-  readonly approvedLinks: readonly ApprovedCodeLink[];
   readonly parts: readonly PartLink[];
   readonly bomUses: readonly BomUse[];
   readonly handlingHints: ProductOverview['handlingHints'];
   readonly bomHeader: ProductOverview['bomHeader'];
-  readonly purchaseRows: readonly { readonly barcodeRaw: string; readonly reportedStatus: string; readonly stage: LineStage; readonly orderLine: ProductPurchases['rows'][number]['orderLine'] }[];
+};
+
+export type ProductPurchaseFacts = {
+  readonly product: Pick<Product, 'barcodeRaw'>;
+  readonly purchaseRows: readonly (PurchaseLine & { readonly orderLine: ProductPurchases['rows'][number]['orderLine'] })[];
   readonly inTransitRows: readonly { readonly barcodeRaw: string; readonly row: ProductPurchases['inTransit'][number]['row'] }[];
+};
+
+export type ProductStockFacts = ProductStockSources & {
+  readonly product: Pick<Product, 'barcodeRaw'>;
   readonly stockViews: ProductStock['factory']['rows'];
   readonly codeLinkViews: ProductStock['factory']['viaCodeLinks'];
+};
+
+export type ProductMaterialFacts = {
+  readonly parts: readonly PartLink[];
   readonly materialParts: Extract<ProductMaterials, { readonly coverage: unknown }>['parts'];
 };
 
@@ -53,12 +67,10 @@ export type ProductListSource = {
 };
 
 export interface ProductQueries {
-  list(query: ProductListQuery): Promise<ProductList>;
   listSources(query: ProductListQuery): Promise<{ readonly asOf: string; readonly sources: readonly ProductListSource[]; readonly page: Page }>;
   /** 找不到就抛 NotFoundError。 */
-  getOverview(input: ProductIdInput): Promise<ProductOverview>;
-  load(input: ProductIdInput): Promise<ProductArchiveFacts>;
-  getPurchases(input: ProductPurchasesQuery): Promise<ProductPurchases>;
-  getStock(input: ProductIdInput): Promise<ProductStock>;
-  getMaterials(input: ProductIdInput): Promise<ProductMaterials>;
+  loadOverview(input: ProductIdInput): Promise<ProductOverviewFacts>;
+  loadPurchases(input: ProductPurchasesQuery): Promise<ProductPurchaseFacts>;
+  loadStock(input: ProductIdInput): Promise<ProductStockFacts>;
+  loadMaterials(input: ProductIdInput): Promise<ProductMaterialFacts>;
 }

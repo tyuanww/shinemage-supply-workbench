@@ -38,7 +38,7 @@ it('矛盾旧行的列表筛选和产品档案都跟 latestImportPresence，不�
     const queries = followUpQueries({ db: handle.db, clock, timeZone: 'Asia/Shanghai' });
     const missing = await queries.list({ missingInLatestImport: true });
     const present = await queries.list({ missingInLatestImport: false });
-    const archive = await productQueries(handle.db, clock).load({ productId: 'product-1' });
+    const archive = await productQueries(handle.db, clock).loadPurchases({ productId: 'product-1' });
     const byId = (left: { readonly id: string }, right: { readonly id: string }) => left.id.localeCompare(right.id);
     const flags = (rows: readonly { readonly id: string; readonly missingInLatestImport: boolean; readonly latestImportPresence?: string }[]) => rows.map((row) => ({ id: row.id, isMissing: row.missingInLatestImport, presence: row.latestImportPresence })).sort(byId);
     expect({

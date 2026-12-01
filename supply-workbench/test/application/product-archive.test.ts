@@ -1,13 +1,13 @@
 import { productId } from '../../packages/domain/src/index.js';
 import { expect, it } from 'vitest';
 import { makeGetProductOverview, makeGetProductStock, makeListProducts, makeSetProductContacts, makeUpdateProduct } from '../../packages/application/src/product-archive/index.js';
-import type { ProductArchiveFacts, ProductListSource, ProductQueries } from '../../packages/application/src/ports/product-queries.js';
+import type { ProductListSource, ProductOverviewFacts, ProductQueries } from '../../packages/application/src/ports/product-queries.js';
 import { ForbiddenError } from '../../packages/application/src/shared/errors.js';
 import { aProduct, anActor, createMemory, FixedClock, SequentialIds } from '../../packages/testkit/src/index.js';
 
 const at = '2026-10-12T00:00:00.000Z';
 
-function facts(product = aProduct({ id: productId('p1') })): ProductArchiveFacts {
+function facts(product = aProduct({ id: productId('p1') })): ProductOverviewFacts {
   return {
     asOf: at,
     product,
@@ -20,23 +20,16 @@ function facts(product = aProduct({ id: productId('p1') })): ProductArchiveFacts
     bomUses: [],
     handlingHints: [],
     bomHeader: null,
-    purchaseRows: [],
-    inTransitRows: [],
-    stockViews: [],
-    codeLinkViews: [],
-    materialParts: [],
   };
 }
 
-function queries(loaded: ProductArchiveFacts): ProductQueries {
+function queries(loaded: ProductOverviewFacts): ProductQueries {
   return {
-    list: async () => { throw new Error('unused'); },
     listSources: async () => { throw new Error('unused'); },
-    getOverview: async () => { throw new Error('unused'); },
-    load: async () => loaded,
-    getPurchases: async () => { throw new Error('unused'); },
-    getStock: async () => { throw new Error('unused'); },
-    getMaterials: async () => { throw new Error('unused'); },
+    loadOverview: async () => loaded,
+    loadPurchases: async () => { throw new Error('unused'); },
+    loadStock: async () => ({ ...loaded, stockViews: [], codeLinkViews: [] }),
+    loadMaterials: async () => { throw new Error('unused'); },
   };
 }
 

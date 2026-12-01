@@ -1,13 +1,11 @@
-import { matchChannel, type PurchaseScope } from '@sw/domain';
+import { matchChannel, purchaseDistribution, type PurchaseScope } from '@sw/domain';
 import type { GetProductPurchases, GetProductPurchasesDeps } from '../boundary.js';
-import { purchasesOf } from './cards.js';
 
 export const makeGetProductPurchases =
   (deps: GetProductPurchasesDeps): GetProductPurchases =>
   async (input) => {
-    const facts = await deps.products.load({ productId: input.productId });
     const scope: PurchaseScope = input.scope ?? 'all_channels';
-    const distribution = purchasesOf(facts, scope);
+    const facts = await deps.products.loadPurchases({ productId: input.productId, scope });
     return {
       scope,
       rows: facts.purchaseRows.flatMap((row) => {
@@ -18,6 +16,6 @@ export const makeGetProductPurchases =
         const channelMatch = matchChannel({ lineBarcode: row.barcodeRaw, product: facts.product, scope });
         return channelMatch === null ? [] : [{ row: row.row, channelMatch }];
       }),
-      ...distribution,
+      ...purchaseDistribution({ lines: facts.purchaseRows, product: facts.product, scope }),
     };
   };
