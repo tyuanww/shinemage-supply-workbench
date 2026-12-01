@@ -26,6 +26,7 @@ import {
 import { checkPersonalWorkspace } from './personal-workspace-acceptance.ts';
 import { checkDirectorHome, checkManagementMeeting, checkOrderLineNote, checkProductDevelopment, checkStoreSchedule } from './procurement-mainline-acceptance.ts';
 import { checkPoMasterTemplate } from './po-master-template-acceptance.ts';
+import { checkProductFulfillmentRoundtrip } from './product-purchase-acceptance.ts';
 import { checkChaseToday, checkFirstBatch, checkKeyboardReceipt, checkTodayDrawer, seedChaseSample, seedDemoFixture } from './procurement-today-acceptance.ts';
 import { addStuckSecondBatch, checkStuckRoundTrip, openStuckSecondBatch } from './stuck-follow-up-acceptance.ts';
 import { checkRedReview } from './red-review-acceptance.ts';
@@ -237,6 +238,15 @@ async function procurementAcceptance(): Promise<void> {
   result.checks.accountLogout = await checkAccountLogout(buyer, origin, (path) => {
     expectedFailures.push({ role: 'buyer', path, status: 503 });
   });
+  const { page: productMobile } = await open('manager', '/products?view=showcase', '/products?view=showcase',
+    { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  try {
+    result.checks.productFulfillmentRoundtrip = await checkProductFulfillmentRoundtrip({
+      admin, desktop: manager, mobile: productMobile, buyer: users.buyer, origin, out, warehouse,
+    });
+  } finally {
+    await productMobile.context().close();
+  }
 }
 
 async function checkPageStories({ buyer, manager }: { readonly buyer: Page; readonly manager: Page }) {
