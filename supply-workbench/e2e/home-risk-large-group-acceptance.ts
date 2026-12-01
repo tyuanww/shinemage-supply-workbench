@@ -8,10 +8,8 @@ const resultsOf = (page: Page) => page.getByRole('region', { name: '首页交期
 
 export async function checkLargeHomeRiskGroup({ page, origin }: { readonly page: Page; readonly origin: URL }) {
   seedDemoFixture(new URL('../fixtures/demo/follow-up-large-risk-group.sql', import.meta.url));
-  const home = new URL('/home?store=dafuyan', origin);
+  const home = new URL('/home?store=dafuyan&view=risk', origin);
   await page.goto(home.href);
-  await page.getByRole('group', { name: '事项概览' }).getByRole('button', { name: /^交期风险/u }).press('Enter');
-  await page.waitForURL((url) => url.searchParams.get('view') === 'risk');
   const register = page.getByRole('region', { name: '事项跟踪明细', exact: true });
   await register.getByRole('button', { name: '展开事项搜索', exact: true }).click();
   await register.getByRole('textbox', { name: '搜索事项', exact: true }).fill('合成大组交期');

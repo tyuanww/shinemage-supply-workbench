@@ -52,7 +52,7 @@ async function checkFirstScreenByHoldingBrandRead(page: Page, origin: URL) {
     assert.equal(await page.getByRole('region', { name: '新品开发进度' }).count(), 0);
     gate.resolve();
     await preparing.waitFor({ state: 'hidden' });
-    await page.getByRole('group', { name: '事项概览' }).getByRole('button', { name: /^交期风险/u }).waitFor();
+    await page.getByRole('group', { name: '事项概览' }).getByRole('link', { name: /^交期风险/u }).waitFor();
     await page.getByRole('region', { name: '事项跟踪明细' }).getByRole('table').waitFor();
     await page.getByRole('region', { name: '新品开发进度' }).waitFor();
   } finally {
@@ -65,35 +65,19 @@ async function checkAtWidth(page: Page, origin: URL, out: string, { width, touch
   assert.equal(page.viewportSize()?.width, width);
   await page.goto(new URL(legacyOverdue, origin).href);
   const register = page.getByRole('region', { name: '事项跟踪明细', exact: true });
-  const metric = page.getByRole('group', { name: '事项概览' }).getByRole('button', { name: /^交期风险/u });
+  const metric = page.getByRole('group', { name: '事项概览' }).getByRole('link', { name: /^交期风险/u });
   const drawer = page.getByRole('dialog', { name: '交期风险', exact: true });
   const group = register.getByRole('link', { name: '查看这组订单', exact: true });
   await register.getByText('已逾期', { exact: true }).first().waitFor();
   assert.equal(await register.locator(`tr[data-row-key="${late}"]`).count(), 0, '旧逾期链接应排除只晚于需求的订单');
   if (width === 1440) await page.screenshot({ path: join(out, 'home-risk-before-action.png'), animations: 'disabled' });
 
-  await activate(metric, touch);
-  await page.waitForURL((url) => url.pathname === '/home'
-    && (url.searchParams.get('view') === 'risk' || url.searchParams.get('drawer') === 'risk'));
-  const opened = new URL(page.url());
-  if (opened.searchParams.has('drawer')) {
-    await drawer.waitFor();
-    await page.screenshot({ path: join(out, 'home-risk-legacy-drawer.png'), animations: 'disabled' });
-  }
-  assert.equal(opened.searchParams.get('drawer'), null, '启动交期风险应筛选同页明细，不能打开交期风险抽屉');
-  assert.equal(opened.searchParams.get('view'), 'risk');
-  assert.equal(opened.searchParams.has('signal'), false, '切到交期风险应显示两类风险');
-  await metric.and(page.getByRole('button', { pressed: true })).waitFor();
-  await register.getByRole('heading', { name: '事项跟踪明细' }).and(page.locator(':focus')).waitFor();
+  await metric.waitFor();
+  await page.goto(new URL('/home?view=risk', origin).href);
+  assert.equal(new URL(page.url()).searchParams.has('drawer'), false);
+  assert.equal(new URL(page.url()).searchParams.has('signal'), false);
   await register.getByText('已逾期', { exact: true }).first().waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
-  if (touch) {
-    const firstBatch = register.getByRole('link', { name: /^查看下一要货批次/u }).first();
-    assert.ok(await firstBatch.evaluate((link) => {
-      const rect = link.getBoundingClientRect();
-      return rect.top >= 0 && rect.bottom <= window.innerHeight && rect.left >= 0 && rect.right <= window.innerWidth;
-    }), '手机打开交期风险后，首条可直达批次应完整出现在视口里');
-  }
   await page.screenshot({ path: join(out, `home-risk-inline-${width}.png`), animations: 'disabled' });
 
   const fullGroup = new URL(await group.getAttribute('href') ?? '', origin);

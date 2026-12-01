@@ -1,6 +1,6 @@
-import { makeGetToday } from '@sw/application';
+import { makeGetToday, makeListDeliveryRisks } from '@sw/application';
 import type { LocalDate } from '@sw/domain';
-import { settingsRepository, todayQueries, type AppDatabase } from '@sw/persistence';
+import { listDeliveryRisks, settingsRepository, todayQueries, type AppDatabase } from '@sw/persistence';
 import type { TodayApi } from '../http/today/routes.js';
 import { systemClock } from '../system/clock.js';
 
@@ -12,5 +12,8 @@ export function register(): never {
 
 export function composeToday(input: { readonly db: AppDatabase; readonly timeZone: string; readonly clock?: Clock }): TodayApi {
   const clock = input.clock ?? systemClock(input.timeZone);
-  return { getToday: makeGetToday({ today: todayQueries({ db: input.db, timeZone: input.timeZone }), settings: settingsRepository(input.db), clock, timeZone: input.timeZone }) };
+  return {
+    getToday: makeGetToday({ today: todayQueries({ db: input.db, timeZone: input.timeZone }), settings: settingsRepository(input.db), clock, timeZone: input.timeZone }),
+    listDeliveryRisks: makeListDeliveryRisks({ clock, read: (query) => listDeliveryRisks(input.db, query) }),
+  };
 }

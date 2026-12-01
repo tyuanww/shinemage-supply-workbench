@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import type { TodaySort } from '@sw/contracts';
+import { TodayRiskInbox } from './TodayRiskInbox.js';
 import { useCanWrite } from '../../shared/actor.js';
 import {
-  todayBoard, todayViewOf, withGroup, type OpenForm, type TodayBoard, type Undo,
+  readRiskInbox, todayBoard, todayViewOf, withGroup, type OpenForm, type TodayBoard, type Undo,
 } from '../../features/today/index.js';
 import { actionQuery, CALENDAR_RETURN, selectedCalendarDay, workspaceCalendarParams, workspaceFilterParams, workspaceInboxParams, workspaceViewParams, type ActionQuery } from './action-query.js';
 import { useCalendarBusinessDay } from './use-calendar-business-day.js';
@@ -23,6 +24,11 @@ import { restoreTodayWrite, submitForm } from './today-writes.js';
 import type { WorkspaceControls } from './WorkspaceViews.js';
 
 export function TodayPage() {
+  const [params] = useSearchParams();
+  return params.get('view') === 'risk' ? <TodayRiskInbox location={readRiskInbox(params)} /> : <TodayWorkspacePage />;
+}
+
+function TodayWorkspacePage() {
   return <TodayScreen {...useTodayScreen()} />;
 }
 

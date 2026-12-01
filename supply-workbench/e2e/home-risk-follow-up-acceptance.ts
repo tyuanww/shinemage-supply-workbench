@@ -23,7 +23,7 @@ export async function checkHomeRiskFollowUp({ page, origin, out, material, finis
     const sort = register.getByRole('columnheader', { name: /^(?:下一到货日|交期)$/u });
     await sort.click();
     await sort.and(register.locator('[aria-sort="ascending"]')).waitFor();
-    const risk = page.getByRole('group', { name: '事项概览' }).getByRole('button', { name: /^交期风险/u });
+    const risk = page.getByRole('group', { name: '事项概览' }).getByRole('link', { name: /^交期风险/u });
     await risk.waitFor();
     const reads: string[] = [];
     const watch = (request: Request) => {

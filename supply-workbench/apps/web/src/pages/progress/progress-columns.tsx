@@ -7,7 +7,7 @@ import { MissingValue, StatusTag } from '../../shared/ui/widgets.js';
 import { fontSize, space, statusColor, text } from '../../theme/tokens.js';
 import { ProgressNextAction } from './progress-material-risk.js';
 import { progressArrivalDate } from './progress-mobile.js';
-import { storeLabels } from './store-query.js';
+import { storeProgressLabel } from './store-query.js';
 import type { ProgressOrderLinkProps } from './delivery-detail-link.js';
 
 export function progressColumns(input: {
@@ -22,7 +22,7 @@ export function progressColumns(input: {
       <Flex vertical style={{ overflowWrap: 'anywhere' }}>
         <Link {...input.lineLink(row.lineId)}>{row.title}</Link>
         <Typography.Text type="secondary">{row.po}</Typography.Text>
-        <Typography.Text type="secondary">{storeLabels[input.lines.get(row.lineId)?.storeProgress?.store ?? 'unassigned']} · {row.supplierLabel}</Typography.Text>
+        <Typography.Text type="secondary">{storeProgressLabel(input.lines.get(row.lineId)?.storeProgress)} · {row.supplierLabel}</Typography.Text>
       </Flex>
     ) },
     { title: '阶段', dataIndex: 'stageLabel', width: 96 },

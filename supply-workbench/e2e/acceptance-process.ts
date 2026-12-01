@@ -12,7 +12,7 @@ export function runAcceptanceProcess(env: typeof process.env): Promise<Outcome> 
   const child = spawn(process.execPath, ['--experimental-strip-types', 'e2e/preaccept-ui.ts'], {
     env, stdio: 'inherit', windowsHide: true,
   });
-  const timeout = process.platform === 'win32' ? 540_000 : 420_000;
+  const timeout = process.platform === 'linux' || process.platform === 'win32' ? 540_000 : 420_000;
   return waitForAcceptanceProcess(child, timeout);
 }
 

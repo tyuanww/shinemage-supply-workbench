@@ -3,7 +3,7 @@ import { localDate } from '@sw/domain';
 import { sql } from 'drizzle-orm';
 import type { AppDatabase } from '../../client.js';
 import { currentLineOaReference } from '../store-progress/line-oa-reference.js';
-import { STORE_EVIDENCE, scopedEdgeExists } from '../store-progress/scope.js';
+import { OBSERVED_EDGES } from '../store-progress/scope.js';
 import { loadMeetingBatches, meetingQuantities, openRisk } from './meeting-fulfillment.js';
 
 type SourceRow = {
@@ -20,6 +20,24 @@ type FinishedRow = MeetingFinishedLine & {
   readonly materialId: string;
   readonly targetDate: string | null;
 };
+
+const MEETING_STORE_EVIDENCE = sql`
+  ${OBSERVED_EDGES},
+  meeting_stores as (
+    select finished_id, min(store) as store
+    from observed_edges
+    where store is not null
+    group by finished_id
+    having count(distinct store) = 1
+  ),
+  meeting_edges as (
+    select edge.finished_id, edge.material_line_id, edge.import_batch_id, edge.sheet_name, edge.row_no,
+      coalesce(finished.store, 'unassigned') as store
+    from observed_edges edge
+    left join meeting_stores finished using (finished_id)
+    where finished.store is null or edge.store = finished.store
+  )
+`;
 
 export async function meetingMaterials(input: {
   readonly db: AppDatabase;
@@ -63,19 +81,21 @@ export async function hasMeetingMaterial(db: AppDatabase, input: {
   readonly store: ManagementMeetingStore;
   readonly materialLineId: string;
 }): Promise<boolean> {
-  const rows = await db.execute<{ visible: boolean }>(sql`select exists (select 1 from order_lines where id = ${input.materialLineId} and cancelled_at is null) and ${scopedEdgeExists({
-    store: input.store, edgeCondition: sql`material_line_id = ${input.materialLineId}`,
-  })} as visible`);
+  const rows = await db.execute<{ visible: boolean }>(sql`
+    with ${MEETING_STORE_EVIDENCE}
+    select exists (select 1 from order_lines where id = ${input.materialLineId} and cancelled_at is null)
+      and exists (select 1 from meeting_edges where store = ${input.store} and material_line_id = ${input.materialLineId}) as visible
+  `);
   return rows.rows[0]?.visible === true;
 }
 
 function sources(db: AppDatabase, store: ManagementMeetingStore) {
   return db.execute<SourceRow>(sql`
-    with ${STORE_EVIDENCE}
+    with ${MEETING_STORE_EVIDENCE}
     select distinct on (o.material_line_id) o.material_line_id as "materialId", o.import_batch_id as "importBatchId",
       o.fact, po.po_raw as "poRef", buyer.name as "buyerName",
       coalesce(supplier.display_name, po.supplier_raw) as "supplierName", receiver.display_name as "receiverName"
-    from scoped_edges edge
+    from meeting_edges edge
     join procurement_finished_lines link on link.material_line_id = edge.material_line_id and link.finished_line_id = edge.finished_id
     join procurement_observations o on (o.import_batch_id, o.sheet_name, o.row_no) = (edge.import_batch_id, edge.sheet_name, edge.row_no)
     join import_batches b on b.id = o.import_batch_id
@@ -92,9 +112,9 @@ function sources(db: AppDatabase, store: ManagementMeetingStore) {
 function finished(db: AppDatabase, store: ManagementMeetingStore) {
   const oaRef = currentLineOaReference({ lineId: sql`line.id`, snapshotId: sql`line.current_snapshot_id` });
   return db.execute<FinishedRow>(sql`
-    with ${STORE_EVIDENCE}, edges as (
+    with ${MEETING_STORE_EVIDENCE}, edges as (
       select distinct link.material_line_id, link.finished_line_id
-      from scoped_edges edge
+      from meeting_edges edge
       join procurement_finished_lines link on link.material_line_id = edge.material_line_id and link.finished_line_id = edge.finished_id
       where edge.store = ${store}
     )

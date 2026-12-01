@@ -1,4 +1,4 @@
-import { ProcurementStoreSchema, type ProcurementStore } from '@sw/contracts';
+import { ProcurementStoreSchema, type ProcurementStore, type StoreProgressLine } from '@sw/contracts';
 import { DAILY_DELIVERY_PAGE_SIZE, hasDeliveryCursor, LEGACY_DELIVERY_PAGE_SIZE } from '../../features/follow-up/index.js';
 import { PAGE_SIZE_OPTIONS } from '../../shared/ui/pagination.js';
 
@@ -41,6 +41,15 @@ export const storeLabels = {
   yiling: '译龄',
   unassigned: '未分店铺',
 } satisfies Record<ProcurementStore, string>;
+
+export function storeProgressLabel(progress: StoreProgressLine | undefined, unassignedLabel: string = storeLabels.unassigned): string {
+  const store = progress?.store;
+  return progress?.otherBrand ?? (store === undefined || store === 'unassigned' ? unassignedLabel : storeLabels[store]);
+}
+
+export function storeProgressDetailScope(progress: StoreProgressLine | undefined): ProcurementStore | undefined {
+  return progress?.otherBrand === undefined ? progress?.store : 'all';
+}
 
 export function progressStoreOf(value: string | null): ProcurementStore {
   return ProcurementStoreSchema.safeParse(value).data ?? 'all';

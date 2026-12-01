@@ -7,7 +7,7 @@ import { STORE_EVIDENCE } from './scope.js';
 
 type Store = StoreProgressLine['store'];
 type Source = StoreProgressLine['sources'][number];
-type FinishedRow = ({ [K in keyof Source]: Source[K] | null }) & { finishedId: string; store: Store };
+type FinishedRow = ({ [K in keyof Source]: Source[K] | null }) & { finishedId: string; store: Store; otherBrand: string | null };
 type MaterialRow = {
   finishedId: string;
   id: string;
@@ -20,9 +20,9 @@ export async function storeProgressOf(db: AppDatabase, finishedIds: readonly str
   if (finishedIds.length === 0) return new Map();
   const ids = sql.join(finishedIds.map((id) => sql`${id}`), sql`, `);
   const [sources, materials] = await Promise.all([finishedRows(db, ids), materialRows(db, ids)]);
-  const byLine = new Map<string, { store: Store; sources: Source[]; materials: StoreProgressMaterial[] }>();
-  for (const { finishedId, store, ...source } of sources.rows) {
-    const row = byLine.get(finishedId) ?? { store, sources: [], materials: [] };
+  const byLine = new Map<string, { store: Store; otherBrand?: string; sources: Source[]; materials: StoreProgressMaterial[] }>();
+  for (const { finishedId, store, otherBrand, ...source } of sources.rows) {
+    const row = byLine.get(finishedId) ?? { store, ...(otherBrand === null ? {} : { otherBrand }), sources: [], materials: [] };
     const { importBatchId, sheetName, rowNo, oaRaw } = source;
     if (importBatchId !== null && sheetName !== null && rowNo !== null) row.sources.push({ importBatchId, sheetName, rowNo, oaRaw });
     byLine.set(finishedId, row);
@@ -44,6 +44,7 @@ function finishedRows(db: AppDatabase, ids: SQL) {
           and ${isNotProcurementReplay({ template: sql`b.template`, fileMeta: sql`b.file_meta` })}
       )
       select ol.id as "finishedId", coalesce(fs.store, 'unassigned') as store,
+        case when fs.store is null then fs.brand end as "otherBrand",
         r.import_batch_id as "importBatchId", r.sheet_name as "sheetName", r.row_no as "rowNo", r.oa_raw as "oaRaw"
       from order_lines ol
       left join finished_stores fs on fs.finished_id = ol.id
@@ -60,12 +61,13 @@ function materialRows(db: AppDatabase, ids: SQL) {
         link.finished_line_id as "finishedId", o.material_line_id as id, po.po_raw as "poRaw",
         o.import_batch_id as "importBatchId", o.fact
       from procurement_finished_lines link
-      join scoped_edges edge on edge.material_line_id = link.material_line_id and edge.finished_id = link.finished_line_id
+      join observed_edges edge on edge.material_line_id = link.material_line_id and edge.finished_id = link.finished_line_id
+      join finished_stores fs on fs.finished_id = edge.finished_id
       join procurement_observations o on o.import_batch_id = edge.import_batch_id and o.sheet_name = edge.sheet_name and o.row_no = edge.row_no
       join import_batches b on b.id = o.import_batch_id and b.status = 'committed' and b.template = 'po-master-v1'
       join order_lines material on material.id = o.material_line_id
       join purchase_orders po on po.id = material.purchase_order_id
-      where link.finished_line_id in (${ids})
+      where link.finished_line_id in (${ids}) and (fs.store is null or edge.brand = fs.brand)
       order by link.finished_line_id, o.material_line_id, b.committed_at desc nulls last, b.id desc, o.sheet_name, o.row_no
     `);
 }

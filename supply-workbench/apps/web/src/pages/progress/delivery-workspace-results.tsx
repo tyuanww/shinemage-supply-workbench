@@ -9,7 +9,7 @@ import { useDeliveryDetailLinks, type ProgressOrderLinkProps } from './delivery-
 import { ProgressNextAction } from './progress-material-risk.js';
 import { ProgressNote } from './progress-note.js';
 import { progressOrderRef, StoreOrderDetails } from './store-order.js';
-import { storeLabels } from './store-query.js';
+import { storeProgressDetailScope, storeProgressLabel } from './store-query.js';
 import type { ProgressData } from './progress-load.js';
 import type { DeliveryOrder } from './delivery-workspace-model.js';
 
@@ -103,7 +103,7 @@ type DeliveryEntry = { readonly action: 'order' | 'batch' | 'overdue' | 'note'; 
 function useDeliveryColumns(props: DeliveryTableProps): TableColumnsType<DeliveryOrder> {
   const detailLink = useDeliveryDetailLinks();
   const link = ({ line }: DeliveryOrder, { action, focusBatch }: DeliveryEntry) => detailLink({
-    id: line.id, search: props.search, store: line.storeProgress?.store, focusBatch,
+    id: line.id, search: props.search, store: storeProgressDetailScope(line.storeProgress), focusBatch,
     focusKey: JSON.stringify(['delivery', action, line.id, focusBatch ?? null]),
   });
   return [
@@ -148,13 +148,12 @@ function DeliveryReadNotice({ message, onRetry }: { readonly message: string; re
 }
 
 function DeliveryIdentity({ order: { row, line }, detailLink }: { readonly order: DeliveryOrder; readonly detailLink: ProgressOrderLinkProps }) {
-  const store = line.storeProgress?.store;
   return <>
     <Link className="delivery-order-link" {...detailLink}>
       <span className="delivery-po-mobile">{row.po} </span>{row.title}
     </Link>
     <span className="delivery-subtext delivery-po-desktop">{row.po}</span>
-    <span className="delivery-subtext delivery-store">{store === undefined || store === 'unassigned' ? '店铺待核' : storeLabels[store]} · {progressOrderRef(line)}</span>
+    <span className="delivery-subtext delivery-store">{storeProgressLabel(line.storeProgress, '店铺待核')} · {progressOrderRef(line)}</span>
   </>;
 }
 

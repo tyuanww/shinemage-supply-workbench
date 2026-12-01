@@ -1,12 +1,13 @@
 import { ClockCircleOutlined, EyeOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import { Alert, Button, Skeleton } from 'antd';
 import type { LocalDate } from '@sw/domain';
-import { useCallback, useMemo, useRef, type ReactNode, type Ref } from 'react';
+import { useCallback, useMemo, useRef, type ReactNode, type RefCallback } from 'react';
 import { Link, useOutletContext } from 'react-router';
 import { useShellViewport, type ShellView } from '../../features/shell/index.js';
-import { MetricStrip } from '../../shared/ui/analytics.js';
+import { MetricStrip, type MetricItem } from '../../shared/ui/analytics.js';
 import { navGlyph } from '../../shared/ui/nav-glyph.js';
 import { WorkDetails, WorkDetailsStatus } from './WorkDetails.js';
+import { useRiskInboxLink } from './work-risk-links.js';
 import { WorkRiskDrawer } from './WorkRiskDrawer.js';
 import { homeRiskStore, homeScopeLabel, homeWorkParams, type HomeWorkLocation } from './home-location.js';
 import { lineInScope, type BrandScope } from './project-register.js';
@@ -48,7 +49,9 @@ export function DirectorWorkBoard({ location, onLocationChange, today, children,
   const { drawer, filter, scope } = location;
   const rows = useMemo(() => work.kind === 'ready' ? scopedWorkRows({ rows: work.rows, scope, memberships }) : [], [work, memberships, scope]);
   const riskRows = rows.filter((row) => inView(row, 'risk'));
-  const riskControl = useRef<HTMLButtonElement>(null);
+  const riskControl = useRef<HTMLElement>(null);
+  const setRiskControl = useCallback<RefCallback<HTMLElement>>((element) => { riskControl.current = element; }, []);
+  const riskLink = useRiskInboxLink({ location, trigger: setRiskControl, isReady: work.kind === 'ready' });
   const focusRiskControl = useCallback(() => riskControl.current?.focus({ preventScroll: true }), []);
   const heading = useRef<HTMLElement>(null);
   const isPhone = useShellViewport().band === 'phone';
@@ -60,7 +63,7 @@ export function DirectorWorkBoard({ location, onLocationChange, today, children,
     }
   };
   return <div className="director-board">
-    <WorkMetrics rows={rows} riskCount={riskRows.length} view={filter.view} riskControl={riskControl}
+    <WorkMetrics rows={rows} riskCount={riskRows.length} view={filter.view} riskControl={setRiskControl} riskLink={riskLink}
       onSelect={work.kind === 'ready' ? selectView : undefined} isPending={work.kind === 'pending'} />
     <div className="director-board-columns">
       <div className="director-tracking-column">
@@ -93,18 +96,19 @@ function WorkUnavailable({ work }: { readonly work: Exclude<WorkBoardRead, { kin
     action={<Button onClick={work.retry}>重试</Button>} /></WorkDetailsStatus>;
 }
 
-function WorkMetrics({ rows, riskCount, view, riskControl, onSelect, isPending }: {
+function WorkMetrics({ rows, riskCount, view, riskControl, riskLink, onSelect, isPending }: {
   readonly rows: readonly WorkRow[]; readonly riskCount: number; readonly view: View;
-  readonly riskControl: Ref<HTMLButtonElement>; readonly onSelect: ((view: View) => void) | undefined; readonly isPending: boolean;
+  readonly riskControl: RefCallback<HTMLElement>; readonly riskLink: MetricItem['link']; readonly onSelect: ((view: View) => void) | undefined; readonly isPending: boolean;
 }) {
   const keys: readonly View[] = ['all', 'risk', 'watch'];
-  const hints = { all: '每条成品或物料订单行算一件', risk: '已逾期或确认到货晚于需求', watch: '交期、异常或负责人需要跟踪' };
+  const hints = { all: '每条成品或物料订单行算一件', risk: '下一要货批次已逾期或确认到货晚于需求的订单行', watch: '交期、异常或负责人需要跟踪' };
   const icons = { all: <UnorderedListOutlined />, risk: <ClockCircleOutlined />, watch: <EyeOutlined /> };
   return <div className="director-metrics" aria-hidden={isPending || undefined} data-pending={isPending}><MetricStrip ariaLabel="事项概览" items={keys.map((key) => ({
     key, label: VIEWS[key], value: onSelect === undefined ? '—' : key === 'risk' ? riskCount : rows.filter((row) => inView(row, key)).length,
-    ...(onSelect === undefined ? {} : { unit: '件' }),
+    ...(onSelect === undefined ? {} : { unit: key === 'risk' ? '行' : '件' }),
     hint: hints[key], icon: icons[key],
-    ...(onSelect === undefined ? {} : { action: { isActive: key === view, select: () => onSelect(key),
+    ...(onSelect === undefined ? {} : key === 'risk' && riskLink !== undefined ? { link: riskLink }
+      : { action: { isActive: key === view, select: () => onSelect(key),
       ...(key === 'risk' ? { trigger: riskControl } : {}) } }),
   }))} /></div>;
 }

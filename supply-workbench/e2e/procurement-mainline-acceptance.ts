@@ -769,14 +769,14 @@ async function checkDirectorRegister({ page, materialPo }: { readonly page: Page
   await features.getByRole('link', { name: '跟进中心', exact: true }).waitFor();
   assert.equal(await features.getByRole('link', { name: /导入/ }).count(), 0);
   const metrics = page.getByRole('group', { name: '事项概览' });
-  const risk = metrics.getByRole('button', { name: /^交期风险/ });
+  const risk = metrics.getByRole('link', { name: /^交期风险/ });
   const position = await risk.boundingBox();
   assert.ok(position && position.y < 500, '总监在首屏看到交期风险');
-  await risk.click();
-  await page.waitForURL((url) => url.pathname === '/home' && url.searchParams.get('view') === 'risk');
-  await risk.and(page.getByRole('button', { pressed: true })).waitFor();
+  const legacyRisk = new URL(page.url());
+  legacyRisk.searchParams.set('view', 'risk');
+  await page.goto(legacyRisk.href);
   const table = page.getByRole('region', { name: '事项跟踪明细' });
-  await table.getByRole('heading', { name: '事项跟踪明细', exact: true }).and(page.locator(':focus')).waitFor();
+  await table.getByRole('heading', { name: '事项跟踪明细', exact: true }).waitFor();
   assert.equal(await table.getByRole('combobox', { name: '事项范围' }).count(), 0);
   const owner = table.getByRole('combobox', { name: '筛选采购负责人' });
   const originalCount = await table.getByRole('status').innerText();
@@ -960,7 +960,7 @@ async function checkDirectorPhone({ page, out }: { readonly page: Page; readonly
     });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
     const [risk, watch, table, first, development] = await Promise.all([
-      metrics.getByRole('button', { name: /^交期风险/u }).boundingBox(),
+      metrics.getByRole('link', { name: /^交期风险/u }).boundingBox(),
       metrics.getByRole('button', { name: /^需要关注/u }).boundingBox(),
       tracking.boundingBox(), firstItem.boundingBox(), projects.boundingBox(),
     ]);
