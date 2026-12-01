@@ -14,15 +14,14 @@ import {
   type MissingReason,
   type Product,
   type Provenance,
-  type PurchaseScope,
 } from '@sw/domain';
-import type { ProductArchiveFacts, ProductListSource } from '../../ports/product-queries.js';
+import type { ProductListSource, ProductMaterialFacts, ProductOverviewFacts, ProductStockFacts } from '../../ports/product-queries.js';
 import type { ProductCard, ProductMaterials, ProductOverview, ProductStock } from '../views.js';
 
 const STOCK_RULE = 'factory_stock';
 const IN_PROGRESS = '进行中';
 
-export function overviewOf(facts: ProductArchiveFacts): ProductOverview {
+export function overviewOf(facts: ProductOverviewFacts): ProductOverview {
   const product = facts.product;
   const purchases = purchaseDistribution({ lines: facts.purchaseLines, product, scope: 'all_channels' });
   const purchaseTotal = Object.values(purchases.byStage).reduce((total, count) => total + count, 0);
@@ -41,7 +40,7 @@ export function overviewOf(facts: ProductArchiveFacts): ProductOverview {
   };
 }
 
-export function stockOf(facts: ProductArchiveFacts): ProductStock {
+export function stockOf(facts: ProductStockFacts): ProductStock {
   const resolved = resolveFactoryStock({ barcodeRaw: facts.product.barcodeRaw, approvedLinks: facts.approvedLinks, stockRows: facts.stockRows });
   return {
     ownWarehouse: { value: null, reason: 'no_source' },
@@ -53,7 +52,7 @@ export function stockOf(facts: ProductArchiveFacts): ProductStock {
   };
 }
 
-function linkedViews(facts: ProductArchiveFacts, codes: readonly string[]): ProductStock['factory']['rows'] {
+function linkedViews(facts: ProductStockFacts, codes: readonly string[]): ProductStock['factory']['rows'] {
   return facts.stockViews.filter((row) => {
     const code = stockCode(row.payload.itemCodeRaw.value);
     return code !== null && codes.includes(code);
@@ -66,7 +65,7 @@ function stockCode(value: string | null): string | null {
   return normalized === '' ? null : normalized;
 }
 
-export function materialsOf(facts: ProductArchiveFacts): ProductMaterials {
+export function materialsOf(facts: ProductMaterialFacts): ProductMaterials {
   const coverage = materialLinkCoverage(facts.parts);
   if ('kind' in coverage) return { kind: 'no_bom' };
   return { coverage: { linked: coverage.linked, total: coverage.total }, parts: facts.materialParts };
@@ -104,10 +103,6 @@ export function groupOf(sources: readonly ProductListSource[]): { readonly spuKe
   return [...groups.values()];
 }
 
-export function purchasesOf(facts: ProductArchiveFacts, scope: PurchaseScope): { readonly byStage: ProductOverview['cards']['purchases']['byStage']; readonly byReportedStatus: ProductOverview['cards']['purchases']['byReportedStatus'] } {
-  return purchaseDistribution({ lines: facts.purchaseLines, product: facts.product, scope });
-}
-
 function inProgress(lines: ProductListSource['lines'], product: { readonly barcodeRaw: string }): number {
   return lines.filter((line) => line.reportedStatus === IN_PROGRESS && countOpenPurchaseLines({ lines: [line], product, scope: 'all_channels' }) === 1).length;
 }
@@ -123,19 +118,19 @@ function addGroup(groups: Map<string, { spuKey: string | null; filingName: strin
   groups.set(id, { ...current, count: current.count + 1 });
 }
 
-function stockCard(facts: ProductArchiveFacts): ProductOverview['cards']['stock'] {
+function stockCard(facts: ProductOverviewFacts): ProductOverview['cards']['stock'] {
   const resolved = resolveFactoryStock({ barcodeRaw: facts.product.barcodeRaw, approvedLinks: facts.approvedLinks, stockRows: facts.stockRows });
   if (resolved.kind === 'missing') return { kind: 'missing', reason: resolved.missing.reason, nextStep: resolved.nextStep };
   return { kind: 'linked', total: stockTotal(resolved.total, facts.asOf), rowCount: resolved.rows.length };
 }
 
-function materialsCard(facts: ProductArchiveFacts): ProductOverview['cards']['materials'] {
+function materialsCard(facts: ProductOverviewFacts): ProductOverview['cards']['materials'] {
   const coverage = materialLinkCoverage(facts.parts);
   if ('kind' in coverage) return { kind: 'no_bom' };
   return { partCount: coverage.total, linked: coverage.linked, sharedPartCount: sharedParts(facts.bomUses).length };
 }
 
-function peopleOf(facts: ProductArchiveFacts, role: ProductArchiveFacts['contacts'][number]['role']): ProductOverview['contacts'][number]['people'] {
+function peopleOf(facts: ProductOverviewFacts, role: ProductOverviewFacts['contacts'][number]['role']): ProductOverview['contacts'][number]['people'] {
   return facts.contacts.filter((contact) => contact.role === role).map((contact) => ({
     userId: contact.userId,
     name: contact.nameRaw,

@@ -53,7 +53,7 @@ it('产品代工厂现货只加载活动快照库存，跨快照同编码不再�
   await reports.save(report({ id: 'stock-old', batchId: OLD_BATCH, kind: 'stock', sheetName: '库存数量汇总', rowNo: 2, codeNorm: 'C1', qtyOnHand: 5 }));
   await reports.save(report({ id: 'stock-active', batchId: ACTIVE_BATCH, kind: 'stock', sheetName: '库存数量汇总', rowNo: 2, codeNorm: 'C1', qtyOnHand: 3 }));
 
-  const facts = await productQueries(handle.db, new FixedClock(AT)).load({ productId: productId('p-1') });
+  const facts = await productQueries(handle.db, new FixedClock(AT)).loadStock({ productId: productId('p-1') });
   const resolved = resolveFactoryStock({ barcodeRaw: 'BAR-1', approvedLinks: facts.approvedLinks, stockRows: facts.stockRows });
 
   expect(facts.stockRows).toEqual([{ codeNorm: 'C1', qty: 3, importBatchId: ACTIVE_BATCH }]);

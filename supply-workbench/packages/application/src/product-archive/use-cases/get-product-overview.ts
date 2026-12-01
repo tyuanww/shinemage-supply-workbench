@@ -3,4 +3,4 @@ import { overviewOf } from './cards.js';
 
 export const makeGetProductOverview =
   (deps: GetProductOverviewDeps): GetProductOverview =>
-  async (input) => overviewOf(await deps.products.load(input));
+  async (input) => overviewOf(await deps.products.loadOverview(input));

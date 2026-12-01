@@ -12,14 +12,14 @@ export type FactoryStock =
   | { readonly kind: 'missing'; readonly missing: Missing; readonly nextStep: 'review_code_links' | null };
 
 export function resolveFactoryStock({ barcodeRaw, approvedLinks, stockRows }: { readonly barcodeRaw: string; readonly approvedLinks: readonly ApprovedCodeLink[]; readonly stockRows: readonly StockRow[] }): FactoryStock {
-  const codes = linkedCodes(barcodeRaw, approvedLinks);
+  const codes = linkedFactoryStockCodes(barcodeRaw, approvedLinks);
   if (codes.length === 0) return { kind: 'missing', missing: missing('no_matching_record'), nextStep: 'review_code_links' };
   const rows = stockRows.filter((row) => codes.some((code) => code === row.codeNorm));
   if (rows.length === 0) return { kind: 'missing', missing: missing('no_matching_record'), nextStep: null };
   return { kind: 'linked', rows, total: sameBatchTotal(rows) };
 }
 
-function linkedCodes(barcodeRaw: string, links: readonly ApprovedCodeLink[]): string[] {
+export function linkedFactoryStockCodes(barcodeRaw: string, links: readonly ApprovedCodeLink[]): string[] {
   const codes = new Set<string>();
   for (const link of links) {
     if (link.leftNorm === barcodeRaw) codes.add(link.rightNorm);
