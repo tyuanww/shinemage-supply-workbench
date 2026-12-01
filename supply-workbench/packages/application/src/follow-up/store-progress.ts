@@ -18,6 +18,7 @@ export type StoreProgressMaterial = {
 
 export type StoreProgressLine = {
   readonly store: Exclude<ProcurementStore, 'all'>;
+  readonly otherBrand?: string;
   readonly sources: readonly (StoreProgressSource & { readonly oaRaw: string | null })[];
   readonly materials: readonly StoreProgressMaterial[];
 };

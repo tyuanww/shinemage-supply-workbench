@@ -1,7 +1,7 @@
 BEGIN;
 
 DELETE FROM procurement_observations WHERE import_batch_id = 'inbox-risk-import';
-DELETE FROM procurement_finished_lines WHERE material_line_id = 'inbox-risk-no-batch';
+DELETE FROM procurement_finished_lines WHERE material_line_id IN ('inbox-risk-no-batch', 'inbox-risk-third-material');
 DELETE FROM import_batches WHERE id = 'inbox-risk-import';
 DELETE FROM receipts WHERE id = 'inbox-risk-receipt';
 DELETE FROM shipments WHERE id = 'inbox-risk-shipment';

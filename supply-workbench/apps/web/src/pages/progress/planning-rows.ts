@@ -11,7 +11,7 @@ import { formatQuantity } from '../../shared/ui/format.js';
 import { planningBatchesBySource, scheduledBatchProjection, planningBatchRefs, type DevelopmentPlanningBatch, type NodeSource, type OrderPlanningBatch, type PlanningBatch, type WeeklyOrderAction, type WeeklyOrderDelivery } from './planning-batches.js';
 import { developmentForecast, developmentRiskOf, needsDevelopmentReply, nodeWaitingText } from './product-development-forecast.js';
 import { progressOrderRef } from './store-order.js';
-import { storeLabels } from './store-query.js';
+import { storeLabels, storeProgressLabel } from './store-query.js';
 
 export type { PlanningScope } from '../../features/progress/index.js';
 export type PlanningDisplay = 'gantt' | 'list';
@@ -153,10 +153,10 @@ function orderGroup(item: WorkItem, context: Context): GroupEntry['group'] {
 
 function orderGroupLabels({ known, source }: { readonly known: OrderLineRow | undefined; readonly source: WorkItem['orderLine'] }) {
   const po = [known?.po.poRaw, source?.poRaw].find(Boolean);
-  const store = known?.storeProgress?.store;
+  const progress = known?.storeProgress;
   return {
     title: [known?.nameRaw, source?.nameRaw, po].find(Boolean) ?? '订单排期',
-    meta: [store === undefined ? null : storeLabels[store], known === undefined ? null : progressOrderRef(known), po].filter(Boolean).join(' · '),
+    meta: [progress === undefined ? null : storeProgressLabel(progress), known === undefined ? null : progressOrderRef(known), po].filter(Boolean).join(' · '),
   };
 }
 

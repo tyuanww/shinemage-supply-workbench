@@ -119,6 +119,11 @@ async function checkScopedDetails({ app, cookie, lines }: { readonly app: App; r
   expect(list.statusCode).toBe(200);
   const { items }: { items: readonly { readonly id: string }[] } = list.json();
   expect(new Set(items.map(({ id }) => id))).toEqual(new Set([lines.known, lines.shared]));
+  const all = await app.inject({ url: '/api/v1/lines?store=all', headers: { cookie } });
+  expect(all.statusCode).toBe(200);
+  expect(all.json().items).toContainEqual(expect.objectContaining({
+    id: lines.third, storeProgress: expect.objectContaining({ otherBrand: '合成第三品牌' }),
+  }));
   for (const [line, query, status] of [
     [lines.mixed, '?store=unassigned', 200], [lines.mixed, '?store=dafuyan', 404],
     [lines.third, '?store=unassigned', 404], [lines.third, '', 200],

@@ -1,7 +1,7 @@
 import { PROCUREMENT_STORES } from '@sw/domain';
 import type { StoreProgressLine, StoreProgressMaterial } from '@sw/application';
 import { z } from 'zod';
-import { nullable, strictObject } from './shape.js';
+import { nullable, optional, strictObject } from './shape.js';
 
 export type { ProcurementStore } from '@sw/domain';
 export type { StoreProgressLine, StoreProgressMaterial } from '@sw/application';
@@ -28,6 +28,7 @@ const material: z.ZodType<StoreProgressMaterial> = strictObject({
 
 export const StoreProgressLineSchema: z.ZodType<StoreProgressLine> = strictObject({
   store: ProcurementStoreSchema.exclude(['all']),
+  otherBrand: optional(z.string()),
   sources: z.array(source.extend({ oaRaw: text })),
   materials: z.array(material),
 });

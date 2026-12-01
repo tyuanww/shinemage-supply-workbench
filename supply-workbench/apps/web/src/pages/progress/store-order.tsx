@@ -6,7 +6,7 @@ import type { OrderLineRow, StoreProgressMaterial } from '@sw/contracts';
 import { procurementOaReferences } from '@sw/domain';
 import { useCan } from '../../shared/actor.js';
 import { space } from '../../theme/tokens.js';
-import { storeLabels } from './store-query.js';
+import { storeProgressDetailScope, storeProgressLabel } from './store-query.js';
 
 const amount = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 12 });
 const UNKNOWN_OA = 'unlinked';
@@ -40,12 +40,12 @@ export function StoreOrderDetails({ line, search }: {
   const progress = line?.storeProgress;
   if (line === undefined || progress === undefined) return null;
   const detail = (id: string, children: ReactNode) =>
-    <DeliveryDetailLink id={id} search={search} store={progress.store} focusKey={`delivery:${line.id}:${id}`}>{children}</DeliveryDetailLink>;
+    <DeliveryDetailLink id={id} search={search} store={storeProgressDetailScope(progress)} focusKey={`delivery:${line.id}:${id}`}>{children}</DeliveryDetailLink>;
   return (
     <section aria-label="成品与关联采购事项" style={{ overflowWrap: 'anywhere' }}>
       <p>
         {detail(line.id, '成品订单行详情')}
-        {' · '}{progressOrderRef(line)}{' · '}{storeLabels[progress.store]}
+        {' · '}{progressOrderRef(line)}{' · '}{storeProgressLabel(progress)}
         {' · '}{line.qtyOrdered === null ? '订单数量未填' : `订单数量 ${amount.format(line.qtyOrdered)}`}
       </p>
       {progress.sources.map((source) => (

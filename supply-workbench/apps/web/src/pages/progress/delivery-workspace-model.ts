@@ -68,8 +68,8 @@ function pendingRequirements({ deliveryRequirements, nextDue }: OrderLineRow): D
 }
 
 function isStoreUnverified(line: OrderLineRow): boolean {
-  const store = line.storeProgress?.store;
-  return store === undefined || store === 'unassigned';
+  const progress = line.storeProgress;
+  return progress === undefined || (progress.store === 'unassigned' && progress.otherBrand === undefined);
 }
 
 function isAfterRequiredDate({ confirmed, required }: { readonly confirmed: LocalDate | null; readonly required: LocalDate | null }): boolean {

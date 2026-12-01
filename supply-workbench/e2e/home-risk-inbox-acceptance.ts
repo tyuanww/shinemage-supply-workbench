@@ -15,7 +15,8 @@ export async function checkHomeRiskInbox({ desktop, mobile, origin, out }: {
     await desktop.setViewportSize({ width: 1440, height: 900 });
     const wide = await checkRiskInbox(desktop, origin, out, 'desktop');
     const narrow = await checkRiskInbox(mobile, origin, out, 'mobile');
-    const result = { checks: [wide, narrow] };
+    const thirdBrandDelivery = await checkThirdBrandDelivery(desktop, origin);
+    const result = { checks: [wide, narrow], thirdBrandDelivery };
     await writeAcceptanceJson(join(out, 'home-risk-inbox.json'), result);
     return result;
   } finally {
@@ -111,6 +112,29 @@ async function checkRelatedRiskReturn(page: Page, input: 'desktop' | 'mobile') {
   else await returnLink.press('Enter', { timeout: 8000 });
   await page.waitForURL(original);
   await related.and(page.locator(':focus')).waitFor();
+}
+
+async function checkThirdBrandDelivery(page: Page, origin: URL) {
+  const listing = new URL('/lines?lens=delivery&q=SYN-RISK-THIRD&pageSize=20', origin);
+  await page.goto(listing.href);
+  const results = page.getByRole('region', { name: '按店铺交付结果', exact: true });
+  const row = results.locator('tr[data-row-key="inbox-risk-third"]');
+  const order = row.getByRole('link', { name: /合成交期验收 · SYN-RISK-THIRD/u });
+  await openAndReturn(order, 'SYN-RISK-THIRD');
+  await row.getByText(/^合成第三品牌 ·/u).waitFor();
+  await row.getByRole('button', { name: '展开来源', exact: true }).press('Enter');
+  const source = results.getByRole('region', { name: '成品与关联采购事项', exact: true });
+  await openAndReturn(source.getByRole('link', { name: /SYN-RISK-THIRD-MAT/u }), 'SYN-RISK-THIRD-MAT');
+  return { finished: true, material: true, returnFocus: true };
+
+  async function openAndReturn(link: Locator, po: string) {
+    await link.press('Enter');
+    await page.getByRole('heading', { name: po, exact: true }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('store'), 'all');
+    await page.getByRole('link', { name: '返回按店铺交付', exact: true }).press('Enter');
+    await page.waitForURL((url) => url.pathname === '/lines' && url.searchParams.get('q') === listing.searchParams.get('q'));
+    await link.and(page.locator(':focus')).waitFor();
+  }
 }
 
 async function checkSplit(queue: Locator, split: Locator) {
