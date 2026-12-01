@@ -30,7 +30,7 @@ export function productName(row: WorkRow) {
 
 export async function loadWorkLines(store: ProcurementStore, signal: AbortSignal) {
   const page = (number: number) => fetchLines(new URLSearchParams({
-    stages: ACTIVE_STAGES, store, page: String(number), pageSize: String(PAGE_SIZE),
+    stages: ACTIVE_STAGES, store, page: String(number), pageSize: String(PAGE_SIZE), includeRiskInboxEligibility: 'true',
   }).toString(), signal);
   const first = await page(1);
   const lines = [...first.items];
@@ -81,8 +81,17 @@ export function dateOf(row: WorkRow): string {
 }
 
 export function inView(row: WorkRow, view: View): boolean {
-  if (view === 'risk') return row.signals.includes('overdue') || row.signals.includes('late');
+  if (view === 'risk') return row.signals.some(isRiskSignal);
   return view === 'all' || row.signals.length > 0;
+}
+
+export function isRiskSignal(signal: string | undefined): boolean {
+  return signal === 'overdue' || signal === 'late';
+}
+
+export function watchIncludes(row: WorkRow, removeDuplicateRisk: boolean): boolean {
+  return inView(row, 'watch') && (!removeDuplicateRisk || row.line.nextDue?.riskInboxEligible !== true
+    || row.signals.some((signal) => !isRiskSignal(signal)));
 }
 
 export type OwnerLoad = { id: string; name: string; total: number; watch: number; risk: number };

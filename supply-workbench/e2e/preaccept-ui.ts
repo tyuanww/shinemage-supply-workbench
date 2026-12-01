@@ -95,7 +95,8 @@ const progressTimer = setInterval(() => {
 }, 30_000).unref();
 
 try {
-  await procurementAcceptance();
+  if (process.env.PREACCEPT_NAVIGATION_ONLY === '1') await navigationAcceptance();
+  else await procurementAcceptance();
   const errors = unexpectedResponses(result.network);
   assert.deepEqual(errors, []);
   assert.deepEqual(result.exceptions, []);
@@ -130,18 +131,51 @@ function recordFailure(error: unknown): void {
   process.exitCode = 1;
 }
 
-async function procurementAcceptance(): Promise<void> {
-  const { page: overdueHome } = await open('manager', '/', '/home');
-  result.checks.homeOverdueLayout = await checkHomeOverdueLayout({ page: overdueHome, origin, out });
-  const { page: touchHome } = await open('manager', '/', '/home', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+function navigationVideo(viewport: 'desktop' | 'mobile') {
+  const size = viewport === 'desktop' ? { width: 1440, height: 900 } : { width: 390, height: 844 };
+  return process.env.PREACCEPT_RECORD_NAVIGATION === '1' ? { recordVideo: { dir: join(out, 'recordings', viewport), size } } : {};
+}
+
+async function checkHomeRiskPages(includeOverdueLayout: boolean): Promise<void> {
+  const { page: overdueHome } = await open('manager', '/', '/home', navigationVideo('desktop'));
+  if (includeOverdueLayout) result.checks.homeOverdueLayout = await checkHomeOverdueLayout({ page: overdueHome, origin, out });
+  const { page: touchHome } = await open('manager', '/', '/home', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, ...navigationVideo('mobile') });
   result.checks.homeRiskInbox = await checkHomeRiskInbox({ desktop: overdueHome, mobile: touchHome, origin, out });
   result.checks.homeRiskInline = await checkHomeRiskInline({ desktop: overdueHome, mobile: touchHome, origin, out });
   await touchHome.context().close();
   await overdueHome.context().close();
+}
+
+async function navigationAcceptance(): Promise<void> {
+  await checkHomeRiskPages(false);
+  const { page: manager } = await open('manager', '/', '/home');
+  const { page: buyer, entry } = await open('buyer', '/', '/today');
+  await checkShell(buyer, entry);
+  const { page: lead } = await open('lead', '/', '/dashboard');
+  const { page: reviewer } = await open('reviewer', '/', '/progress');
+  const { page: admin } = await open('admin', '/', '/settings');
+  await checkBuyerRiskEntry(buyer);
+  await checkLegacyPlanningNavigation({ buyer, manager });
+  await checkNavigation(buyer);
+  await assertManagementEntry(sidebarNavigation(lead));
+  const reviewMenu = sidebarNavigation(reviewer);
+  await sidebarRoot(reviewMenu);
+  await sidebarGroup(reviewMenu, REVIEW_GROUP_LABEL).waitFor();
+  await sidebarGroup(reviewMenu, '采购履约').click();
+  assert.equal(await reviewMenu.getByRole('link', { name: '管理看板', exact: true }).count(), 0);
+  const adminMenu = sidebarNavigation(admin);
+  await sidebarGroup(adminMenu, '采购履约').click();
+  await adminMenu.getByRole('link', { name: '管理看板', exact: true }).waitFor();
+  result.checks.roleNavigation = { buyer: true, manager: true, lead: true, reviewer: true, admin: true };
+}
+
+async function procurementAcceptance(): Promise<void> {
+  await checkHomeRiskPages(true);
   seedChaseSample();
   const { page: buyer, entry, devtools: buyerDevtools } = await open('buyer', '/', '/today');
   await checkShell(buyer, entry);
   await buyer.getByRole('heading', { name: '个人工作台', exact: true }).waitFor();
+  await checkBuyerRiskEntry(buyer);
   result.checks.todayDrawer = await checkTodayDrawer(buyer, origin);
   result.checks.procurementChase = await checkChaseToday({ page: buyer, origin, out });
   result.checks.receipt = await checkKeyboardReceipt({ page: buyer, origin, out });
@@ -149,9 +183,9 @@ async function procurementAcceptance(): Promise<void> {
   await manager.getByRole('region', { name: '新品开发进度', exact: true }).waitFor();
   const directorMenu = sidebarNavigation(manager);
   const home = await directorMenu.getByRole('link', { name: '首页', exact: true }).boundingBox();
-  const today = sidebarGroup(directorMenu, '今日事项');
+  const today = sidebarGroup(directorMenu, '采购履约');
   const todayBox = await today.boundingBox();
-  assert.ok(home && todayBox && home.y < todayBox.y, '首页应在今日事项上方');
+  assert.ok(home && todayBox && home.y < todayBox.y, '首页应在采购履约上方');
   await checkEmptyProductArchive(buyer, origin, true);
   await checkEmptyProductArchive(manager, origin, false);
   result.checks.productArchiveImportLink = { buyer: true, manager: false };
@@ -179,7 +213,7 @@ async function procurementAcceptance(): Promise<void> {
   const buyerMenu = sidebarNavigation(buyer);
   await sidebarRoot(buyerMenu);
   assert.equal(await buyerMenu.getByRole('link', { name: '首页', exact: true }).count(), 0);
-  assert.equal(await sidebarGroup(buyerMenu, '管理看板').count(), 0);
+  await sidebarGroup(buyerMenu, '采购履约').click();
   assert.equal(await buyerMenu.getByRole('link', { name: '管理看板', exact: true }).or(buyerMenu.locator('a[href="/dashboard"]')).count(), 0);
   result.checks.procurementHome = { buyer: '/today', manager: '/home', restoredDeepLink: deep, forbiddenReports: true, forbiddenHome: true, forbiddenDashboard: true };
   result.checks.orderLineNote = await checkOrderLineNote({ page: buyer, manager, origin, out });
@@ -251,24 +285,52 @@ async function procurementAcceptance(): Promise<void> {
   }
 }
 
-async function checkPageStories({ buyer, manager }: { readonly buyer: Page; readonly manager: Page }) {
+async function checkBuyerRiskEntry(buyer: Page): Promise<void> {
+  const navigation = sidebarNavigation(buyer);
+  await navigation.getByRole('link', { name: '待处理', exact: true, current: 'page' }).waitFor();
+  assert.equal(await navigation.getByRole('link', { name: '管理看板', exact: true }).count(), 0);
+  const risks = buyer.getByRole('main').getByRole('link', { name: '交期风险', exact: true });
+  await risks.press('Enter');
+  await buyer.waitForURL(new URL('/today?view=risk', origin).href);
+  await buyer.getByRole('region', { name: '交期风险待处理', exact: true }).waitFor();
+  await buyer.getByRole('link', { name: '查看今日事项', exact: true }).press('Enter');
+  await buyer.waitForURL(new URL('/today', origin).href);
+}
+
+async function checkLegacyPlanningNavigation({ buyer, manager }: { readonly buyer: Page; readonly manager: Page }) {
   await buyer.goto(new URL('/progress?view=development&store=dafuyan', origin).href);
   const progress = sidebarNavigation(buyer);
-  const development = await sidebarLink(progress, '计划与新品', '新品开发');
+  const development = await sidebarLink(progress, '产品档案', '新品开发');
   await development.and(progress.locator('[aria-current="page"]')).waitFor();
+  const trail = buyer.getByRole('navigation', { name: '当前位置' });
+  assert.deepEqual(await trail.getByRole('link').allTextContents(), ['产品档案', '新品开发']);
   assert.equal(await progress.getByRole('link', { name: '当前进度', exact: true }).count(), 0);
-  assert.equal(await (await sidebarLink(progress, '计划与新品', '订单与任务排期')).getAttribute('href'), '/progress/schedule?store=dafuyan');
+  const scheduling = await sidebarLink(progress, '采购履约', '订单与任务排期');
+  assert.equal(await scheduling.getAttribute('href'), '/progress/schedule?store=dafuyan');
+  await scheduling.click();
+  await trail.getByRole('link', { name: '订单与任务排期', exact: true, current: 'page' }).waitFor();
+  assert.deepEqual(await trail.getByRole('link').allTextContents(), ['采购履约', '订单与任务排期']);
   const main = buyer.getByRole('main');
   for (const legacy of ['/progress/current?', '/progress?view=current&']) {
     const search = 'store=dafuyan&oa=OA%2B01&scope=mine&drill=overdue&stay=15%2B&page=2&pageSize=100&openLine=first&openLine=second&focusLine=second';
     await buyer.goto(new URL(legacy + search, origin).href);
     await buyer.waitForURL(new URL(`/lines?${search}&lens=delivery`, origin).href);
     await main.getByRole('radio', { name: '按店铺交付', checked: true }).waitFor({ state: 'attached' });
-    await progress.getByRole('link', { name: '跟进中心', exact: true }).and(progress.locator('[aria-current="page"]')).waitFor();
+    await progress.getByRole('link', { name: '按店铺交付', exact: true, current: 'page' }).waitFor();
   }
   const heading = main.getByRole('heading', { name: '跟进中心', level: 1, exact: true });
   assert.equal(await heading.evaluate((node) => getComputedStyle(node).clipPath), 'inset(50%)');
 
+  const protectedRisk = new URL('/progress/schedule?lens=risk', origin);
+  await buyer.goto(protectedRisk.href);
+  await buyer.getByRole('heading', { name: '这个角色看不到这页。', exact: true }).waitFor();
+  await manager.goto(protectedRisk.href);
+  await sidebarNavigation(manager).getByRole('link', { name: '管理看板', exact: true, current: 'page' }).waitFor();
+
+}
+
+async function checkPageStories({ buyer, manager }: { readonly buyer: Page; readonly manager: Page }) {
+  await checkLegacyPlanningNavigation({ buyer, manager });
   const batchId = await addStuckSecondBatch(buyer, origin, warehouse);
   const stuckUrl = new URL('/dashboard?view=legacy&preset=custom&from=2025-01-01&to=2025-02-28&lane=finished&card=overdue', origin);
   await manager.goto(stuckUrl.href);
@@ -733,11 +795,11 @@ async function downloadLineHeaders(page: Page, link: Locator): Promise<string[]>
 
 async function checkNavigation(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(new URL('/progress', origin).href);
+  await page.goto(new URL('/progress?view=development', origin).href);
   const desktopSidebar = sidebarNavigation(page);
   const focused = page.locator(':focus');
   await sidebarBack(desktopSidebar).press('Enter');
-  const planning = sidebarGroup(desktopSidebar, '计划与新品');
+  const planning = sidebarGroup(desktopSidebar, '产品档案');
   await planning.and(focused).waitFor();
   assert.equal(await planning.getAttribute('aria-current'), 'true');
   const desktopItem = await planning.boundingBox();
@@ -747,7 +809,7 @@ async function checkNavigation(page: Page) {
     height: '32px', radius: '12px', background: 'rgb(230, 165, 184)',
     selectionBorder: '0px', focusStyle: 'solid', focusRing: '3px', focusColor: 'rgb(105, 89, 133)',
   });
-  const followUp = desktopSidebar.getByRole('link', { name: '跟进中心', exact: true });
+  const followUp = desktopSidebar.getByRole('link', { name: '数据接入', exact: true });
   const location = page.url();
   const navItem = await followUp.boundingBox();
   assert.ok(navItem);
@@ -785,10 +847,9 @@ async function checkNavigation(page: Page) {
   await toggle.press('Enter');
   const navigation = page.getByRole('dialog', { name: '导航', exact: true });
   const mobileSidebar = sidebarNavigation(navigation);
-  await (await sidebarLink(mobileSidebar, '计划与新品', '新品开发')).waitFor();
+  await (await sidebarLink(mobileSidebar, '产品档案', '新品开发')).waitFor();
   assert.equal(await mobileSidebar.getByRole('link', { name: '当前进度', exact: true }).count(), 0);
-  await sidebarRoot(mobileSidebar);
-  const link = mobileSidebar.getByRole('link', { name: '跟进中心', exact: true });
+  const link = await sidebarLink(mobileSidebar, '采购履约', '订单查询');
   await link.waitFor();
   const item = await link.boundingBox();
   assert.ok(item && item.width >= 44 && item.height >= 44);
@@ -802,7 +863,7 @@ async function checkNavigation(page: Page) {
   await page.screenshot({ path: join(out, 'mobile-navigation.png'), animations: 'disabled' });
   const hasFocus = () => link.evaluate((node: BrowserElement) => node.ownerDocument.activeElement === node);
   for (let step = 0; step < 24 && !await hasFocus(); step++) await page.keyboard.press('Tab');
-  assert.ok(await hasFocus(), 'Tab 可聚焦手机菜单中的跟进中心');
+  assert.ok(await hasFocus(), 'Tab 可聚焦手机菜单中的订单查询');
   await page.keyboard.press('Enter');
   await page.waitForURL(new URL('/lines', origin).href);
   await page.getByRole('heading', { name: '跟进中心', exact: true }).waitFor();
@@ -810,7 +871,7 @@ async function checkNavigation(page: Page) {
   const brand = page.getByRole('banner').getByRole('link', { name: 'SHINE MAGE Supply', exact: true });
   await brand.click();
   await page.waitForURL(new URL('/today', origin).href);
-  result.checks.navigation = { accessibleName: '跟进中心', touch: [target.width, target.height], itemTouch: [item.width, item.height], desktopPaint, mobilePaint, keyboardNavigated: true, desktopGroupFocusRestored: true, hoverPreservesFocusRing: true, pointerDragRingSuppressed: true, mobileBrandHome: '/today' };
+  result.checks.navigation = { accessibleName: '订单查询', touch: [target.width, target.height], itemTouch: [item.width, item.height], desktopPaint, mobilePaint, keyboardNavigated: true, desktopGroupFocusRestored: true, hoverPreservesFocusRing: true, pointerDragRingSuppressed: true, mobileBrandHome: '/today' };
 }
 
 function sidebarItemPaint(item: Locator) {

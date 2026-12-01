@@ -48,6 +48,7 @@ export const LinesQuerySchema = strictObject({
   confirmedFrom: optional(LocalDateSchema),
   confirmedTo: optional(LocalDateSchema),
   includeDeliveryRequirements: optional(z.boolean()),
+  includeRiskInboxEligibility: optional(z.boolean()),
   importBatchId: optional(z.string()),
   page: optional(z.number()),
   pageSize: optional(z.number()),

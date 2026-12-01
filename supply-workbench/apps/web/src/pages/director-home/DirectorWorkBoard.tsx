@@ -3,22 +3,23 @@ import { Alert, Button, Skeleton } from 'antd';
 import type { LocalDate } from '@sw/domain';
 import { useCallback, useMemo, useRef, type ReactNode, type RefCallback } from 'react';
 import { Link, useOutletContext } from 'react-router';
-import { useShellViewport, type ShellView } from '../../features/shell/index.js';
+import { useShellViewport } from '../../features/shell/index.js';
+import type { HomeShortcut } from '../../shared/page-manifest.js';
 import { MetricStrip, type MetricItem } from '../../shared/ui/analytics.js';
 import { navGlyph } from '../../shared/ui/nav-glyph.js';
 import { WorkDetails, WorkDetailsStatus } from './WorkDetails.js';
 import { useRiskInboxLink } from './work-risk-links.js';
 import { WorkRiskDrawer } from './WorkRiskDrawer.js';
-import { homeRiskStore, homeScopeLabel, homeWorkParams, type HomeWorkLocation } from './home-location.js';
+import { homeRiskInboxStore, homeRiskStore, homeScopeLabel, homeWorkParams, type HomeWorkLocation } from './home-location.js';
 import { lineInScope, type BrandScope } from './project-register.js';
-import { initialFilter, inView, ownerLoads, VIEWS, type View, type WorkRow } from './work-register.js';
+import { initialFilter, inView, isRiskSignal, ownerLoads, VIEWS, watchIncludes, type View, type WorkRow } from './work-register.js';
 
 function Shortcuts() {
-  const { nav } = useOutletContext<ShellView>();
-  const routes = nav.filter((row) => row.to !== '/home');
+  const context = useOutletContext<{ readonly homeShortcuts: readonly HomeShortcut[] } | null>();
+  const routes = context?.homeShortcuts ?? [];
   return <nav aria-label="可用功能" className="director-shortcuts">
-    {routes.map((row) => <Link key={row.to} to={row.destinations?.[0]?.to ?? row.to}>
-      <span aria-hidden="true">{navGlyph(row.to)}</span>
+    {routes.map((row) => <Link key={row.to} to={row.to}>
+      <span aria-hidden="true">{navGlyph(row.icon)}</span>
       {row.label}
     </Link>)}
   </nav>;
@@ -48,7 +49,7 @@ export function DirectorWorkBoard({ location, onLocationChange, today, children,
 }) {
   const { drawer, filter, scope } = location;
   const rows = useMemo(() => work.kind === 'ready' ? scopedWorkRows({ rows: work.rows, scope, memberships }) : [], [work, memberships, scope]);
-  const riskRows = rows.filter((row) => inView(row, 'risk'));
+  const { viewRows, shouldHideRiskOptions } = workView(rows, location);
   const riskControl = useRef<HTMLElement>(null);
   const setRiskControl = useCallback<RefCallback<HTMLElement>>((element) => { riskControl.current = element; }, []);
   const riskLink = useRiskInboxLink({ location, trigger: setRiskControl, isReady: work.kind === 'ready' });
@@ -63,21 +64,31 @@ export function DirectorWorkBoard({ location, onLocationChange, today, children,
     }
   };
   return <div className="director-board">
-    <WorkMetrics rows={rows} riskCount={riskRows.length} view={filter.view} riskControl={setRiskControl} riskLink={riskLink}
+    <WorkMetrics counts={{ all: rows.length, risk: viewRows.risk.length, watch: viewRows.watch.length }} view={filter.view} riskControl={setRiskControl} riskLink={riskLink}
       onSelect={work.kind === 'ready' ? selectView : undefined} isPending={work.kind === 'pending'} />
     <div className="director-board-columns">
       <div className="director-tracking-column">
-        {work.kind === 'ready' ? <WorkDetails key={scope} rows={rows} owners={ownerLoads(rows)} location={location}
+        {work.kind === 'ready' ? <WorkDetails key={scope} rows={rows} viewRows={viewRows[filter.view]}
+          removeRiskOptions={shouldHideRiskOptions} owners={ownerLoads(rows)} location={location}
           onLocationChange={onLocationChange} today={today} heading={heading} emptyText={emptyWorkText({ scope, rows, hasUnassigned })} />
           : <WorkUnavailable work={work} />}
         <Shortcuts />
       </div>
       <div className="director-projects-column">{children}</div>
     </div>
-    {work.kind === 'ready' && <WorkRiskDrawer key={scope} rows={riskRows} isOpen={drawer?.kind === 'risk'} store={homeRiskStore(scope)} scopeLabel={homeScopeLabel(scope)} today={today}
+    {work.kind === 'ready' && <WorkRiskDrawer key={scope} rows={viewRows.risk} isOpen={drawer?.kind === 'risk'} store={homeRiskStore(scope)} scopeLabel={homeScopeLabel(scope)} today={today}
       search={homeWorkParams(location)} onClose={() => onLocationChange({ ...location, drawer: null })}
       onClosed={focusRiskControl} />}
   </div>;
+}
+
+function workView(rows: readonly WorkRow[], { filter, scope, drawer }: HomeWorkLocation) {
+  const shouldDeduplicateWatch = filter.view !== 'risk' && !isRiskSignal(filter.signal)
+    && drawer?.kind !== 'risk' && homeRiskInboxStore(scope) !== null;
+  return {
+    viewRows: { all: rows, watch: rows.filter((row) => watchIncludes(row, shouldDeduplicateWatch)), risk: rows.filter((row) => inView(row, 'risk')) },
+    shouldHideRiskOptions: filter.view === 'watch' && shouldDeduplicateWatch,
+  };
 }
 
 function emptyWorkText({ scope, rows, hasUnassigned }: {
@@ -96,15 +107,15 @@ function WorkUnavailable({ work }: { readonly work: Exclude<WorkBoardRead, { kin
     action={<Button onClick={work.retry}>重试</Button>} /></WorkDetailsStatus>;
 }
 
-function WorkMetrics({ rows, riskCount, view, riskControl, riskLink, onSelect, isPending }: {
-  readonly rows: readonly WorkRow[]; readonly riskCount: number; readonly view: View;
+function WorkMetrics({ counts, view, riskControl, riskLink, onSelect, isPending }: {
+  readonly counts: Readonly<Record<View, number>>; readonly view: View;
   readonly riskControl: RefCallback<HTMLElement>; readonly riskLink: MetricItem['link']; readonly onSelect: ((view: View) => void) | undefined; readonly isPending: boolean;
 }) {
   const keys: readonly View[] = ['all', 'risk', 'watch'];
   const hints = { all: '每条成品或物料订单行算一件', risk: '下一要货批次已逾期或确认到货晚于需求的订单行', watch: '交期、异常或负责人需要跟踪' };
   const icons = { all: <UnorderedListOutlined />, risk: <ClockCircleOutlined />, watch: <EyeOutlined /> };
   return <div className="director-metrics" aria-hidden={isPending || undefined} data-pending={isPending}><MetricStrip ariaLabel="事项概览" items={keys.map((key) => ({
-    key, label: VIEWS[key], value: onSelect === undefined ? '—' : key === 'risk' ? riskCount : rows.filter((row) => inView(row, key)).length,
+    key, label: VIEWS[key], value: onSelect === undefined ? '—' : counts[key],
     ...(onSelect === undefined ? {} : { unit: key === 'risk' ? '行' : '件' }),
     hint: hints[key], icon: icons[key],
     ...(onSelect === undefined ? {} : key === 'risk' && riskLink !== undefined ? { link: riskLink }

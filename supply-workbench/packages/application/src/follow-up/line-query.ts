@@ -24,6 +24,7 @@ export type LinesQuery = PageQuery & {
   readonly confirmedFrom?: LocalDate;
   readonly confirmedTo?: LocalDate;
   readonly includeDeliveryRequirements?: boolean;
+  readonly includeRiskInboxEligibility?: boolean;
   readonly importBatchId?: string;
 };
 

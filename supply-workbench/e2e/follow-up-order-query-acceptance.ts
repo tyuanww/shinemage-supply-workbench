@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import type { Page } from '../node_modules/.pnpm/node_modules/playwright/index.js';
 import { checkMissingOrderReturn, checkOrderQueryHistory } from './follow-up-order-history-acceptance.ts';
-import { sidebarNavigation, sidebarRoot } from './sidebar.ts';
+import { sidebarLink, sidebarNavigation } from './sidebar.ts';
 
 export async function checkFollowUpOrderQuery({ page, origin, out, po, materialCode, warehouse }: {
   readonly page: Page;
@@ -15,8 +15,7 @@ export async function checkFollowUpOrderQuery({ page, origin, out, po, materialC
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(new URL('/today', origin).href);
   const sidebar = sidebarNavigation(page);
-  await sidebarRoot(sidebar);
-  await sidebar.getByRole('link', { name: '跟进中心', exact: true }).click();
+  await (await sidebarLink(sidebar, '采购履约', '订单查询')).click();
   const search = page.getByPlaceholder('搜索单号 / 品名 / 编码');
   await search.fill(po);
   await search.press('Enter');

@@ -1,5 +1,5 @@
 import {
-  ApartmentOutlined, BarsOutlined, CalendarOutlined, CarryOutOutlined,
+  ApartmentOutlined, BarsOutlined, CalendarOutlined, DashboardOutlined,
   HistoryOutlined, ImportOutlined, LeftOutlined, LinkOutlined, ProfileOutlined,
   RightOutlined, ShopOutlined, TagsOutlined, UnorderedListOutlined, UserSwitchOutlined,
 } from '@ant-design/icons';
@@ -10,32 +10,32 @@ import {
 } from 'react';
 import { Link, useLocation } from 'react-router';
 import { schedulePath } from '../features/progress/index.js';
+import { useOptionalLineDetailNavigation } from '../pages/lines/detail/desk-navigation.js';
 import type { NavPath, NavRow } from '../features/shell/index.js';
-import { todayArrivalsPath } from '../features/today/index.js';
-import type { NavDestination } from '../shared/page-manifest.js';
 import { navGlyph } from '../shared/ui/nav-glyph.js';
-import { destinationHref, navigationSelection, selectedDestination, type NavLocation } from './navigation-destinations.js';
+import { sidebarGroups, type SidebarRow } from './sidebar-groups.js';
 
-type NavGroup = NavRow & { readonly destinations: readonly NavDestination[] };
+type NavGroup = SidebarRow & Required<Pick<SidebarRow, 'destinations'>>;
 type LevelChoice = { readonly entry: string; readonly group: NavPath | null };
 type FocusTarget = { readonly kind: 'back' } | { readonly kind: 'parent'; readonly to: NavPath };
 
-export function useSidebarNavigation(rows: readonly NavRow[]) {
+export function useSidebarNavigation(nav: readonly NavRow[]) {
   const location = useLocation();
-  const active = navigationSelection(rows, location);
+  const line = useOptionalLineDetailNavigation();
+  const { rows, activeRow, selected } = sidebarGroups({ rows: nav, location: { ...location, lineBack: line?.back?.to ?? null } });
   const [choice, setChoice] = useState<LevelChoice | null>(null);
   const currentChoice = choice?.entry === location.key ? choice : null;
   if (choice !== currentChoice) setChoice(null);
 
-  const groupPath = currentChoice === null ? active?.row.to : currentChoice.group;
-  const row = rows.find(({ to }) => to === groupPath);
-  const group = row !== undefined && hasDestinations(row) ? row : undefined;
+  const activePath = activeRow?.to;
+  const groupPath = currentChoice === null ? activePath : currentChoice.group;
+  const group = rows.find((row): row is NavGroup => row.to === groupPath && hasDestinations(row));
   return {
     rows,
     location,
     group,
-    activeRow: active?.row.to,
-    selected: selectedDestination(active, location),
+    activeRow: activePath,
+    selected,
     setGroup: (next: NavPath | null) => setChoice({ entry: location.key, group: next }),
   };
 }
@@ -65,7 +65,7 @@ export function ShellNavigation({ navigation, isCollapsed, onExpand, onNavigate 
             if (isCollapsed) onExpand?.();
           }} parentRef={focus.parentRef} />
       ) : (
-        <GroupNavigation group={group} selected={selected} location={location} isCollapsed={isCollapsed}
+        <GroupNavigation group={group} selected={selected} isCollapsed={isCollapsed}
           onNavigate={onNavigate} onBack={() => choose(null, { kind: 'parent', to: group.to })} backRef={focus.backButton} />
       )}
     </nav>
@@ -107,7 +107,7 @@ function useNavigationFocus({ groupPath, entry }: { readonly groupPath: NavPath 
 }
 
 function RootNavigation({ rows, activeRow, selected, isCollapsed, onNavigate, onGroup, parentRef }: {
-  readonly rows: readonly NavRow[];
+  readonly rows: readonly SidebarRow[];
   readonly activeRow: NavPath | undefined;
   readonly selected: string | undefined;
   readonly isCollapsed: boolean;
@@ -132,10 +132,9 @@ function RootNavigation({ rows, activeRow, selected, isCollapsed, onNavigate, on
   );
 }
 
-function GroupNavigation({ group, selected, location, isCollapsed, onNavigate, onBack, backRef }: {
+function GroupNavigation({ group, selected, isCollapsed, onNavigate, onBack, backRef }: {
   readonly group: NavGroup;
   readonly selected: string | undefined;
-  readonly location: NavLocation;
   readonly isCollapsed: boolean;
   readonly onNavigate: (() => void) | undefined;
   readonly onBack: () => void;
@@ -149,7 +148,7 @@ function GroupNavigation({ group, selected, location, isCollapsed, onNavigate, o
           <li key={destination.to}>
             <NavItem label={destination.label} icon={destinationGlyphs.get(destination.to) ?? <ProfileOutlined />}
               isCollapsed={isCollapsed} action={{
-                kind: 'link', to: destinationHref({ row: group, destination, location }),
+                kind: 'link', to: destination.href,
                 current: selected === destination.to, onNavigate,
               }} />
           </li>
@@ -189,14 +188,15 @@ function GroupHeading({ group, isCollapsed, onBack, backRef }: {
   );
 }
 
-function hasDestinations(row: NavRow): row is NavGroup {
+function hasDestinations(row: SidebarRow): row is NavGroup {
   return row.destinations !== undefined;
 }
 
 const destinationGlyphs = new Map<string, ReactNode>([
   ['/today', <UnorderedListOutlined />],
-  [todayArrivalsPath, <CarryOutOutlined />],
-  ['/today?group=schedule', <CalendarOutlined />],
+  ['/lines', <ProfileOutlined />],
+  ['/lines?lens=delivery', <ShopOutlined />],
+  ['/dashboard', <DashboardOutlined />],
   [schedulePath, <CalendarOutlined />],
   ['/progress/development', <ApartmentOutlined />],
   ['/products?view=showcase', <ShopOutlined />],

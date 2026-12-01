@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 it('首页只在订单、店铺归属和新品排期都返回后显示内容', async () => {
-  const root = openHome('/home');
+  const root = openHome('/home?view=all');
   try {
     expect(textOf('[role="status"]')).toContain('正在加载首页数据');
     expect(textOf('.procurement-cutoff')).toContain('2026-11-28');
@@ -51,7 +51,7 @@ it('首页只在订单、店铺归属和新品排期都返回后显示内容', a
       fulfill({ urlPart: brands, status: 200, body: [] });
     });
     expect(textOf('[role="status"]')).not.toContain('正在加载首页数据');
-    expect(textOf(metrics)).toContain('进行中事项1件');
+    expect(textOf(metrics)).toMatch(/进行中事项\s*1件/u);
     expect(textOf(tracking)).toContain(purchaseName);
     expect(textOf(projects)).toContain('当前店铺没有新品排期记录');
   } finally {
@@ -103,6 +103,45 @@ it('切换店铺保留交期风险、关注原因、搜索和排序，清除原�
     chooseStore('unassigned');
     expect(textOf(tracking)).toContain(purchaseName);
     expect(riskShortcut('unassigned')).toMatch(/交期风险\s*1行/u);
+  } finally {
+    act(() => { root.unmount(); });
+  }
+});
+
+it.each([
+  { address: '/home', hasPureRisk: false, count: 4 },
+  { address: '/home?store=brand%3A第三店铺', hasPureRisk: true, count: 5 },
+  { address: '/home?view=all', hasPureRisk: true, count: 4 },
+  { address: '/home?view=risk', hasPureRisk: true, count: 5 },
+  { address: '/home?signal=overdue', hasPureRisk: true, count: 5 },
+  { address: '/home?signal=late', hasPureRisk: true, count: 5 },
+  { address: '/home?drawer=risk', hasPureRisk: true, count: 5 },
+])('首页 $address 的待关注统计与明细遵守兼容入口', async ({ address, hasPureRisk, count }) => {
+  const root = openHome(address);
+  const nextDue = purchase.nextDue;
+  if (nextDue === null) throw new Error('合成风险缺少要货批次');
+  const purchases = [
+    { ...purchase, id: 'line-1', nameRaw: '已有要货的纯交期风险', nextDue: { ...nextDue, riskInboxEligible: true } },
+    { ...purchase, id: 'line-2', nameRaw: '仍有异常的交期风险', openExceptionCount: 1, nextDue: { ...nextDue, riskInboxEligible: true } },
+    { ...purchase, id: 'line-3', nameRaw: '服务端业务日尚未逾期', nextDue: { ...nextDue, overdueDays: null, dateFactoryRequired: null, riskInboxEligible: false } },
+    { ...purchase, id: 'line-4', nameRaw: '交期待确认', stage: 'awaiting_date', nextDue: null },
+    { ...purchase, id: 'line-5', nameRaw: '尚未建批', stage: 'no_batch', buyer: null, nextDue: null },
+  ];
+  try {
+    await act(async () => {
+      fulfill({ urlPart: brands, status: 200, body: purchases.map(({ id }) => ({ lineId: id, brand: '第三店铺' })) });
+      fulfill({ urlPart: schedule, status: 200, body: projectPlan });
+      fulfill({ urlPart: lines, status: 200, body: { ...page, items: purchases, page: { ...page.page, total: purchases.length } } });
+    });
+    expect(textOf(tracking).includes('已有要货的纯交期风险')).toBe(hasPureRisk);
+    expect(textOf(tracking)).toContain('仍有异常的交期风险');
+    expect(textOf(tracking).includes('服务端业务日尚未逾期')).toBe(address !== '/home?signal=late');
+    if (address === '/home') {
+      expect(textOf(tracking)).toContain('交期待确认');
+      expect(textOf(tracking)).toContain('尚未建批');
+      expect(textOf(tracking)).toContain('需要关注 · 4 件');
+    }
+    expect(textOf(metrics)).toMatch(new RegExp(`需要关注\\s*${count}件`, 'u'));
   } finally {
     act(() => { root.unmount(); });
   }

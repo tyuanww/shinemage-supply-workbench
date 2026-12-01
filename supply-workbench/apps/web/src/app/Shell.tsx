@@ -18,6 +18,7 @@ import {
 import { matchesShortcut, searchShortcut, type Shortcut } from '../shared/hooks/shortcuts.js';
 import { bg } from '../theme/tokens.js';
 import { ShellSidebar, ShellTop, type MenuButton } from './shell-frame.js';
+import { homeShortcutLinks } from './sidebar-groups.js';
 import { WorkspaceBreadcrumb } from './workspace-breadcrumb.js';
 import { LineDetailNavigationProvider } from '../pages/lines/detail/desk-navigation.js';
 import { SearchDialogFocus, useCanRestoreEntryFocus } from '../shared/hooks/browser-entry-history.js';
@@ -71,24 +72,22 @@ function ShellColumns(input: {
 }) {
   const isBreadcrumbInHeader = input.chrome.kind === 'sider';
   return (
-    <>
+    <LineDetailNavigationProvider>
       <ShellSidebar chrome={input.chrome} nav={input.view.nav} account={input.view.account}
         onToggle={input.onToggle} onClose={input.onClose} />
-      <LineDetailNavigationProvider>
-        <Layout style={{ background: bg.page }}>
-          <ShellTop
-            onSearch={input.onSearch}
-            contentInset={input.viewport.contentInset}
-            menuButton={menuButtonOf(input)}
-            startContent={isBreadcrumbInHeader ? <WorkspaceBreadcrumb rows={input.view.nav} inline /> : null}
-          />
-          <Layout.Content style={{ margin: input.viewport.contentInset, isolation: 'isolate' }}>
-            {isBreadcrumbInHeader ? null : <WorkspaceBreadcrumb rows={input.view.nav} />}
-            <Outlet context={input.view} />
-          </Layout.Content>
-        </Layout>
-      </LineDetailNavigationProvider>
-    </>
+      <Layout style={{ background: bg.page }}>
+        <ShellTop
+          onSearch={input.onSearch}
+          contentInset={input.viewport.contentInset}
+          menuButton={menuButtonOf(input)}
+          startContent={isBreadcrumbInHeader ? <WorkspaceBreadcrumb rows={input.view.nav} inline /> : null}
+        />
+        <Layout.Content style={{ margin: input.viewport.contentInset, isolation: 'isolate' }}>
+          {isBreadcrumbInHeader ? null : <WorkspaceBreadcrumb rows={input.view.nav} />}
+          <Outlet context={{ ...input.view, homeShortcuts: homeShortcutLinks(input.view.nav) }} />
+        </Layout.Content>
+      </Layout>
+    </LineDetailNavigationProvider>
   );
 }
 

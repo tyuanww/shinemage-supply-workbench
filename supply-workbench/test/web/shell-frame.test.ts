@@ -66,35 +66,34 @@ describe('壳标记', () => {
   });
 
   it.each([
-    { pathname: '/today', label: '行动板', href: '/today' },
-    { pathname: '/today?view=arrivals&group=owner', label: '在途待收', href: '/today?view=arrivals' },
-    { pathname: '/today?group=supplier', label: '今日排期', href: '/today?group=schedule' },
-    { pathname: '/today?view=schedule', label: '今日排期', href: '/today?group=schedule' },
-    { pathname: '/progress', label: '订单与任务排期', href: '/progress/schedule' },
-    { pathname: '/progress?view=development', label: '新品开发', href: '/progress/development' },
-    { pathname: '/progress/schedule?planScope=development', label: '新品开发', href: '/progress/development' },
-    { pathname: '/progress/development?planScope=all', label: '订单与任务排期', href: '/progress/schedule' },
-  ])('侧栏为 $pathname 下钻并标记当前页签 $label', ({ pathname, label, href }) => {
+    { pathname: '/today', group: '采购履约', label: '待处理', href: '/today' },
+    { pathname: '/today?view=arrivals&group=owner', group: '采购履约', label: '待处理', href: '/today' },
+    { pathname: '/today?view=risk&store=yiling', group: '采购履约', label: '待处理', href: '/today' },
+    { pathname: '/lines', group: '采购履约', label: '订单查询', href: '/lines' },
+    { pathname: '/lines?lens=delivery&store=dafuyan', group: '采购履约', label: '按店铺交付', href: '/lines?lens=delivery' },
+    { pathname: '/lines?lens=delivery&importBatchId=0199f0a0-0000-7000-8000-000000000001', group: '采购履约', label: '订单查询', href: '/lines' },
+    { pathname: '/progress', group: '采购履约', label: '订单与任务排期', href: '/progress/schedule' },
+    { pathname: '/progress?view=development', group: '产品档案', label: '新品开发', href: '/progress/development' },
+    { pathname: '/progress/schedule?planScope=development', group: '产品档案', label: '新品开发', href: '/progress/development' },
+    { pathname: '/progress/development?planScope=all', group: '采购履约', label: '订单与任务排期', href: '/progress/schedule' },
+    { pathname: '/products?view=card', group: '产品档案', label: '橱窗', href: '/products?view=showcase' },
+  ])('侧栏为 $pathname 标记 $group / $label', ({ pathname, group, label, href }) => {
     for (const isCollapsed of [false, true]) {
       const html = atPath({ pathname, pattern: '*', element: sidebar(isCollapsed, buyerView().nav) });
       const current = anchor(html, href);
       expect(current).toContain(`aria-label="${label}"`);
       expect(current).toContain('aria-current="page"');
       expect(html).toContain('aria-label="返回主导航"');
+      if (!isCollapsed) expect(html).toContain(`>${group}</span>`);
     }
   });
 
-  it('按店铺交付选中跟进中心', () => {
-    const delivery = atPath({ pathname: '/lines?lens=delivery&store=dafuyan', pattern: '*', element: sidebar(false, buyerView().nav) });
-    expect(anchor(delivery, '/lines')).toContain('aria-current="page"');
-  });
-
-  it('侧栏从订单排期进入新品时保留店铺，采用新品默认周期', () => {
-    const pathname = '/progress/schedule?store=dafuyan&scale=day&from=2026-11-27&planDisplay=list&scheduleLine=synthetic-order';
+  it('兼容地址的有效新品范围保留店铺，选中产品档案内的新品开发', () => {
+    const pathname = '/progress/schedule?planScope=development&store=dafuyan&scale=day&from=2026-11-27&planDisplay=list&scheduleLine=synthetic-order';
     const html = atPath({ pathname, pattern: '*', element: sidebar(false, buyerView().nav) });
     const development = anchor(html, '/progress/development?store=dafuyan');
     expect(development).toContain('aria-label="新品开发"');
-    expect(development).not.toContain('aria-current');
+    expect(development).toContain('aria-current');
     expect(development).not.toContain('scheduleLine');
   });
 
@@ -103,7 +102,7 @@ describe('壳标记', () => {
     { roles: ['admin'] satisfies Role[], count: 12, shown: '12', range: '全范围' },
     { roles: ['buyer', 'lead'] satisfies Role[], count: 123, shown: '123', range: '全范围' },
     { roles: ['manager'] satisfies Role[], count: 1000, shown: '999+', range: '全范围' },
-  ])('今日事项展开时显示 $shown，收起时仍保留 $range 计数说明', ({ roles, count, shown, range }) => {
+  ])('采购履约展开时显示 $shown，收起时仍保留 $range 计数说明', ({ roles, count, shown, range }) => {
     const nav = shellView({
       user: { name: '测试用户', roles },
       queue: { kind: 'unknown' },
@@ -116,8 +115,8 @@ describe('壳标记', () => {
     onTestFinished(() => window.happyDOM.close());
     for (const isCollapsed of [false, true]) {
       document.body.innerHTML = inRouter(sidebar(isCollapsed, nav));
-      const trigger = document.querySelector('button[aria-label="今日事项"]');
-      if (trigger === null) throw new Error('缺少今日事项按钮');
+      const trigger = document.querySelector('button[aria-label="采购履约"]');
+      if (trigger === null) throw new Error('缺少采购履约按钮');
       const description = document.getElementById(trigger.getAttribute('aria-describedby') ?? '');
       if (description === null) throw new Error('缺少今日事项计数说明');
       expect(description.textContent).toBe(`${range}需关注 ${count} 项`);

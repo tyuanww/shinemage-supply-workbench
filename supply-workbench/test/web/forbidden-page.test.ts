@@ -52,13 +52,13 @@ it.each(['/dashboard', '/dashboard?view=suppliers', '/dashboard?view=buyers', '/
   expect(nav).not.toMatch(/aria-label="(?:供应商表现|采购负荷|排期任务进度)"/);
 });
 
-it.each(['buyer', 'admin'] satisfies Role[])('%s 的产品档案为下钻按钮，只列出两个浏览入口', (role) => {
-  const root = mainNavigation(render('/lines', [role]));
+it.each(['buyer', 'admin'] satisfies Role[])('%s 的产品档案为下钻按钮，包含橱窗、档案列表和新品开发', (role) => {
+  const root = mainNavigation(render('/home', [role]));
   expect(root).toMatch(/<button[^>]*aria-label="产品档案"/);
   expect(root).not.toContain('href="/products?view=showcase"');
   const group = mainNavigation(render('/products', [role]));
   expect(group).toContain('aria-label="返回主导航"');
-  expect([...group.matchAll(/<a[^>]*aria-label="([^"]+)"/g)].map(([, label]) => label)).toEqual(['橱窗', '档案列表']);
+  expect([...group.matchAll(/<a[^>]*aria-label="([^"]+)"/g)].map(([, label]) => label)).toEqual(['橱窗', '档案列表', '新品开发']);
 });
 
 it.each([
@@ -77,15 +77,15 @@ it.each([
 
 it.each([
   ['/home', ['首页']],
-  ['/today?view=arrivals', ['今日事项', '在途待收']],
-  ['/today?group=owner', ['今日事项', '今日排期']],
-  ['/lines?lens=delivery&store=dafuyan', ['跟进中心', '按店铺交付']],
-  ['/progress/schedule?lens=risk&preset=custom&from=2026-11-16&to=2026-11-22', ['管理看板', '排期任务进度']],
-  ['/progress?view=schedule', ['计划与新品', '订单与任务排期']],
-  ['/progress/development?planScope=unknown', ['计划与新品', '新品开发']],
-  ['/progress?view=development&lens=risk', ['计划与新品', '新品开发']],
-  ['/lines', ['跟进中心']],
-  ['/lines/id', ['跟进中心', '订单行详情']],
+  ['/today?view=arrivals', ['采购履约', '在途待收']],
+  ['/today?group=owner', ['采购履约', '今日排期']],
+  ['/lines?lens=delivery&store=dafuyan', ['采购履约', '按店铺交付']],
+  ['/progress/schedule?lens=risk&preset=custom&from=2026-11-16&to=2026-11-22', ['采购履约', '管理看板', '排期任务进度']],
+  ['/progress?view=schedule', ['采购履约', '订单与任务排期']],
+  ['/progress/development?planScope=unknown', ['产品档案', '新品开发']],
+  ['/progress?view=development&lens=risk', ['产品档案', '新品开发']],
+  ['/lines', ['采购履约', '订单查询']],
+  ['/lines/id', ['采购履约', '订单查询', '订单行详情']],
   ['/products', ['产品档案', '档案列表']],
   ['/products?view=showcase', ['产品档案', '橱窗']],
   ['/products/id?card=stock', ['产品档案', '产品详情', '库存']],
@@ -115,30 +115,36 @@ it.each(['/master?tab=owner-map', '/settings', '/reports/id', '/lines/id/unknown
 it.each<{ path: string; role: Role; state?: unknown; current: string; links: readonly (readonly [string, string])[] }>([
   { path: '/home', role: 'manager', current: '首页', links: [] },
   { path: '/dashboard?preset=custom&from=2026-11-16&to=2026-11-22', role: 'lead', current: '协调总览', links: [
+    ['采购履约', '/today'],
     ['管理看板', '/dashboard?preset=custom&from=2026-11-16&to=2026-11-22'],
   ] },
   { path: '/dashboard?view=stuck&preset=custom&from=2026-11-16&to=2026-11-22', role: 'lead', current: '协调总览', links: [
+    ['采购履约', '/today'],
     ['管理看板', '/dashboard?view=stuck&preset=custom&from=2026-11-16&to=2026-11-22'],
   ] },
   { path: '/dashboard?view=suppliers&preset=custom&from=2026-11-16&to=2026-11-22', role: 'lead', current: '供应商表现', links: [
+    ['采购履约', '/today'],
     ['管理看板', '/dashboard?preset=custom&from=2026-11-16&to=2026-11-22'],
   ] },
   { path: '/progress/schedule?lens=risk&lane=purchase&preset=custom&from=2026-11-16&to=2026-11-22', role: 'lead', current: '排期任务进度', links: [
+    ['采购履约', '/today'],
     ['管理看板', '/dashboard?preset=custom&from=2026-11-16&to=2026-11-22&lane=purchase'],
   ] },
   { path: '/progress/schedule?lens=risk&risk=blocked', role: 'lead', current: '排期任务进度',
     state: { detailOrigin: { sourceKey: 'coordination', detailPath: '/dashboard?lane=finished&card=overdue&page=2', sourceLink: 'coordination-schedule-metric' } },
-    links: [['管理看板', '/dashboard?lane=finished&card=overdue&page=2']],
+    links: [['采购履约', '/today'], ['管理看板', '/dashboard?lane=finished&card=overdue&page=2']],
   },
-  { path: '/today?view=arrivals&actionReturn=group%3Dwaiting', role: 'buyer', current: '在途待收', links: [['今日事项', '/today?group=waiting']] },
-  { path: '/lines?lens=delivery&store=dafuyan', role: 'buyer', current: '按店铺交付', links: [['跟进中心', '/lines']] },
-  { path: '/progress?view=schedule&store=dafuyan', role: 'buyer', current: '订单与任务排期', links: [['计划与新品', '/progress?view=schedule&store=dafuyan']] },
-  { path: '/lines/id#batch', state: { lineDeskSearch: 'q=abc&store=dafuyan' }, role: 'buyer', current: '订单行详情', links: [['跟进中心', '/lines?q=abc&store=dafuyan']] },
+  { path: '/today?view=arrivals&actionReturn=group%3Dwaiting', role: 'buyer', current: '在途待收', links: [['采购履约', '/today?group=waiting']] },
+  { path: '/lines?lens=delivery&store=dafuyan', role: 'buyer', current: '按店铺交付', links: [['采购履约', '/today']] },
+  { path: '/progress?view=schedule&store=dafuyan', role: 'buyer', current: '订单与任务排期', links: [['采购履约', '/today']] },
+  { path: '/lines/id#batch', state: { lineDeskSearch: 'q=abc&store=dafuyan' }, role: 'buyer', current: '订单行详情', links: [['采购履约', '/today'], ['订单查询', '/lines?q=abc&store=dafuyan']] },
   { path: '/lines/id#follow-up?backToDelivery=store%3Ddafuyan%26page%3D2%26riskLine%3Did', role: 'buyer', current: '订单行详情', links: [
-    ['跟进中心', '/lines?store=dafuyan&page=2&riskLine=id&lens=delivery'],
+    ['采购履约', '/today'],
+    ['按店铺交付', '/lines?store=dafuyan&page=2&riskLine=id&lens=delivery'],
   ] },
   { path: '/lines/id?backToProgress=store%3Ddafuyan%26focusLine%3Did', role: 'buyer', current: '订单行详情', links: [
-    ['跟进中心', '/lines?store=dafuyan&focusLine=id&lens=delivery'],
+    ['采购履约', '/today'],
+    ['按店铺交付', '/lines?store=dafuyan&focusLine=id&lens=delivery'],
   ] },
   { path: '/products?q=abc&page=2&view=table', role: 'buyer', current: '档案列表', links: [
     ['产品档案', '/products?q=abc&page=2&view=showcase'],
@@ -169,14 +175,14 @@ it.each<{ path: string; role: Role; state?: unknown; current: string; links: rea
   expect(nav.match(/aria-current="page"/g)).toHaveLength(1);
 });
 
-it('导入范围尚未核实时，订单详情不把跟进中心指向未筛选的列表', () => {
+it('导入范围尚未核实时，订单详情不把订单查询指向未筛选的列表', () => {
   const html = render({
     path: '/lines/id?importBatchId=batch-a',
     state: { lineDeskSearch: 'importBatchId=batch-a&page=2' },
   }, ['buyer']);
   const breadcrumb = html.match(/<nav[^>]*aria-label="当前位置"[^>]*>(.*?)<\/nav>/s)?.[1] ?? '';
-  expect(breadcrumb).toContain('跟进中心');
-  expect(breadcrumb).not.toMatch(/<a[^>]*>跟进中心<\/a>/);
+  expect(breadcrumb).toMatch(/<span[^>]*aria-disabled="true"[^>]*>订单查询<\/span>/);
+  expect(breadcrumb).not.toMatch(/<a[^>]*>订单查询<\/a>/);
 });
 
 it('负责人可直接查看和打印历史周报，管理层无设置权限', () => {

@@ -20,13 +20,21 @@ type Sort = { readonly field: SortField; readonly desc: boolean };
 type Clock = { today(): LocalDate; now(): string };
 type Read = { readonly db: AppDatabase; readonly clock: Clock; readonly timeZone: string };
 type Line = typeof orderLines.$inferSelect;
-type RowScope = { readonly store: LinesQuery['store']; readonly activeIds: ReadonlySet<string>; readonly includeDeliveryRequirements: boolean };
+type RowScope = {
+  readonly store: LinesQuery['store'];
+  readonly activeIds: ReadonlySet<string>;
+  readonly includeDeliveryRequirements: boolean;
+  readonly includeRiskInboxEligibility: boolean;
+};
 
 export async function listLines(read: Read, query: LinesQuery): Promise<ListResult<OrderLineRow>> {
   const sorts = sortsOf(query.sort);
   const activeIds = await activeFactoryBatchIds(read.db);
   const where = await whereForRead({ db: read.db, query, today: read.clock.today(), activeIds });
-  const scope = { store: query.store, activeIds, includeDeliveryRequirements: query.includeDeliveryRequirements === true && query.lane === 'finished' && query.store !== undefined };
+  const scope = { store: query.store, activeIds,
+    includeDeliveryRequirements: query.includeDeliveryRequirements === true && query.lane === 'finished' && query.store !== undefined,
+    includeRiskInboxEligibility: query.includeRiskInboxEligibility === true,
+  };
   if (query.pageSize === undefined) return unpaged({ read, where, sorts, scope });
   const page = query.page ?? 1;
   assertPage(page, query.pageSize);
@@ -66,14 +74,14 @@ async function unpaged({ read, where, sorts, scope }: { readonly read: Read; rea
   return { items: await rowsOf(read, { lines, ...scope }), page: { page: 1, pageSize: lines.length, total: lines.length } };
 }
 
-async function rowsOf(read: Read, { lines, store, activeIds, includeDeliveryRequirements }: RowScope & { readonly lines: readonly Line[] }): Promise<OrderLineRow[]> {
+async function rowsOf(read: Read, { lines, store, activeIds, includeDeliveryRequirements, includeRiskInboxEligibility }: RowScope & { readonly lines: readonly Line[] }): Promise<OrderLineRow[]> {
   const [world, progress] = await Promise.all([
     loadRelations(read.db, { lines, activeFactoryBatchIds: activeIds }),
     store === undefined ? undefined : storeProgressOf(read.db, lines.filter((line) => line.lane === 'finished').map((line) => line.id)),
   ]);
   const requirements = includeDeliveryRequirements ? deliveryRequirementsByLine(world.batches) : undefined;
   return lines.map((line) => {
-    const row = toRow({ line, world, clock: read.clock, timeZone: read.timeZone });
+    const row = toRow({ line, world, clock: read.clock, timeZone: read.timeZone, includeRiskInboxEligibility });
     const storeProgress = progress?.get(line.id);
     const deliveryRequirements = line.cancelledAt === null ? requirements?.get(line.id) ?? [] : [];
     return { ...row, ...(storeProgress === undefined ? {} : { storeProgress }), ...(requirements === undefined ? {} : { deliveryRequirements }) };

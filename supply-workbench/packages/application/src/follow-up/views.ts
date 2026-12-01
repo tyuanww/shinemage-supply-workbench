@@ -45,7 +45,7 @@ export type OrderLineRow = {
   readonly receivedQty: number | null;
   readonly factoryDeliveredQty: Provenanced<number>;
   readonly stage: LineStage;
-  readonly nextDue: { readonly batchId: string; readonly dateBuyerConfirmed: LocalDate | null; readonly overdueDays: number | null; readonly dateFactoryRequired: LocalDate | null } | null;
+  readonly nextDue: { readonly batchId: string; readonly dateBuyerConfirmed: LocalDate | null; readonly overdueDays: number | null; readonly dateFactoryRequired: LocalDate | null; readonly riskInboxEligible?: boolean } | null;
   readonly deliveryRequirements?: readonly { readonly batchId: string; readonly seq: number; readonly dateFactoryRequired: LocalDate }[];
   readonly daysInStage: number;
   readonly buyer: UserRef | null;

@@ -10,7 +10,7 @@ import { useDetailFocusLink, useDetailReturnFocus } from '../../shared/hooks/det
 import { MissingValue } from '../../shared/ui/widgets.js';
 import { drawerWidth, space } from '../../theme/tokens.js';
 import { homeAddress, homePreviewFocus, homeRiskStore, homeWorkParams, HOME_RETURN_PARAM, isHomeRiskFocus, workSortOf, type HomeWorkLocation, type WorkSort } from './home-location.js';
-import { dateOf, inView, matchesSearch, productName, SIGNALS, VIEWS, type OwnerLoad, type Signal, type WorkRow } from './work-register.js';
+import { dateOf, matchesSearch, productName, SIGNALS, VIEWS, type OwnerLoad, type Signal, type WorkRow } from './work-register.js';
 import { RiskGroupLink, RiskOrderLink, type RiskSource } from './work-risk-links.js';
 
 const pageSize = 8;
@@ -80,8 +80,8 @@ function useInlineRiskSource(location: HomeWorkLocation, heading: RefObject<HTML
   return source;
 }
 
-export function WorkDetails({ rows, owners, location, onLocationChange, today, heading, emptyText }: {
-  readonly rows: readonly WorkRow[]; readonly owners: readonly OwnerLoad[]; readonly location: HomeWorkLocation;
+export function WorkDetails({ rows, viewRows, removeRiskOptions, owners, location, onLocationChange, today, heading, emptyText }: {
+  readonly rows: readonly WorkRow[]; readonly viewRows: readonly WorkRow[]; readonly removeRiskOptions: boolean; readonly owners: readonly OwnerLoad[]; readonly location: HomeWorkLocation;
   readonly onLocationChange: (next: HomeWorkLocation) => void; readonly today: LocalDate;
   readonly heading: RefObject<HTMLElement | null>; readonly emptyText: string;
 }) {
@@ -90,11 +90,11 @@ export function WorkDetails({ rows, owners, location, onLocationChange, today, h
   const results = useRef<HTMLDivElement>(null);
   const open = (row: WorkRow) => onLocationChange({ ...location, drawer: { kind: 'order', lineId: row.line.id } });
   const selected = drawer?.kind === 'order' ? rows.find(({ line }) => line.id === drawer.lineId) : undefined;
-  const filtered = rows.filter((row) => inView(row, filter.view) && (filter.owner === undefined || row.ownerId === filter.owner)
+  const filtered = viewRows.filter((row) => (filter.owner === undefined || row.ownerId === filter.owner)
     && (filter.signal === undefined || row.signals.includes(filter.signal)) && matchesSearch(row, filter.search));
   return <DirectorCard sectionClass="director-work-details" title={trackingTitle} icon={trackingIcon} heading={heading}
     meta={<Typography.Text type="secondary" className="director-caption">{VIEWS[filter.view]} · <span role="status">{filtered.length} 件</span></Typography.Text>}
-    action={<WorkFilters owners={owners} filter={filter} isSearchOpen={isSearchOpen}
+    action={<WorkFilters owners={owners} filter={filter} removeRiskOptions={removeRiskOptions} isSearchOpen={isSearchOpen}
       onFilter={(next) => onLocationChange({ ...location, filter: next, page: 1 })}
       onSearchOpen={(open) => onLocationChange(open ? { ...location, isSearchOpen: true }
         : { ...location, isSearchOpen: false, filter: { ...filter, search: '' }, page: filter.search === '' ? page : 1 })}>

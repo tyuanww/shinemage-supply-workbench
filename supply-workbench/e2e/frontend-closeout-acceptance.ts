@@ -83,9 +83,10 @@ async function checkSaveFollowUpView(page: Page): Promise<void> {
 
 async function checkCollapsedIcons(page: Page, out: string): Promise<number> {
   const expanded = sidebarNavigation(page);
+  await sidebarRoot(expanded);
   const entryCount = await sidebarEntries(expanded).count();
   const attention = page.getByRole('tooltip').filter({ hasText: '全范围需关注 1000 项' });
-  const todayGroup = sidebarGroup(expanded, '今日事项');
+  const todayGroup = sidebarGroup(expanded, '采购履约');
   await todayGroup.getByText('999+', { exact: true }).hover();
   await attention.waitFor();
   await page.keyboard.press('Escape');
@@ -113,7 +114,7 @@ async function checkCollapsedIcons(page: Page, out: string): Promise<number> {
 
 async function checkCollapsedTodayBadge(page: Page, sidebar: Locator, attention: Locator): Promise<void> {
   const tooltip = page.getByRole('tooltip');
-  const today = sidebarGroup(sidebar, '今日事项');
+  const today = sidebarGroup(sidebar, '采购履约');
   assert.equal(await today.getByText('999+', { exact: true }).isVisible(), false);
   await today.hover();
   await attention.waitFor();
@@ -134,7 +135,7 @@ async function checkCollapsedTodayBadge(page: Page, sidebar: Locator, attention:
   const back = sidebarBack(sidebar);
   await back.and(focused).waitFor();
   await page.getByRole('button', { name: '收起侧栏', exact: true }).waitFor();
-  const action = sidebar.getByRole('link', { name: '行动板', exact: true });
+  const action = sidebar.getByRole('link', { name: '待处理', exact: true });
   const [newTab] = await Promise.all([page.context().waitForEvent('page'), action.click({ modifiers: ['ControlOrMeta'] })]);
   await newTab.waitForURL(new URL('/today', original).href);
   assert.equal(page.url(), original);
@@ -160,7 +161,7 @@ async function checkActionBoard(page: Page): Promise<void> {
   await page.getByRole('menuitem', { name: /^已约跟进/u }).waitFor({ state: 'hidden' });
   await switchScope.and(page.locator(':focus')).waitFor();
   const breadcrumb = page.getByRole('banner').getByRole('navigation', { name: '当前位置' });
-  assert.deepEqual(await breadcrumb.getByRole('link').allTextContents(), ['今日事项', '个人工作台']);
+  assert.deepEqual(await breadcrumb.getByRole('link').allTextContents(), ['采购履约', '个人工作台']);
   assert.equal(await page.getByText(/^业务日\s+\d{4}-\d{2}-\d{2}$/u).count(), 0);
   await page.getByRole('main').getByText(/^\*数据截止 \d{4}-\d{2}-\d{2}$/u).waitFor();
   const results = board.getByRole('radiogroup', { name: '行动板结果', exact: true });
