@@ -97,16 +97,29 @@ it('切换店铺保留交期风险、关注原因、搜索和排序，清除原�
     expect(Object.fromEntries(new URLSearchParams(textOf('output')))).toEqual({
       store: 'dafuyan', view: 'risk', signal: 'late', q: '订单', sort: 'date', order: 'ascend',
     });
-    expect(textOf(`${metrics} button[aria-pressed="true"]`)).toContain('交期风险');
+    expect(riskShortcut('dafuyan')).toMatch(/交期风险\s*0行/u);
     expect(document.querySelector<HTMLInputElement>('input[aria-label="搜索事项"]')?.value).toBe('订单');
     expect(textOf(tracking)).toContain('当前店铺暂无已确认归属的进行中事项');
     chooseStore('unassigned');
     expect(textOf(tracking)).toContain(purchaseName);
-    expect(textOf(`${metrics} button[aria-pressed="true"]`)).toMatch(/交期风险\s*1件/u);
+    expect(riskShortcut('unassigned')).toMatch(/交期风险\s*1行/u);
   } finally {
     act(() => { root.unmount(); });
   }
 });
+
+function riskShortcut(store: string) {
+  const shortcut = document.querySelector<HTMLAnchorElement>(`${metrics} a[href^="/today?"]`);
+  expect(shortcut?.getAttribute('aria-pressed')).toBeNull();
+  const address = new URL(shortcut?.getAttribute('href') ?? '', 'https://supply.example');
+  expect(address.pathname).toBe('/today');
+  expect(address.searchParams.get('view')).toBe('risk');
+  expect(address.searchParams.get('store')).toBe(store);
+  expect(address.searchParams.has('reason')).toBe(false);
+  const home = new URLSearchParams(address.searchParams.get('backToHomeRisk') ?? '');
+  expect(Object.fromEntries(home)).toEqual({ store, view: 'risk', signal: 'late', q: '订单', sort: 'date', order: 'ascend' });
+  return shortcut?.textContent;
+}
 
 function chooseStore(value: string) {
   const control = document.querySelector<HTMLInputElement>(`input[type="radio"][value="${value}"]`);
