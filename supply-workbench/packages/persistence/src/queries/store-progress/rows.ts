@@ -1,7 +1,9 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { reportedProcurementGap, type StoreProgressLine, type StoreProgressMaterial } from '@sw/application';
+import { procurementOaKeys } from '@sw/domain';
 import type { ProcurementFact } from '../../../../application/src/ports/procurement-preview.js';
 import type { AppDatabase } from '../../client.js';
+import { orderLines, purchaseOrders } from '../../schema/orders.js';
 import { isNotProcurementReplay } from '../imports/applied-source.js';
 import { STORE_EVIDENCE } from './scope.js';
 
@@ -33,16 +35,7 @@ export async function storeProgressOf(db: AppDatabase, finishedIds: readonly str
 
 function finishedRows(db: AppDatabase, ids: SQL) {
   return db.execute<FinishedRow>(sql`
-      with ${STORE_EVIDENCE},
-      latest_rows as (
-        select r.target_id, r.import_batch_id, r.sheet_name, r.row_no,
-          r.parsed->'oaDemandRef'->>'raw' as oa_raw,
-          dense_rank() over (partition by r.target_id order by b.committed_at desc nulls last, b.id desc) as revision
-        from import_rows r
-        join import_batches b on b.id = r.import_batch_id and b.status = 'committed' and b.template = 'po-master-v1'
-        where r.target_id in (${ids}) and r.action not in ('skip', 'conflict')
-          and ${isNotProcurementReplay({ template: sql`b.template`, fileMeta: sql`b.file_meta` })}
-      )
+      with ${STORE_EVIDENCE}, ${latestFinishedRows(sql`r.target_id in (${ids})`)}
       select ol.id as "finishedId", coalesce(fs.store, 'unassigned') as store,
         case when fs.store is null then fs.brand end as "otherBrand",
         r.import_batch_id as "importBatchId", r.sheet_name as "sheetName", r.row_no as "rowNo", r.oa_raw as "oaRaw"
@@ -52,6 +45,32 @@ function finishedRows(db: AppDatabase, ids: SQL) {
       where ol.id in (${ids})
       order by ol.id, r.sheet_name, r.row_no
     `);
+}
+
+export async function storeDeliveryOaOptions(db: AppDatabase, where: SQL | undefined): Promise<readonly string[]> {
+  const sources = await db.execute<{ refs: readonly string[] | null }>(sql`
+    with scoped_lines as (
+      select ${orderLines.id} as id
+      from ${orderLines} inner join ${purchaseOrders} on ${orderLines.purchaseOrderId} = ${purchaseOrders.id}
+      where ${where ?? sql`true`}
+    ), ${latestFinishedRows(sql`r.target_id in (select id from scoped_lines)`)}
+    select distinct array_agg(distinct r.oa_raw) filter (where r.oa_raw is not null) as refs
+    from scoped_lines l left join latest_rows r on r.target_id = l.id and r.revision = 1
+    group by l.id
+  `);
+  return [...new Set(sources.rows.flatMap(({ refs }) => procurementOaKeys(refs ?? [])))].sort();
+}
+
+function latestFinishedRows(target: SQL) {
+  return sql`latest_rows as (
+    select r.target_id, r.import_batch_id, r.sheet_name, r.row_no,
+      r.parsed->'oaDemandRef'->>'raw' as oa_raw,
+      dense_rank() over (partition by r.target_id order by b.committed_at desc nulls last, b.id desc) as revision
+    from import_rows r
+    join import_batches b on b.id = r.import_batch_id and b.status = 'committed' and b.template = 'po-master-v1'
+    where ${target} and r.action not in ('skip', 'conflict')
+      and ${isNotProcurementReplay({ template: sql`b.template`, fileMeta: sql`b.file_meta` })}
+  )`;
 }
 
 function materialRows(db: AppDatabase, ids: SQL) {
