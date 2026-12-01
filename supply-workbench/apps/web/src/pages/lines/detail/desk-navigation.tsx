@@ -7,7 +7,7 @@ import { useCan } from '../../../shared/actor.js';
 import { detailReturnState } from '../../../shared/hooks/detail-return-focus.js';
 import { businessToday, deliveryBackAddress, followUpAddress, legacyProgressDeliveryAddress, useFollowUpSearch } from '../../../features/follow-up/index.js';
 import { IMPORT_RETURN_PARAM, importFollowUpCandidate, importFollowUpScope, useImportReturnTemplateContext } from '../../../features/imports/index.js';
-import { legacyPersonalPath, TODAY_BATCH_RETURN_PARAM, todayArrivalsPath, todayBatchRecordFocus } from '../../../features/today/index.js';
+import { legacyPersonalPath, readTodayRiskBack, TODAY_BATCH_RETURN_PARAM, TODAY_RISK_RETURN, todayArrivalsPath, todayBatchRecordFocus } from '../../../features/today/index.js';
 import { HOME_RETURN_PARAM, homeOrderBack } from '../../director-home/home-location.js';
 import { importFollowUpReturn, readImportBatchOriginState } from '../../imports/import-source.js';
 import { useDetailImportProof } from './import-detail-verification.js';
@@ -125,6 +125,8 @@ export function readLineDetailBack({ lineId, params, state, canReadDashboard, ca
   if (stuck !== null) return stuck;
   const focusBatch = params.get('focusBatch');
   const today = params.get(TODAY_BATCH_RETURN_PARAM);
+  const riskBack = readTodayRiskBack({ search: params.get(TODAY_RISK_RETURN), batchId: focusBatch, state });
+  if (riskBack !== null) return riskBack;
   const desk = matchingLineDesk({ params, state, isImportMember: proof?.isImportMember === true });
   const back = lineDetailBack({ lineId, state, desk, focusBatch, today, todayBatch: today === 'arrivals' ? focusBatch : null,
     progress: params.get('backToProgress'), delivery: params.get('backToDelivery'), deliveryEntry: params.get('deliveryEntry'), home: params.get(HOME_RETURN_PARAM),

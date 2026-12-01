@@ -18,6 +18,7 @@ import { checkDashboardWorkspace } from './dashboard-workspace-acceptance.ts';
 import { checkFactoryImportScope } from './factory-import-scope-acceptance.ts';
 import { checkFrontendCloseout } from './frontend-closeout-acceptance.ts';
 import { checkHomeOverdueLayout } from './home-overdue-layout-acceptance.ts';
+import { checkHomeRiskInbox } from './home-risk-inbox-acceptance.ts';
 import { checkHomeRiskInline } from './home-risk-inline-acceptance.ts';
 import {
   checkAccountLogout, checkEmptyProductArchive, checkImportFactoryDetail, checkImportReviewNavigation, IMPORT_LABEL, REVIEW_GROUP_LABEL,
@@ -131,6 +132,7 @@ async function procurementAcceptance(): Promise<void> {
   const { page: overdueHome } = await open('manager', '/', '/home');
   result.checks.homeOverdueLayout = await checkHomeOverdueLayout({ page: overdueHome, origin, out });
   const { page: touchHome } = await open('manager', '/', '/home', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  result.checks.homeRiskInbox = await checkHomeRiskInbox({ desktop: overdueHome, mobile: touchHome, origin, out });
   result.checks.homeRiskInline = await checkHomeRiskInline({ desktop: overdueHome, mobile: touchHome, origin, out });
   await touchHome.context().close();
   await overdueHome.context().close();

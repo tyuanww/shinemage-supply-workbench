@@ -1,5 +1,6 @@
 import { CheckOutlined } from '@ant-design/icons';
 import { Button } from 'antd';
+import { Link, type LinkProps } from 'react-router';
 import type { AriaAttributes, ReactNode, Ref } from 'react';
 import { statusColor } from '../../theme/tokens.js';
 import { formatQuantity } from './format.js';
@@ -12,6 +13,8 @@ type MetricAction = { readonly select: () => void; readonly trigger?: Ref<HTMLBu
   { readonly isActive?: boolean; readonly dialog?: never } | { readonly isActive?: never; readonly dialog: MetricDialog }
 );
 
+type MetricLink = Pick<LinkProps, 'to' | 'id' | 'onClick' | 'state'> & { readonly trigger?: Ref<HTMLAnchorElement> };
+
 export type MetricItem = {
   readonly key: string;
   readonly label: string;
@@ -20,8 +23,10 @@ export type MetricItem = {
   readonly hint?: string;
   readonly tone?: MetricTone;
   readonly icon?: ReactNode;
-  readonly action?: MetricAction;
-};
+} & (
+  { readonly action?: MetricAction; readonly link?: never } |
+  { readonly action?: never; readonly link: MetricLink }
+);
 
 export function MetricStrip({ items, ariaLabel, compact = false }: {
   readonly items: readonly MetricItem[];
@@ -35,14 +40,22 @@ export function MetricStrip({ items, ariaLabel, compact = false }: {
 
 function MetricCard({ item }: { readonly item: MetricItem }) {
   const { action } = item;
-  const isActive = (action?.dialog?.isOpen ?? action?.isActive) === true;
+  const isActive = metricActive(action);
   const tone = item.value === 0 ? 'neutral' : item.tone ?? 'neutral';
   const surface = { className: 'workbench-surface metric-card', 'data-tone': tone };
   const content = <MetricContent item={item} isActive={isActive} />;
+  if (item.link !== undefined) {
+    const { trigger, ...link } = item.link;
+    return <Link {...link} {...surface} ref={trigger}>{content}</Link>;
+  }
   return action === undefined ? <div {...surface}>{content}</div> :
     <Button {...surface} type="text" ref={action.trigger ?? action.dialog?.trigger} {...metricButtonSemantics(action)} onClick={action.select}>
       {content}
     </Button>;
+}
+
+function metricActive(action: MetricAction | undefined): boolean {
+  return (action?.dialog?.isOpen ?? action?.isActive) === true;
 }
 
 function MetricContent({ item, isActive }: { readonly item: MetricItem; readonly isActive: boolean }) {

@@ -23,3 +23,4 @@ export { unconfiguredFeishuPublisher } from './reporting/unconfigured-feishu-pub
 export * from './follow-up/arrivals.js';
 export * from './follow-up/use-cases/manage-arrivals.js';
 export * from './product-development/index.js';
+export type * from './ports/delivery-risk.js';

@@ -98,6 +98,7 @@ function planningBreadcrumb(params: URLSearchParams, entry: PlanningEntry): stri
 function todayBreadcrumb(params: URLSearchParams): readonly string[] {
   const view = params.get('view');
   if (view === 'arrivals') return ['在途待收'];
+  if (view === 'risk') return ['交期风险待处理'];
   return view === 'schedule' || isPlanGroupMode(readGroup(params.toString())) ? ['今日排期'] : ['个人工作台'];
 }
 

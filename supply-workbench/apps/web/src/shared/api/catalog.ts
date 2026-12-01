@@ -1,6 +1,7 @@
 import {
   BuyerDrillSchema,
   DailyPlanSchema,
+  DeliveryRiskPageSchema,
   LatestNotesSchema,
   LineOwnerOptionsSchema,
   LineSummarySchema,
@@ -47,6 +48,10 @@ export function fetchToday(path: string, signal: AbortSignal): Promise<TodayResp
 
 export function fetchTodayPage(query: string, signal?: AbortSignal) {
   return fetchOwned({ path: `/api/v1/today?${query}`, schema: TodayPageResponseSchema, signal });
+}
+
+export function fetchDeliveryRisks(query: string, signal: AbortSignal) {
+  return fetchOwned({ path: `/api/v1/today/risk?${query}`, schema: DeliveryRiskPageSchema, signal });
 }
 
 export function fetchTodayChase(query: string, signal: AbortSignal) {

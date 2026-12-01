@@ -43,6 +43,7 @@ export { performanceQueries } from './queries/performance/index.js';
 export { followUpQueries, latestNoteQueries, timelineQueries } from './queries/follow-up/index.js';
 export { confirmedArrivalExportRows } from './queries/follow-up/confirmed-arrival-export.js';
 export { masterDataQueries } from './queries/master-data/index.js';
+export { listDeliveryRisks } from './queries/today/delivery-risk.js';
 export { todayQueries } from './queries/today/index.js';
 export { planQueries } from './queries/plan/index.js';
 export { planUnitOfWork } from './repositories/plan/index.js';

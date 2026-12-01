@@ -23,14 +23,16 @@
   text-align: start;
 }
 
-.metric-card.workbench-surface.ant-btn {
+.metric-card.workbench-surface:is(.ant-btn, a) {
   border: 1px solid var(--sw-card-border);
   border-radius: var(--sw-card-radius);
   background: var(--sw-card-background);
   box-shadow: var(--sw-card-shadow);
 }
 
-.metric-card.workbench-surface.ant-btn:hover {
+a.metric-card { text-decoration: none; }
+
+.metric-card.workbench-surface:is(.ant-btn, a):hover {
   border-color: var(--sw-color-control-border);
   background: var(--sw-color-background-muted);
   color: var(--sw-color-text-primary);
@@ -41,7 +43,7 @@
   background: var(--sw-color-brand-100);
 }
 
-.metric-card.workbench-surface.ant-btn:focus-visible {
+.metric-card.workbench-surface:is(.ant-btn, a):focus-visible {
   outline: 2px solid var(--sw-color-primary-hover);
   outline-offset: 2px;
 }

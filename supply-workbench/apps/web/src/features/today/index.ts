@@ -36,3 +36,4 @@ export { toBoardItem } from './card.js';
 export { localFollowUpTime } from './follow-up-time.js';
 export { saveTodayNote } from './save-today-note.js';
 export { helpStyle, screenStyle, todayMotionCss } from './today-style.js';
+export { HOME_RISK_INBOX_FOCUS, TODAY_RISK_RETURN, readRiskInbox, readTodayRiskBack, riskInboxAddress, riskInboxBatchFocus, riskInboxParams, type RiskInboxLocation } from './risk-address.js';

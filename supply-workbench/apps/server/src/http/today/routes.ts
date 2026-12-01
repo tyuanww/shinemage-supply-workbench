@@ -1,13 +1,14 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type { GetToday } from '@sw/application';
-import { PersonalTodayQuerySchema, PersonalTodayResponseSchema, TodayChaseQuerySchema, TodayChaseResponseSchema, TodayPageQuerySchema, TodayPageResponseSchema, TodayQuerySchema, TodayResponseSchema } from '@sw/contracts';
+import type { GetToday, ListDeliveryRisks } from '@sw/application';
+import { DeliveryRiskPageSchema, DeliveryRiskQuerySchema, PersonalTodayQuerySchema, PersonalTodayResponseSchema, TodayChaseQuerySchema, TodayChaseResponseSchema, TodayPageQuerySchema, TodayPageResponseSchema, TodayQuerySchema, TodayResponseSchema } from '@sw/contracts';
 import { requireActor } from '../app.js';
 import { parse } from '../parse.js';
 import { wire } from '../wire.js';
 
-export type TodayApi = { getToday: GetToday };
+export type TodayApi = { getToday: GetToday; listDeliveryRisks: ListDeliveryRisks };
 
 export function registerTodayRoutes(app: FastifyInstance, api: TodayApi): void {
+  app.get('/api/v1/today/risk', (req) => deliveryRisks(req, api.listDeliveryRisks));
   app.get('/api/v1/today', async (req) => {
     const raw = rawQuery(req);
     const common = commonQuery(raw);
@@ -41,6 +42,12 @@ export function registerTodayRoutes(app: FastifyInstance, api: TodayApi): void {
     });
     return wire(TodayChaseResponseSchema, await api.getToday.chase(input, requireActor(req)));
   });
+}
+
+async function deliveryRisks(req: FastifyRequest, list: ListDeliveryRisks) {
+  const actor = requireActor(req);
+  const query = parse(DeliveryRiskQuerySchema, rawQuery(req));
+  return wire(DeliveryRiskPageSchema, await list(query, actor));
 }
 
 function isPaged(raw: Record<string, unknown>): boolean {
