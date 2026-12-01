@@ -19,6 +19,8 @@ export type DeliveryRiskBatch = {
   readonly required: LocalDate | null;
   readonly reasons: readonly DeliveryRiskReason[];
   readonly unshipped: number | null;
+  readonly inTransit: number | null;
+  readonly received: number | null;
   readonly unit: string | null;
 };
 

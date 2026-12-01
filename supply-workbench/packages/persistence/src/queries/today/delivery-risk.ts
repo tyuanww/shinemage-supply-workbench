@@ -69,7 +69,8 @@ async function projectPage(db: AppDatabase, rows: readonly Row[]): Promise<reado
     });
     return [{
       lineId: batch.orderLineId, batchId: batch.id, sequence: batch.seq,
-      po, name, buyer, confirmed, required, reasons, unshipped: fulfillment.unshippedQty, unit: fulfillment.unit,
+      po, name, buyer, confirmed, required, reasons,
+      unshipped: fulfillment.unshippedQty, inTransit: fulfillment.inTransitQty, received: fulfillment.receivedQty, unit: fulfillment.unit,
     }];
   });
 }

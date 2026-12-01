@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { URLSearchParams } from 'node:url';
 import type { Locator, Page } from '../node_modules/.pnpm/node_modules/playwright/index.js';
 
 const po = 'UX-BATCH-PROCESSING';
+const store = 'unassigned';
+const risk = 'late';
 const firstConfirmation = '2025-02-04';
 const revisedConfirmation = '2025-02-06';
 const reason = '合成验收：加工排期调整';
@@ -39,9 +42,17 @@ export async function checkBatchProcessing({ buyer, manager, origin, buyerId, wa
     fulfillment: { kind: 'received', unit: '件', disposition: 'normal', evidence: '合成验收：第一批收齐' },
   });
   const { id: second } = await create(lineApi + '/batches', { ...common, plannedQty: 400 });
+  const pendingPo = 'UX-BATCH-QUANTITY-REVIEW';
+  const { line: pendingLine } = await create('/api/v1/lines', {
+    poRaw: pendingPo, lane: 'material', nameRaw: '合成待核包材', qtyOrdered: 50,
+    receiverPartyId: warehouse, buyerUserId: buyerId, supplierPartyId: supplier,
+  });
+  await create('/api/v1/lines/' + pendingLine.id + '/batches', { ...common, plannedQty: 50 });
   const detail = new URL('/lines/' + line.id, origin);
   detail.searchParams.set('focusBatch', second);
-  const inbox = new URL('/today?view=risk&store=unassigned&reason=late', origin);
+  detail.searchParams.set('store', store);
+  const filters = { store, reason: risk };
+  const inbox = new URL('/today?' + new URLSearchParams({ view: 'risk', ...filters }), origin);
   const riskReads: string[] = [];
   buyer.on('request', (request) => {
     const url = new URL(request.url());
@@ -54,11 +65,15 @@ export async function checkBatchProcessing({ buyer, manager, origin, buyerId, wa
   await riskRow.getByText('未发 400 件', { exact: true }).waitFor();
   await riskRow.getByText('确认到货晚于需求', { exact: true }).waitFor();
   assert.equal(await riskRow.count(), 1, '已收齐的第一批不进入待处理');
-  assert.equal(await queue.getByRole('combobox', { name: '风险店铺' }).inputValue(), 'unassigned');
-  assert.equal(await queue.getByRole('combobox', { name: '交期风险原因' }).inputValue(), 'late');
+  const pendingRow = queue.getByRole('row').filter({ hasText: pendingPo });
+  for (const quantity of ['未发 待核', '在途待收 待核', '实收 待核']) {
+    await pendingRow.getByText(quantity, { exact: true }).waitFor();
+  }
+  assert.equal(await queue.getByRole('combobox', { name: '风险店铺' }).inputValue(), store);
+  assert.equal(await queue.getByRole('combobox', { name: '交期风险原因' }).inputValue(), risk);
   await activate(riskLink, input);
   await buyer.waitForURL((url) => url.pathname === detail.pathname
-    && url.searchParams.get('focusBatch') === second && url.searchParams.get('store') === 'unassigned');
+    && url.searchParams.get('focusBatch') === second && url.searchParams.get('store') === store);
   const firstBatch = batch(buyer, 1);
   const secondBatch = batch(buyer, 2);
   await secondBatch.and(buyer.locator(':focus')).waitFor();
@@ -143,8 +158,8 @@ export async function checkBatchProcessing({ buyer, manager, origin, buyerId, wa
   await buyer.waitForURL(inbox.href);
   await queue.and(buyer.locator(':focus')).waitFor();
   assert.equal(await riskRow.count(), 0, '同一批收齐后从风险清单退出');
-  const expectedRead = new URLSearchParams({ store: 'unassigned', reason: 'late' });
-  assert.deepEqual(riskReads, Array.from({ length: 3 }, () => '?' + expectedRead.toString()),
+  const expectedRead = '?' + new URLSearchParams(filters);
+  assert.deepEqual(riskReads, [expectedRead, expectedRead, expectedRead],
     '每次打开或返回待处理清单只读取一次同一筛选');
   await queue.screenshot({ path: join(out, `batch-processing-closed-${input}.png`) });
   await manager.goto(dashboard.href);
@@ -153,7 +168,7 @@ export async function checkBatchProcessing({ buyer, manager, origin, buyerId, wa
   return { po, input, firstReceived: 600, secondPlanned: 400, firstConfirmation, revisedConfirmation,
     reasonAndActor: true, secondShipped: 400, partialReceipt: { received: 100, inTransit: 300 },
     secondReceived: 400, dashboardClosed: true, receiptEvidence: true, managerReadOnly: true,
-    queue: { store: 'unassigned', reason: 'late', firstBatchExcluded: true, returnFocus: true,
+    queue: { store, reason: risk, firstBatchExcluded: true, pendingQuantity: true, returnFocus: true,
       partialReceipt: { received: 100, inTransit: 300 }, closed: true, fallbackFocus: true, reads: riskReads.length } };
 }
 
