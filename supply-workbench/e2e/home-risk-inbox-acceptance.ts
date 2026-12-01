@@ -97,7 +97,7 @@ async function checkRiskInbox(page: Page, origin: URL, out: string, input: 'desk
 async function checkSplit(queue: Locator, split: Locator) {
   await split.getByText('确认到货晚于需求', { exact: true }).waitFor();
   assert.equal(await split.count(), 1);
-  const text = await split.innerText();
+  const text = (await split.innerText()).replace(/\s+/gu, ' ');
   assert.match(text, /第 2 批/u);
   assert.match(text, /未发 400 件/u);
   assert.match(text, /负责人 采购甲/u);

@@ -106,8 +106,8 @@ function useColumns({ location, address, isPhone }: {
     </Flex>;
   } };
   const timing = (row: DeliveryRiskBatch) => <Flex vertical align="start">
-    <Text>确认到货日 {row.confirmed}</Text>
-    <Text type="secondary">需求到货日 {row.required ?? '待核'}</Text>
+    <Text>确认到货日 <span style={{ whiteSpace: 'nowrap' }}>{row.confirmed}</span></Text>
+    <Text type="secondary">需求到货日 <span style={{ whiteSpace: 'nowrap' }}>{row.required ?? '待核'}</span></Text>
   </Flex>;
   const reasons: TableColumnsType<DeliveryRiskBatch>[number] = { title: isPhone ? '交期与风险' : '风险原因', key: 'reason', render: (_, row) => (
     <Flex vertical align="start" gap={space[1]}>
