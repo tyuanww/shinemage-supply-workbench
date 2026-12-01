@@ -63,6 +63,116 @@ export async function checkProductPurchaseEntry({ page, manager, origin, out }: 
     unavailableSelectionCleared: true, drawerPrecedence: true, matchingByBarcode: true, managerReadOnly: true };
 }
 
+const splitOrderPo = 'UX-PRODUCT-SPLIT-1000';
+
+export async function checkProductFulfillmentRoundtrip({ admin, desktop, mobile, buyer, origin, out, warehouse }: {
+  readonly admin: Page;
+  readonly desktop: Page;
+  readonly mobile: Page;
+  readonly buyer: string;
+  readonly origin: URL;
+  readonly out: string;
+  readonly warehouse: string;
+}) {
+  const lineId = await seedProductFulfillment({ admin, buyer, origin, warehouse });
+  await desktop.setViewportSize(widths[0]);
+  const journeys = [];
+  for (const [page, view] of [[desktop, 'table'], [mobile, 'showcase']] as const) {
+    const activate = (control: Locator) => view === 'table' ? control.press('Enter') : control.tap();
+    await page.goto(new URL('/products?view=' + view, origin).href);
+    const search = page.getByLabel('品名或条码', { exact: true });
+    const results = page.getByRole('region', { name: '产品查询结果', exact: true });
+    const productLink = results.getByRole('link', { name: /演示净润洁面乳渠道装/u });
+    await search.fill(exactLine.barcode);
+    await search.press('Enter');
+    await page.waitForURL((url) => url.pathname === '/products' && url.searchParams.get('q') === exactLine.barcode);
+    await results.getByText('条码精确匹配', { exact: true }).waitFor();
+    const catalogAddress = page.url();
+    await activate(productLink);
+    await page.waitForURL((url) => url.pathname === '/products/' + product);
+    await page.getByRole('heading', { name: '演示净润洁面乳渠道装', exact: true, level: 1 }).waitFor();
+    await activate(page.getByRole('tab', { name: '采购', exact: true }));
+    const otherSpec = trigger(page, siblingLine);
+    await otherSpec.waitFor();
+    const scope = page.getByRole('radiogroup', { name: '采购条码范围' });
+    if (view === 'table') await scope.getByRole('radio', { name: '只看本条码', exact: true }).press('Space');
+    else await scope.getByText('只看本条码', { exact: true }).tap();
+    await page.waitForURL((url) => url.searchParams.get('scope') === 'exact');
+    await otherSpec.waitFor({ state: 'hidden' });
+    const purchase = page.getByRole('button', { name: splitOrderPo, exact: true });
+    await purchase.waitFor();
+    assert.equal(await otherSpec.count(), 0, '精确条码应排除其他规格的订单');
+    const stage = page.getByRole('combobox', { name: '采购阶段', exact: true });
+    await stage.click();
+    await page.getByRole('option', { name: /^待发货.*行$/u }).click();
+    await page.waitForURL((url) => url.searchParams.get('scope') === 'exact' && url.searchParams.get('stage') === 'awaiting_shipment');
+    const purchaseAddress = page.url();
+    await activate(purchase);
+    const drawer = purchaseDrawer(page);
+    await drawer.getByText(exactLine.barcode, { exact: true }).waitFor();
+    await drawer.getByText('1,000', { exact: true }).waitFor();
+    const recordAddress = page.url();
+    const order = orderLink(drawer);
+    await activate(order);
+    await page.waitForURL(new URL('/lines/' + lineId, origin).href);
+    await page.getByRole('heading', { name: splitOrderPo, exact: true }).waitFor();
+    const batches = page.getByRole('region', { name: '批次', exact: true });
+    const first = batches.getByRole('listitem').filter({ has: page.getByRole('heading', { name: '第 1 批', exact: true }) });
+    const second = batches.getByRole('listitem').filter({ has: page.getByRole('heading', { name: '第 2 批', exact: true }) });
+    await batchFact(first, '实收', '600 件').waitFor();
+    await batchFact(second, '未发', '400 件').waitFor();
+    await batchFact(second, '代工厂需求日', '2030-04-10').waitFor();
+    await batchFact(second, '采购确认到货日', '2030-04-12').waitFor();
+    await second.screenshot({ path: join(out, 'product-fulfillment-' + view + '.png'), animations: 'disabled' });
+
+    await activate(page.getByRole('link', { name: '返回产品采购', exact: true }));
+    await page.waitForURL(recordAddress);
+    await order.and(page.locator(':focus')).waitFor();
+    await closePurchase(page, purchase, purchaseAddress, view === 'showcase');
+    await activate(page.getByRole('link', { name: '返回产品档案', exact: true }));
+    await page.waitForURL(catalogAddress);
+    await productLink.and(page.locator(':focus')).waitFor();
+    assert.equal(await search.inputValue(), exactLine.barcode);
+    journeys.push({ view, catalogAndPurchaseRestored: true });
+  }
+  return { order: splitOrderPo, firstBatchReceived: 600, secondBatchUnshipped: 400, exactBarcodeExcludesOtherSpec: true, journeys };
+}
+
+function batchFact(batch: Locator, label: string, value: string) {
+  return batch.locator('dt').filter({ hasText: new RegExp('^' + label + '$', 'u') })
+    .locator('xpath=following-sibling::dd[1]').filter({ hasText: new RegExp('^' + value + '$', 'u') });
+}
+
+async function seedProductFulfillment({ admin, buyer, origin, warehouse }: {
+  readonly admin: Page;
+  readonly buyer: string;
+  readonly origin: URL;
+  readonly warehouse: string;
+}): Promise<string> {
+  const create = async (path: string, data: Record<string, unknown>) => {
+    const result = await admin.request.post(new URL(path, origin).href, { data });
+    assert.ok(result.ok(), '创建合成产品履约记录 ' + path + ' HTTP ' + result.status());
+    return result.json();
+  };
+  const { line } = await create('/api/v1/lines', {
+    poRaw: splitOrderPo, lane: 'finished', nameRaw: '演示净润洁面乳渠道装', barcodeRaw: exactLine.barcode,
+    qtyOrdered: 1000, unit: '件', receiverPartyId: warehouse, buyerUserId: buyer, supplierPartyId: 'ui-demo-factory',
+  });
+  const batches = '/api/v1/lines/' + line.id + '/batches';
+  const first = await create(batches, { plannedQty: 600, receiverPartyId: warehouse, dateBuyerConfirmed: '2025-04-05' });
+  await create('/api/v1/batches/' + first.id + '/shipments', {
+    qty: 600, shippedOn: '2025-04-04', fulfillment: { kind: 'verified', unit: '件', evidence: splitOrderPo },
+  });
+  await create('/api/v1/batches/' + first.id + '/receipts', {
+    qty: 600, receivedOn: '2025-04-05', category: 'finished',
+    fulfillment: { kind: 'received', unit: '件', disposition: 'normal', evidence: splitOrderPo },
+  });
+  await create(batches, {
+    plannedQty: 400, receiverPartyId: warehouse, dateFactoryRequired: '2030-04-10', dateBuyerConfirmed: '2030-04-12',
+  });
+  return line.id;
+}
+
 async function verifyUnavailablePurchase(page: Page, source: URL) {
   const wrongScope = new URL(source);
   wrongScope.searchParams.set('purchaseRecord', siblingLine.id);
