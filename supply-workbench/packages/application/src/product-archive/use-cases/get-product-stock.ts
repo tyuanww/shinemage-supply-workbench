@@ -3,4 +3,4 @@ import { stockOf } from './cards.js';
 
 export const makeGetProductStock =
   (deps: GetProductStockDeps): GetProductStock =>
-  async (input) => stockOf(await deps.products.load(input));
+  async (input) => stockOf(await deps.products.loadStock(input));
