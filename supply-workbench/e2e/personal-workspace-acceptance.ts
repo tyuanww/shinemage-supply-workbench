@@ -20,7 +20,7 @@ export async function checkPersonalWorkspace(input: {
   const buyerMain = buyer.getByRole('main');
   const peerMain = peer.getByRole('main');
   const menu = sidebarNavigation(buyer);
-  const workspaceLink = await sidebarLink(menu, '今日事项', '行动板');
+  const workspaceLink = await sidebarLink(menu, '采购履约', '待处理');
   await workspaceLink.click();
   await buyer.waitForURL((url) => url.pathname === workspace);
   await workspaceLink.and(menu.locator('[aria-current="page"]')).waitFor();

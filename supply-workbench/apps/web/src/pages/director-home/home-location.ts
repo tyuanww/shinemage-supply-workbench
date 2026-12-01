@@ -33,6 +33,10 @@ export function homeRiskStore(scope: BrandScope): ProcurementStore | null {
   return scope === 'all' ? 'all' : null;
 }
 
+export function homeRiskInboxStore(scope: BrandScope): ProcurementStore | null {
+  return scope === 'unassigned' ? scope : homeRiskStore(scope);
+}
+
 export function homeScopeLabel(scope: BrandScope): string {
   if (scope === 'all') return '全部店铺';
   if (scope === 'unassigned') return meetingStoreLabels.unassigned;

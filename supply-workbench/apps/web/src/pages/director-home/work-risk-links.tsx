@@ -5,7 +5,7 @@ import { createPath, Link, useLocation } from 'react-router';
 import { homeDeliveryRiskAddress } from '../../features/follow-up/index.js';
 import { HOME_RISK_INBOX_FOCUS, riskInboxAddress } from '../../features/today/index.js';
 import { useDetailFocusLink, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
-import { homeAddress, HOME_RISK_GROUP_FOCUS, HOME_RETURN_PARAM, homeRiskLineFocus, homeRiskStore, homeWorkParams, type HomeWorkLocation } from './home-location.js';
+import { homeAddress, HOME_RISK_GROUP_FOCUS, HOME_RETURN_PARAM, homeRiskLineFocus, homeRiskInboxStore, homeWorkParams, type HomeWorkLocation } from './home-location.js';
 import { productName, type WorkRow } from './work-register.js';
 
 export type RiskSource = { readonly store: ProcurementStore; readonly search: URLSearchParams };
@@ -16,7 +16,7 @@ export function useRiskInboxLink({ location, trigger, isReady }: {
   readonly isReady: boolean;
 }) {
   const sourcePath = createPath(useLocation());
-  const store = location.scope === 'unassigned' ? 'unassigned' : homeRiskStore(location.scope);
+  const store = homeRiskInboxStore(location.scope);
   const source = useDetailFocusLink(sourcePath, HOME_RISK_INBOX_FOCUS);
   useDetailReturnFocus(isReady, { sourcePath, matchesSourceLink: (key) => key === HOME_RISK_INBOX_FOCUS });
   if (store === null) return undefined;

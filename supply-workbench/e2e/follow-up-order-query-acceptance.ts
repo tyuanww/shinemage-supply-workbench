@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import type { Page } from '../node_modules/.pnpm/node_modules/playwright/index.js';
 import { checkMissingOrderReturn, checkOrderQueryHistory } from './follow-up-order-history-acceptance.ts';
-import { sidebarNavigation, sidebarRoot } from './sidebar.ts';
+import { sidebarLink, sidebarNavigation } from './sidebar.ts';
 
 export async function checkFollowUpOrderQuery({ page, origin, out, po, materialCode, warehouse }: {
   readonly page: Page;
@@ -15,11 +15,11 @@ export async function checkFollowUpOrderQuery({ page, origin, out, po, materialC
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(new URL('/today', origin).href);
   const sidebar = sidebarNavigation(page);
-  await sidebarRoot(sidebar);
-  await sidebar.getByRole('link', { name: '跟进中心', exact: true }).click();
+  await (await sidebarLink(sidebar, '采购履约', '订单查询')).click();
   const search = page.getByPlaceholder('搜索单号 / 品名 / 编码');
   await search.fill(po);
   await search.press('Enter');
+  const readyResults = page.getByRole('region', { name: '订单查询结果', exact: true }).locator('[aria-busy="false"]');
   const order = page.getByRole('link', { name: po, exact: true });
   await order.waitFor();
   const orderPath = await order.getAttribute('href');
@@ -44,7 +44,7 @@ export async function checkFollowUpOrderQuery({ page, origin, out, po, materialC
     await page.setViewportSize({ width, height });
     if (width === 320) await page.goto(searchAddress);
     await order.waitFor();
-    const preview = page.getByRole('row').filter({ has: order }).getByRole('button', { name: '预览', exact: true });
+    const preview = readyResults.getByRole('row').filter({ has: order }).getByRole('button', { name: '预览', exact: true });
     await preview.press('Enter');
     const dialog = page.getByRole('dialog', { name: po + ' 预览', exact: true });
     const batch = dialog.getByRole('link', { name: '查看第 2 批', exact: true });

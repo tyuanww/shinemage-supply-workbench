@@ -21,8 +21,8 @@ const SCHEDULE_IMPORT_LINK = '查看排产作业表来源';
 const WORKBOOK = 'po-master-procurement.xlsx';
 const SETTINGS_LABEL = '系统设置';
 const SEARCH_LABEL = '搜索单号、品名、供应商';
-const ADMIN_NAV_ENTRIES = 9;
-const REVIEWER_NAV_ENTRIES = 6;
+const ADMIN_NAV_ENTRIES = 6;
+const REVIEWER_NAV_ENTRIES = 4;
 
 export async function checkEmptyProductArchive(page: Page, origin: URL, canReadImports: boolean): Promise<void> {
   await page.goto(new URL('/products', origin).href);
@@ -54,7 +54,7 @@ export async function checkImportReviewNavigation({ admin, buyer, lead, manager,
     await checkWithoutSettingsAccess(page, origin, name);
   }
   return {
-    buyerEntries: 5, adminEntries: ADMIN_NAV_ENTRIES, reviewerEntries: REVIEWER_NAV_ENTRIES, legacyBatch,
+    buyerEntries: 3, adminEntries: ADMIN_NAV_ENTRIES, reviewerEntries: REVIEWER_NAV_ENTRIES, legacyBatch,
     historyFocus: true, keyboardFilePicker: true,
     reviewPhoneWidth: 320, reviewPhoneGroupFocusRestored: true, deniedRoles: ['manager', 'lead'],
     settings: { soleAdminLanding: '/settings', keyboardLink: true, phoneWidth: 320, deniedRoles: settingsDeniedRoles },
@@ -73,7 +73,7 @@ async function checkAdminSettings(page: Page, origin: URL): Promise<void> {
   const sidebar = sidebarNavigation(page);
   assert.equal(await sidebar.locator('a[href="/settings"]').count(), 0);
 
-  await (await sidebarLink(sidebar, '今日事项', '行动板')).click();
+  await (await sidebarLink(sidebar, '采购履约', '待处理')).click();
   await page.waitForURL(new URL('/today', origin).href);
   await trigger.press('Enter');
   await settings.waitFor();
@@ -97,7 +97,7 @@ async function checkAdminSettings(page: Page, origin: URL): Promise<void> {
   await entries.first().getByRole('link', { name: '首页', exact: true }).waitFor();
   await mobileSidebar.getByRole('link', { name: '成员', exact: true }).waitFor();
   assert.equal(await mobileSidebar.locator('a[href="/settings"]').count(), 0);
-  await (await sidebarLink(mobileSidebar, '今日事项', '行动板')).click();
+  await (await sidebarLink(mobileSidebar, '采购履约', '待处理')).click();
   await drawer.waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: '打开菜单', exact: true }).click();
   await drawer.getByRole('button', { name: '管理员', exact: true }).click();
@@ -282,7 +282,7 @@ async function checkBuyerNavigation(page: Page, origin: URL): Promise<string> {
   await page.waitForURL(new URL('/imports', origin).href);
   await page.getByRole('heading', { name: IMPORT_LABEL, exact: true }).waitFor();
   await page.getByRole('button', { name: '选择文件', exact: true }).waitFor();
-  assert.equal(await sidebarEntries(sidebar).count(), 5);
+  assert.equal(await sidebarEntries(sidebar).count(), 3);
   assert.equal(await sidebarGroup(sidebar, REVIEW_GROUP_LABEL).count(), 0);
   assert.equal(await sidebar.locator('a[href^="/master"]').count(), 0);
   assert.equal(await imports.getAttribute('aria-current'), 'page');

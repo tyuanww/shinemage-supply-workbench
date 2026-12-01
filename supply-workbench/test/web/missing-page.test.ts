@@ -62,8 +62,8 @@ it('激活已聚焦的面包屑链接后，把焦点交给目标页面的当前�
   await mount('/dashboard?view=suppliers', ['lead']);
   await textHas('供应商表现');
   const nav = document.querySelector('nav[aria-label="当前位置"]');
-  const link = nav?.querySelector('a');
-  if (link === null || link === undefined) throw new Error('没有管理看板面包屑链接');
+  const link = nav?.querySelector('a[href="/dashboard"]');
+  if (!(link instanceof HTMLAnchorElement)) throw new Error('没有管理看板面包屑链接');
   expect(link.textContent).toBe('管理看板');
   link.focus();
   await act(() => { link.click(); });
@@ -118,7 +118,7 @@ it('合法页面和没有权限的页面都不改成页面不存在', () => {
   stubFetch();
   const lines = markup('/lines', ['buyer']);
   expect(lines).not.toContain('页面不存在');
-  expect(lines).toContain('跟进中心');
+  expect(lines).toContain('订单查询');
   const denied = markup('/dashboard', ['buyer']);
   expect(denied).toContain('这个角色看不到这页。');
   expect(denied).not.toContain('页面不存在');

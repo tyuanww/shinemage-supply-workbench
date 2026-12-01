@@ -1,6 +1,6 @@
 import { countsInRecordedQuantity, isOpenBatch } from '@sw/domain';
 import type { OrderLineRow } from '@sw/application';
-import { BATCH_STATUSES, LANES, LINE_ORIGINS, LINE_STAGES, PO_FORMATS, daysInStage, localDate, overdueDays, projectLatestImportPresence, withValue, type LocalDate, type User } from '@sw/domain';
+import { BATCH_STATUSES, LANES, LINE_ORIGINS, LINE_STAGES, PO_FORMATS, daysInStage, localDate, overdueDays, projectLatestImportPresence, withValue, type BatchStatus, type LocalDate, type User } from '@sw/domain';
 import { inArray } from 'drizzle-orm';
 import type { AppDatabase } from '../../client.js';
 import { userOfRow } from '../../repositories/users.js';
@@ -11,6 +11,7 @@ import { effectiveFactoryLinks, type EffectiveFactoryLink } from '../factory-lin
 import { isRecord, oneOf, sumPresent } from './guards.js';
 
 type Line = typeof orderLines.$inferSelect;
+type Batch = typeof deliveryBatches.$inferSelect;
 type Clock = { today(): LocalDate; now(): string };
 type Scope = { readonly lines: readonly Line[]; readonly activeFactoryBatchIds: ReadonlySet<string> };
 
@@ -89,8 +90,10 @@ function assemble({ lines, activeFactoryBatchIds }: Scope, fetched: Awaited<Retu
   };
 }
 
-export function toRow(input: { readonly line: Line; readonly world: ListWorld; readonly clock: Clock; readonly timeZone: string }): OrderLineRow {
-  const { line, world, clock, timeZone } = input;
+export function toRow({ line, world, clock, timeZone, includeRiskInboxEligibility = false }: {
+  readonly line: Line; readonly world: ListWorld; readonly clock: Clock; readonly timeZone: string;
+  readonly includeRiskInboxEligibility?: boolean;
+}): OrderLineRow {
   const order = world.orders.get(line.purchaseOrderId);
   if (order === undefined) throw new Error(`采购单不存在 ${line.purchaseOrderId}`);
   return {
@@ -107,7 +110,7 @@ export function toRow(input: { readonly line: Line; readonly world: ListWorld; r
     receivedQty: receivedOf(line.id, world),
     factoryDeliveredQty: deliveredOf({ lineId: line.id, world, at: clock.now() }),
     stage: oneOf(LINE_STAGES, line.stage),
-    nextDue: nextDue({ line, world, clock }),
+    nextDue: nextDue({ line, world, clock, includeRiskInboxEligibility }),
     daysInStage: daysInStage({ stageChangedAt: line.stageChangedAt, today: clock.today(), timeZone }),
     buyer: buyerOf(line, world.users),
     statusReported: statusOf(line, world),
@@ -179,15 +182,37 @@ function isLinked(status: string): boolean {
   return status === 'linked' || status === 'manual';
 }
 
-function nextDue({ line, world, clock }: { readonly line: Line; readonly world: ListWorld; readonly clock: Clock }): OrderLineRow['nextDue'] {
+function nextDue({ line, world, clock, includeRiskInboxEligibility }: {
+  readonly line: Line; readonly world: ListWorld; readonly clock: Clock; readonly includeRiskInboxEligibility: boolean;
+}): OrderLineRow['nextDue'] {
   if (line.nextDueBatchId === null) return null;
   const date = line.nextDueDate === null ? null : localDate(line.nextDueDate);
   const batch = world.batches.find((row) => row.id === line.nextDueBatchId);
-  const overdue = batch === undefined || date === null ? null : overdueDays({ status: oneOf(BATCH_STATUSES, batch.status), dateBuyerConfirmed: date }, clock.today());
-  return { batchId: line.nextDueBatchId, dateBuyerConfirmed: date, overdueDays: overdue, dateFactoryRequired: factoryDate(batch) };
+  const status = batch === undefined ? null : oneOf(BATCH_STATUSES, batch.status);
+  const overdue = status === null || date === null ? null : overdueDays({ status, dateBuyerConfirmed: date }, clock.today());
+  return {
+    batchId: line.nextDueBatchId, dateBuyerConfirmed: date, overdueDays: overdue, dateFactoryRequired: factoryDate(batch),
+    ...(includeRiskInboxEligibility ? { riskInboxEligible: riskInboxEligible({ line, batch, status, overdue }) } : {}),
+  };
 }
 
-function factoryDate(batch: (typeof deliveryBatches.$inferSelect) | undefined): LocalDate | null {
+function riskInboxEligible({ line, batch, status, overdue }: {
+  readonly line: Line; readonly batch: Batch | undefined; readonly status: BatchStatus | null; readonly overdue: number | null;
+}): boolean {
+  const isActive = line.cancelledAt === null && !['done', 'cancelled'].includes(line.stage);
+  if (!isActive || batch === undefined || batch.orderLineId !== line.id || status === null || !isOpenBatch(status)) return false;
+  const { dateBuyerConfirmed, dateFactoryRequired } = batch;
+  if (dateBuyerConfirmed === null || dateBuyerConfirmed !== line.nextDueDate) return false;
+  return overdue !== null || isLateForRequirement({ dateBuyerConfirmed, dateFactoryRequired });
+}
+
+function isLateForRequirement({ dateBuyerConfirmed, dateFactoryRequired }: {
+  readonly dateBuyerConfirmed: string; readonly dateFactoryRequired: string | null;
+}): boolean {
+  return dateFactoryRequired !== null && dateFactoryRequired < dateBuyerConfirmed;
+}
+
+function factoryDate(batch: Batch | undefined): LocalDate | null {
   if (batch === undefined || batch.dateFactoryRequired === null) return null;
   return localDate(batch.dateFactoryRequired);
 }

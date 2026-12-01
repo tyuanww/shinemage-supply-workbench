@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type MouseEvent } from 'react';
 import { createPath, Link, matchPath, useLocation, type Location } from 'react-router';
+import { orderLensOf } from '../features/follow-up/index.js';
 import { isScheduleRiskAddress } from '../features/progress/index.js';
 import { routeAccess, type NavRow } from '../features/shell/index.js';
 import { importCenterReturn } from '../pages/imports/ImportBatchPage.js';
@@ -13,6 +14,7 @@ import { detailReturnState } from '../shared/hooks/detail-return-focus.js';
 import { writeUrlState } from '../shared/hooks/url-state.js';
 import { destinationHref, navigationSelection, parentDestinationHref, type NavSelection } from './navigation-destinations.js';
 import { PAGE_MANIFEST, type PageManifestEntry } from './page-manifest.js';
+import { sidebarGroups } from './sidebar-groups.js';
 import './workspace-breadcrumb.css';
 
 type Target = { readonly to: string; readonly state?: unknown; readonly restoreSourceFocus?: boolean };
@@ -79,14 +81,15 @@ function breadcrumbTrail({ rows, location, address, access, line }: {
   const params = new URLSearchParams(location.search);
   const labels = pageLabels(page, params);
   const context = { page, location, line };
-  const candidates = navigationCrumbs({ active: navigationSelection(rows, location), hasPageLabels: labels.length > 0, context });
+  const candidates = navigationCrumbs({ rows, active: navigationSelection(rows, location), hasPageLabels: labels.length > 0, context });
   const detail = detailTarget({ page, location, params });
   candidates.push(...labels.map((label, index) => index === 0 && detail !== undefined ? { label, target: detail } : { label }));
   const current = candidates.pop();
   return current === undefined ? [] : toCrumbs({ candidates, current: current.label, address, access });
 }
 
-function navigationCrumbs({ active, hasPageLabels, context }: {
+function navigationCrumbs({ rows, active, hasPageLabels, context }: {
+  readonly rows: readonly NavRow[];
   readonly active: NavSelection | undefined; readonly hasPageLabels: boolean; readonly context: TrailContext;
 }): Candidate[] {
   if (active === undefined) return [];
@@ -97,8 +100,32 @@ function navigationCrumbs({ active, hasPageLabels, context }: {
     label: row.label,
     ...(href === undefined ? {} : { target: navigationParentTarget(context, href) }),
   };
-  if (destination === undefined || (hasPageLabels && (page.nav !== null || row.to === '/progress'))) return [parent];
+  const group = sidebarGroups({ rows, location, active }).activeRow;
+  const grouped = groupedCrumbs({ group, parent, path: row.to, hasPageLabels, isOrderList: page.path === '/lines' });
+  if (grouped !== undefined) return grouped;
+  if (destination === undefined || hasPageLabels && (page.nav !== null || row.to === '/progress')) return [parent];
   return [parent, { label: destination.label, target: parentTarget(context, destinationHref({ row, destination, location })) }];
+}
+
+function groupedCrumbs({ group, parent, path, hasPageLabels, isOrderList }: {
+  readonly group: ReturnType<typeof sidebarGroups>['activeRow'];
+  readonly parent: Candidate;
+  readonly path: NavRow['to'];
+  readonly hasPageLabels: boolean;
+  readonly isOrderList: boolean;
+}): Candidate[] | undefined {
+  if (group === undefined || group.to !== '/today' && group.to !== '/products') return undefined;
+  const ancestor = { label: group.label, target: { to: group.to } };
+  if (path === '/today') return [{ ...parent, label: group.label }];
+  if (path === '/progress') return [ancestor];
+  if (path === '/dashboard') return [ancestor, parent];
+  if (path !== '/lines') return undefined;
+  return isOrderList && hasPageLabels ? [ancestor] : [ancestor, orderListCrumb(parent)];
+}
+
+function orderListCrumb(parent: Candidate): Candidate {
+  const lens = parent.target ? orderLensOf(new URLSearchParams(splitAddress(parent.target.to).search)) : 'query';
+  return { ...parent, label: lens === 'delivery' ? '按店铺交付' : '订单查询' };
 }
 
 function toCrumbs({ candidates, current, address, access }: {

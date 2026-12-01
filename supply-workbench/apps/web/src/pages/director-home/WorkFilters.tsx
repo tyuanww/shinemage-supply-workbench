@@ -2,10 +2,10 @@ import { CloseOutlined, SearchOutlined } from '@ant-design/icons';
 import { Button, Flex, Input, Select, type InputRef } from 'antd';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { space } from '../../theme/tokens.js';
-import { SIGNALS, type OwnerLoad, type Signal, type WorkFilter } from './work-register.js';
+import { isRiskSignal, SIGNALS, type OwnerLoad, type Signal, type WorkFilter } from './work-register.js';
 
-export function WorkFilters({ owners, filter, onFilter, isSearchOpen, onSearchOpen, children }: {
-  readonly owners: readonly OwnerLoad[]; readonly filter: WorkFilter; readonly onFilter: (filter: WorkFilter) => void;
+export function WorkFilters({ owners, filter, removeRiskOptions, onFilter, isSearchOpen, onSearchOpen, children }: {
+  readonly owners: readonly OwnerLoad[]; readonly filter: WorkFilter; readonly removeRiskOptions: boolean; readonly onFilter: (filter: WorkFilter) => void;
   readonly isSearchOpen: boolean; readonly onSearchOpen: (open: boolean) => void; readonly children?: ReactNode;
 }) {
   return <Flex className="director-filters" wrap align="center" justify="end" gap={space[1]}>
@@ -13,7 +13,7 @@ export function WorkFilters({ owners, filter, onFilter, isSearchOpen, onSearchOp
       options={owners.map((owner) => ({ value: owner.id, label: owner.name }))}
       onChange={(owner: string | undefined) => onFilter({ ...filter, owner })} />
     <Select aria-label="筛选关注原因" placeholder="全部原因" allowClear value={filter.signal}
-      options={Object.entries(SIGNALS).map(([value, label]) => ({ value, label }))}
+      options={Object.entries(SIGNALS).filter(([value]) => !removeRiskOptions || !isRiskSignal(value)).map(([value, label]) => ({ value, label }))}
       onChange={(signal: Signal | undefined) => onFilter({ ...filter, signal })} />
     <WorkSearch value={filter.search} isOpen={isSearchOpen} onOpen={onSearchOpen}
       onChange={(search) => onFilter({ ...filter, search })} />
