@@ -3,13 +3,13 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { DeliveryDetailLink } from './delivery-detail-link.js';
 import type { OrderLineRow, StoreProgressMaterial } from '@sw/contracts';
-import { procurementOaReferences } from '@sw/domain';
+import { procurementOaKeys, UNLINKED_PROCUREMENT_OA } from '@sw/domain';
 import { useCan } from '../../shared/actor.js';
 import { space } from '../../theme/tokens.js';
 import { storeProgressDetailScope, storeProgressLabel } from './store-query.js';
+import type { ProgressData } from './progress-load.js';
 
 const amount = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 12 });
-const UNKNOWN_OA = 'unlinked';
 export const progressFilterStyle = { width: `min(152px, calc((100% - ${space[2]}px) / 2))`, minWidth: 0 };
 
 export function progressOrderRef(line: OrderLineRow | undefined): string {
@@ -18,18 +18,16 @@ export function progressOrderRef(line: OrderLineRow | undefined): string {
 }
 
 function oaKeys(line: OrderLineRow | undefined): readonly string[] {
-  const sources = line?.storeProgress?.sources ?? [];
-  const mains = [...new Set(sources.flatMap((source) => procurementOaReferences(source.oaRaw).map((ref) => ref.main)))];
-  return mains.length > 0 ? mains : [UNKNOWN_OA];
+  return procurementOaKeys(line?.storeProgress?.sources.map(({ oaRaw }) => oaRaw) ?? []);
 }
 
 export function matchingOa(line: OrderLineRow | undefined, oa: string | null): boolean {
   return oa === null || oaKeys(line).includes(oa);
 }
 
-export function progressOaOptions(lines: readonly (OrderLineRow | undefined)[]) {
-  const keys = [...new Set(lines.flatMap(oaKeys))].sort();
-  return [{ value: '', label: '全部 OA' }, ...keys.map((key) => ({ value: key, label: key === UNKNOWN_OA ? '未关联 OA' : key }))];
+export function progressOaOptions({ lines, deliveryOaOptions }: Pick<ProgressData, 'lines' | 'deliveryOaOptions'>) {
+  const keys = deliveryOaOptions ?? [...new Set([...lines.values()].flatMap(oaKeys))].sort();
+  return [{ value: '', label: '全部 OA' }, ...keys.map((key) => ({ value: key, label: key === UNLINKED_PROCUREMENT_OA ? '未关联 OA' : key }))];
 }
 
 export function StoreOrderDetails({ line, search }: {

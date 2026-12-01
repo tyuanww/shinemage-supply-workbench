@@ -115,7 +115,7 @@ function DeliveryMoreFilters(props: DeliveryOrderFilterProps) {
 function DeliveryOaFilter({ data, oa, setOa }: Pick<DeliveryOrderFilterProps, 'data' | 'oa' | 'setOa'>) {
   const [search, setSearch] = useState('');
   const term = search.trim().toLocaleLowerCase();
-  const choices = progressOaOptions([...data.lines.values()]).filter(({ value, label }) =>
+  const choices = progressOaOptions(data).filter(({ value, label }) =>
     value === '' || value === oa || label.toLocaleLowerCase().includes(term));
   return <div className="delivery-oa-filter">
     <input type="search" aria-label="搜索 OA 选项" placeholder="搜索 OA 编号" value={search} onChange={(event) => setSearch(event.target.value)} />
