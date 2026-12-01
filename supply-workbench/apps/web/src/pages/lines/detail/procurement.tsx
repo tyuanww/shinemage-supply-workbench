@@ -5,6 +5,7 @@ import { BatchViewSchema, EntityIdSchema, FollowUpViewSchema, type BatchView, ty
 import { isNotProvided } from '@sw/domain';
 import { deliveryBackAddress, followUpAddress, useFollowUpSearch } from '../../../features/follow-up/index.js';
 import { IMPORT_RETURN_PARAM, importFollowUpCandidate } from '../../../features/imports/index.js';
+import { TODAY_RISK_RETURN } from '../../../features/today/index.js';
 import { detailDepartureState, detailReturnState, useDetailFocusLinks } from '../../../shared/hooks/detail-return-focus.js';
 import { useCan } from '../../../shared/actor.js';
 import { apiErrorMessage, apiSend } from '../../../shared/api/client.js';
@@ -84,7 +85,7 @@ function RelatedProcurementLines({ lines, section }: {
   const query = procurementDetailQuery(params);
   const scoped = procurementImportQuery({ query, params, batch });
   const returnState = procurementReturnState({ params, state: location.state, isImportMember });
-  const shouldReturnToOrder = batch !== undefined || params.has('backToDelivery') || params.has('backToProgress');
+  const shouldReturnToOrder = batch !== undefined || params.has('backToDelivery') || params.has('backToProgress') || params.has(TODAY_RISK_RETURN);
   return (
     <ul>{lines.map((line) => {
       const isMember = members.has(line.id);

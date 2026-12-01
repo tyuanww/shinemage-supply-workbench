@@ -62,7 +62,11 @@ async function checkRiskInbox(page: Page, origin: URL, out: string, input: 'desk
   await page.waitForURL((url) => url.pathname === '/lines/inbox-risk-split' && url.searchParams.get('focusBatch') === 'inbox-risk-split:2');
   const batches = page.getByRole('region', { name: '批次', exact: true });
   await batches.locator('li[tabindex="-1"]:focus').getByRole('heading', { name: '第 2 批', exact: true }).waitFor();
-  await page.goBack();
+  if (input === 'desktop') await page.goBack();
+  else {
+    await checkRelatedRiskReturn(page, input);
+    await page.getByRole('link', { name: '返回交期风险待处理', exact: true }).tap();
+  }
   await page.waitForURL(inbox.href);
   await batch.and(page.locator(':focus')).waitFor();
   if (input === 'desktop') {
@@ -75,6 +79,7 @@ async function checkRiskInbox(page: Page, origin: URL, out: string, input: 'desk
     const detailBack = queue.getByRole('link', { name: /SYN-RISK-1000.*第 2 批/u });
     const filtered = page.url();
     await detailBack.press('Enter');
+    await checkRelatedRiskReturn(page, input);
     await page.getByRole('link', { name: '返回交期风险待处理', exact: true }).press('Enter');
     await page.waitForURL(filtered);
     await detailBack.and(page.locator(':focus')).waitFor();
@@ -90,8 +95,22 @@ async function checkRiskInbox(page: Page, origin: URL, out: string, input: 'desk
   await queue.getByRole('link', { name: '返回首页', exact: true }).press('Enter');
   await page.waitForURL(home.href);
   await page.getByRole('link', { name: /^交期风险/u }).and(page.locator(':focus')).waitFor();
-  return { input, exactBatch: true, laterBatch: true, returnFocus: true, homeReturnFocus: true,
+  return { input, exactBatch: true, laterBatch: true, returnFocus: true, relatedOrderReturn: true, homeReturnFocus: true,
     unassignedScope: true, distinctReasons: true, activationReads: reads.length };
+}
+
+async function checkRelatedRiskReturn(page: Page, input: 'desktop' | 'mobile') {
+  const original = page.url();
+  const related = page.getByRole('region', { name: '关联采购事项', exact: true })
+    .getByRole('link', { name: /SYN-RISK-NO-BATCH$/u }).and(page.locator('a[href]'));
+  if (input === 'mobile') await related.tap();
+  else await related.press('Enter');
+  await page.getByRole('heading', { name: 'SYN-RISK-NO-BATCH', exact: true }).waitFor();
+  const returnLink = page.getByRole('link', { name: '返回原订单', exact: true });
+  if (input === 'mobile') await returnLink.tap({ timeout: 8000 });
+  else await returnLink.press('Enter', { timeout: 8000 });
+  await page.waitForURL(original);
+  await related.and(page.locator(':focus')).waitFor();
 }
 
 async function checkSplit(queue: Locator, split: Locator) {
