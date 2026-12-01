@@ -236,7 +236,7 @@ async function procurementAcceptance(): Promise<void> {
   result.checks.followUpDelivery = await checkFollowUpDelivery({ page: manager, buyer, origin, out, warehouse });
   result.checks.importArrivalEvidence = await checkImportedArrivalEvidence(buyer, importPath);
   result.checks.factoryImportScope = await checkFactoryImportScope({ buyer, manager, origin });
-  result.checks.batchProcessing = await checkBatchProcessing({ buyer, manager, origin, buyerId: users.buyer, warehouse, supplier: 'ui-demo-factory' });
+  result.checks.batchProcessing = await checkBatchProcessing({ buyer, manager, origin, buyerId: users.buyer, warehouse, supplier: 'ui-demo-factory', out, input: 'desktop' });
   result.checks.accountLogout = await checkAccountLogout(buyer, origin, (path) => {
     expectedFailures.push({ role: 'buyer', path, status: 503 });
   });
