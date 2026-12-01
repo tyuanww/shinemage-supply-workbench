@@ -200,6 +200,8 @@ for volume in 1 10; do
 		for side in "${sides[@]}"; do
 			stem="cold-$volume-$side-$block"
 			docker restart "$PG" >/dev/null
+			PG_PORT=$(docker port "$PG" 5432/tcp | awk -F: '/^127\.0\.0\.1:/ {print $2}')
+			[[ "$PG_PORT" =~ ^[0-9]+$ ]]
 			wait_pg
 			mkdir -p "$RUN/$stem-uploads"
 			DATABASE_URL=$(db_url "$volume") PORT=$(port_for "$side") UPLOAD_DIR="$RUN/$stem-uploads" \
