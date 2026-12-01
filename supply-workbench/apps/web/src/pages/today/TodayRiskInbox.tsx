@@ -97,12 +97,17 @@ function useColumns({ location, address, isPhone }: {
     const query = new URLSearchParams({
       store: location.store, focusBatch: row.batchId, [TODAY_RISK_RETURN]: address.slice(address.indexOf('?') + 1),
     });
+    const quantity = (value: number | null) => value === null ? '待核' : [formatQuantity(value), row.unit].filter(Boolean).join(' ');
     return <Flex vertical align="start" style={{ overflowWrap: 'anywhere' }}>
       <Link to={`/lines/${encodeURIComponent(row.lineId)}?${query}`} {...focusLink(address, riskInboxBatchFocus(row.batchId))}>
         {row.po ?? '无采购单号'} · 第 {row.sequence} 批
       </Link>
       <Text>{row.name ?? '品名待补'}</Text>
-      <Text type="secondary">未发 {row.unshipped === null ? '待核' : [formatQuantity(row.unshipped), row.unit].filter(Boolean).join(' ')}</Text>
+      <Flex wrap gap={space[2]}>
+        <Text type="secondary">未发 {quantity(row.unshipped)}</Text>
+        <Text type="secondary">在途待收 {quantity(row.inTransit)}</Text>
+        <Text type="secondary">实收 {quantity(row.received)}</Text>
+      </Flex>
       <Text type="secondary">负责人 {row.buyer ?? '待分派'}</Text>
     </Flex>;
   } };

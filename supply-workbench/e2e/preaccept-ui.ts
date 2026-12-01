@@ -9,6 +9,7 @@ import { clearInterval, setInterval } from 'node:timers';
 import { fileURLToPath, URLSearchParams } from 'node:url';
 import type { Locator, Page } from '../node_modules/.pnpm/node_modules/playwright/index.js';
 import { browserFailureLocation, failureMessage, writeAcceptanceJson } from './acceptance-diagnostics.ts';
+import { checkBatchProcessing } from './batch-processing-acceptance.ts';
 import { checkConfirmedArrivalDownload } from './confirmed-arrival-acceptance.ts';
 import { checkFactoryLinkBoard } from './factory-link-acceptance.ts';
 import { checkFollowUpDelivery } from './follow-up-delivery-acceptance.ts';
@@ -235,6 +236,7 @@ async function procurementAcceptance(): Promise<void> {
   result.checks.followUpDelivery = await checkFollowUpDelivery({ page: manager, buyer, origin, out, warehouse });
   result.checks.importArrivalEvidence = await checkImportedArrivalEvidence(buyer, importPath);
   result.checks.factoryImportScope = await checkFactoryImportScope({ buyer, manager, origin });
+  result.checks.batchProcessing = await checkBatchProcessing({ buyer, manager, origin, buyerId: users.buyer, warehouse, supplier: 'ui-demo-factory', out, input: 'desktop' });
   result.checks.accountLogout = await checkAccountLogout(buyer, origin, (path) => {
     expectedFailures.push({ role: 'buyer', path, status: 503 });
   });

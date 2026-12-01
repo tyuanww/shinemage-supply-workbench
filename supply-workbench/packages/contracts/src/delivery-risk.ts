@@ -25,6 +25,8 @@ const batchSchema = strictObject({
   required: nullable(LocalDateSchema),
   reasons: z.array(DeliveryRiskReasonSchema).min(1),
   unshipped: nullable(z.number()),
+  inTransit: nullable(z.number()),
+  received: nullable(z.number()),
   unit: optionalText,
 }) satisfies z.ZodType<DeliveryRiskBatch>;
 
