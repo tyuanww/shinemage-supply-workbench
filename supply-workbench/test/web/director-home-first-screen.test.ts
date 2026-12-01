@@ -85,6 +85,41 @@ it('归属请求错误单独提示并可重试，已有新品保持显示', asyn
   }
 });
 
+it('归属重试期间切换店铺，读回后只显示最后选中的店铺', async () => {
+  const root = openHome('/home?view=all');
+  const firstStoreOrder = { ...purchase, id: 'dafuyan-1', nameRaw: '达肤妍合成订单甲' };
+  const secondStoreOrder = { ...purchase, id: 'yiling-1', nameRaw: '译龄合成订单' };
+  const items = [firstStoreOrder, { ...firstStoreOrder, id: 'dafuyan-2', nameRaw: '达肤妍合成订单乙' }, secondStoreOrder];
+  try {
+    await act(async () => {
+      fulfill({ urlPart: brands, status: 500, body: { error: { code: 'INTERNAL' } } });
+      fulfill({ urlPart: schedule, status: 200, body: projectPlan });
+      fulfill({ urlPart: lines, status: 200, body: { items, page: { ...page.page, total: items.length } } });
+    });
+    expect(textOf('[role="alert"]')).toContain('采购店铺归属暂未读出');
+    click(button('重试'));
+    chooseStore('brand:达肤妍');
+    chooseStore('brand:译龄');
+    expect(textOf('[role="status"]')).toContain('正在加载事项清单');
+    expect(textOf(tracking)).not.toContain(firstStoreOrder.nameRaw);
+    expect(textOf(tracking)).not.toContain(secondStoreOrder.nameRaw);
+
+    await act(async () => {
+      fulfill({ urlPart: brands, status: 200, body: [
+        { lineId: 'dafuyan-1', brand: '达肤妍' },
+        { lineId: 'dafuyan-2', brand: '达肤妍' },
+        { lineId: 'yiling-1', brand: '译龄' },
+      ] });
+    });
+    expect(document.querySelector('input[type="radio"][value="brand:译龄"]:checked')).not.toBeNull();
+    expect(textOf(metrics)).toMatch(/进行中事项\s*1件/u);
+    expect(textOf(tracking)).toContain(secondStoreOrder.nameRaw);
+    expect(textOf(tracking)).not.toContain('达肤妍合成订单');
+  } finally {
+    act(() => { root.unmount(); });
+  }
+});
+
 it('切换店铺保留交期风险、关注原因、搜索和排序，清除原负责人、分页及旧抽屉', async () => {
   const root = openHome('/home?view=risk&owner=buyer-a&signal=late&q=订单&sort=date&order=ascend&page=2&drawer=risk');
   try {
