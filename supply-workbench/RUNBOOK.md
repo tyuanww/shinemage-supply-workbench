@@ -85,6 +85,22 @@ acceptance_compose up -d backup
 
 合成 Compose 只向应用传测试发布配置。独立测试进程若收到 `FEISHU_REPORT_FOLDER_TOKEN`，或专用配置缺项，管理层的发布请求返回 `409 FEISHU_NOT_CONFIGURED`。正式进程使用现有发布变量，混入测试发布值时也返回 409。飞书登录沿用原配置。
 
+### 演练同迁移版本的发布和回退
+
+在装有本机 Docker、Compose、`jq`、Python 3 和 OpenSSL 的验收机运行。按仓库的锁文件安装依赖，并安装 Chrome。进入包含演练脚本的工作树根目录。选择 `origin/main` 历史里的候选提交和上一个发布提交，使用完整 SHA。
+
+```bash
+bash supply-workbench/docker/rehearse-release.sh \
+  "$CANDIDATE_SHA" "$PREVIOUS_SHA" /path/to/new-evidence-dir -- \
+  node --experimental-strip-types "$PWD/supply-workbench/e2e/release-risk-smoke.ts"
+```
+
+脚本只创建独立 Compose 项目、合成库和临时上传卷，使用两个回环端口。它检查两版的数据库迁移文件一致，分别从指定提交构建镜像。候选验收和切换使用同一镜像 ID。采购身份经过「今日事项 → 交期风险」打开同一笔合成订单的第 1 批。需要换 Debian 源时，可设置 `SW_REHEARSAL_DEBIAN_MIRROR`，沿用上面的镜像源要求。
+
+从证据目录读取 `images.json` 和 `phases.tsv`。确认拒绝验收后原应用容器仍在服务，切换后使用候选镜像，回退后使用上一镜像。数据库容器和上传卷应贯穿各阶段。用 `candidate-check.log` 和 `cutover-check.log` 核对采购打开的订单与批次。结束后脚本清理本次 Compose 项目，保留验收记录。
+
+迁移目录不同的版本按[备份恢复和升级](#用既有单账号的备份准备分离后的数据库)演练。杭州生产发布仍按批准的窗口执行，切换后按[杭州公网验收](#检查杭州公网与恢复验收)回读。
+
 ### 分离应用、迁移与备份的数据库账号
 
 先在独立 PostgreSQL 16 验收实例中准备三个登录账号。迁移账号持有业务数据库并运行应用迁移。应用账号读写业务表，持有 pg-boss 调度 schema。备份账号只能读取转储需要的数据库对象，上传目录按独立的只读权限挂载。每个账号使用独立凭据。通过受控密钥流程发放密码，分别给迁移命令、应用服务和备份进程注入连接配置。
