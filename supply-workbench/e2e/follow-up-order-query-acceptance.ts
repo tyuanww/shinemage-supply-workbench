@@ -19,6 +19,7 @@ export async function checkFollowUpOrderQuery({ page, origin, out, po, materialC
   const search = page.getByPlaceholder('搜索单号 / 品名 / 编码');
   await search.fill(po);
   await search.press('Enter');
+  const readyResults = page.getByRole('region', { name: '订单查询结果', exact: true }).locator('[aria-busy="false"]');
   const order = page.getByRole('link', { name: po, exact: true });
   await order.waitFor();
   const orderPath = await order.getAttribute('href');
@@ -43,7 +44,7 @@ export async function checkFollowUpOrderQuery({ page, origin, out, po, materialC
     await page.setViewportSize({ width, height });
     if (width === 320) await page.goto(searchAddress);
     await order.waitFor();
-    const preview = page.getByRole('row').filter({ has: order }).getByRole('button', { name: '预览', exact: true });
+    const preview = readyResults.getByRole('row').filter({ has: order }).getByRole('button', { name: '预览', exact: true });
     await preview.press('Enter');
     const dialog = page.getByRole('dialog', { name: po + ' 预览', exact: true });
     const batch = dialog.getByRole('link', { name: '查看第 2 批', exact: true });
