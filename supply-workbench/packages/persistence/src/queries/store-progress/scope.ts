@@ -5,7 +5,7 @@ export type ScopedStore = Exclude<ProcurementStore, 'all'>;
 
 // Stable material links accumulate across imports. Each observation names
 // precisely the finished lines that its own worksheet row confirmed.
-export const OBSERVED_EDGES = sql`
+const OBSERVED_EDGES = sql`
   observed_edges as (
     select edge.finished_id, o.material_line_id, o.import_batch_id, o.sheet_name, o.row_no, source.brand,
       case source.brand
@@ -25,28 +25,27 @@ export const OBSERVED_EDGES = sql`
 export const STORE_EVIDENCE = sql`
   ${OBSERVED_EDGES},
   finished_stores as (
-    select finished_id, min(store) as store
+    select finished_id, case when count(distinct brand) = 1 then min(brand) end as brand,
+      case when count(distinct brand) = 1 then min(store) end as store
     from observed_edges
-    where store is not null
     group by finished_id
-    having count(distinct store) = 1
   ),
   scoped_edges as (
     select edge.finished_id, edge.material_line_id, edge.import_batch_id, edge.sheet_name, edge.row_no,
-      coalesce(finished.store, 'unassigned') as store
+      finished.brand, case when finished.brand is null then 'unassigned' else finished.store end as store
     from observed_edges edge
-    left join finished_stores finished using (finished_id)
-    where finished.store is null or edge.store = finished.store
+    join finished_stores finished using (finished_id)
+    where finished.brand is null or edge.brand = finished.brand
   )
 `;
 
 function storeMembers(store: ScopedStore, hasMaterialScope: boolean): SQL {
-  const finished = sql`select finished_id from finished_stores where ${store} = 'unassigned' or store = ${store}`;
-  const material = hasMaterialScope ? sql`
-    union
-    select material_line_id from scoped_edges where material_line_id is not null
-      and (case when ${store} = 'unassigned' then store <> 'unassigned' else store = ${store} end)
-  ` : sql.empty();
+  const assignedFinished = store === 'unassigned' ? sql`brand is not null` : sql`store = ${store}`;
+  const finished = sql`select finished_id from finished_stores where ${assignedFinished}`;
+  const assignedMaterial = store === 'unassigned' ? sql`store is distinct from 'unassigned'` : sql`store = ${store}`;
+  const material = hasMaterialScope
+    ? sql`union select material_line_id from scoped_edges where material_line_id is not null and ${assignedMaterial}`
+    : sql.empty();
   return sql`with ${STORE_EVIDENCE} ${finished} ${material}`;
 }
 

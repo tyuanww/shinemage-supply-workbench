@@ -1,7 +1,8 @@
-import { BatchViewSchema, DeliveryRiskPageSchema } from '@sw/contracts';
+import { BatchViewSchema, DeliveryRiskPageSchema, OrderLineIdSchema } from '@sw/contracts';
+import { directorBrands, planUnitOfWork } from '@sw/persistence';
 import { expect, it } from 'vitest';
 import { loginAs } from './helpers/server.js';
-import { createLine, open, RECEIVER } from './helpers/today.js';
+import { createLine, lineIdOf, open, RECEIVER } from './helpers/today.js';
 
 const BUYER = '0199f0a0-0000-7000-8000-000000000002';
 const PEER = '0199f0a0-0000-7000-8000-000000000003';
@@ -49,4 +50,106 @@ async function createRiskBatch({ app, cookie, lineId }: {
   });
   expect(response.statusCode).toBe(200);
   return BatchViewSchema.parse(response.json()).id;
+}
+
+it('交期风险沿用首页按全部品牌判定的店铺归属', async () => {
+  const context = await open();
+  try {
+    const { app, handle, exec } = context;
+    const admin = await loginAs(app, 'admin');
+    const cookie = await loginAs(app, 'manager');
+    const scene = await brandScene({ app, cookie: admin });
+    const { lines, batches } = scene;
+    await exec(brandEvidence(lines));
+
+    const members = await directorBrands(handle.db);
+    expect(members).toContainEqual({ lineId: lines.mixed, brand: null });
+    expect(members).toContainEqual({ lineId: lines.third, brand: '合成第三品牌' });
+    expect(members.filter(({ lineId }) => lineId === lines.shared).map(({ brand }) => brand))
+      .toEqual(expect.arrayContaining([null, '达肤妍', '合成第三品牌']));
+    const unassigned = await scopeRisk({ app, cookie, store: 'unassigned' });
+    expect(new Set(unassigned)).toEqual(new Set([batches.mixed, batches.shared]));
+    const dafuyan = await scopeRisk({ app, cookie, store: 'dafuyan' });
+    expect(new Set(dafuyan)).toEqual(new Set([batches.known, batches.shared]));
+    expect(await scopeRisk({ app, cookie, store: 'all' })).toEqual(expect.arrayContaining([batches.third, batches.thirdMaterial]));
+    await checkScopedDetails({ app, cookie, lines });
+    await checkScopedSchedule({ db: handle.db, lines });
+  } finally {
+    await context.close();
+  }
+});
+
+async function scopeRisk({ app, cookie, store }: {
+  readonly app: Awaited<ReturnType<typeof open>>['app']; readonly cookie: string; readonly store: string;
+}) {
+  const response = await app.inject({ url: riskPath + '?' + new URLSearchParams({ store }), headers: { cookie } });
+  expect(response.statusCode).toBe(200);
+  return DeliveryRiskPageSchema.parse(response.json()).items.map(({ batchId }) => batchId);
+}
+
+type Lines = { readonly known: string; readonly mixed: string; readonly third: string; readonly shared: string; readonly thirdMaterial: string };
+type App = Awaited<ReturnType<typeof open>>['app'];
+
+async function brandScene({ app, cookie }: { readonly app: App; readonly cookie: string }) {
+  const known = await createLine({ app, cookie, buyerUserId: BUYER });
+  const mixed = await createLine({ app, cookie, buyerUserId: BUYER });
+  const third = await createLine({ app, cookie, buyerUserId: BUYER });
+  const shared = await brandMaterial({ app, cookie, nameRaw: '共用合成包材' });
+  const thirdMaterial = await brandMaterial({ app, cookie, nameRaw: '第三品牌包材' });
+  const lines: Lines = { known, mixed, third, shared, thirdMaterial };
+  const batches = {
+    known: await createRiskBatch({ app, cookie, lineId: known }),
+    mixed: await createRiskBatch({ app, cookie, lineId: mixed }),
+    third: await createRiskBatch({ app, cookie, lineId: third }),
+    shared: await createRiskBatch({ app, cookie, lineId: shared }),
+    thirdMaterial: await createRiskBatch({ app, cookie, lineId: thirdMaterial }),
+  };
+  return { lines, batches };
+}
+
+async function brandMaterial({ app, cookie, nameRaw }: { readonly app: App; readonly cookie: string; readonly nameRaw: string }) {
+  const created = await app.inject({ method: 'POST', url: '/api/v1/lines', headers: { cookie },
+    payload: { lane: 'material', nameRaw, qtyOrdered: 10, unit: '件', receiverPartyId: RECEIVER, buyerUserId: BUYER } });
+  expect(created.statusCode).toBe(200);
+  return lineIdOf(created.json());
+}
+
+async function checkScopedDetails({ app, cookie, lines }: { readonly app: App; readonly cookie: string; readonly lines: Lines }) {
+  const list = await app.inject({ url: '/api/v1/lines?store=dafuyan', headers: { cookie } });
+  expect(list.statusCode).toBe(200);
+  const { items }: { items: readonly { readonly id: string }[] } = list.json();
+  expect(new Set(items.map(({ id }) => id))).toEqual(new Set([lines.known, lines.shared]));
+  for (const [line, query, status] of [
+    [lines.mixed, '?store=unassigned', 200], [lines.mixed, '?store=dafuyan', 404],
+    [lines.third, '?store=unassigned', 404], [lines.third, '', 200],
+    [lines.thirdMaterial, '?store=unassigned', 404], [lines.thirdMaterial, '', 200],
+    [lines.shared, '?store=dafuyan', 200], [lines.shared, '?store=unassigned', 200],
+  ] as const) {
+    const response = await app.inject({ url: `/api/v1/lines/${line}${query}`, headers: { cookie } });
+    expect(response.statusCode).toBe(status);
+  }
+}
+
+async function checkScopedSchedule({ db, lines }: { readonly db: Awaited<ReturnType<typeof open>>['handle']['db']; readonly lines: Lines }) {
+  const plan = planUnitOfWork(db);
+  await expect(plan.run((tx) => tx.procurementDates({ orderLineId: OrderLineIdSchema.parse(lines.mixed), store: 'unassigned' })))
+    .resolves.toMatchObject({ buyerUserId: BUYER });
+  await expect(plan.run((tx) => tx.procurementDates({ orderLineId: OrderLineIdSchema.parse(lines.mixed), store: 'dafuyan' })))
+    .rejects.toMatchObject({ code: 'NOT_FOUND' });
+  await expect(plan.run((tx) => tx.procurementDates({ orderLineId: OrderLineIdSchema.parse(lines.third), store: 'all' })))
+    .resolves.toMatchObject({ buyerUserId: BUYER });
+}
+
+function brandEvidence({ known, mixed, third, shared, thirdMaterial }: Lines) {
+  return `
+    insert into import_batches (id, created_at, updated_at, file_id, template, status, source_key, file_meta, stats, decisions, created_by, committed_at)
+    values ('risk-brand-import', now(), now(), 'risk-brand-file', 'po-master-v1', 'committed', 'risk-brand-source',
+      '{}', '{}', '{}', '${BUYER}', now());
+    insert into procurement_observations (import_batch_id, sheet_name, row_no, finished_line_ids, material_line_id, reasons, fact)
+    values ('risk-brand-import', '达肤妍项目进度表', 2, array['${mixed}'], null, array[]::text[], '{}'),
+      ('risk-brand-import', '合成第三品牌项目进度表', 2, array['${mixed}'], '${shared}', array[]::text[], '{}'),
+      ('risk-brand-import', '合成第三品牌项目进度表', 3, array['${third}'], '${shared}', array[]::text[], '{}'),
+      ('risk-brand-import', '达肤妍项目进度表', 3, array['${known}'], '${shared}', array[]::text[], '{}'),
+      ('risk-brand-import', '合成第三品牌项目进度表', 4, array['${third}'], '${thirdMaterial}', array[]::text[], '{}');
+  `;
 }
