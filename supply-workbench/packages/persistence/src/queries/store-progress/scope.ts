@@ -5,7 +5,7 @@ export type ScopedStore = Exclude<ProcurementStore, 'all'>;
 
 // Stable material links accumulate across imports. Each observation names
 // precisely the finished lines that its own worksheet row confirmed.
-const OBSERVED_EDGES = sql`
+export const OBSERVED_EDGES = sql`
   observed_edges as (
     select edge.finished_id, o.material_line_id, o.import_batch_id, o.sheet_name, o.row_no, source.brand,
       case source.brand

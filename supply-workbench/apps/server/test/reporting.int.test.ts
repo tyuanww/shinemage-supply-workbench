@@ -131,6 +131,52 @@ it('管理周会按店铺读取当前事实，周报冻结该版事实并沿用�
   }
 });
 
+it('周会和周报把第三品牌的采购事项保留在未分店铺', async () => {
+  const opened = await open();
+  const monday = localDate('2026-10-12');
+  const materialLineId = 'report-brand-material';
+  const ownerId = '0199f0a0-0000-7000-8000-000000000002';
+  const sheet = '合成第三品牌项目进度表';
+  try {
+    await opened.exec(`
+      insert into purchase_orders (id, created_at, updated_at, po_format, related_po_raws, lane)
+      values ('report-brand-finished', now(), now(), 'OTHER', '{}', 'finished'),
+        ('${materialLineId}', now(), now(), 'OTHER', '{}', 'material');
+      insert into order_lines (id, created_at, updated_at, purchase_order_id, lane, origin, missing_in_latest_import, stage, stage_changed_at)
+      select id, now(), now(), id, lane, 'manual', false, 'no_batch', now()
+      from purchase_orders where id in ('report-brand-finished', '${materialLineId}');
+      insert into import_batches (id, created_at, updated_at, file_id, template, status, file_meta, stats, decisions, created_by, committed_at)
+      values ('report-brand-import', now(), now(), 'report-brand-file', 'po-master-v1', 'committed', '{}', '{}', '{}', '${ownerId}', now());
+      insert into procurement_finished_lines (material_line_id, finished_line_id)
+      values ('${materialLineId}', 'report-brand-finished');
+      insert into procurement_observations (import_batch_id, sheet_name, row_no, finished_line_ids, material_line_id, reasons, fact)
+      values ('report-brand-import', '${sheet}', 2, array['report-brand-finished'], '${materialLineId}', '{}',
+        '{"source":{"sheetName":"${sheet}","rowNo":2},"componentNameRaw":"合成包材","componentCodeRaw":null,"quantity":100,"unitRaw":"件"}');
+    `);
+    const headers = { cookie: await loginAs(opened.app, 'manager') };
+    const path = '/api/v1/dashboard/management-meeting';
+    const store = 'unassigned';
+    const meeting = await opened.app.inject({ url: `${path}?store=${store}&weekStart=${monday}`, headers });
+    expect(meeting.statusCode).toBe(200);
+    const material = ManagementMeetingSchema.parse(meeting.json()).materials.find((item) => item.materialLineId === materialLineId);
+    expect(material).toMatchObject({ source: { sheetName: sheet }, affectedFinished: [{ id: 'report-brand-finished' }] });
+
+    const decision = await opened.app.inject({
+      method: 'POST', url: `${path}/decisions`, headers,
+      payload: { store, weekStart: monday, materialLineId, ownerId, dueDate: monday, decision: '确认包材交期', completionCriteria: '录入确认日' },
+    });
+    expect(decision.statusCode).toBe(200);
+
+    const report = await opened.app.inject({ method: 'POST', url: '/api/v1/reports/weekly', headers, payload: { weekStart: monday } });
+    expect(report.statusCode).toBe(200);
+    const snapshots = WeeklyReportSchema.parse(report.json()).data.managementMeeting;
+    expect(snapshots?.filter(({ materials }) => materials.some((item) => item.materialLineId === materialLineId)).map((entry) => entry.store))
+      .toEqual([store]);
+  } finally {
+    await opened.close();
+  }
+});
+
 async function open(extra: Pick<Parameters<typeof composeReporting>[0], 'printOrigin' | 'loadDevelopment' | 'schedule'> = {}) {
   const handle = await createDb({ driver: 'pglite' });
   await migrate(handle.exec);
@@ -153,7 +199,7 @@ async function open(extra: Pick<Parameters<typeof composeReporting>[0], 'printOr
       registerReportingRoutes(server, reporting);
     },
   });
-  return { app, reporting, close: async () => { await app.close(); await handle.close(); await rm(uploadDir, { recursive: true }); } };
+  return { app, reporting, exec: handle.exec, close: async () => { await app.close(); await handle.close(); await rm(uploadDir, { recursive: true }); } };
 }
 
 function textOf(value: unknown, key: string): string {
