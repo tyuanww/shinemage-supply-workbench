@@ -23,6 +23,7 @@ import type { StoreProgressLine } from './store-progress.js';
 import type { ProcurementLineDetail } from '../ports/procurement-repository.js';
 import type { BatchDemandSource } from '../ports/delivery-batch-repository.js';
 import type { PartyRef, UserRef } from '../shared/refs.js';
+import type { ListResult } from '../shared/page.js';
 import type { ExceptionView, FollowUpView } from './record-views.js';
 import type { FactoryReportOf, ItemCodeView } from '../master-data/index.js';
 
@@ -55,6 +56,8 @@ export type OrderLineRow = {
   readonly openExceptionCount: number;
   readonly origin: LineOrigin;
 };
+
+export type OrderLineList = ListResult<OrderLineRow> & { readonly deliveryOaOptions?: readonly string[] };
 
 export type BatchView = {
   readonly id: string;

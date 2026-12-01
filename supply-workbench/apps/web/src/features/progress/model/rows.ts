@@ -1,4 +1,4 @@
-import { lineStageText, STUCK_BUCKET_MAX_DAYS, todoReasonText } from '@sw/domain';
+import { isStoreDeliveryStage, lineStageText, STUCK_BUCKET_MAX_DAYS, todoReasonText } from '@sw/domain';
 import { formatTableDate } from '../../../shared/ui/format.js';
 import type { ProgressMaterialRisk } from './material-risks.js';
 
@@ -77,12 +77,10 @@ export function arrivalTableDate(input: { readonly arrival: ProgressArrival; rea
   return formatTableDate({ iso: input.arrival.dateText, now: input.now });
 }
 
-const HIDDEN = new Set(['done', 'cancelled']);
-
 export function progressRows({ lines, nudges }: { readonly lines: readonly ProgressLine[]; readonly nudges: readonly ProgressNudge[] }): ProgressRow[] {
   const byLine = nudgesByLine(nudges);
   return lines
-    .filter((line) => !HIDDEN.has(line.stage))
+    .filter((line) => isStoreDeliveryStage(line.stage))
     .map((line) => toRow({ line, nudges: byLine.get(line.id) ?? [] }))
     .sort(byDays);
 }

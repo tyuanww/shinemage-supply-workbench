@@ -8,7 +8,7 @@ import {
   LineTimelineSchema,
   MeResponseSchema,
   OrderLineDetailSchema,
-  OrderLineRowSchema,
+  OrderLineListSchema,
   ProjectProgressSchema,
   ScheduleViewSchema,
   SupplierDashboardSchema,
@@ -16,13 +16,10 @@ import {
   TodayPageResponseSchema,
   TodayResponseSchema,
   WorkItemDetailSchema,
-  listResponseSchema,
   type LineSummary,
   type LineTimeline,
-  type ListResponse,
   type MeResponse,
   type OrderLineDetail,
-  type OrderLineRow,
   type ProjectProgress,
   type ProcurementStore,
   type TodayResponse,
@@ -31,7 +28,7 @@ import type { z } from 'zod';
 import { apiGetWithSignal, apiSend } from './client.js';
 import { throwRead } from './failure.js';
 
-export type LinesPage = ListResponse<OrderLineRow>;
+export type LinesPage = z.output<typeof OrderLineListSchema>;
 export type PlanDaily = z.output<typeof DailyPlanSchema>;
 export type PlanSchedule = z.output<typeof ScheduleViewSchema>;
 export type PlanWorkItem = z.output<typeof WorkItemDetailSchema>;
@@ -67,7 +64,7 @@ export function fetchBuyerDrill(query: URLSearchParams, signal: AbortSignal) {
 }
 
 export function fetchLines(query: string, signal: AbortSignal): Promise<LinesPage> {
-  return fetchOwned({ path: `/api/v1/lines?${query}`, schema: listResponseSchema(OrderLineRowSchema), signal });
+  return fetchOwned({ path: `/api/v1/lines?${query}`, schema: OrderLineListSchema, signal });
 }
 
 export function fetchLineOwners(signal: AbortSignal) {

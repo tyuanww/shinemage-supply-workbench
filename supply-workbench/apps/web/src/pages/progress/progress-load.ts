@@ -8,6 +8,7 @@ import { storeBatchFacts, type StoreBatchFacts } from './progress-batch-facts.js
 export type ProgressData = {
   readonly rows: readonly ProgressRow[];
   readonly lines: ReadonlyMap<string, OrderLineRow>;
+  readonly deliveryOaOptions?: readonly string[];
   readonly batchFacts: ReadonlyMap<string, StoreBatchFacts>;
   readonly arrivalMemos: TodayResponse['arrivalMemos'];
   readonly actionNotice: string;
@@ -23,21 +24,28 @@ export function pagesFor(input: { readonly total: number; readonly pageSize: num
 type ProgressLinesScope = {
   readonly store: ProcurementStore;
   readonly isMine: boolean;
-  readonly includeDeliveryRequirements?: boolean;
+  readonly deliveryWorkspace?: boolean;
   readonly signal?: AbortSignal;
 };
 
 export async function loadProgressLines(scope: ProgressLinesScope): Promise<readonly OrderLineRow[]> {
+  return (await loadProgressPages(scope)).lines;
+}
+
+async function loadProgressPages(scope: ProgressLinesScope) {
   const first = await readLinePage(1, scope);
   const pages = pagesFor({ total: first.page.total, pageSize: PROGRESS_PAGE_SIZE });
   const rest = await Promise.all(pages.slice(1).map((page) => readLinePage(page, scope)));
-  return [...first.items, ...rest.flatMap((listed) => listed.items)];
+  return { lines: [...first.items, ...rest.flatMap((listed) => listed.items)], deliveryOaOptions: first.deliveryOaOptions };
 }
 
-function readLinePage(page: number, { store, isMine, includeDeliveryRequirements, signal }: ProgressLinesScope) {
+function readLinePage(page: number, { store, isMine, deliveryWorkspace, signal }: ProgressLinesScope) {
   const params = new URLSearchParams({ lane: 'finished', store, page: String(page), pageSize: String(PROGRESS_PAGE_SIZE) });
   if (isMine) params.set('buyer', 'me');
-  if (includeDeliveryRequirements === true) params.set('includeDeliveryRequirements', 'true');
+  if (deliveryWorkspace === true) {
+    params.set('deliveryWorkspace', 'true');
+    params.set('includeDeliveryRequirements', 'true');
+  }
   return read({ name: 'lines', query: params.toString(), ...(signal === undefined ? {} : { signal }) });
 }
 
@@ -45,7 +53,10 @@ export async function loadProgress(
   input: { readonly store: ProcurementStore; readonly isMine: boolean; readonly current: number; readonly latest: () => number; readonly setData: (data: ProgressData) => void; readonly setNotes: (notes: Readonly<Record<string, string>>) => void; readonly setError: (message: string) => void },
 ) { const { current, latest, setData, setNotes, setError } = input;
   try {
-    const [lines, today] = await Promise.all([loadProgressLines({ ...input, includeDeliveryRequirements: true }), read({ name: 'today', scope: 'all' })]);
+    const [{ lines, deliveryOaOptions }, today] = await Promise.all([
+      loadProgressPages({ ...input, deliveryWorkspace: true }),
+      read({ name: 'today', scope: 'all' }),
+    ]);
     if (current !== latest()) return;
     const actions = await progressActionSource(today);
     if (current !== latest()) return;
@@ -53,7 +64,10 @@ export async function loadProgress(
     const risks = progressMaterialRisks(actions.items);
     const rows = progressRows({ lines: [...byId.values()].map((line) => toLine(line, risksForLine(line, risks))), nudges: actions.items.flatMap(toNudge) });
     const batchFacts = storeBatchFacts(lines, { items: actions.items, arrivalMemos: today.arrivalMemos });
-    setData({ rows, lines: byId, batchFacts, arrivalMemos: today.arrivalMemos, actionNotice: actions.notice });
+    setData({
+      rows, lines: byId, batchFacts, arrivalMemos: today.arrivalMemos, actionNotice: actions.notice,
+      ...(deliveryOaOptions === undefined ? {} : { deliveryOaOptions }),
+    });
     const saved = await loadSavedNotes(rows);
     if (current !== latest()) return;
     setNotes(saved.notes);
