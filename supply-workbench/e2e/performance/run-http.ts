@@ -3,7 +3,21 @@ import { Buffer } from 'node:buffer';
 import { writeFile } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
 import { parseArgs } from 'node:util';
-import { createScenarios } from './request-scenarios.mjs';
+import { createScenarios, type ReadOptions } from './request-scenarios.ts';
+
+type ScenarioName = keyof ReturnType<typeof createScenarios>;
+type Timing = {
+  requestId: string; pgMs: number; poolMs: number; queryCount: number;
+  returnedRows: number; failedQueries: number; pendingQueries: number;
+};
+type HttpMeasurement = { status: number; httpMs: number; bytes: number };
+type Sample = {
+  readonly round: number; readonly scenario: ScenarioName; readonly step: string;
+  readonly method: 'GET' | 'POST'; readonly path: string;
+  ok?: true; observed?: unknown;
+} & Partial<Timing & HttpMeasurement>;
+type CompletedSample = Sample & Timing & HttpMeasurement & { ok: true };
+type DistributionField = 'httpMs' | 'pgMs' | 'poolMs' | 'queryCount' | 'returnedRows' | 'bytes';
 
 const { values: options } = parseArgs({ options: {
   origin: { type: 'string' }, iterations: { type: 'string', default: '30' },
@@ -22,13 +36,12 @@ const iterations = Number(options.iterations);
 const warmup = Number(options.warmup);
 assert.ok(Number.isSafeInteger(iterations) && iterations >= 1);
 assert.ok(Number.isSafeInteger(warmup) && warmup >= 0);
-const selected = options.scenarios === undefined ? Object.keys(scenarios) : options.scenarios.split(',');
-for (const name of selected) assert.ok(Object.hasOwn(scenarios, name), 'Unknown scenario ' + name);
+const selected = (options.scenarios === undefined ? Object.keys(scenarios) : options.scenarios.split(',')).map(scenarioName);
 assert.ok(process.env.DEV_ACCESS_CODE, 'Set the isolated server DEV_ACCESS_CODE');
-const headers = { accept: 'application/json' };
+const headers: Record<string, string> = { accept: 'application/json' };
 const accessCode = process.env.DEV_ACCESS_CODE;
-const rows = [];
-const errors = [];
+const rows: Sample[] = [];
+const errors: { readonly round: number; readonly scenario: ScenarioName; readonly error: string }[] = [];
 
 const login = await fetchApi('/api/v1/auth/dev/login', { userId: options.user, accessCode });
 assert.equal(login.response.status, 200, 'Dev login should return 200');
@@ -60,23 +73,35 @@ else {
 }
 process.exitCode = errors.length === 0 ? 0 : 1;
 
-async function read({ round, scenario, step, path, validate, config = {} }) {
-  const row = { round, scenario, step, method: config.body === undefined ? 'GET' : 'POST', path };
+function scenarioName(name: string): ScenarioName {
+  function isScenario(value: string): value is ScenarioName {
+    return Object.hasOwn(scenarios, value);
+  }
+  assert.ok(isScenario(name), 'Unknown scenario ' + name);
+  return name;
+}
+
+async function read<T>({ round, scenario, step, path, validate, config = {} }: {
+  readonly round: number; readonly scenario: ScenarioName; readonly step: string; readonly path: string;
+  readonly validate: (body: unknown) => T; readonly config?: ReadOptions<T> | undefined;
+}): Promise<T> {
+  const row: Sample = { round, scenario, step, method: config.body === undefined ? 'GET' : 'POST', path };
   rows.push(row);
   const { response, text, httpMs } = await fetchApi(path, config.body);
   Object.assign(row, { status: response.status, httpMs, bytes: Buffer.byteLength(text) });
   assert.equal(response.status, 200, path);
-  Object.assign(row, timingOf(response));
-  assert.ok(row.queryCount > 0 && row.pgMs > 0, path + ' ran no measured PostgreSQL work');
-  assert.equal(row.failedQueries, 0, path + ' ran failing PostgreSQL work');
-  assert.equal(row.pendingQueries, 0, path + ' returned while PostgreSQL was still in flight');
+  const timing = timingOf(response);
+  Object.assign(row, timing);
+  assert.ok(timing.queryCount > 0 && timing.pgMs > 0, path + ' ran no measured PostgreSQL work');
+  assert.equal(timing.failedQueries, 0, path + ' ran failing PostgreSQL work');
+  assert.equal(timing.pendingQueries, 0, path + ' returned while PostgreSQL was still in flight');
   const body = validate(JSON.parse(text));
   row.observed = config.observe === undefined ? body : config.observe(body);
   row.ok = true;
   return body;
 }
 
-async function fetchApi(path, body) {
+async function fetchApi(path: string, body?: object) {
   const url = new URL(path, origin);
   const request = body === undefined
     ? { headers }
@@ -88,24 +113,30 @@ async function fetchApi(path, body) {
   return { response, text: Buffer.from(bytes).toString('utf8'), httpMs };
 }
 
-function timingOf(response) {
+function timingOf(response: Awaited<ReturnType<typeof globalThis.fetch>>): Timing {
   const requestId = response.headers.get('x-perf-request-id');
   const serverTiming = response.headers.get('server-timing');
   assert.ok(requestId && serverTiming, 'Expected the performance preload Server-Timing headers');
   const metrics = Object.fromEntries(serverTiming.split(', ').map((entry) => {
     const [name, parameter] = entry.split(';');
+    assert.ok(name !== undefined && parameter !== undefined);
     return [name, Number(parameter.replace(/^(?:dur=|desc=")|"$/gu, ''))];
   }));
-  const { pg: pgMs, 'pg-pool': poolMs, 'pg-count': queryCount, 'pg-rows': returnedRows,
-    'pg-failed': failedQueries, 'pg-pending': pendingQueries } = metrics;
-  for (const value of [pgMs, poolMs, queryCount, returnedRows, failedQueries, pendingQueries]) assert.ok(Number.isFinite(value));
-  return { requestId, pgMs, poolMs, queryCount, returnedRows, failedQueries, pendingQueries };
+  function metric(name: string): number {
+    const value = metrics[name];
+    assert.ok(value !== undefined && Number.isFinite(value));
+    return value;
+  }
+  return {
+    requestId, pgMs: metric('pg'), poolMs: metric('pg-pool'), queryCount: metric('pg-count'),
+    returnedRows: metric('pg-rows'), failedQueries: metric('pg-failed'), pendingQueries: metric('pg-pending'),
+  };
 }
 
-function summarize(samples) {
+function summarize(samples: readonly Sample[]) {
   const byStep = Map.groupBy(samples.filter((row) => row.round >= 0), (row) => row.scenario + '/' + row.step);
   return Object.fromEntries(Array.from(byStep, ([step, all]) => {
-    const passed = all.filter((row) => row.ok);
+    const passed = all.filter((row): row is CompletedSample => row.ok === true);
     return [step, {
       count: passed.length, errors: all.length - passed.length,
       httpMs: distribution(passed, 'httpMs'), pgMs: distribution(passed, 'pgMs'), poolMs: distribution(passed, 'poolMs'),
@@ -115,9 +146,13 @@ function summarize(samples) {
   }));
 }
 
-function distribution(samples, field) {
+function distribution(samples: readonly CompletedSample[], field: DistributionField) {
   if (samples.length === 0) return null;
   const sorted = samples.map((row) => row[field]).toSorted((a, b) => a - b);
-  const percentile = (p) => Number(sorted[Math.ceil(sorted.length * p) - 1].toFixed(3));
+  const percentile = (p: number) => {
+    const value = sorted[Math.ceil(sorted.length * p) - 1];
+    assert.ok(value !== undefined);
+    return Number(value.toFixed(3));
+  };
   return { min: sorted[0], p50: percentile(0.50), p95: percentile(0.95), max: sorted.at(-1) };
 }

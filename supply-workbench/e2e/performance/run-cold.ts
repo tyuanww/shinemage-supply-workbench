@@ -10,7 +10,7 @@ import { clearTimeout, setTimeout } from 'node:timers';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { ProductOverviewSchema } from '../../packages/contracts/dist/index.js';
-import { postgres, syntheticDatabase } from './local-postgres.mjs';
+import { postgres, syntheticDatabase } from './local-postgres.ts';
 
 const { values: { app, out, 'web-dir': webDir } } = parseArgs({
   options: { app: { type: 'string' }, out: { type: 'string' }, 'web-dir': { type: 'string' } },
@@ -26,7 +26,7 @@ assert.ok(!(await listening()), 'The isolated PORT already has a listener');
 const cwd = resolve(app);
 const serveWebDir = webDir === undefined ? resolve(cwd, 'apps/web/dist/app') : resolve(webDir);
 await access(resolve(serveWebDir, 'index.html'));
-const preload = new URL('./instrument-requests.mjs', import.meta.url).href;
+const preload = new URL('./instrument-requests.ts', import.meta.url).href;
 const start = performance.now();
 const child = spawn(process.execPath, ['--experimental-strip-types', '--import', preload,
   '--import', './docker/register.mts', 'docker/start.ts'], {
@@ -44,7 +44,7 @@ const child = spawn(process.execPath, ['--experimental-strip-types', '--import',
   stdio: ['ignore', 'inherit', 'inherit'],
 });
 const closed = once(child, 'close').catch(() => []);
-let spawnError;
+let spawnError: Error | undefined;
 child.on('error', error => { spawnError = error; });
 const admin = '0199f0a0-0000-7000-8000-000000000001';
 const product = 'ui-demo-cleanser-channel';
@@ -96,8 +96,8 @@ try {
   }
 }
 
-function listening() {
-  return new Promise(done => {
+function listening(): Promise<boolean> {
+  return new Promise<boolean>(done => {
     const socket = connect(port, '127.0.0.1');
     socket.setTimeout(1_000);
     socket.once('connect', () => { socket.destroy(); done(true); });
@@ -106,7 +106,7 @@ function listening() {
   });
 }
 
-async function request(path, options) {
+async function request(path: string, options: Parameters<typeof globalThis.fetch>[1]) {
   const began = performance.now();
   const response = await globalThis.fetch('http://127.0.0.1:' + port + path,
     { ...options, redirect: 'error', signal: globalThis.AbortSignal.timeout(30_000) });
@@ -123,7 +123,7 @@ async function request(path, options) {
     timing: { path, status: response.status, ms, bytes: raw.byteLength, requestId, serverTiming } };
 }
 
-async function productRequest(cookie) {
+async function productRequest(cookie: string) {
   const { timing, body } = await request(productPath, { headers: { cookie } });
   const overview = ProductOverviewSchema.parse(body);
   assert.equal(overview.product.id, product);

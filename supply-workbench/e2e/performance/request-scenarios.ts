@@ -3,7 +3,7 @@ import { URLSearchParams } from 'node:url';
 import {
   DeliveryRiskPageSchema, LatestNotesSchema, LineTimelineSchema, OrderLineDetailSchema, OrderLineRowSchema,
   ProductListSchema, ProductOverviewSchema, ProductPurchasesSchema, ProductStockSchema,
-  TodayPageResponseSchema, TodayResponseSchema, listResponseSchema,
+  TodayPageResponseSchema, TodayResponseSchema, listResponseSchema, type ProductPurchases,
 } from '../../packages/contracts/dist/index.js';
 
 const lineId = 'inbox-risk-split';
@@ -19,11 +19,15 @@ const linePath = `/api/v1/lines/${lineId}`;
 const listPath = '/api/v1/products?cover=packaging&owners=1&filing=1';
 const linesSchema = listResponseSchema(OrderLineRowSchema);
 
-function sample(schema, observe) {
-  return (body) => observe(schema.parse(body));
+export type ReadOptions<T> = { readonly body?: object; readonly observe?: (value: T) => unknown };
+export type ScenarioRead = <T>(step: string, path: string, validate: (body: unknown) => T, options?: ReadOptions<T>) => Promise<T>;
+type Scenario = (read: ScenarioRead) => Promise<unknown>;
+
+function sample<T, R>(schema: { parse(body: unknown): T }, observe: (body: T) => R) {
+  return (body: unknown) => observe(schema.parse(body));
 }
 
-function risk(path, shouldFindSplit = false) {
+function risk(path: string, shouldFindSplit = false): Scenario {
   return async (read) => read('list', path, sample(DeliveryRiskPageSchema, ({ page, items }) => {
     assert.ok(page.total > 0 && items.length > 0);
     const splitVisible = items.some((row) => row.batchId === batchId);
@@ -32,7 +36,7 @@ function risk(path, shouldFindSplit = false) {
   }));
 }
 
-async function batchDetail(read) {
+async function batchDetail(read: ScenarioRead) {
   await Promise.all([
     read('detail', linePath + '?store=unassigned', sample(OrderLineDetailSchema, ({ line, po, batches }) => {
       assert.equal(line.id, lineId);
@@ -49,7 +53,7 @@ async function batchDetail(read) {
   await readNotes(read, [lineId]);
 }
 
-function catalog({ keyword, shouldFindProduct = false } = {}) {
+function catalog({ keyword, shouldFindProduct = false }: { readonly keyword?: string; readonly shouldFindProduct?: boolean } = {}): Scenario {
   const path = keyword === undefined ? listPath : listPath + '&q=' + encodeURIComponent(keyword);
   return async (read) => read('list', path, sample(ProductListSchema, ({ items, groups, page }) => {
     assert.ok(items.length > 0 && page.total > 0);
@@ -62,7 +66,10 @@ function catalog({ keyword, shouldFindProduct = false } = {}) {
   }));
 }
 
-function overview({ id, code, name, expectedMatches, expectedOpen }) {
+function overview({ id, code, name, expectedMatches, expectedOpen }: {
+  readonly id: string; readonly code: string; readonly name: string;
+  readonly expectedMatches: number; readonly expectedOpen: number;
+}): Scenario {
   return async (read) => read('detail', '/api/v1/products/' + id + '?owners=1', sample(ProductOverviewSchema, ({ product, cards }) => {
     assert.equal(product.id, id);
     assert.equal(product.barcodeRaw, code);
@@ -78,7 +85,7 @@ function overview({ id, code, name, expectedMatches, expectedOpen }) {
   }));
 }
 
-function purchases(scope) {
+function purchases(scope: ProductPurchases['scope']): Scenario {
   return async (read) => read('rows', productPath + '/purchases?scope=' + scope,
     sample(ProductPurchasesSchema, (body) => {
       assert.equal(body.scope, scope);
@@ -90,7 +97,7 @@ function purchases(scope) {
     }));
 }
 
-async function stock(read) {
+async function stock(read: ScenarioRead) {
   await read('records', stockProductPath + '/stock', sample(ProductStockSchema, ({ factory }) => {
     assert.equal(factory.rows.find((row) => row.id === stockRowId)?.payload.qtyOnHand?.value, 320);
     assert.equal(factory.total?.value, 320);
@@ -102,7 +109,9 @@ const pageSize = 200;
 const actionPageSize = 100;
 const hiddenDeliveryStages = new Set(['done', 'cancelled']);
 
-function storeDelivery({ store, buyer, deliveryWorkspace }) {
+type StoreDelivery = { readonly store: 'all' | 'unassigned'; readonly buyer: boolean; readonly deliveryWorkspace: boolean };
+
+function storeDelivery({ store, buyer, deliveryWorkspace }: StoreDelivery): Scenario {
   return async (read) => {
     const [ids] = await Promise.all([readDeliveryLines({ read, store, buyer, deliveryWorkspace }), readDeliveryToday(read)]);
     await Promise.all(Array.from({ length: Math.ceil(ids.length / pageSize) }, (_item, index) =>
@@ -110,14 +119,16 @@ function storeDelivery({ store, buyer, deliveryWorkspace }) {
   };
 }
 
-async function readDeliveryLines({ read, store, buyer, deliveryWorkspace }) {
-  const page = (number) => {
+async function readDeliveryLines({ read, store, buyer, deliveryWorkspace }: StoreDelivery & { readonly read: ScenarioRead }) {
+  const page = (number: number) => {
     const params = new URLSearchParams({ lane: 'finished', store, page: String(number), pageSize: String(pageSize) });
     if (buyer) params.set('buyer', 'me');
     params.set('includeDeliveryRequirements', 'true');
     if (deliveryWorkspace) params.set('deliveryWorkspace', 'true');
     return read(number === 1 ? 'lines-first-page' : 'lines-additional-page', '/api/v1/lines?' + params,
-      ({ deliveryOaOptions, ...raw }) => {
+      (body) => {
+        assert.ok(typeof body === 'object' && body !== null);
+        const { deliveryOaOptions, ...raw }: { readonly deliveryOaOptions?: unknown } = body;
         const list = linesSchema.parse(raw);
         if (deliveryWorkspace && number === 1) {
           assert.ok(Array.isArray(deliveryOaOptions) && deliveryOaOptions.every((value) => typeof value === 'string'));
@@ -146,11 +157,11 @@ async function readDeliveryLines({ read, store, buyer, deliveryWorkspace }) {
   return active.map((row) => row.id);
 }
 
-async function readDeliveryToday(read) {
+async function readDeliveryToday(read: ScenarioRead) {
   const today = await read('today', '/api/v1/today?scope=all', (raw) => TodayResponseSchema.parse(raw),
     { observe: ({ items, truncated }) => ({ items: items.length, truncated }) });
   if (!today.truncated) return;
-  const page = (number) => read('today-additional-page', `/api/v1/today?scope=all&page=${number}&pageSize=${actionPageSize}`,
+  const page = (number: number) => read('today-additional-page', `/api/v1/today?scope=all&page=${number}&pageSize=${actionPageSize}`,
     (raw) => TodayPageResponseSchema.parse(raw), { observe: ({ items, paging }) => ({ items: items.length, total: paging.total }) });
   const firstPage = Math.floor(today.items.length / actionPageSize) + 1;
   const first = await page(firstPage);
@@ -160,14 +171,14 @@ async function readDeliveryToday(read) {
   assert.equal(ids.size, first.paging.total);
 }
 
-function readNotes(read, ids) {
+function readNotes(read: ScenarioRead, ids: readonly string[]) {
   return read('latest-notes', '/api/v1/follow-ups/latest-notes',
     sample(LatestNotesSchema, ({ items }) => ({ notes: items.length, lineIds: ids.length })), {
       body: { orderLineIds: ids },
     });
 }
 
-export const createScenarios = (deliveryWorkspace) => ({
+export const createScenarios = (deliveryWorkspace: boolean) => ({
   'today-risk': risk('/api/v1/today/risk?store=all'),
   'today-risk-filtered': risk('/api/v1/today/risk?store=unassigned&reason=late', true),
   'store-delivery': storeDelivery({ store: 'all', buyer: false, deliveryWorkspace }),
@@ -184,4 +195,4 @@ export const createScenarios = (deliveryWorkspace) => ({
   'product-purchases': purchases('all_channels'),
   'product-purchases-exact': purchases('exact'),
   'product-stock': stock,
-});
+} satisfies Record<string, Scenario>);

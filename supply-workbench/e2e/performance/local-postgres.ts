@@ -1,7 +1,15 @@
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 
-export function syntheticDatabase() {
+export type ProductSqlSample = {
+  readonly id: string;
+  readonly path: string;
+  readonly text: string;
+  readonly values: unknown[];
+  readonly returnedRows: number;
+};
+
+export function syntheticDatabase(): URL {
   const url = new URL(process.env.DATABASE_URL ?? '');
   if (!['postgres:', 'postgresql:'].includes(url.protocol) ||
       url.hostname !== '127.0.0.1' ||
@@ -11,6 +19,6 @@ export function syntheticDatabase() {
   return url;
 }
 
-export function postgres() {
+export function postgres(): typeof import('../../packages/persistence/node_modules/@types/pg/index.d.ts') {
   return createRequire(resolve('packages/persistence/package.json'))('pg');
 }

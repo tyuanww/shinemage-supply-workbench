@@ -18,7 +18,8 @@ REPO=$(git rev-parse --show-toplevel)
 HARNESS="$REPO/supply-workbench"
 RUN=$(mktemp -d "${TMPDIR:-/tmp}/sw-performance.XXXXXX")
 PG="sw-perf-$$"
-export PERF_FIXTURE_DAY=$(TZ=Asia/Shanghai date +%F)
+# 原始采样在合成数据生成的次一业务日。用相同的相对日期复跑。
+export PERF_FIXTURE_DAY=$(python3 -c "from datetime import datetime, timedelta; from zoneinfo import ZoneInfo; print(datetime.now(ZoneInfo('Asia/Shanghai')).date() - timedelta(days=1))")
 
 for side in base candidate; do
 	if [[ "$side" == base ]]; then ref=$BASE_REF; else ref=$CANDIDATE_REF; fi
@@ -64,7 +65,8 @@ for volume in 1 10; do
 		DATABASE_URL=$(db_url "$volume") node --experimental-strip-types --import ./docker/register.mts scripts/db-lifecycle.ts migrate
 	)
 	for fixture in fixtures/demo/frontend-closeout.sql fixtures/demo/home-risk-inbox.sql e2e/performance/history.sql; do
-		docker exec -i "$PG" psql -X -v ON_ERROR_STOP=1 -v history_rows="$rows" -U sw -d "sw_perf_$volume" < "$HARNESS/$fixture"
+		sed "s/now()/(now() - interval '1 day')/g" "$HARNESS/$fixture" |
+			docker exec -i "$PG" psql -X -v ON_ERROR_STOP=1 -v history_rows="$rows" -U sw -d "sw_perf_$volume"
 	done
 	docker exec "$PG" psql -XAt -U sw -d "sw_perf_$volume" -c \
 		"select json_build_object('products',(select count(*) from products),'lines',(select count(*) from order_lines),'batches',(select count(*) from delivery_batches),'history',(select count(*) from order_lines where id like 'z-perf-history-%'),'otherActive',(select count(*) from order_lines where id like 'z-perf-active-%'))" \
@@ -76,7 +78,7 @@ printf '%s\n' "$PERF_FIXTURE_DAY" > "$RUN/fixture-day.txt"
 printf '%s\n' "$RUN"
 ```
 
-两个提交在每档数据上共用同一个数据库。两档都有 103 个产品、251 个交付批次和 240 条额外在采订单。较大档增加无关已完成订单及对应快照、库存和在途行。在合成数据生成当天完成测试，业务日按上海时区计算。两版必须都兼容最终库结构。
+两个提交在每档数据上共用同一个数据库。两档都有 103 个产品、251 个交付批次和 240 条额外在采订单。较大档增加无关已完成订单及对应快照、库存和在途行。合成时间相对测量日提前一天，业务日按上海时区计算。请在同一上海业务日跑完一组配对测量。两版必须都兼容最终库结构。
 
 以下函数通过 `docker/register.mts` 在本机启动编译后的服务和 Vite 正式构建，设置 `NODE_ENV=production`。测量预加载只接受 `127.0.0.1` 上的 `sw_perf_*` 数据库、开发认证和本机监听，请求日志按进程新建。运行前确认 `19331` 和 `19332` 空闲。计时期间暂停其他构建、测试和测量。
 
@@ -101,7 +103,7 @@ start_app() {
 			DEV_ACCESS_CODE="$DEV_ACCESS_CODE" SESSION_SECRET="$SESSION_SECRET" TZ_BUSINESS=Asia/Shanghai \
 			PORT="$port" DATABASE_URL="$(db_url "$volume")" SERVE_WEB_DIR="$dir/apps/web/dist/app" \
 			UPLOAD_DIR="$RUN/$stem-uploads" PERF_REQUEST_TRACE="$RUN/$stem-requests.ndjson" "${sql_args[@]}" \
-			node --experimental-strip-types --import "$HARNESS/e2e/performance/instrument-requests.mjs" \
+			node --experimental-strip-types --import "$HARNESS/e2e/performance/instrument-requests.ts" \
 			--import ./docker/register.mts docker/start.ts
 	) > "$RUN/$stem-app.log" 2>&1 &
 	app_pids+=("$!")
@@ -120,10 +122,10 @@ cd "$HARNESS"
 
 ## 跑浏览器主场景
 
-每档跑五个配对轮次，每轮每版走两遍各设备角色组合。奇数轮先测基线，偶数轮先测候选。每次只运行一个浏览器进程，页面按自身逻辑并发请求。Chrome 以无头模式运行。桌面尺寸为 1440 × 900，手机为 390 × 844，启用触控和 3 倍设备像素比。网络未限速。
+浏览器主结果在 10 倍历史上跑五个配对轮次，每轮每版走两遍各设备角色组合。奇数轮先测基线，偶数轮先测候选。每次只运行一个浏览器进程，页面按自身逻辑并发请求。Chrome 以无头模式运行。桌面尺寸为 1440 × 900，手机为 390 × 844，启用触控和 3 倍设备像素比。网络未限速。
 
 ```bash
-for volume in 1 10; do
+for volume in 10; do
 	mkdir -p "$RUN/browser-$volume"
 	for side in base candidate; do start_app "$side" "$(port_for "$side")" "$volume" "browser-$volume-$side"; done
 	for block in 1 2 3 4 5; do
@@ -151,7 +153,7 @@ done
 
 ## 跑 HTTP 回放和查询计划
 
-HTTP 回放用合成账号直接调用接口，先完成登录和 `/me`，再进行五轮预热和三十轮计时。脚本按场景选择串行请求或组内并发，涉及翻页时按 HTTP 回放的分页策略请求。浏览器结果保留实际页面请求拓扑和业务内容可读耗时。HTTP 回放报告单次请求的完整响应时间、查询、响应大小和内容断言。
+HTTP 回放用合成账号直接调用接口，先完成登录和 `/me`，每个配对轮次中，每侧先预热一次，再计时四次。五个配对轮次合计每侧每档二十次。脚本按场景选择串行请求或组内并发，涉及翻页时按 HTTP 回放的分页策略请求。浏览器结果保留实际页面请求拓扑和业务内容可读耗时。HTTP 回放报告单次请求的完整响应时间、查询、响应大小和内容断言。
 
 ```bash
 for volume in 1 10; do
@@ -161,8 +163,8 @@ for volume in 1 10; do
 		for side in "${sides[@]}"; do
 			workspace=()
 			if [[ "$side" == candidate ]]; then workspace=(--delivery-workspace); fi
-			node --import ./docker/register.mts e2e/performance/run-http.mjs --origin "http://127.0.0.1:$(port_for "$side")" \
-				--warmup 5 --iterations 30 --out "$RUN/http-$volume-$side-$block.json" "${workspace[@]}" \
+			node --import ./docker/register.mts e2e/performance/run-http.ts --origin "http://127.0.0.1:$(port_for "$side")" \
+				--warmup 1 --iterations 4 --out "$RUN/http-$volume-$side-$block.json" "${workspace[@]}" \
 				> "$RUN/http-$volume-$side-$block-summary.json"
 		done
 	done
@@ -173,12 +175,12 @@ for volume in 1 10; do
 	for side in base candidate; do
 		stem="sql-$volume-$side"
 		start_app "$side" "$(port_for "$side")" "$volume" "$stem" "$RUN/$stem-input.ndjson"
-		node --import ./docker/register.mts e2e/performance/run-http.mjs --origin "http://127.0.0.1:$(port_for "$side")" \
+		node --import ./docker/register.mts e2e/performance/run-http.ts --origin "http://127.0.0.1:$(port_for "$side")" \
 			--user 0199f0a0-0000-7000-8000-000000000001 --warmup 0 --iterations 1 \
 			--scenarios product-table,product-name,product-barcode,product-overview,product-overview-other,product-purchases,product-purchases-exact,product-stock \
 			--out "$RUN/$stem-http.json" > "$RUN/$stem-http-summary.json"
 		stop_apps
-		DATABASE_URL=$(db_url "$volume") node e2e/performance/explain-product-sql.mjs \
+		DATABASE_URL=$(db_url "$volume") node e2e/performance/explain-product-sql.ts \
 			--trace "$RUN/$stem-input.ndjson" --out "$RUN/$stem-plans.json"
 	done
 done
@@ -201,7 +203,7 @@ for volume in 1 10; do
 			wait_pg
 			mkdir -p "$RUN/$stem-uploads"
 			DATABASE_URL=$(db_url "$volume") PORT=$(port_for "$side") UPLOAD_DIR="$RUN/$stem-uploads" \
-				PERF_REQUEST_TRACE="$RUN/$stem-requests.ndjson" node --import ./docker/register.mts e2e/performance/run-cold.mjs \
+				PERF_REQUEST_TRACE="$RUN/$stem-requests.ndjson" node --import ./docker/register.mts e2e/performance/run-cold.ts \
 				--app "$RUN/$side/supply-workbench" --out "$RUN/$stem.json" > "$RUN/$stem-app.log" 2>&1
 		done
 	done
