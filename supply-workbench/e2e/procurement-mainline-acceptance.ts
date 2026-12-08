@@ -230,9 +230,15 @@ async function checkScheduleWindow(page: Page, origin: URL, out: string) {
 }
 
 async function checkNarrowMonthAxis(page: Page, origin: URL) {
-  const phone = await page.context().newPage();
+  const sourceContext = page.context();
+  const browser = sourceContext.browser();
+  assert.ok(browser);
+  const phoneContext = await browser.newContext({
+    storageState: await sourceContext.storageState(),
+    viewport: { width: 320, height: 800 },
+  });
   try {
-    await phone.setViewportSize({ width: 320, height: 800 });
+    const phone = await phoneContext.newPage();
     await phone.clock.setFixedTime(new Date('2026-11-29T02:00:00+08:00'));
     const url = new URL('/progress/schedule?from=2026-11-29&scale=month&planDisplay=gantt', origin);
     await phone.goto(url.href);
@@ -256,7 +262,7 @@ async function checkNarrowMonthAxis(page: Page, origin: URL) {
     assert.ok(todayBounds && endBounds && endBounds.y + endBounds.height <= todayBounds.y, '窄屏月底应同时看清日期和今天');
     assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 320);
   } finally {
-    await phone.close();
+    await phoneContext.close();
   }
 }
 
