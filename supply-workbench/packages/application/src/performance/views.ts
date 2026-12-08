@@ -1,4 +1,4 @@
-import type { BatchFulfillment, BatchStatus, Lane, LocalDate, StuckBucket, StuckCause, WaitingOnKind } from '@sw/domain';
+import type { BatchFulfillment, BatchStatus, Lane, LocalDate, StuckBucket, StuckCard, StuckCause, WaitingOnKind } from '@sw/domain';
 import type { KpiFigure } from '../master-data/index.js';
 
 /** 姓名可以没有。没有就留 null，不用 id 冒充姓名。 */
@@ -108,7 +108,7 @@ export type StuckQuery = PeriodQuery & {
   readonly stage?: BatchStatus;
   readonly bucket?: StuckBucket;
   readonly cause?: StuckCause;
-  readonly card?: 'overdue';
+  readonly card?: StuckCard;
   readonly supplierPartyId?: string;
   readonly page?: number;
 };

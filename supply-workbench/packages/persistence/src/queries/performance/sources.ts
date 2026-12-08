@@ -1,6 +1,6 @@
-import { and, between, eq, exists, gte, inArray, isNotNull, isNull, lt, not, sql } from 'drizzle-orm';
+import { and, between, eq, exists, inArray, isNotNull, isNull, not, sql } from 'drizzle-orm';
 import { alias, unionAll } from 'drizzle-orm/pg-core';
-import { addDays, BATCH_STATUSES, isOpenBatch, weeklyOnTimeWindow, type Lane, type LocalDate } from '@sw/domain';
+import { BATCH_STATUSES, isOpenBatch, weeklyOnTimeWindow, type Lane, type LocalDate } from '@sw/domain';
 import type { PerformanceView } from '../../../../application/src/ports/performance-read-model.js';
 import type { AppDatabase } from '../../client.js';
 import { batchDateChanges, deliveryBatches, deliveryNotes, exceptions, followUps, orderLines, purchaseOrders, receipts, shipments } from '../../schema/orders.js';
@@ -23,6 +23,7 @@ const openBatchStatuses = BATCH_STATUSES.filter(isOpenBatch);
 export async function loadSources(db: AppDatabase, scope: Scope) {
   const { view, lane } = scope;
   const isStuckView = view === 'stuck';
+  const changeDay = sql`timezone(${sqlTimeZone(scope.timeZone)}, ${batchDateChanges.changedAt})::date`;
   const [batchRows, lineRows, orderRows, records, changeRows, exceptionRows, followRows, partyRows, userRows, causes] = await Promise.all([
     db.select(batchColumns).from(deliveryBatches).innerJoin(orderLines, eq(orderLines.id, deliveryBatches.orderLineId))
       .where(and(laneWhere(lane), isStuckView ? inArray(deliveryBatches.status, openBatchStatuses) : undefined)),
@@ -33,8 +34,7 @@ export async function loadSources(db: AppDatabase, scope: Scope) {
       .where(and(
         eq(batchDateChanges.field, 'dateBuyerConfirmed'),
         isNotNull(batchDateChanges.oldValue),
-        gte(batchDateChanges.changedAt, utcMidnight(scope.from)),
-        lt(batchDateChanges.changedAt, utcMidnight(addDays(scope.to, 1))),
+        between(changeDay, scope.from, scope.to),
       )),
     db.select({
       orderLineId: exceptions.orderLineId,
@@ -61,8 +61,15 @@ async function loadCauses(db: AppDatabase) {
   return { factoryLinkRows, aliasRows, productRows, bomRows };
 }
 
+function sqlTimeZone(timeZone: string) {
+  if (!/^[+-]/.test(timeZone)) return sql`${timeZone}::text`;
+  // 固定偏移按 ISO 8601 解释正负号，PostgreSQL 的文本时区使用 POSIX 约定。
+  const offset = new Intl.DateTimeFormat('en', { timeZone }).resolvedOptions().timeZone;
+  return sql`${offset}::interval`;
+}
+
 function loadFollowUps(db: AppDatabase, scope: Scope) {
-  const businessDay = sql`timezone(${scope.timeZone}, ${followUps.createdAt})::date`;
+  const businessDay = sql`timezone(${sqlTimeZone(scope.timeZone)}, ${followUps.createdAt})::date`;
   const inPeriod = between(businessDay, scope.from, scope.to);
   const current = db.select({ createdBy: followUps.createdBy, on: sql<string>`(${businessDay})::text`.as('on') })
     .from(followUps).where(inPeriod);
@@ -103,10 +110,6 @@ async function loadRecords(db: AppDatabase, scope: Scope) {
 
 function laneWhere(lane: Lane | undefined) {
   return lane === undefined ? undefined : eq(orderLines.lane, lane);
-}
-
-function utcMidnight(day: LocalDate): string {
-  return `${day}T00:00:00.000Z`;
 }
 
 const batchColumns = {

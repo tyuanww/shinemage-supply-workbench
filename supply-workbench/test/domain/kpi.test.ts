@@ -26,7 +26,7 @@ function batch(patch: Partial<KpiBatch> & Pick<KpiBatch, 'id' | 'status'>): KpiB
 const day = localDate;
 
 function input(batches: readonly KpiBatch[], extra: Partial<KpiInput> = {}): KpiInput {
-  return { today, from, to, batches, lines: [], dateChanges: [], exceptions: [], ...extra };
+  return { today, timeZone: 'Asia/Shanghai', from, to, batches, lines: [], dateChanges: [], exceptions: [], ...extra };
 }
 
 function orderLine(id: string, patch: { readonly stage: LineStage; readonly buyerUserId?: OrderLineLoad['buyerUserId'] }): OrderLineLoad {
@@ -73,6 +73,16 @@ it('K5 不把首次设置算作改期', () => {
   expect(dateChangeCount(input([], { dateChanges: [{ field: 'dateBuyerConfirmed', changedAt: '2026-10-08T00:00:00.000Z', isFirstSet: true }] })).numerator).toBe(0);
 });
 
+it('K5 按上海营业日归属改期事件', () => {
+  const dateChanges: KpiInput['dateChanges'] = [
+    { field: 'dateBuyerConfirmed', changedAt: '2026-11-01T16:30:00.000Z', isFirstSet: false },
+  ];
+  const novemberFirst = day('2026-11-01');
+  const novemberSecond = day('2026-11-02');
+  expect(dateChangeCount(input([], { from: novemberFirst, to: novemberFirst, dateChanges })).numerator).toBe(0);
+  expect(dateChangeCount(input([], { from: novemberSecond, to: novemberSecond, dateChanges })).numerator).toBe(1);
+});
+
 it('期间末仍开放的异常才计入', () => {
   expect(openExceptionCount(input([], { exceptions: [{ status: 'open', openedAt: '2026-10-01T00:00:00.000Z', closedAt: null }, { status: 'closed', openedAt: '2026-09-01T00:00:00.000Z', closedAt: '2026-10-02T00:00:00.000Z' }] })).numerator).toBe(1);
 });
@@ -85,7 +95,7 @@ it('近 8 周准时率有 8 个点，口径写明已关闭不算准时、首次�
 });
 
 it('开放批次按卡住天数分桶', () => {
-  const table = stuckDistribution(sample.batches, today);
+  const table = stuckDistribution(sample);
   expect(table.confirmed?.['8-14']).toBe(1);
   expect(table.confirmed?.['15+']).toBe(1);
   expect(table.closed).toBeUndefined();

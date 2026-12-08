@@ -29,7 +29,6 @@ type GenerateDeps = {
   readonly ids: IdGenerator;
   readonly performance: PerformanceReadModel;
   readonly freshness: FreshnessQueries;
-  readonly timeZone: string;
 };
 
 export type GenerateWeeklyReportDeps = GenerateDeps;

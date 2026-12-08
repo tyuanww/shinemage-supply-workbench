@@ -22,6 +22,15 @@ it('指标保留跨周的应到与回单，卡点只加载开放批次的活动�
     ]));
     expect(metrics.followUps).toHaveLength(2);
 
+    for (const timeZone of ['Asia/Shanghai', '+0800']) {
+      const dateQueries = performanceQueries({ db: handle.db, clock: { today: () => today }, timeZone });
+      const firstDay = await dateQueries.load({ from: period.from, to: period.from }, 'metrics');
+      expect(firstDay.kpi.dateChanges.map(({ changedAt }) => changedAt).sort(), timeZone).toEqual([
+        '2026-11-01T16:00:00.000Z',
+        '2026-11-02T15:59:59.999Z',
+      ]);
+    }
+
     const stuck = await queries.load(period, 'stuck');
     expect(stuck.kpi.batches.map(({ id }) => id)).toEqual(['open']);
     expect(stuck.batchDelivery?.open?.fulfillment).toMatchObject({ receivedQty: 0, unshippedQty: 80, inTransitQty: 20 });
@@ -48,6 +57,12 @@ async function seedHistory(handle: AppHandle): Promise<void> {
     values ('earlier-shipment', '${at}', '${at}', 'open', 20, '2026-10-29', 'manual', 'buyer', '{"kind":"verified","unit":"件","evidence":"合成交运单","reviewReason":null}');
     insert into delivery_notes (id, created_at, updated_at, batch_id, status, returned_on, created_by)
     values ('note-open', '${at}', '${at}', 'open', 'returned', '2026-11-04', 'buyer');
+    insert into batch_date_changes (id, batch_id, field, old_value, new_value, changed_by, changed_at)
+    values ('previous-day', 'open', 'dateBuyerConfirmed', '2026-11-02', '2026-11-03', 'buyer', '2026-11-01T15:59:59.999Z'),
+      ('first-in-period', 'open', 'dateBuyerConfirmed', '2026-11-03', '2026-11-04', 'buyer', '2026-11-01T16:00:00.000Z'),
+      ('last-in-period', 'open', 'dateBuyerConfirmed', '2026-11-04', '2026-11-05', 'buyer', '2026-11-02T15:59:59.999Z'),
+      ('next-day', 'open', 'dateBuyerConfirmed', '2026-11-05', '2026-11-06', 'buyer', '2026-11-02T16:00:00.000Z'),
+      ('initial-set', 'open', 'dateBuyerConfirmed', null, '2026-11-02', 'buyer', '2026-11-01T16:30:00.000Z');
     insert into follow_ups (id, created_at, updated_at, order_line_id, kind, text, created_by)
     values ('history-old', '2025-01-01T00:00:00.000Z', '${at}', 'line-history', 'other', '历史跟进', 'historical-buyer'),
       ('history-new', '2025-02-01T00:00:00.000Z', '${at}', 'line-history', 'other', '历史跟进', 'historical-buyer'),

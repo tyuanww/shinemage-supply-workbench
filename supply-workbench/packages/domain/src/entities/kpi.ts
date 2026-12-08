@@ -32,6 +32,7 @@ type SupplierAttribution = {
 };
 
 export type KpiInput = {
+  readonly timeZone: string;
   readonly today: LocalDate;
   readonly from: LocalDate;
   readonly to: LocalDate;

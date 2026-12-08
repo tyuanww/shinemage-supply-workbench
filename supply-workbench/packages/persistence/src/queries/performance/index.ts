@@ -54,7 +54,7 @@ async function loadFacts(db: AppDatabase, ctx: { readonly clock: Clock; readonly
 
 type Sources = Awaited<ReturnType<typeof loadSources>>;
 type KpiSources = Pick<Sources, 'lineRows' | 'changeRows' | 'exceptionRows'> & {
-  readonly ctx: { readonly clock: Clock; readonly from: LocalDate; readonly to: LocalDate };
+  readonly ctx: Pick<KpiInput, 'timeZone' | 'from' | 'to'> & { readonly clock: Clock };
   readonly batches: KpiInput['batches'];
   readonly batchesById: ReadonlyMap<string, KpiBatch>;
   readonly lines: ReadonlyMap<string, LineRow>;
@@ -64,6 +64,7 @@ type KpiSources = Pick<Sources, 'lineRows' | 'changeRows' | 'exceptionRows'> & {
 function kpiOf(input: KpiSources): KpiInput {
   return {
     today: input.ctx.clock.today(),
+    timeZone: input.ctx.timeZone,
     from: input.ctx.from,
     to: input.ctx.to,
     batches: input.batches,

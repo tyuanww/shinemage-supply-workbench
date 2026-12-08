@@ -1,5 +1,5 @@
 import type { BuyerLoadDashboard, BuyerLoadRow, StuckCauseCounts, StuckDashboard, StuckItem, StuckQuery, SupplierDashboard, SupplierKpiRow } from '@sw/application';
-import { STUCK_BUCKETS, STUCK_CAUSES } from '@sw/domain';
+import { STUCK_BUCKETS, STUCK_CARDS, STUCK_CAUSES } from '@sw/domain';
 import { z } from 'zod';
 import { BatchStatusSchema, LaneSchema, WaitingOnKindSchema } from './enums.js';
 import { KpiFigureSchema } from './master-views.js';
@@ -27,7 +27,7 @@ export const StuckQuerySchema: z.ZodType<StuckQuery> = strictObject({
   stage: optional(BatchStatusSchema),
   bucket: optional(z.enum(STUCK_BUCKETS)),
   cause: optional(stuckCause),
-  card: optional(z.literal('overdue')),
+  card: optional(z.enum(STUCK_CARDS)),
   supplierPartyId: optional(z.string().min(1)),
   page: optional(z.string().regex(/^[1-9][0-9]*$/).transform(Number).pipe(page)),
 });

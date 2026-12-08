@@ -1,19 +1,17 @@
 import {
   BATCH_STATUSES,
   currentlyOverdue,
-  diffDays,
+  daysInStage,
   hasUnshippedBatch,
   isBatchNoteMissing,
   isCurrentlyOverdue,
   isOpenBatch,
-  localDate,
   needsBatchFulfillmentReview,
   stuckBucket,
   stuckDistribution,
   type BatchStatus,
   type KpiBatch,
   type KpiInput,
-  type LocalDate,
   type StuckCause,
 } from '@sw/domain';
 import type { GetStuckBatches, GetStuckBatchesDeps } from '../boundary.js';
@@ -46,9 +44,12 @@ export const makeGetStuckBatches =
 function dashboardOf(facts: PerformanceFacts, query: StuckQuery): StuckDashboard {
   const kpi = query.supplierPartyId === undefined ? facts.kpi : scopedBatches(facts.kpi, query.supplierPartyId);
   const asOf = kpi.today;
+  const inTransit = pendingReceiptBatchIds(kpi, facts.batchDelivery);
   const scoped = kpi.batches
-    .filter((batch) => isListed(batch, query.stage) && (query.card !== 'overdue' || isCurrentlyOverdue(batch, asOf)))
-    .flatMap((batch) => itemOf(batch, facts))
+    .filter((batch) => isListed(batch, query.stage)
+      && (query.card !== 'overdue' || isCurrentlyOverdue(batch, asOf))
+      && (query.card !== 'in_transit' || inTransit.has(batch.id)))
+    .map((batch) => itemOf(batch, facts))
     .filter((item) => query.bucket === undefined || stuckBucket(item.daysInStage) === query.bucket);
   const matched = query.cause === undefined ? scoped : scoped.filter(matchesCause[query.cause]);
   const total = matched.length;
@@ -56,8 +57,8 @@ function dashboardOf(facts: PerformanceFacts, query: StuckQuery): StuckDashboard
   const offset = (page - 1) * PAGE_SIZE;
   return {
     asOf,
-    kpis: kpisOf(kpi),
-    distribution: distributionOf(kpi.batches, asOf),
+    kpis: kpisOf(kpi, inTransit.size),
+    distribution: distributionOf(kpi),
     causeCounts: causeCountsOf(scoped),
     total,
     page,
@@ -66,12 +67,21 @@ function dashboardOf(facts: PerformanceFacts, query: StuckQuery): StuckDashboard
   };
 }
 
-function kpisOf(kpi: KpiInput): StuckDashboard['kpis'] {
+function pendingReceiptBatchIds(kpi: KpiInput, deliveries: PerformanceFacts['batchDelivery']): ReadonlySet<string> {
+  return new Set(kpi.batches
+    .filter((batch) => {
+      const quantity = deliveries?.[batch.id]?.fulfillment.inTransitQty;
+      return isOpenBatch(batch.status) && typeof quantity === 'number' && quantity > 0;
+    })
+    .map((batch) => batch.id));
+}
+
+function kpisOf(kpi: KpiInput, shippedNotReceived: number): StuckDashboard['kpis'] {
   return {
     openBatches: countStatus(kpi.batches),
     overdue: currentlyOverdue(kpi).numerator,
     awaitingDate: countStatus(kpi.batches, 'awaiting_date'),
-    shippedNotReceived: countStatus(kpi.batches, 'shipped'),
+    shippedNotReceived,
   };
 }
 
@@ -84,8 +94,8 @@ function isListed(batch: KpiBatch, status: BatchStatus | undefined): boolean {
   return status === undefined || batch.status === status;
 }
 
-function distributionOf(batches: readonly KpiBatch[], today: LocalDate): StuckDashboard['distribution'] {
-  const table = stuckDistribution(batches, today);
+function distributionOf(kpi: KpiInput): StuckDashboard['distribution'] {
+  const table = stuckDistribution(kpi);
   return BATCH_STATUSES.flatMap((stage) => {
     const row = table[stage];
     return row === undefined ? [] : [{ stage, buckets: bucketsOf(row) }];
@@ -120,12 +130,15 @@ function causeCountsOf(items: readonly StuckItem[]): StuckDashboard['causeCounts
   };
 }
 
-function itemOf(batch: KpiBatch, facts: PerformanceFacts): StuckItem[] {
-  const days = stageDays(batch, facts.kpi.today);
-  if (days === null) return [];
+function itemOf(batch: KpiBatch, facts: PerformanceFacts): StuckItem {
+  const days = daysInStage({
+    stageChangedAt: batch.statusChangedAt,
+    today: facts.kpi.today,
+    timeZone: facts.kpi.timeZone,
+  });
   const label = facts.batchLabels[batch.id];
   const orderLineId = label?.orderLineId ?? null;
-  return [{
+  return {
     batchId: batch.id,
     ...(label === undefined ? {} : { batchSeq: label.seq }),
     ...(orderLineId === null ? {} : { orderLineId }),
@@ -141,7 +154,7 @@ function itemOf(batch: KpiBatch, facts: PerformanceFacts): StuckItem[] {
     exceptionOpen: onOrderLine(orderLineId, facts.openExceptionOrderLineIds),
     supplierAliasPending: onOrderLine(orderLineId, facts.pendingSupplierAliasOrderLineIds),
     bomMissing: onOrderLine(orderLineId, facts.bomMissingOrderLineIds),
-  }];
+  };
 }
 
 function itemDelivery(batch: KpiBatch, facts: PerformanceFacts): Pick<StuckItem, 'waitingOn' | 'fulfillment'> {
@@ -154,12 +167,6 @@ function itemDelivery(batch: KpiBatch, facts: PerformanceFacts): Pick<StuckItem,
 
 function onOrderLine(orderLineId: string | null, ids: ReadonlySet<string>): boolean {
   return orderLineId !== null && ids.has(orderLineId);
-}
-
-function stageDays(batch: KpiBatch, today: LocalDate): number | null {
-  const day = batch.statusChangedAt.split('T')[0];
-  if (day === undefined) return null;
-  return diffDays(today, localDate(day));
 }
 
 function waitingOf({ batch, delivery, names }: {

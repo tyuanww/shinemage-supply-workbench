@@ -68,7 +68,7 @@ it('未关联队列不列历史快照行，只列活动快照行', async () => {
   await reports.save(report({ id: 'transit-old', batchId: OLD_BATCH, kind: 'in_transit', sheetName: '在途订单汇总', rowNo: 5, linkStatus: 'unlinked' }));
   await reports.save(report({ id: 'transit-active', batchId: ACTIVE_BATCH, kind: 'in_transit', sheetName: '在途订单汇总', rowNo: 6, linkStatus: 'unlinked' }));
 
-  const listed = await masterDataQueries(handle.db, new FixedClock(AT)).listUnlinked({});
+  const listed = await masterDataQueries({ db: handle.db, clock: new FixedClock(AT), timeZone: 'Asia/Shanghai' }).listUnlinked({});
 
   expect(listed.items.map((item) => item.id)).toEqual(['transit-active']);
   await handle.close();
@@ -95,7 +95,7 @@ it('工厂诊断先排除可挂接的活动行，再按快照范围分页', asyn
         ('schedule-invalid', 3, '{"day":"2023-02-29"}', NULL, 'unlinked'),
         ('schedule-manual', 5, '{"day":"2024-02-29"}', NULL, 'manual')
       ) AS fixture(id, row_no, raw, day, status)`);
-    const queue = await masterDataQueries(handle.db, new FixedClock(AT)).listUnlinked({});
+    const queue = await masterDataQueries({ db: handle.db, clock: new FixedClock(AT), timeZone: 'Asia/Shanghai' }).listUnlinked({});
     expect(queue.items).toEqual([
       expect.objectContaining({ id: 'same-id', kind: 'in_transit' }),
       expect.objectContaining({ id: 'schedule-raw-only', kind: 'schedule', payload: expect.objectContaining({ day: '2024-02-29' }) }),

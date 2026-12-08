@@ -113,6 +113,43 @@ it('卡点通过真实接口筛选全部 201 批，并能翻到最后一页', as
   }
 });
 
+it('已发待收计数和卡片下钻包含部分收货，并排除零在途及数量待核的批次', async () => {
+  const handle = await createDb({ driver: 'pglite' });
+  try {
+    await migrate(handle.exec);
+    await seed(handle.exec);
+    await insertSample(handle.db);
+    await handle.exec(`
+      insert into delivery_batches (id, created_at, updated_at, order_line_id, seq, planned_qty, planned_unit, receiver_party_id, status, status_changed_at, origin)
+      values ('pending', '${at}', '${at}', 'line-1', 20, 600, '件', 'warehouse', 'partially_received', '${at}', 'manual'),
+        ('no-transit', '${at}', '${at}', 'line-1', 21, 600, '件', 'warehouse', 'partially_received', '${at}', 'manual'),
+        ('legacy', '${at}', '${at}', 'line-1', 22, 600, '件', 'warehouse', 'shipped', '${at}', 'manual');
+      insert into shipments (id, created_at, updated_at, batch_id, qty, shipped_on, source, created_by, fulfillment)
+      values ('pending-shipped', '${at}', '${at}', 'pending', 600, '2026-10-10', 'manual', 'buyer-1', '{"kind":"verified","unit":"件","evidence":"合成出货单","reviewReason":null}'),
+        ('no-transit-shipped', '${at}', '${at}', 'no-transit', 400, '2026-10-10', 'manual', 'buyer-1', '{"kind":"verified","unit":"件","evidence":"合成出货单","reviewReason":null}'),
+        ('legacy-shipped', '${at}', '${at}', 'legacy', 600, '2026-10-10', 'manual', 'buyer-1', null);
+      insert into receipts (id, created_at, updated_at, batch_id, qty, received_on, category, source, created_by, fulfillment)
+      values ('pending-received', '${at}', '${at}', 'pending', 200, '2026-10-11', 'normal', 'manual', 'buyer-1', '{"kind":"received","unit":"件","evidence":"合成收货单","disposition":"normal","reviewReason":null}'),
+        ('no-transit-received', '${at}', '${at}', 'no-transit', 400, '2026-10-11', 'normal', 'manual', 'buyer-1', '{"kind":"received","unit":"件","evidence":"合成收货单","disposition":"normal","reviewReason":null}');
+    `);
+    const app = await performanceApp(handle.db);
+    try {
+      const cookie = await loginAs(app, 'manager');
+      const summary = await readStuck(app, { cookie, filters: '&lane=finished' });
+      const pending = await readStuck(app, { cookie, filters: '&lane=finished&card=in_transit' });
+      expect(summary.kpis.shippedNotReceived).toBe(1);
+      expect(pending.total).toBe(1);
+      expect(pending.items).toMatchObject([{ batchId: 'pending', fulfillment: { inTransitQty: 400 } }]);
+      const stage = await readStuck(app, { cookie, filters: '&lane=finished&stage=shipped' });
+      expect(stage.items.map(({ batchId }) => batchId)).toEqual(['legacy']);
+    } finally {
+      await app.close();
+    }
+  } finally {
+    await handle.close();
+  }
+});
+
 async function readStuck(app: FastifyInstance, { cookie, filters }: { readonly cookie: string; readonly filters: string }) {
   const response = await app.inject({ method: 'GET', url: `/api/v1/dashboard/stuck?${query}${filters}`, headers: { cookie } });
   expect(response.statusCode).toBe(200);

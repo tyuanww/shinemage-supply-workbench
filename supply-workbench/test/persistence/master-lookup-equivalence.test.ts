@@ -10,7 +10,7 @@ it('按 id 取编码和旧的翻页扫描是同一行，缺失文案也不变', 
   const handle = await createDb({ driver: 'pglite' });
   await migrate(handle.exec);
   await insertCodes(handle.db, lookupPageSize + 1);
-  const master = masterDataQueries(handle.db, { today: () => localDate('2026-11-10') });
+  const master = masterDataQueries({ db: handle.db, clock: { today: () => localDate('2026-11-10') }, timeZone: 'Asia/Shanghai' });
   expect(await master.codeById('code-200')).toEqual(await scannedCode(master, 'code-200'));
   await expect(master.codeById('missing')).rejects.toThrow('编码不存在 missing');
   await handle.close();
@@ -28,7 +28,7 @@ it('旁边有非法枚举时按编号读取仍先失败', async () => {
     { id: 'good-link', createdAt: at, updatedAt: at, fromCodeId: 'good-link-from', toCodeId: 'good-link-to', status: 'approved', evidence: null, reviewedBy: null, reviewedAt: null },
     { id: 'bad-link', createdAt: at, updatedAt: at, fromCodeId: 'bad-link-from', toCodeId: 'bad-link-to', status: 'linked', evidence: null, reviewedBy: null, reviewedAt: null },
   ]);
-  const master = masterDataQueries(handle.db, { today: () => localDate('2026-11-10') });
+  const master = masterDataQueries({ db: handle.db, clock: { today: () => localDate('2026-11-10') }, timeZone: 'Asia/Shanghai' });
   await expect(master.codeById('good-code')).rejects.toThrow('未知枚举 nope');
   await expect(master.linkById('good-link')).rejects.toThrow('未知枚举 linked');
   await handle.close();

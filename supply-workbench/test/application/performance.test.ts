@@ -33,7 +33,7 @@ function batch(patch: Partial<KpiBatch> & Pick<KpiBatch, 'id' | 'status'>): KpiB
 }
 
 function kpi(batches: readonly KpiBatch[], extra: Partial<KpiInput> = {}): KpiInput {
-  return { today, from, to, batches, lines: [], dateChanges: [], exceptions: [], ...extra };
+  return { today, timeZone: 'Asia/Shanghai', from, to, batches, lines: [], dateChanges: [], exceptions: [], ...extra };
 }
 
 function orderLine(id: string, patch: Pick<OrderLineLoad, 'stage' | 'lane'>): OrderLineLoad {
@@ -108,7 +108,7 @@ it('手算样例的三个用例与 D04 一致', async () => {
 
 async function expectStuck(performance: PerformanceReadModel): Promise<void> {
   const stuck = await makeGetStuckBatches({ performance })(query(), actor);
-  const table = stuckDistribution(changes.batches, today);
+  const table = stuckDistribution(changes);
   const confirmed = stuck.distribution.find((row) => row.stage === 'confirmed');
   const overdue = stuck.items.find((item) => item.batchId === 'overdue');
   expect(stuck.kpis.overdue).toBe(currentlyOverdue(changes).numerator);
@@ -269,6 +269,23 @@ it('卡点停留天数按同一分桶筛选清单和分布', async () => {
     expect(result.items.map((item) => item.daysInStage)).toEqual(days);
     expect(result.distribution[0]?.buckets[bucket]).toBe(result.total);
   }
+});
+
+it('卡点按上海营业日计算停留天数和 15 天以上筛选', async () => {
+  const batches = [
+    batch({ id: entityId('before-midnight'), status: 'confirmed', statusChangedAt: '2026-11-23T15:59:59.999Z' }),
+    batch({ id: entityId('after-midnight'), status: 'confirmed', statusChangedAt: '2026-11-23T16:30:00.000Z' }),
+  ];
+  const getStuck = makeGetStuckBatches({ performance: readModel(facts(kpi(batches, { today: day('2026-12-08') }))) });
+  const result = await getStuck(query(), actor);
+  expect(result.items.map(({ batchId, daysInStage }) => [batchId, daysInStage])).toEqual([
+    ['before-midnight', 15],
+    ['after-midnight', 14],
+  ]);
+  expect(result.distribution[0]?.buckets).toMatchObject({ '8-14': 1, '15+': 1 });
+  const aged = await getStuck(query({ cause: 'aged_15' }), actor);
+  expect(aged.causeCounts.aged_15).toBe(1);
+  expect(aged.items.map(({ batchId }) => batchId)).toEqual(['before-midnight']);
 });
 
 it('读模型从待审别名和 BOM 缺行算出订单行集合', async () => {
