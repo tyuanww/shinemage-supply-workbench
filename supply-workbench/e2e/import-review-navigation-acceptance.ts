@@ -64,7 +64,9 @@ export async function checkImportReviewNavigation({ admin, buyer, lead, manager,
 
 async function checkAdminSettings(page: Page, origin: URL): Promise<void> {
   const settingsUrl = new URL('/settings', origin).href;
+  const homeUrl = new URL('/home', origin).href;
   const desktop = page.locator('aside[data-collapsed]');
+  const brandName = 'SHINE MAGE Supply';
   const trigger = desktop.getByRole('button', { name: '管理员', exact: true });
   const settings = desktop.getByRole('menuitem', { name: SETTINGS_LABEL, exact: true });
   const heading = page.getByRole('heading', { name: '设置', exact: true });
@@ -72,6 +74,12 @@ async function checkAdminSettings(page: Page, origin: URL): Promise<void> {
   await heading.waitFor();
   const sidebar = sidebarNavigation(page);
   assert.equal(await sidebar.locator('a[href="/settings"]').count(), 0);
+  const desktopBrand = desktop.getByRole('link', { name: brandName, exact: true });
+  assert.equal(await desktopBrand.getAttribute('href'), '/home');
+  await desktopBrand.click();
+  await page.waitForURL(homeUrl);
+  await page.goBack();
+  await heading.waitFor();
 
   await (await sidebarLink(sidebar, '采购履约', '待处理')).click();
   await page.waitForURL(new URL('/today', origin).href);
@@ -106,6 +114,19 @@ async function checkAdminSettings(page: Page, origin: URL): Promise<void> {
   await page.waitForURL(settingsUrl);
   await heading.waitFor();
   await drawer.waitFor({ state: 'hidden' });
+
+  await page.getByRole('button', { name: '打开菜单', exact: true }).click();
+  const drawerBrand = drawer.getByRole('link', { name: brandName, exact: true });
+  assert.equal(await drawerBrand.getAttribute('href'), '/home');
+  await drawerBrand.click();
+  await page.waitForURL(homeUrl);
+  await drawer.waitFor({ state: 'hidden' });
+  await page.goBack();
+  await heading.waitFor();
+  const headerBrand = page.getByRole('banner').getByRole('link', { name: brandName, exact: true });
+  assert.equal(await headerBrand.getAttribute('href'), '/home');
+  await headerBrand.click();
+  await page.waitForURL(homeUrl);
   await page.setViewportSize({ width: 1440, height: 900 });
   await checkAccountFocusExit(page, origin);
 }

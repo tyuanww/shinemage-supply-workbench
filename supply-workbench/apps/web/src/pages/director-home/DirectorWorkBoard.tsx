@@ -2,28 +2,14 @@ import { ClockCircleOutlined, EyeOutlined, UnorderedListOutlined } from '@ant-de
 import { Alert, Button, Skeleton } from 'antd';
 import type { LocalDate } from '@sw/domain';
 import { useCallback, useMemo, useRef, type ReactNode, type RefCallback } from 'react';
-import { Link, useOutletContext } from 'react-router';
 import { useShellViewport } from '../../features/shell/index.js';
-import type { HomeShortcut } from '../../shared/page-manifest.js';
 import { MetricStrip, type MetricItem } from '../../shared/ui/analytics.js';
-import { navGlyph } from '../../shared/ui/nav-glyph.js';
 import { WorkDetails, WorkDetailsStatus } from './WorkDetails.js';
 import { useRiskInboxLink } from './work-risk-links.js';
 import { WorkRiskDrawer } from './WorkRiskDrawer.js';
 import { homeRiskInboxStore, homeRiskStore, homeScopeLabel, homeWorkParams, type HomeWorkLocation } from './home-location.js';
 import { lineInScope, type BrandScope } from './project-register.js';
 import { initialFilter, inView, isRiskSignal, ownerLoads, VIEWS, watchIncludes, type View, type WorkRow } from './work-register.js';
-
-function Shortcuts() {
-  const context = useOutletContext<{ readonly homeShortcuts: readonly HomeShortcut[] } | null>();
-  const routes = context?.homeShortcuts ?? [];
-  return <nav aria-label="可用功能" className="director-shortcuts">
-    {routes.map((row) => <Link key={row.to} to={row.to}>
-      <span aria-hidden="true">{navGlyph(row.icon)}</span>
-      {row.label}
-    </Link>)}
-  </nav>;
-}
 
 type ChangeLocation = (next: HomeWorkLocation) => void;
 type StoreMemberships = ReadonlyMap<string, Set<string | null>>;
@@ -72,7 +58,6 @@ export function DirectorWorkBoard({ location, onLocationChange, today, children,
           removeRiskOptions={shouldHideRiskOptions} owners={ownerLoads(rows)} location={location}
           onLocationChange={onLocationChange} today={today} heading={heading} emptyText={emptyWorkText({ scope, rows, hasUnassigned })} />
           : <WorkUnavailable work={work} />}
-        <Shortcuts />
       </div>
       <div className="director-projects-column">{children}</div>
     </div>

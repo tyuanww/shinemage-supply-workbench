@@ -58,12 +58,13 @@ export const projectStyles = `
 .director-board, .director-board-columns {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: ${space[3]}px;
 }
-.director-tracking-column, .director-projects-column, .director-projects-skeleton {
+.director-tracking-column { min-inline-size: 0; }
+.director-projects-column, .director-projects-skeleton {
   display: flex; flex-direction: column; gap: ${space[3]}px; min-inline-size: 0;
 }
-.director-card.ant-card,
-.director-shortcuts > a { box-shadow: var(--sw-card-shadow); }
-.director-card.ant-card { border-radius: ${radiusCard}px; background: ${bg.surface}; border-color: ${border}; }
+.director-card.ant-card {
+  border-radius: ${radiusCard}px; background: ${bg.surface}; border-color: ${border}; box-shadow: var(--sw-card-shadow);
+}
 .director-card.ant-card > .ant-card-head {
   min-block-size: 0; padding: var(--director-card-block-inset) var(--director-card-inset) 0; border-block-end: 0;
 }
@@ -96,20 +97,6 @@ export const projectStyles = `
 }
 .director-metrics[data-pending="true"] .metric-card-icon > * { visibility: hidden; }
 .director-work-skeleton .ant-card-body { min-block-size: min(28rem, 55dvh); }
-.director-shortcuts {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 100px), 1fr)); gap: ${space[1]}px;
-}
-.director-shortcuts > a {
-  display: flex; align-items: center; justify-content: center; gap: ${space[1]}px;
-  min-block-size: ${rowComfort}px; min-inline-size: 0; padding: ${space[1]}px;
-  border: 1px solid ${border}; border-radius: ${radiusCard}px; background: ${bg.surface};
-  color: ${text.primary}; line-height: 1.35;
-}
-.director-shortcuts > a:is(:hover, :focus-visible) { background: ${brand[100]}; }
-.director-shortcuts > a > span {
-  display: grid; place-items: center; flex: none; inline-size: 24px; block-size: 24px;
-  border-radius: 6px; background: ${brand[100]}; color: ${brand[800]};
-}
 .director-heading.ant-typography { margin: 0; font-size: ${fontSize.section}px; line-height: 1.375; font-weight: 600; color: ${text.primary}; }
 .director-podium { display: flex; justify-content: center; align-items: flex-end; gap: 8px; }
 .director-rank.ant-btn { display: flex; height: auto; flex: 1 1 0; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 4px 2px; cursor: pointer; background: transparent; border: 0; border-radius: 8px; color: inherit; font: inherit; }
@@ -119,7 +106,6 @@ export const projectStyles = `
 .director-rank.ant-btn[data-rank="3"] { --medal: #b27751; }
 .director-medal { position: relative; border: 2px solid var(--medal); border-radius: 50%; padding: 2px; margin-bottom: 4px; }
 .director-rank-number { position: absolute; inset-inline: 0; bottom: -7px; margin: auto; width: 18px; line-height: 18px; border-radius: 50%; background: var(--medal); color: #151515; font-size: 12px; font-weight: 600; }
-.director-rank-list { max-height: clamp(64px, calc(100dvh - 675px), 144px); overflow: auto; }
 .director-rank-row.ant-btn { display: grid; grid-template-columns: 22px 24px minmax(0, 1fr) auto; align-items: center; gap: 8px; text-align: start; }
 .director-rank-row:nth-child(odd) { background: var(--ant-color-fill-quaternary); }
 .director-rank-name { overflow: hidden; text-overflow: ellipsis; }
@@ -133,7 +119,7 @@ export const projectStyles = `
   display: grid; gap: ${space[0]}px; border-radius: ${radiusCard}px;
   border: 1px solid ${border}; padding: ${space[2]}px; background: ${bg.muted};
 }
-.director-arrival-rows { display: grid; grid-template-columns: max-content minmax(32px, 1fr) 3ch; max-height: 104px; overflow: auto; }
+.director-arrival-rows { display: grid; grid-template-columns: max-content minmax(32px, 1fr) 3ch; }
 .director-arrival-row.ant-btn { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; gap: 8px; text-align: start; height: 26px; padding-inline: 4px; font-variant-numeric: tabular-nums; }
 .director-arrival-row > :last-child { text-align: end; }
 .director-work-details { container: director-work / inline-size; }
@@ -167,13 +153,10 @@ export const projectStyles = `
 @media (min-width: 992px) and (max-height: 800px) {
   .director-board { --director-card-block-inset: ${space[1]}px; --director-card-divider-gap: ${space[1]}px; }
   .director-project-focus { padding-block: ${space[1]}px; }
-  .director-rank-list { max-block-size: 56px; }
   .director-rank.ant-btn[data-rank="1"] { padding-block-end: ${space[1]}px; }
 }
 @media (max-width: 767px) {
   .director-board { --director-card-inset: ${space[2]}px; }
-  .director-shortcuts > a { gap: ${space[0]}px; }
-  .director-shortcuts > a > span { inline-size: 20px; block-size: 20px; }
 }
 @media (any-pointer: coarse) {
   .director-store-choices span,

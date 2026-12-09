@@ -86,17 +86,18 @@ export type MenuButton = {
   readonly onToggle: () => void;
 };
 
-export function ShellSidebar({ chrome, nav, account, onToggle, onClose }: {
+export function ShellSidebar({ chrome, nav, account, brandTo, onToggle, onClose }: {
   readonly chrome: ShellChrome;
   readonly nav: readonly NavRow[];
   readonly account: ShellView['account'];
+  readonly brandTo: string;
   readonly onToggle: () => void;
   readonly onClose: () => void;
 }): ReactNode {
   const navigation = useSidebarNavigation(nav);
   if (chrome.kind === 'drawer') {
     return (
-      <NavigationDrawer isOpen={chrome.isOpen} onClose={onClose} account={account}>
+      <NavigationDrawer isOpen={chrome.isOpen} onClose={onClose} account={account} brandTo={brandTo}>
         <ShellNavigation navigation={navigation} isCollapsed={false} onNavigate={onClose} />
       </NavigationDrawer>
     );
@@ -114,7 +115,7 @@ export function ShellSidebar({ chrome, nav, account, onToggle, onClose }: {
       classNames={{ body: 'shell-sider-body' }}
     >
       <div className="shell-sider-header">
-        <BrandLink variant={chrome.isCollapsed ? 'rail' : 'full'} />
+        <BrandLink variant={chrome.isCollapsed ? 'rail' : 'full'} to={brandTo} />
         <CollapseButton name={chrome.toggleName} hitPx={chrome.hitPx} isCollapsed={chrome.isCollapsed} onToggle={onToggle} />
       </div>
       <ShellNavigation navigation={navigation} isCollapsed={chrome.isCollapsed} onExpand={onToggle} />
@@ -125,11 +126,12 @@ export function ShellSidebar({ chrome, nav, account, onToggle, onClose }: {
   );
 }
 
-function NavigationDrawer({ isOpen, onClose, children, account }: {
+function NavigationDrawer({ isOpen, onClose, children, account, brandTo }: {
   readonly isOpen: boolean;
   readonly onClose: () => void;
   readonly children: ReactNode;
   readonly account: ShellView['account'];
+  readonly brandTo: string;
 }) {
   const drawerStart = useRef<HTMLButtonElement>(null);
   return (
@@ -146,13 +148,14 @@ function NavigationDrawer({ isOpen, onClose, children, account }: {
       </div>}
       styles={drawerChromeStyles()}
     >
-      <BrandLink variant="full" onNavigate={onClose} />
+      <BrandLink variant="full" to={brandTo} onNavigate={onClose} />
       {children}
     </Drawer>
   );
 }
 
 export function ShellTop(input: {
+  readonly brandTo: string;
   readonly onSearch: () => void;
   readonly contentInset: 16 | 24;
   readonly menuButton: MenuButton | null;
@@ -161,7 +164,7 @@ export function ShellTop(input: {
   const isPhone = input.menuButton !== null;
   return (
     <Layout.Header className="shell-header" style={headerBarStyle({ contentInset: input.contentInset, isPhone })}>
-      <HeaderStart menuButton={input.menuButton} startContent={input.startContent} />
+      <HeaderStart brandTo={input.brandTo} menuButton={input.menuButton} startContent={input.startContent} />
       <SearchButton onSearch={input.onSearch} hitPx={input.menuButton?.hitPx} />
       <ColorModeMenu hitPx={input.menuButton?.hitPx} />
     </Layout.Header>
@@ -194,6 +197,7 @@ function SidebarPanelIcon() {
 }
 
 function HeaderStart(input: {
+  readonly brandTo: string;
   readonly menuButton: MenuButton | null;
   readonly startContent: ReactNode;
 }) {
@@ -201,7 +205,7 @@ function HeaderStart(input: {
     return (
       <div className="shell-header-mobile-start">
         <HeaderMenuButton button={input.menuButton} />
-        <BrandLink variant="mobile" />
+        <BrandLink variant="mobile" to={input.brandTo} />
         <AcceptanceLabel compact />
       </div>
     );
@@ -269,12 +273,13 @@ function SearchButton({ onSearch, hitPx }: { readonly onSearch: () => void; read
   );
 }
 
-function BrandLink({ variant, onNavigate }: {
+function BrandLink({ variant, to, onNavigate }: {
   readonly variant: 'full' | 'rail' | 'mobile';
+  readonly to: string;
   readonly onNavigate?: () => void;
 }) {
   return (
-    <Link className="shell-brand" data-variant={variant} to="/" aria-label="SHINE MAGE Supply" draggable={false}
+    <Link className="shell-brand" data-variant={variant} to={to} aria-label="SHINE MAGE Supply" draggable={false}
       onClick={(event) => closeOnNavigate(event, onNavigate)}>
       <img className="shell-brand-symbol" src="/brand-symbol.png" alt="" draggable={false} />
       {variant === 'full' ? (

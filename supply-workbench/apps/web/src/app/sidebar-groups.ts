@@ -3,7 +3,7 @@ import { orderLensOf } from '../features/follow-up/index.js';
 import { legacyCurrentProgressPath, planningLabels, progressViewOf } from '../features/progress/index.js';
 import type { NavRow } from '../features/shell/index.js';
 import { planningEntries } from '../pages/progress/planning-navigation.js';
-import type { HomeShortcut, NavDestination, NavPath } from '../shared/page-manifest.js';
+import type { NavDestination, NavPath } from '../shared/page-manifest.js';
 import { destinationHref, navigationSelection, selectedDestination, type NavLocation, type NavSelection } from './navigation-destinations.js';
 
 type SidebarDestination = NavDestination & { readonly href: string; readonly icon: NavPath };
@@ -24,15 +24,6 @@ export function sidebarGroups({ rows, location, active = navigationSelection(row
   const projected = sidebarRows(rows, location);
   const group = projected.find((row) => row.to === selected || row.destinations?.some(({ to }) => to === selected));
   return { rows: projected, activeRow: group, selected };
-}
-
-export function homeShortcutLinks(nav: readonly NavRow[]): HomeShortcut[] {
-  return sidebarRows(nav, { pathname: '/home', search: '' }).flatMap((row) => {
-    if (row.to === '/home') return [];
-    if (row.to === '/today') return (row.destinations ?? [])
-      .filter(({ to }) => to !== delivery.to).map(({ to, label, icon }) => ({ to, label, icon }));
-    return [{ to: row.destinations?.[0]?.to ?? row.to, label: row.label, icon: row.to }];
-  });
 }
 
 function sidebarRows(rows: readonly NavRow[], location: NavLocation): SidebarRow[] {
