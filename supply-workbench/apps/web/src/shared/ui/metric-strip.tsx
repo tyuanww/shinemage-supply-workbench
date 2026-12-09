@@ -2,7 +2,6 @@ import { CheckOutlined } from '@ant-design/icons';
 import { Button } from 'antd';
 import { Link, type LinkProps } from 'react-router';
 import type { AriaAttributes, ReactNode, Ref } from 'react';
-import { statusColor } from '../../theme/tokens.js';
 import { formatQuantity } from './format.js';
 import './metric-strip.css';
 
@@ -79,8 +78,4 @@ function MetricContent({ item, isActive }: { readonly item: MetricItem; readonly
 function metricButtonSemantics({ dialog, isActive }: MetricAction): AriaAttributes {
   if (dialog === undefined) return { 'aria-pressed': isActive };
   return { 'aria-haspopup': 'dialog', 'aria-expanded': dialog.isOpen, 'aria-controls': dialog.isOpen ? dialog.id : undefined };
-}
-
-export function toneColor(tone: MetricTone | undefined): string {
-  return statusColor[tone ?? 'neutral'].text;
 }

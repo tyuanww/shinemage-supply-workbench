@@ -51,10 +51,6 @@ import { discardStaleImportsTrigger } from '../jobs/discard-stale-imports.js';
 import { hmacCoverageAttestation } from '../import-coverage-attestation.js';
 import { withImportWorkbookValidation } from '../import-workbook-validation.js';
 
-export function register(): never {
-  throw new Error('导入路由由 buildHttpApp 挂载');
-}
-
 export function importTriggers(run: () => Promise<void>) {
   return [discardStaleImportsTrigger(run)];
 }

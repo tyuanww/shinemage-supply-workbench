@@ -24,10 +24,6 @@ import { systemClock } from '../system/clock.js';
 import { systemIds } from '../system/ids.js';
 import type { FactoryLinkApi } from '../http/factory-links/api.js';
 
-export function register(): never {
-  throw new Error('工厂关联路由由 buildHttpApp 挂载');
-}
-
 export function composeFactoryLinks(input: { readonly db: AppDatabase; readonly timeZone: string }): FactoryLinkApi {
   const clock = systemClock(input.timeZone);
   const links = factoryLinkQueries(input.db);

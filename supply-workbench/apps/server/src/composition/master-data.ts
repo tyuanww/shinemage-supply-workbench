@@ -61,10 +61,6 @@ import { systemIds } from '../system/ids.js';
 type Clock = { now(): string; today(): LocalDate };
 type Write = { readonly uow: ReturnType<typeof createUnitOfWork>; readonly clock: Clock; readonly ids: ReturnType<typeof systemIds> };
 
-export function register(): never {
-  throw new Error('主数据路由由 buildHttpApp 挂载');
-}
-
 export function composeMasterData(input: { readonly db: AppDatabase; readonly timeZone: string; readonly clock?: Clock }): MasterApi {
   const clock = input.clock ?? systemClock(input.timeZone);
   const ids = systemIds();

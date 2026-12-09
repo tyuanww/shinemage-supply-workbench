@@ -69,7 +69,6 @@
 .planning-empty.ant-empty { margin: 12px; }
 .planning-empty .ant-empty-image { display: none; }
 .planning-empty .ant-empty-footer { margin-block-start: 8px; }
-.planning-lead-heading { grid-column: 1 / -1; background: var(--ant-color-primary-bg); color: var(--ant-color-primary-active); padding: 6px 12px; font-weight: 600; }
 .planning-gantt-scroll { overflow-x: auto; max-inline-size: 100%; }
 .planning-gantt-scroll:focus-visible { outline: 2px solid var(--ant-color-primary); outline-offset: -2px; }
 .planning-gantt { --planning-record-width: 246px; display: grid; inline-size: fit-content; min-inline-size: 100%; }

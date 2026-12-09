@@ -1,12 +1,11 @@
 import { cellIssue } from '@sw/domain';
-import type { ImportParseContext, OwnerMapParsed } from '../../../../application/src/ports/parsed-rows.js';
+import type { OwnerMapParsed } from '../../../../application/src/ports/parsed-rows.js';
 import type { SheetLike, WorkbookLike } from '../../../../application/src/ports/workbook-reader.js';
 import { OWNER_MAP_COLUMNS, compactHeader } from './columns.js';
 import { isHeader } from './detect.js';
 import { readOwnerMap } from './rows.js';
 
-export function parseOwnerMap(book: WorkbookLike, ctx: ImportParseContext): OwnerMapParsed {
-  void ctx;
+export function parseOwnerMap(book: WorkbookLike): OwnerMapParsed {
   const sheet = book.sheets[0];
   if (sheet === undefined) return emptyParsed();
   if (!isHeader(sheet, 1)) return { ...emptyParsed(), rows: [headerMissingRow(sheet)] };

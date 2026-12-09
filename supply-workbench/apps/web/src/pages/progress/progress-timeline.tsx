@@ -43,7 +43,6 @@ export function PlanningTimeline(props: TimelineProps & {
     const header = <GroupButton group={group} isOpen={isOpen} onClick={() => toggle(group.key)} />;
     const extra = props.renderGroupExtra?.(group);
     return <Fragment key={group.key}>
-      {group.leadHeading === undefined ? null : <div className="planning-lead-heading">{group.leadHeading}</div>}
       {extra == null ? header : <div className="planning-group-heading"><div className="planning-group-controls">{header}{extra}</div></div>}
       {isOpen ? group.rows.map((row) => props.isList
         ? <ListRow key={row.id} row={row} {...props} />

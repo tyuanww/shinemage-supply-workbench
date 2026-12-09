@@ -48,7 +48,6 @@ export type PlanningGroup = {
   readonly meta: string;
   readonly rows: readonly PlanningRow[];
   readonly project?: ProductDevelopmentProject;
-  readonly leadHeading?: string;
 };
 
 type Context = {
