@@ -5,13 +5,16 @@ import { Alert, Button, Empty, Flex, Form, Select, Skeleton, Typography } from '
 import { ImportBatchListItemSchema, listResponseSchema, type ImportBatchListItem } from '@sw/contracts';
 import { IMPORT_STATUSES, TEMPLATE_IDS, importStatusLabel, templateIdLabel } from '@sw/domain';
 import { apiGetWithSignal } from '../../shared/api/client.js';
+import { useCan } from '../../shared/actor.js';
 import { useDetailFocusLink, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
 import { writeUrlState } from '../../shared/hooks/url-state.js';
 import { formatDateTime } from '../../shared/ui/format.js';
 import { surfaceStyle } from '../../shared/ui/page.js';
 import { SectionGroup, SectionRow } from '../../shared/ui/section.js';
 import { fontSize, space, topBar } from '../../theme/tokens.js';
+import { ImportDataSources } from './ImportDataSources.js';
 import { ImportPagination } from './ImportPagination.js';
+import { importDataSourceOf, importDataSourcesSearch } from './import-data-source-location.js';
 import { ImportStatusTag } from './import-batch-banner.js';
 
 const PAGE_SIZE = 10;
@@ -24,6 +27,26 @@ type Load =
   | { readonly kind: 'ready'; readonly query: string; readonly items: readonly ImportBatchListItem[]; readonly total: number };
 
 export function ImportBatchHistory() {
+  const { search, state } = useLocation();
+  const isAdmin = useCan('admin');
+  const params = new URLSearchParams(search);
+  const view = params.get('view');
+  const canBrowseSources = isAdmin && [null, '', 'history'].includes(view);
+  const dataSource = canBrowseSources && view === 'history' ? importDataSourceOf(params.get('dataSource')) : null;
+  const sourceAction = canBrowseSources ? (
+    <Link to={{ search: importDataSourcesSearch(search, dataSource === null ? 'overview' : null) }} state={state} className="import-entry-link">
+      {dataSource === null ? '按来源查看' : '收起数据源'}
+    </Link>
+  ) : null;
+  return (
+    <SectionGroup title="导入批次历史" meta="按导入时间从新到旧" action={sourceAction}>
+      {dataSource === null ? null : <ImportDataSources source={dataSource} />}
+      <ImportHistoryList />
+    </SectionGroup>
+  );
+}
+
+function ImportHistoryList() {
   const [search, setSearch] = useSearchParams();
   const { state } = useLocation();
   const template = TEMPLATE_IDS.find((id) => id === search.get('template')) ?? '';
@@ -35,7 +58,7 @@ export function ImportBatchHistory() {
   const update = (patch: Record<string, string | null>) => setSearch(writeUrlState(search.toString(), patch), { state });
   const historySearch = search.toString();
   return (
-    <SectionGroup title="导入批次历史" meta="按导入时间从新到旧">
+    <>
       <search aria-label="导入批次历史筛选" style={{ ...surfaceStyle(), display: 'block', padding: space[2], marginBlockEnd: space[3] }}>
         <Flex wrap align="end" gap={space[1]}>
           <Form.Item label="筛选导入模板" htmlFor="history-template" colon={false} style={{ margin: 0 }}>
@@ -55,7 +78,7 @@ export function ImportBatchHistory() {
       <HistoryResults key={`${template}/${status}`} query={query.toString()} historySearch={historySearch}
         page={page} onPage={(next) => update({ page: next === 1 ? null : String(next) })}
       />
-    </SectionGroup>
+    </>
   );
 }
 
