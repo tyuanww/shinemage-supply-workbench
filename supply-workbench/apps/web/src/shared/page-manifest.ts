@@ -26,5 +26,3 @@ export type NavDestination = {
   readonly gate?: PageGate;
   readonly aliases?: readonly string[];
 };
-
-export type HomeShortcut = { readonly to: string; readonly label: string; readonly icon: NavPath };

@@ -136,6 +136,7 @@ describe('壳标记', () => {
     vi.stubGlobal('navigator', { platform });
     onTestFinished(() => { vi.unstubAllGlobals(); });
     const html = inRouter(h(ShellTop, {
+      brandTo: '/',
       onSearch: () => undefined,
       contentInset: 24,
       menuButton: null,
@@ -196,6 +197,7 @@ describe('页标题', () => {
 
   it('手机顶栏保留菜单，品牌只显示图形', () => {
     const html = inRouter(h(ShellTop, {
+      brandTo: '/home',
       onSearch: () => undefined,
       contentInset: 16,
       startContent: null,
@@ -207,7 +209,6 @@ describe('页标题', () => {
     expect(html).toContain('src="/brand-symbol.png"');
     expect(html).not.toContain('src="/brand-wordmark.png"');
     expect(html).not.toContain('采购订单总表');
-    expect(html).not.toContain('开发登录');
     expect(html).not.toContain('SHINEMAGE 供应链工作台');
     expect(html).toContain('grid-template-columns:auto minmax(0, 1fr) auto');
   });
@@ -247,7 +248,7 @@ function buyerView(): ShellView {
 }
 
 function sidebar(isCollapsed: boolean, nav: readonly NavRow[]): unknown {
-  return h(ShellSidebar, { chrome: sider(isCollapsed), nav, account: buyerView().account,
+  return h(ShellSidebar, { chrome: sider(isCollapsed), nav, account: buyerView().account, brandTo: '/',
     onToggle: () => undefined, onClose: () => undefined });
 }
 

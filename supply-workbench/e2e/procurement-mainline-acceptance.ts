@@ -770,11 +770,11 @@ export async function checkDirectorHome({ page, buyer, lead, origin, out, materi
 }
 
 async function checkDirectorRegister({ page, materialPo }: { readonly page: Page; readonly materialPo: string }) {
-  const features = page.getByRole('navigation', { name: '可用功能' });
-  await features.getByRole('link', { name: '订单查询', exact: true }).waitFor();
-  await features.getByRole('link', { name: '待处理', exact: true }).waitFor();
-  await features.getByRole('link', { name: '管理看板', exact: true }).waitFor();
-  assert.equal(await features.getByRole('link', { name: /导入/ }).count(), 0);
+  assert.equal(await page.getByRole('navigation', { name: '可用功能', exact: true }).count(), 0);
+  const sidebar = sidebarNavigation(page);
+  await (await sidebarLink(sidebar, '采购履约', '管理看板')).waitFor();
+  await sidebar.getByRole('button', { name: '返回主导航', exact: true }).click();
+  await sidebar.getByRole('button', { name: '产品档案', exact: true }).waitFor();
   const metrics = page.getByRole('group', { name: '事项概览' });
   const risk = metrics.getByRole('link', { name: /^交期风险/ });
   const position = await risk.boundingBox();
@@ -923,21 +923,25 @@ async function checkDirectorViewport(page: Page) {
       };
       return {
         metrics: bounds('.director-metrics'),
-        navigation: bounds('nav[aria-label="可用功能"]'),
         projects: bounds('section[aria-label="新品开发进度"] > .ant-card'),
         tracking: bounds('section[aria-label="事项跟踪明细"] > .ant-card'),
         firstItem: bounds('section[aria-label="事项跟踪明细"] tbody button'),
         staff: bounds('section[aria-label="新品项目分工"] > .ant-card'),
       };
     });
-    const { metrics, navigation, projects, tracking, firstItem, staff } = layout;
+    const { metrics, projects, tracking, firstItem, staff } = layout;
     const geometry = `视口 ${viewport.width}×${viewport.height}，位置 ${JSON.stringify(layout)}`;
-    assert.ok(metrics && navigation && projects && tracking && firstItem && staff, `首页布局区域应显示。${geometry}`);
+    assert.ok(metrics && projects && tracking && firstItem && staff, `首页布局区域应显示。${geometry}`);
     assert.ok(metrics.bottom <= tracking.top && Math.abs(metrics.left - tracking.left) < 1 && Math.abs(metrics.right - projects.right) < 1,
       `事项概览横跨两列并显示在上方。${geometry}`);
     assert.ok(tracking.right <= projects.left && Math.abs(tracking.top - projects.top) < 1, `事项跟踪居左并与新品开发顶边对齐。${geometry}`);
-    assert.ok(tracking.bottom <= navigation.top, `快捷入口在事项跟踪下方。${geometry}`);
     assert.ok(firstItem.top >= tracking.top && firstItem.bottom <= viewport.height, `首条事项在桌面首屏可见。${geometry}`);
+    assert.ok(projects.bottom <= staff.top && Math.abs(projects.left - staff.left) < 1, `新品分工在新品开发下方。${geometry}`);
+    for (const list of [dev.locator('.director-arrival-rows'), rank.getByLabel('其他项目对接人')]) {
+      const height = await list.evaluate(({ clientHeight, scrollHeight }) => ({ clientHeight, scrollHeight }));
+      assert.ok(height.clientHeight > 0 && height.scrollHeight <= height.clientHeight + 1,
+        `新品列表应完整展开并随页面滚动。${geometry} 列表高度 ${JSON.stringify(height)}`);
+    }
   }
   await dev.getByRole('button', { name: '月份待确认 · 2 个产品' }).click();
   const drawer = page.getByRole('dialog', { name: '月份待确认' });
