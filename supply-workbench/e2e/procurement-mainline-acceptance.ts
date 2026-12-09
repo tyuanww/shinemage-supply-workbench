@@ -778,7 +778,7 @@ async function checkDirectorRegister({ page, materialPo }: { readonly page: Page
   await sidebar.getByRole('button', { name: '返回主导航', exact: true }).click();
   await sidebar.getByRole('button', { name: '产品档案', exact: true }).waitFor();
   const metrics = page.getByRole('group', { name: '事项概览' });
-  const risk = metrics.getByRole('link', { name: /^交期风险/ });
+  const risk = metrics.getByRole('button', { name: /^交期风险/ });
   const position = await risk.boundingBox();
   assert.ok(position && position.y < 500, '总监在首屏看到交期风险');
   const legacyRisk = new URL(page.url());
@@ -891,8 +891,8 @@ async function checkDirectorReload(page: Page, home: string) {
   await page.waitForURL(home + '?acceptance=home#current');
   const table = page.getByRole('region', { name: '事项跟踪明细' });
   await page.getByRole('group', { name: '事项概览' })
-    .getByRole('button', { name: /^需要关注/u, pressed: true }).waitFor();
-  await table.getByText(/^需要关注 · \d+ 件$/u).waitFor();
+    .getByRole('button', { name: /^进行中事项/u, pressed: true }).waitFor();
+  await table.getByText(/^进行中事项 · \d+ 件$/u).waitFor();
   assert.equal(await table.getByRole('textbox', { name: '搜索事项' }).count(), 0);
   assert.equal(await table.locator('th[aria-sort]').count(), 0);
   assert.equal(await page.getByRole('dialog').count(), 0);
@@ -938,7 +938,7 @@ async function checkDirectorLayout({ page, home, out }: { readonly page: Page; r
 }
 
 async function checkDirectorViewport(page: Page) {
-  await page.getByRole('group', { name: '事项概览' }).getByRole('button', { name: /^进行中事项/ }).click();
+  await page.getByRole('group', { name: '事项概览' }).getByRole('button', { name: /^进行中事项/u, pressed: true }).waitFor();
   const shops = page.getByRole('group', { name: '店铺范围' });
   const cutoff = page.locator('.director-store-filters').getByText(/^\*数据截止/u);
   const lastBrand = shops.getByRole('radio').last();
@@ -990,6 +990,7 @@ async function checkDirectorViewport(page: Page) {
     assert.ok(tracking.right <= projects.left && Math.abs(tracking.top - projects.top) < 1, `事项跟踪居左并与新品开发顶边对齐。${geometry}`);
     assert.ok(firstItem.top >= tracking.top && firstItem.bottom <= viewport.height, `首条事项在桌面首屏可见。${geometry}`);
     assert.ok(projects.bottom <= staff.top && Math.abs(projects.left - staff.left) < 1, `新品分工在新品开发下方。${geometry}`);
+    assert.ok(Math.abs(tracking.bottom - staff.bottom) < 1, `两列底边应对齐。${geometry}`);
     for (const list of [dev.locator('.director-arrival-rows'), rank.getByLabel('其他项目对接人')]) {
       const height = await list.evaluate(({ clientHeight, scrollHeight }) => ({ clientHeight, scrollHeight }));
       assert.ok(height.clientHeight > 0 && height.scrollHeight <= height.clientHeight + 1,
@@ -1025,7 +1026,7 @@ async function checkDirectorPhone({ page, out }: { readonly page: Page; readonly
     });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
     const [risk, watch, table, first, development] = await Promise.all([
-      metrics.getByRole('link', { name: /^交期风险/u }).boundingBox(),
+      metrics.getByRole('button', { name: /^交期风险/u }).boundingBox(),
       metrics.getByRole('button', { name: /^需要关注/u }).boundingBox(),
       tracking.boundingBox(), firstItem.boundingBox(), projects.boundingBox(),
     ]);

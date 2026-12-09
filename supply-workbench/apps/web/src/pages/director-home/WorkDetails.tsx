@@ -11,7 +11,7 @@ import { MissingValue } from '../../shared/ui/widgets.js';
 import { drawerWidth, space } from '../../theme/tokens.js';
 import { homeAddress, homePreviewFocus, homeRiskStore, homeWorkParams, HOME_RETURN_PARAM, isHomeRiskFocus, workSortOf, type HomeWorkLocation, type WorkSort } from './home-location.js';
 import { dateOf, matchesSearch, productName, SIGNALS, VIEWS, type OwnerLoad, type Signal, type WorkRow } from './work-register.js';
-import { RiskGroupLink, RiskOrderLink, type RiskSource } from './work-risk-links.js';
+import { RiskGroupLink, RiskInboxLink, RiskOrderLink, type RiskSource } from './work-risk-links.js';
 
 const pageSize = 10;
 const trackingTitle = '事项跟踪明细';
@@ -100,7 +100,8 @@ export function WorkDetails({ rows, viewRows, removeRiskOptions, owners, locatio
         : { ...location, isSearchOpen: false, filter: { ...filter, search: '' }, page: filter.search === '' ? page : 1 })}>
       {source !== null && filtered.length > 0 ? <RiskGroupLink source={source} rows={filtered} today={today} /> : null}
     </WorkFilters>}>
-    <div ref={results} tabIndex={-1}>
+    {filter.view === 'risk' && <RiskInboxLink location={location} />}
+    <div ref={results} tabIndex={-1} className="director-work-results">
       <WorkTable rows={filtered} emptyText={emptyText} location={location} source={source} open={open} onLocationChange={onLocationChange} />
     </div>
     {selected === undefined ? null : <WorkDrawer key={selected.line.id} row={selected} search={homeWorkParams(location)} onClose={() => {

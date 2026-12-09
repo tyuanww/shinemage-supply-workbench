@@ -63,16 +63,32 @@ it('未分店铺只查看进行中事项，包含已确认无归属和无归属�
 it('首页刷新清除首页工作状态，保留未使用的查询字段', () => {
   const params = new URLSearchParams('store=dafuyan&view=risk&owner=buyer-a&signal=late&q=PO&search=open&sort=date&order=ascend&page=2&drawer=order&previewLine=line-1&from=acceptance');
   expect(homeWorkParams(initialHomeWork, params).toString()).toBe('from=acceptance');
+  expect(readHomeWork(new URLSearchParams('from=acceptance'))).toEqual(initialHomeWork);
+});
+
+it('旧首页条件默认查看需要关注，新进行中事项链接可完整往返', () => {
+  const filters = { store: 'dafuyan', owner: 'buyer-a', q: '瓶盖', page: '2' };
+  const legacy = readHomeWork(new URLSearchParams(filters));
+  expect(legacy).toMatchObject({
+    scope: 'brand:达肤妍', filter: { view: 'watch', owner: 'buyer-a', search: '瓶盖' }, page: 2, isSearchOpen: true,
+  });
+  expect(Object.fromEntries(homeWorkParams(legacy))).toEqual({ ...filters, view: 'watch' });
+  const ongoing = readHomeWork(new URLSearchParams({ ...filters, view: 'all' }));
+  const encoded = homeWorkParams(ongoing);
+  expect(Object.fromEntries(encoded)).toEqual({ ...filters, view: 'all' });
+  expect(readHomeWork(encoded)).toEqual(ongoing);
 });
 
 it('订单预览回址保留首页查询和预览订单，并与交期风险回址区分', () => {
   const params = new URLSearchParams('store=dafuyan&q=PO&drawer=order&previewLine=line-1');
   const location = readHomeWork(params);
   expect(location.drawer).toEqual({ kind: 'order', lineId: 'line-1' });
-  expect(homeWorkParams(location).toString()).toBe(params.toString());
+  expect(location.filter.view).toBe('watch');
+  const address = 'store=dafuyan&view=watch&q=PO&drawer=order&previewLine=line-1';
+  expect(homeWorkParams(location).toString()).toBe(address);
   expect(homeRiskBackAddress(params.toString())).toBeNull();
   expect(homeOrderBack({ search: params.toString(), targetId: 'parent-1', batchId: null })).toEqual({
-    detailPath: '/home?' + params, sourceLink: JSON.stringify(['home-preview', 'line-1', 'parent-1']),
+    detailPath: '/home?' + address, sourceLink: JSON.stringify(['home-preview', 'line-1', 'parent-1']),
   });
   expect(homeOrderBack({ search: 'drawer=order', targetId: 'parent-1', batchId: null })).toBeNull();
 });

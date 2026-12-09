@@ -61,12 +61,20 @@ export function workSortOf(column: unknown, order: unknown): WorkSort | null {
     ? { column, order } : null;
 }
 
+const homeWorkStateKeys = ['store', 'owner', 'signal', 'q', 'search', 'sort', 'order', 'page', 'drawer', 'previewLine'];
+
+function hasHomeWorkState(params: URLSearchParams): boolean {
+  return homeWorkStateKeys.some((key) => params.has(key));
+}
+
 export function readHomeWork(params: URLSearchParams): HomeWorkLocation {
+  const view = params.get('view');
+  const defaultView = view === null && hasHomeWorkState(params) ? 'watch' : initialFilter.view;
   const search = params.get('q') ?? '';
   const page = Number(params.get('page'));
   return {
     scope: homeScopeOf(params.get('store')),
-    filter: { view: keyOf(VIEWS, params.get('view')) ?? initialFilter.view, owner: params.get('owner') ?? undefined,
+    filter: { view: keyOf(VIEWS, view) ?? defaultView, owner: params.get('owner') ?? undefined,
       signal: keyOf(SIGNALS, params.get('signal')), search },
     sort: workSortOf(params.get('sort'), params.get('order')),
     page: Number.isSafeInteger(page) && page > 0 ? page : 1,
@@ -82,26 +90,28 @@ function readDrawer(params: URLSearchParams): HomeWorkTarget | null {
   return lineId === undefined ? null : { kind: 'order', lineId };
 }
 
-const homeWorkKeys = ['store', 'view', 'owner', 'signal', 'q', 'search', 'sort', 'order', 'page', 'drawer', 'previewLine'];
-
 export function homeWorkParams(location: HomeWorkLocation, previous?: URLSearchParams): URLSearchParams {
   const { scope, filter, sort, page, isSearchOpen, drawer } = location;
   const params = new URLSearchParams(previous);
-  for (const key of homeWorkKeys) params.delete(key);
+  for (const key of homeWorkStateKeys) params.delete(key);
+  params.delete('view');
   if (scope !== 'all') params.set('store', homeRiskStore(scope) ?? scope);
+  params.set('view', filter.view);
   writeWorkFilters(params, { filter, isSearchOpen });
   if (sort !== null) {
     params.set('sort', sort.column);
     params.set('order', sort.order);
   }
   if (page !== 1) params.set('page', String(page));
-  if (drawer !== null) params.set('drawer', drawer.kind);
-  if (drawer?.kind === 'order') params.set('previewLine', drawer.lineId);
+  if (drawer !== null) {
+    params.set('drawer', drawer.kind);
+    if (drawer.kind === 'order') params.set('previewLine', drawer.lineId);
+  }
+  if (filter.view === initialFilter.view && !hasHomeWorkState(params)) params.delete('view');
   return params;
 }
 
 function writeWorkFilters(params: URLSearchParams, { filter, isSearchOpen }: Pick<HomeWorkLocation, 'filter' | 'isSearchOpen'>): void {
-  if (filter.view !== initialFilter.view) params.set('view', filter.view);
   if (filter.owner !== undefined) params.set('owner', filter.owner);
   if (filter.signal !== undefined) params.set('signal', filter.signal);
   if (filter.search !== '') params.set('q', filter.search);
