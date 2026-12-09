@@ -91,7 +91,7 @@ it.each([
   ['/products?view=showcase', ['产品档案', '橱窗']],
   ['/products/id?card=stock', ['产品档案', '产品详情', '库存']],
   ['/imports/id', ['数据接入', '导入批次']],
-  ['/master?tab=unlinked&scope=active', ['关联待处理', '当前关联诊断']],
+  ['/master?tab=unlinked&scope=active', ['数据接入', '关联待处理', '当前关联诊断']],
   ['/reports/id', ['周报详情']],
   ['/parties/id', ['主体详情']],
   ['/settings?entity=orders', ['系统设置', '审计']],

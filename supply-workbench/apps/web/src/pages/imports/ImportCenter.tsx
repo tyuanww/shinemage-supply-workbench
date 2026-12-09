@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Alert, Flex, Typography } from 'antd';
 import { selectedTemplate } from '../../features/imports/index.js';
-import { useActorId, useCanWrite } from '../../shared/actor.js';
+import { useActorId, useCan, useCanWrite } from '../../shared/actor.js';
 import { surfaceStyle, WorkbenchPage } from '../../shared/ui/page.js';
 import { SectionGroup } from '../../shared/ui/section.js';
 import { space } from '../../theme/tokens.js';
@@ -30,13 +30,19 @@ export function ImportCenter() {
     default: {
       const dedicated = dedicatedImportOf(view);
       return (
-        <WorkbenchPage title={dedicated?.title ?? '数据接入'}>
+        <WorkbenchPage title={dedicated?.title ?? '数据接入'}
+          action={dedicated === null ? <ImportReviewLink /> : undefined}>
           {canImport && view !== 'history' ? <ImportUploadForm key={view} dedicated={dedicated} /> : null}
           <ImportBatchHistory />
         </WorkbenchPage>
       );
     }
   }
+}
+
+function ImportReviewLink() {
+  const canReview = useCan('master.review');
+  return canReview ? <Link to="/master" className="import-entry-link">关联待处理</Link> : null;
 }
 
 function OwnerMapImportPage() {

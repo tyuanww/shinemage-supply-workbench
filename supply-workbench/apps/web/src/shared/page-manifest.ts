@@ -10,8 +10,7 @@ export type NavPath =
   | '/lines'
   | '/dashboard'
   | '/products'
-  | '/imports'
-  | '/master';
+  | '/imports';
 
 export type NavRoute = {
   readonly to: NavPath;
