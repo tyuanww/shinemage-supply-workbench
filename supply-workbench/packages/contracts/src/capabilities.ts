@@ -114,7 +114,7 @@ export const CAPABILITY_MANIFEST: readonly CapabilityManifestEntry[] = [
     writePermissions: ['master.review'],
     routePrefixes: ['/api/v1/master', '/api/v1/parties', '/api/v1/items', '/api/v1/factory-reports'],
     webFeature: 'master-data',
-    navLabel: '关联待处理',
+    navLabel: null,
     dependsOn: [],
   },
   {
