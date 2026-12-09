@@ -2,18 +2,20 @@ import { matchPath } from 'react-router';
 import { orderLensOf } from '../features/follow-up/index.js';
 import { legacyCurrentProgressPath, planningLabels, progressViewOf } from '../features/progress/index.js';
 import type { NavRow } from '../features/shell/index.js';
-import { planningEntries } from '../pages/progress/planning-navigation.js';
+import { planningEntries, planningSectionPath } from '../pages/progress/planning-navigation.js';
 import type { NavDestination, NavPath } from '../shared/page-manifest.js';
 import { destinationHref, navigationSelection, selectedDestination, type NavLocation, type NavSelection } from './navigation-destinations.js';
 
 type SidebarDestination = NavDestination & { readonly href: string; readonly icon: NavPath };
 type SidebarLocation = NavLocation & { readonly lineBack?: string | null };
-export type SidebarRow = Omit<NavRow, 'destinations'> & { readonly destinations?: readonly SidebarDestination[] };
+export type SidebarRow = Omit<NavRow, 'destinations'> & {
+  readonly href?: string;
+  readonly destinations?: readonly SidebarDestination[];
+};
 
 const delivery = { to: '/lines?lens=delivery', label: '按店铺交付' } as const;
 const orders = { to: '/lines', label: '订单查询' } as const;
 const schedule = { to: planningEntries.orders, label: planningLabels.orders };
-const development = { to: planningEntries.development, label: planningLabels.development };
 
 export function sidebarGroups({ rows, location, active = navigationSelection(rows, location) }: {
   readonly rows: readonly NavRow[];
@@ -46,14 +48,9 @@ function sidebarRows(rows: readonly NavRow[], location: NavLocation): SidebarRow
       ...(dashboard === undefined ? [] : [sidebarLink({ page: dashboard, link: { to: dashboard.to, label: dashboard.label }, location })]),
     ],
   };
-  const catalog = {
-    ...products,
-    destinations: [...(products.destinations ?? []).map((link) => sidebarLink({ page: products, link, location })),
-      ...fromPage('/progress', [development])],
-  };
   return rows.flatMap((row) => {
-    if (row.to === '/today') return [procurement, catalog];
-    if (row.to === '/lines' || row.to === '/progress' || row.to === '/dashboard' || row.to === '/products') return [];
+    if (row.to === '/today') return [procurement];
+    if (row.to === '/lines' || row.to === '/progress' || row.to === '/dashboard') return [];
     return [sidebarRow(row, location)];
   });
 }
@@ -62,9 +59,10 @@ function sidebarDestination(active: ReturnType<typeof navigationSelection>, loca
   const params = new URLSearchParams(location.search);
   if (matchPath(legacyCurrentProgressPath, location.pathname) !== null
     || (matchPath('/progress', location.pathname) !== null && progressViewOf(params.get('view')) === 'current')) return delivery.to;
-  if (active?.row.to === '/today') return active.row.to;
-  if (active?.row.to === '/lines') return orderLensOf(lineListParams(params, location.lineBack)) === 'delivery' ? delivery.to : orders.to;
-  return selectedDestination(active, location);
+  const path = active?.row.to;
+  if (path === '/today') return path;
+  if (path === '/lines') return orderLensOf(lineListParams(params, location.lineBack)) === 'delivery' ? delivery.to : orders.to;
+  return path === '/progress' ? schedule.to : selectedDestination(active, location);
 }
 
 function lineListParams(params: URLSearchParams, back: SidebarLocation['lineBack']): URLSearchParams {
@@ -74,6 +72,10 @@ function lineListParams(params: URLSearchParams, back: SidebarLocation['lineBack
 }
 
 function sidebarRow({ destinations, ...row }: NavRow, location: NavLocation): SidebarRow {
+  if (row.to === planningEntries.development) {
+    const search = matchPath({ path: '/progress', end: false }, location.pathname) === null ? '' : location.search;
+    return { ...row, href: planningSectionPath({ to: 'development', search }) };
+  }
   return destinations === undefined ? row : { ...row, destinations: destinations.map((link) => sidebarLink({ page: row, link, location })) };
 }
 

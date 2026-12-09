@@ -73,8 +73,8 @@ describe('壳标记', () => {
     { pathname: '/lines?lens=delivery&store=dafuyan', group: '采购履约', label: '按店铺交付', href: '/lines?lens=delivery' },
     { pathname: '/lines?lens=delivery&importBatchId=0199f0a0-0000-7000-8000-000000000001', group: '采购履约', label: '订单查询', href: '/lines' },
     { pathname: '/progress', group: '采购履约', label: '订单与任务排期', href: '/progress/schedule' },
-    { pathname: '/progress?view=development', group: '产品档案', label: '新品开发', href: '/progress/development' },
-    { pathname: '/progress/schedule?planScope=development', group: '产品档案', label: '新品开发', href: '/progress/development' },
+    { pathname: '/progress?view=development', group: null, label: '新品开发', href: '/progress/development' },
+    { pathname: '/progress/schedule?planScope=development', group: null, label: '新品开发', href: '/progress/development' },
     { pathname: '/progress/development?planScope=all', group: '采购履约', label: '订单与任务排期', href: '/progress/schedule' },
     { pathname: '/products?view=card', group: '产品档案', label: '橱窗', href: '/products?view=showcase' },
   ])('侧栏为 $pathname 标记 $group / $label', ({ pathname, group, label, href }) => {
@@ -83,12 +83,12 @@ describe('壳标记', () => {
       const current = anchor(html, href);
       expect(current).toContain(`aria-label="${label}"`);
       expect(current).toContain('aria-current="page"');
-      expect(html).toContain('aria-label="返回主导航"');
-      if (!isCollapsed) expect(html).toContain(`>${group}</span>`);
+      expect(html.includes('aria-label="返回主导航"')).toBe(group !== null);
+      if (group !== null && !isCollapsed) expect(html).toContain(`>${group}</span>`);
     }
   });
 
-  it('兼容地址的有效新品范围保留店铺，选中产品档案内的新品开发', () => {
+  it('兼容地址的有效新品范围保留店铺，选中主导航的新品开发', () => {
     const pathname = '/progress/schedule?planScope=development&store=dafuyan&scale=day&from=2026-11-27&planDisplay=list&scheduleLine=synthetic-order';
     const html = atPath({ pathname, pattern: '*', element: sidebar(false, buyerView().nav) });
     const development = anchor(html, '/progress/development?store=dafuyan');

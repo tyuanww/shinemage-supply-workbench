@@ -1,9 +1,9 @@
 import { matchPath } from 'react-router';
-import { isScheduleRiskAddress, progressViewOf, type PlanningEntry } from '../features/progress/index.js';
+import { isScheduleRiskAddress, planningSectionForEntry, progressViewOf, type PlanningEntry } from '../features/progress/index.js';
 import type { NavRow } from '../features/shell/index.js';
 import { coordinationViewOf } from '../pages/dashboard/coordination-links.js';
 import { catalogViewOf, catalogViews, catalogViewSearch, productCatalogReturn } from '../pages/products/product-catalog-url.js';
-import { planningScope, planningSectionOf, planningSectionPath, planningSections } from '../pages/progress/planning-navigation.js';
+import { planningEntries, planningSectionPath } from '../pages/progress/planning-navigation.js';
 import { todaySectionOf, todaySectionPath, todaySections } from '../pages/today/today-section-navigation.js';
 import type { NavDestination, NavPath } from '../shared/page-manifest.js';
 
@@ -11,9 +11,6 @@ const catalogDestinations = catalogViews.map(({ key, label }) => ({ key, label, 
 
 export const destinations: Partial<Record<NavPath, readonly NavDestination[]>> = {
   '/today': todaySections.map(({ to, label }) => ({ to, label })),
-  '/progress': planningSections.map(({ key, to, label }) => ({
-    to, label, aliases: [key === 'development' ? '/progress?view=development' : '/progress?view=schedule'],
-  })),
   '/products': catalogDestinations,
   '/master': [
     { to: '/master', label: '别名审核' },
@@ -25,38 +22,26 @@ export const destinations: Partial<Record<NavPath, readonly NavDestination[]>> =
   ],
 };
 
-type TabGroup = '/today' | '/progress';
 export type NavLocation = { readonly pathname: string; readonly search: string; readonly state?: unknown };
 export type NavSelection = { readonly row: NavRow; readonly destination?: NavDestination };
 
-export function tabDestination(group: TabGroup, location: NavLocation): string | undefined {
+function planningEntryAt(location: NavLocation): PlanningEntry | undefined {
   const params = new URLSearchParams(location.search);
-  if (group === '/today') return todaySections.find(({ key }) => key === todaySectionOf(params))?.to;
-
-  if (isScheduleRiskAddress(location.pathname, location.search)) return undefined;
-  const explicit = planningSections.find(({ to }) => matchPath(to, location.pathname) !== null);
-  if (explicit !== undefined) return planningDestination(params, explicit.key);
+  if (matchPath(planningEntries.development, location.pathname) !== null) return planningSectionForEntry(params, 'development');
+  if (matchPath(planningEntries.orders, location.pathname) !== null) return planningSectionForEntry(params, 'orders');
   if (matchPath('/progress', location.pathname) === null) return undefined;
   const view = progressViewOf(params.get('view'));
-  return view === 'current' ? undefined : planningDestination(params, view === 'development' ? 'development' : 'orders');
+  return view === 'current' ? undefined : planningSectionForEntry(params, view === 'development' ? view : 'orders');
 }
 
-function planningDestination(params: URLSearchParams, entry: PlanningEntry) {
-  const current = planningSectionOf(planningScope(params, entry));
-  return planningSections.find(({ key }) => key === current)?.to;
-}
-
-export function tabDestinationHref(input: { readonly group: NavPath; readonly to: string; readonly location: NavLocation }): string | undefined {
+function tabDestinationHref(input: { readonly group: NavPath; readonly to: string; readonly location: NavLocation }): string | undefined {
   const { group, to, location } = input;
   const search = matchPath({ path: group, end: false }, location.pathname) === null ? '' : location.search;
   if (group === '/today') {
     const section = todaySections.find((item) => item.to === to);
     if (section !== undefined) return todaySectionPath({ to: section.key, search });
   }
-  if (group === '/progress') {
-    const section = planningSections.find((item) => item.to === to);
-    if (section !== undefined) return planningSectionPath({ to: section.key, search });
-  }
+  if (group === '/progress' && to === planningEntries.orders) return planningSectionPath({ to: 'orders', search });
   return undefined;
 }
 
@@ -64,6 +49,11 @@ export function navigationSelection(rows: readonly NavRow[], location: NavLocati
   if (isScheduleRiskAddress(location.pathname, location.search)) {
     const row = rows.find(({ to }) => to === '/dashboard');
     return row === undefined ? undefined : { row };
+  }
+  const planning = planningEntryAt(location);
+  if (planning !== undefined) {
+    const row = rows.find(({ to }) => to === (planning === 'development' ? planningEntries.development : '/progress'));
+    if (row !== undefined) return { row };
   }
   const query = new URLSearchParams(location.search);
   const [match] = rows.flatMap((row) => (row.destinations ?? []).flatMap((destination) => [destination.to, ...(destination.aliases ?? [])]
@@ -84,7 +74,11 @@ export function selectedDestination(active: NavSelection | undefined, location: 
     const view = catalogViewOf(catalogNavigationParams(location).get('view'));
     return catalogDestinations.find(({ key }) => key === view.key)?.to;
   }
-  return row.to === '/today' || row.to === '/progress' ? tabDestination(row.to, location) : active.destination?.to ?? row.to;
+  if (row.to === '/today') {
+    const section = todaySectionOf(new URLSearchParams(location.search));
+    return todaySections.find(({ key }) => key === section)?.to;
+  }
+  return active.destination?.to ?? row.to;
 }
 
 function matchDestination({ target, pathname, query, end }: {
@@ -124,8 +118,7 @@ export function parentDestinationHref({ active, location }: { readonly active: N
     if (matchPath('/dashboard', location.pathname) !== null && coordinationViewOf(params.get('view')) === 'stuck') return undefined;
     return dashboardOverviewHref(params);
   }
-  const base = row.to === '/progress' ? tabDestination('/progress', { pathname: row.to, search: '' }) : row.to;
-  const destination = row.destinations?.find(({ to }) => to === base);
+  const destination = row.destinations?.find(({ to }) => to === row.to);
   if (destination === undefined) return row.to;
   if (selectedDestination(active, location) === destination.to
     && (matchPath(row.to, location.pathname) !== null || matchPath(destination.to, location.pathname) !== null)) return undefined;

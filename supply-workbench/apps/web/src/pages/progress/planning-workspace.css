@@ -21,7 +21,7 @@
 @keyframes planning-search-reveal {
   from { opacity: 0; transform: translateY(-3px); }
 }
-.planning-toolbar-summary { display: flex; flex-direction: column; align-items: end; justify-content: center; align-self: stretch; gap: 2px; color: var(--ant-color-text-secondary); font-size: 12px; }
+.planning-toolbar-summary { display: flex; flex-direction: column; align-items: end; gap: 2px; color: var(--ant-color-text-secondary); font-size: 12px; }
 .planning-result-context { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .planning-result-summary { border-inline-start: 1px solid var(--ant-color-border-secondary); padding-inline-start: 8px; }
 .planning-direct-filters, .planning-extra-filters:not([hidden]), .planning-applied-filters {
@@ -196,10 +196,6 @@
   .planning-period .ant-btn-icon-only { min-inline-size: 44px; }
   .planning-period .ant-segmented-item-label { display: flex; align-items: center; justify-content: center; block-size: 100%; }
 }
-@media (max-width: 400px) {
-  .planning-sections .section-tabs-extra { margin-inline-start: 8px; padding-block-end: 4px; }
-}
-
 .planning-kind-filter {
   display: flex;
   flex-wrap: wrap;

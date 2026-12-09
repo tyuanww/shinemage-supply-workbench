@@ -1,6 +1,5 @@
 import { Alert, Button, Card, Flex, Skeleton } from 'antd';
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useMemo, type ReactNode } from 'react';
 import type { ProcurementStore } from '@sw/contracts';
 import { localDate, type LocalDate } from '@sw/domain';
 import { businessToday } from '../../features/follow-up/index.js';
@@ -8,15 +7,13 @@ import { useShellViewport } from '../../features/shell/index.js';
 import { TaskDrawer } from '../../features/plan/index.js';
 import { emptyScheduleFilters, readScheduleQuery, scheduleWindow, writeScheduleQuery, type ScheduleQuery, type ScheduleWindow } from '../../features/progress/index.js';
 import { useActorId, useCan } from '../../shared/actor.js';
-import { ProcurementCutoff } from '../../shared/ui/procurement-cutoff.js';
-import { SectionTabs } from '../../shared/ui/view-switch.js';
 import { space } from '../../theme/tokens.js';
 import { selectedPlanningBatches, type WeeklyOrderDelivery } from './planning-batches.js';
 import { ManagementLink, SchedulePredecessorLink, ScheduleTaskReturnLink, useScheduleDrill } from './planning-drill.js';
 import { readPlanningKind } from './planning-kind-filter.js';
 import { PlanningFilters, type PlanningToolbarSlots } from './planning-filters.js';
 import { useDevelopment, usePlanningOrders, useScheduleLoad, useSelectedPlanningOrder, type PlanningLoad } from './planning-load.js';
-import { planningDisplay, planningScope, planningSectionOf, planningSectionPath, planningSections, type PlanningEntry, usePlanningNavigation } from './planning-navigation.js';
+import { planningDisplay, planningScope, type PlanningEntry, usePlanningNavigation } from './planning-navigation.js';
 import { planningFilterOptions, planningGroups, type PlanningGroup, type PlanningScope } from './planning-rows.js';
 import { ProcurementSchedulePanel, ScheduleOrderLink } from './procurement-schedule-panel.js';
 import { DevelopmentActions, DevelopmentManagement } from './product-development-panel.js';
@@ -43,19 +40,17 @@ export function ProgressSchedule(input: RouteInput): ReactNode {
     : (resources.schedule.load.data.deliveryTasks ?? []).flatMap(({ task, dependencies }) =>
       task.batch?.id === batchId ? dependencies.map((predecessor) => predecessor.id) : []);
   const drill = useScheduleDrill({ store, items: resources.items, visiblePredecessors: predecessors });
-  return <PlanningSections scope={scope}>
-    <Flex vertical gap={space[2]} className="planning-workspace">
-      {scope === 'development' ? <DevelopmentRoute state={state} /> : <PlanningWorkspaceBody {...state} scope={scope}
-        onAnchor={(anchor) => state.write({ ...query, anchor })}
-        toolbar={(slots) => <WorkspaceToolbar state={state} {...slots} />}
-        managementLink={drill.isReadOnly && drill.id !== null ? null : <ManagementLink window={window} />} />}
-      <TaskDrawer workItemId={drill.id} isOpen={drill.id !== null} onClose={() => drill.write(null)}
-        onChanged={() => { resources.schedule.reload(); resources.detail.reload(); }}
-        orderLink={(order) => <ScheduleOrderLink order={order} store={store} focusKey="planning-task" />}
-        {...(drill.isReadOnly ? { readOnly: { returnLink: <ScheduleTaskReturnLink />,
-          predecessorLink: (predecessor) => <SchedulePredecessorLink predecessor={predecessor} /> } } : {})} />
-    </Flex>
-  </PlanningSections>;
+  return <Flex vertical gap={space[2]} className="planning-workspace">
+    {scope === 'development' ? <DevelopmentRoute state={state} /> : <PlanningWorkspaceBody {...state} scope={scope}
+      onAnchor={(anchor) => state.write({ ...query, anchor })}
+      toolbar={(slots) => <WorkspaceToolbar state={state} {...slots} />}
+      managementLink={drill.isReadOnly && drill.id !== null ? null : <ManagementLink window={window} />} />}
+    <TaskDrawer workItemId={drill.id} isOpen={drill.id !== null} onClose={() => drill.write(null)}
+      onChanged={() => { resources.schedule.reload(); resources.detail.reload(); }}
+      orderLink={(order) => <ScheduleOrderLink order={order} store={store} focusKey="planning-task" />}
+      {...(drill.isReadOnly ? { readOnly: { returnLink: <ScheduleTaskReturnLink />,
+        predecessorLink: (predecessor) => <SchedulePredecessorLink predecessor={predecessor} /> } } : {})} />
+  </Flex>;
 }
 
 function usePlanningWorkspace({ store: requestedStore, entry }: RouteInput) {
@@ -115,26 +110,6 @@ function WorkspaceToolbar({ state, ...slots }: PlanningToolbarSlots & { readonly
   return <PlanningFilters {...slots} {...{ scope, keyword, query, window, today, clear, options }}
     storePicker={<WorkspaceStorePicker state={state} />} storeLabel={storeLabels[store]} hasStoreFilter={store !== 'all'}
     onSearch={(value) => nav.update(writeSearch(nav.params, value))} onQuery={write} />;
-}
-
-export function PlanningSections({ scope, children }: { readonly scope: PlanningScope; readonly children: ReactNode }) {
-  const tab = planningSectionOf(scope);
-  const navigate = useNavigate();
-  const { search } = useLocation();
-  const root = useRef<HTMLDivElement>(null);
-  const previous = useRef(tab);
-  useEffect(() => {
-    const hasChanged = previous.current !== tab;
-    previous.current = tab;
-    const document = root.current?.ownerDocument;
-    if (hasChanged && document?.activeElement === document?.body) root.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
-  }, [tab]);
-  return <div ref={root}><SectionTabs className="planning-sections" aria-label="计划与新品视图" activeKey={tab} extra={<ProcurementCutoff />}
-    items={planningSections.map(({ key, label }) => ({ key, label, children: key === tab ? children : undefined }))}
-    onChange={(key) => {
-      const section = planningSections.find((item) => item.key === key);
-      if (section !== undefined) void navigate(planningSectionPath({ to: section.key, search }), { preventScrollReset: true });
-    }} /></div>;
 }
 
 function usePlanningInputs({ nav, store, keyword, window, scope }: {

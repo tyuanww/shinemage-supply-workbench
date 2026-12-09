@@ -13,7 +13,7 @@ import { homeAddress, homePreviewFocus, homeRiskStore, homeWorkParams, HOME_RETU
 import { dateOf, matchesSearch, productName, SIGNALS, VIEWS, type OwnerLoad, type Signal, type WorkRow } from './work-register.js';
 import { RiskGroupLink, RiskOrderLink, type RiskSource } from './work-risk-links.js';
 
-const pageSize = 8;
+const pageSize = 10;
 const trackingTitle = '事项跟踪明细';
 const trackingIcon = <UnorderedListOutlined />;
 

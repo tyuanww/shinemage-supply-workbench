@@ -5,6 +5,7 @@ export const SETTINGS_PATH = '/settings';
 export type NavPath =
   | '/home'
   | '/progress'
+  | '/progress/development'
   | '/today'
   | '/lines'
   | '/dashboard'

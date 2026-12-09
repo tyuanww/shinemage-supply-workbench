@@ -109,6 +109,7 @@ export const projectStyles = `
 .director-rank-row.ant-btn { display: grid; grid-template-columns: 22px 24px minmax(0, 1fr) auto; align-items: center; gap: 8px; text-align: start; }
 .director-rank-row:nth-child(odd) { background: var(--ant-color-fill-quaternary); }
 .director-rank-name { overflow: hidden; text-overflow: ellipsis; }
+.director-rank-pagination .ant-pagination { justify-content: flex-end; }
 .director-project-link.ant-btn { height: auto; padding: 0; white-space: normal; text-align: start; }
 .director-caption.ant-typography { font-size: ${fontSize.meta}px; font-weight: 400; }
 .director-development { container: director-development / inline-size; }

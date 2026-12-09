@@ -1,5 +1,5 @@
 import { TeamOutlined } from '@ant-design/icons';
-import { Avatar, Button, Empty, Flex, Typography } from 'antd';
+import { Avatar, Button, Empty, Flex, Pagination, Typography } from 'antd';
 import type { DirectorProject } from '@sw/contracts';
 import { useState } from 'react';
 import { brand, space } from '../../theme/tokens.js';
@@ -12,6 +12,7 @@ import { homeProjectsAddress } from './home-location.js';
 
 type Ranking = ReturnType<typeof rankedContacts>;
 type Schedule = { brands: string[]; projects: DirectorProject[] };
+const rankPageSize = 5;
 
 export function DirectorProjects({ schedule, scope, today }: { readonly today: string; readonly schedule: Schedule; readonly scope: BrandScope }) {
   const projects = projectsInScope(schedule.projects, scope);
@@ -30,7 +31,7 @@ export function DirectorProjects({ schedule, scope, today }: { readonly today: s
         按项目对接人负责的新品数量排行
       </Typography.Text>}>
       <Flex vertical gap={space[2]}>
-        {ranking.length ? <RankingList rows={ranking} select={byContact} /> : <Empty description="暂无已分配的新品项目" />}
+        {ranking.length ? <RankingList key={scope} rows={ranking} select={byContact} /> : <Empty description="暂无已分配的新品项目" />}
         {unassigned ? <Button type="link" onClick={() => byContact('')}>待分配 · {unassigned} 个项目</Button> : null}
       </Flex>
     </DirectorCard>
@@ -40,8 +41,12 @@ export function DirectorProjects({ schedule, scope, today }: { readonly today: s
 }
 
 function RankingList({ rows, select }: { readonly rows: Ranking; readonly select: (contact: string) => void }) {
+  const [page, setPage] = useState(1);
   const podium = rows.slice(0, 3);
   podium.sort((a, b) => podiumOrder(a.rank) - podiumOrder(b.rank));
+  const remaining = rows.length - podium.length;
+  const current = Math.min(page, Math.max(1, Math.ceil(remaining / rankPageSize)));
+  const start = podium.length + (current - 1) * rankPageSize;
   return <>
     <div className="director-podium">{podium.map((person) => <Button type="text" className="director-rank" data-rank={person.rank}
       key={person.name} aria-label={rankLabel(person)} onClick={() => select(person.name)}>
@@ -49,12 +54,16 @@ function RankingList({ rows, select }: { readonly rows: Ranking; readonly select
         <span className="director-rank-number">{person.rank}</span></span>
       <Typography.Text ellipsis>{person.name}</Typography.Text><strong>{person.count} 个项目</strong>
     </Button>)}</div>
-    {rows.length > 3 && <div className="director-rank-list" aria-label="其他项目对接人">
-      {rows.slice(3).map((person) => <Button type="text" block key={person.name} className="director-rank-row"
+    {remaining > 0 && <div className="director-rank-list" role="group" aria-label="其他项目对接人">
+      {rows.slice(start, start + rankPageSize).map((person) => <Button type="text" block key={person.name} className="director-rank-row"
         aria-label={rankLabel(person)} onClick={() => select(person.name)}>
         <span>{person.rank}</span><Avatar size="small">{person.name.slice(-1)}</Avatar>
         <span className="director-rank-name">{person.name}</span><span>{person.count} 个</span>
       </Button>)}</div>}
+    {remaining > rankPageSize && <nav aria-label="新品项目分工分页" className="director-rank-pagination">
+      <Pagination current={current} total={remaining} pageSize={rankPageSize}
+        size="small" showSizeChanger={false} showLessItems onChange={setPage} />
+    </nav>}
   </>;
 }
 

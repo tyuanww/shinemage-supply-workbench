@@ -2,7 +2,7 @@ import { EntityIdSchema, ProcurementStoreSchema } from '@sw/contracts';
 import { createContext, useContext, type ReactNode } from 'react';
 import { Link, matchPath, useInRouterContext, useLocation, useMatch } from 'react-router';
 import { STUCK_BATCH_PARAM, STUCK_RETURN_PARAM, stuckOrderFocus, stuckReturnAddress } from '../../../features/performance/index.js';
-import { planningLabels, planningScope, planningSectionOf, schedulePath, scheduleWorkspaceBack } from '../../../features/progress/index.js';
+import { planningLabels, planningSectionForEntry, schedulePath, scheduleWorkspaceBack } from '../../../features/progress/index.js';
 import { useCan } from '../../../shared/actor.js';
 import { detailReturnState } from '../../../shared/hooks/detail-return-focus.js';
 import { businessToday, deliveryBackAddress, followUpAddress, legacyProgressDeliveryAddress, useFollowUpSearch } from '../../../features/follow-up/index.js';
@@ -180,7 +180,7 @@ function scheduleBack(params: URLSearchParams, state: unknown): DetailBack {
   const address = scheduleWorkspaceBack(params);
   const mode = params.get('planEntry');
   const isDevelopment = mode === 'development' || (mode === 'alias' && params.get('view') === 'development');
-  const label = planningLabels[planningSectionOf(planningScope(params, isDevelopment ? 'development' : 'orders'))];
+  const label = planningLabels[planningSectionForEntry(params, isDevelopment ? 'development' : 'orders')];
   const origin = detailReturnState(state, address);
   const scheduleTaskOrigin = typeof state === 'object' && state !== null && 'scheduleTaskOrigin' in state ? state.scheduleTaskOrigin : undefined;
   return {

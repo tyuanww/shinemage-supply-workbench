@@ -1,17 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
-import { planningLabels, planningScope, type PlanningEntry } from '../../features/progress/index.js';
+import { planningScope, type PlanningEntry } from '../../features/progress/index.js';
 import { taskParam } from '../../features/today/index.js';
 import type { PlanningDisplay, PlanningSource } from './planning-rows.js';
 
-export { planningScope, planningSectionOf, type PlanningEntry } from '../../features/progress/index.js';
+export { planningScope, type PlanningEntry } from '../../features/progress/index.js';
 
 export const planningEntries = { orders: '/progress/schedule', development: '/progress/development' };
-
-export const planningSections = [
-  { key: 'orders', label: planningLabels.orders, to: planningEntries.orders },
-  { key: 'development', label: planningLabels.development, to: planningEntries.development },
-] satisfies readonly { readonly key: PlanningEntry; readonly label: string; readonly to: string }[];
 
 export function planningSectionPath({ to, search }: { readonly to: PlanningEntry; readonly search: string }): string {
   const previous = new URLSearchParams(search);

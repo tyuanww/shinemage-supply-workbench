@@ -22,9 +22,9 @@ export async function checkHomeOverdueLayout({ page, origin, out }: {
       await register.getByRole('status').filter({ hasText: /^18 件$/u }).waitFor();
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
 
-      for (const [pageNumber, expectedRows, lastIndex] of [[1, 8, 8], [2, 8, 16], [3, 2, 18]] as const) {
+      for (const [pageNumber, expectedRows, lastIndex] of [[1, 10, 10], [2, 8, 18]] as const) {
         const pagination = register.locator('.ant-pagination');
-        assert.equal(await pagination.getByTitle('4', { exact: true }).count(), 0, '18 条事项应为三页');
+        assert.equal(await pagination.getByTitle('3', { exact: true }).count(), 0, '18 条事项应为两页');
         if (pageNumber !== 1) {
           await pagination.getByTitle(String(pageNumber), { exact: true }).click();
           await page.waitForURL((url) => url.searchParams.get('signal') === 'overdue'
@@ -53,13 +53,13 @@ export async function checkHomeOverdueLayout({ page, origin, out }: {
           };
         });
         measurements.push({ width, height, pageNumber, rows: expectedRows, ...layout });
-        if ((width === 1920 || width === 390) && (pageNumber === 1 || pageNumber === 3)) {
+        if (width === 1920 || width === 390) {
           await register.screenshot({ path: join(out, `home-overdue-${width}-page-${pageNumber}.png`), animations: 'disabled' });
         }
       }
       await register.locator('.ant-pagination').getByTitle('1', { exact: true }).click();
       await page.waitForURL(new URL(home, origin).href);
-      await register.getByRole('button', { name: /^合成逾期事项 08 ·/u }).waitFor();
+      await register.getByRole('button', { name: /^合成逾期事项 10 ·/u }).waitFor();
     }
     await writeAcceptanceJson(join(out, 'home-overdue-layout.json'), { path: home, count: 18, measurements });
     const unexpectedBlank = measurements.filter(({ blankAfterPagination, expectedPadding }) => blankAfterPagination > expectedPadding + 1);
@@ -69,7 +69,7 @@ export async function checkHomeOverdueLayout({ page, origin, out }: {
     assert.deepEqual(clipped.map(({ width, pageNumber, clippedLastRow }) => `${width}px 第${pageNumber}页裁切 ${clippedLastRow}px`),
       [], '用页面滚动可以看到每页最后一行');
     assert.ok(measurements.every(({ pageOverflow }) => !pageOverflow), '页面不应横向溢出');
-    return { path: home, count: 18, pages: [8, 8, 2], viewports: [1920, 1440, 390, 320] };
+    return { path: home, count: 18, pages: [10, 8], viewports: [1920, 1440, 390, 320] };
   } finally {
     seedDemoFixture(new URL('../fixtures/demo/home-overdue-layout-cleanup.sql', import.meta.url));
   }

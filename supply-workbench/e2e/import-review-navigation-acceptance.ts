@@ -21,8 +21,9 @@ const SCHEDULE_IMPORT_LINK = '查看排产作业表来源';
 const WORKBOOK = 'po-master-procurement.xlsx';
 const SETTINGS_LABEL = '系统设置';
 const SEARCH_LABEL = '搜索单号、品名、供应商';
-const ADMIN_NAV_ENTRIES = 5;
-const REVIEWER_NAV_ENTRIES = 4;
+const BUYER_NAV_ENTRIES = 4;
+const ADMIN_NAV_ENTRIES = 6;
+const REVIEWER_NAV_ENTRIES = 5;
 
 export async function checkEmptyProductArchive(page: Page, origin: URL, canReadImports: boolean): Promise<void> {
   await page.goto(new URL('/products', origin).href);
@@ -54,7 +55,7 @@ export async function checkImportReviewNavigation({ admin, buyer, lead, manager,
     await checkWithoutSettingsAccess(page, origin, name);
   }
   return {
-    buyerEntries: 3, adminEntries: ADMIN_NAV_ENTRIES, reviewerEntries: REVIEWER_NAV_ENTRIES, legacyBatch,
+    buyerEntries: BUYER_NAV_ENTRIES, adminEntries: ADMIN_NAV_ENTRIES, reviewerEntries: REVIEWER_NAV_ENTRIES, legacyBatch,
     historyFocus: true, keyboardFilePicker: true,
     reviewPhoneWidth: 320, reviewPhoneGroupFocusRestored: true, deniedRoles: ['manager', 'lead'],
     settings: { soleAdminLanding: '/settings', keyboardLink: true, phoneWidth: 320, deniedRoles: settingsDeniedRoles },
@@ -303,7 +304,7 @@ async function checkBuyerNavigation(page: Page, origin: URL): Promise<string> {
   await page.waitForURL(new URL('/imports', origin).href);
   await page.getByRole('heading', { name: IMPORT_LABEL, exact: true }).waitFor();
   await page.getByRole('button', { name: '选择文件', exact: true }).waitFor();
-  assert.equal(await sidebarEntries(sidebar).count(), 3);
+  assert.equal(await sidebarEntries(sidebar).count(), BUYER_NAV_ENTRIES);
   assert.equal(await sidebarGroup(sidebar, REVIEW_GROUP_LABEL).count(), 0);
   assert.equal(await sidebar.locator('a[href^="/master"]').count(), 0);
   assert.equal(await imports.getAttribute('aria-current'), 'page');
@@ -489,7 +490,7 @@ async function checkLegacyBatch(page: Page, legacyBatch: string, origin: URL): P
 async function checkWithoutImportAccess(page: Page, origin: URL, legacyBatch: string): Promise<void> {
   await page.setViewportSize({ width: 1440, height: 900 });
   await checkEmptySchedule(page, origin, false);
-  await checkProcurementCutoff(page, page.getByText(/^\*数据截止/u), page.getByRole('tab', { name: '订单与任务排期', exact: true }));
+  await checkProcurementCutoff(page, page.getByText(/^\*数据截止/u), page.getByRole('group', { name: '排期筛选', exact: true }));
   const sidebar = sidebarNavigation(page);
   await sidebarRoot(sidebar);
   assert.equal(await sidebarGroup(sidebar, REVIEW_GROUP_LABEL).count(), 0);

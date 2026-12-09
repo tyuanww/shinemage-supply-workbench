@@ -18,4 +18,4 @@ export {
   isScheduleRiskAddress, schedulePath, scheduleReturnPath, scheduleRiskEntry, scheduleRiskLabel, scheduleRiskPath,
   scheduleRiskSource, scheduleRiskTaskPath, schedulePredecessorPath, scheduleSource, scheduleTaskParentPath, scheduleWorkspaceBack,
 } from './model/schedule-risk-query.js';
-export { legacyCurrentProgressPath, planningLabels, planningScope, planningSectionOf, progressViewOf, type PlanningEntry, type PlanningScope, type ProgressView } from './model/planning-section.js';
+export { legacyCurrentProgressPath, planningLabels, planningScope, planningSectionForEntry, progressViewOf, type PlanningEntry, type PlanningScope, type ProgressView } from './model/planning-section.js';
