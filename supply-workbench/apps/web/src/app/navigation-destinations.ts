@@ -12,14 +12,6 @@ const catalogDestinations = catalogViews.map(({ key, label }) => ({ key, label, 
 export const destinations: Partial<Record<NavPath, readonly NavDestination[]>> = {
   '/today': todaySections.map(({ to, label }) => ({ to, label })),
   '/products': catalogDestinations,
-  '/master': [
-    { to: '/master', label: '别名审核' },
-    { to: '/master?tab=multi', label: '一号多名' },
-    { to: '/master?tab=owner-map', label: '负责人映射' },
-    { to: '/master?tab=factory-link', label: '工厂待处理', aliases: ['/master?tab=unlinked'] },
-    { to: '/master?tab=factory-link&scope=active', label: '当前关联诊断', aliases: ['/master?tab=unlinked&scope=active'] },
-    { to: '/master?tab=factory-link&scope=historical', label: '历史关联诊断', aliases: ['/master?tab=unlinked&scope=historical'] },
-  ],
 };
 
 export type NavLocation = { readonly pathname: string; readonly search: string; readonly state?: unknown };

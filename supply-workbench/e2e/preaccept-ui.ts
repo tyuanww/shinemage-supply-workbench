@@ -160,7 +160,7 @@ async function navigationAcceptance(): Promise<void> {
   await assertManagementEntry(sidebarNavigation(lead));
   const reviewMenu = sidebarNavigation(reviewer);
   await sidebarRoot(reviewMenu);
-  await sidebarGroup(reviewMenu, REVIEW_GROUP_LABEL).waitFor();
+  await reviewMenu.getByRole('link', { name: REVIEW_GROUP_LABEL, exact: true }).waitFor();
   await sidebarGroup(reviewMenu, '采购履约').click();
   assert.equal(await reviewMenu.getByRole('link', { name: '管理看板', exact: true }).count(), 0);
   const adminMenu = sidebarNavigation(admin);
@@ -232,13 +232,13 @@ async function procurementAcceptance(): Promise<void> {
   result.checks.pageStories = await checkPageStories({ buyer, manager });
   const reviewerMenu = sidebarNavigation(reviewer);
   await sidebarRoot(reviewerMenu);
-  const badge = sidebarGroup(reviewerMenu, REVIEW_GROUP_LABEL).getByText(/^[1-9]\d*\+?$/u);
+  const badge = reviewerMenu.getByRole('link', { name: REVIEW_GROUP_LABEL, exact: true }).getByText(/^[1-9]\d*\+?$/u);
   await badge.waitFor();
   const visibleCount = (await badge.innerText()).trim();
   assert.match(visibleCount, /^[1-9]\d*\+?$/);
   await devtools.send('Accessibility.enable');
   const { nodes } = await devtools.send('Accessibility.getFullAXTree');
-  const reviewGroup = nodes.find((node) => node.role?.value === 'button' && node.name?.value === REVIEW_GROUP_LABEL);
+  const reviewGroup = nodes.find((node) => node.role?.value === 'link' && node.name?.value === REVIEW_GROUP_LABEL);
   assert.equal(reviewGroup?.description?.value, `${visibleCount} 项待办`);
   const importEntry = nodes.find((node) => node.role?.value === 'link' && node.name?.value === IMPORT_LABEL);
   assert.ok(importEntry);

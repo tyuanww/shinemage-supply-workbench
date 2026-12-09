@@ -1,8 +1,9 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  FactoryReportRowViewSchema,
   FreshnessResponseSchema,
   ReviewCountsSchema,
-  type ReviewCounts,
+  listResponseSchema,
   type TodayResponse,
 } from '@sw/contracts';
 import { can, type Role } from '@sw/domain';
@@ -11,6 +12,7 @@ import { apiGet, apiPostEmpty } from '../../shared/api/client.js';
 import { listenToday, read, type ReadView } from '../../shared/api/reads.js';
 import {
   todayScope,
+  type LoadedQueueFacts,
   type QueueFacts,
   type TodayFacts,
 } from './model/shell.js';
@@ -21,7 +23,9 @@ export type ShellLoadState = {
   readonly procurementDate: string | null;
 };
 
-const ReviewQueueContext = createContext<(() => Promise<void>) | null>(null);
+type ReviewQueue = { readonly queue: QueueFacts; readonly refresh: () => Promise<void> };
+
+const ReviewQueueContext = createContext<ReviewQueue | null>(null);
 
 export function useShellLoad(input: {
   readonly name: string;
@@ -42,14 +46,14 @@ export function useShellLoad(input: {
   return { queue: canReadReviewQueue ? queue : { kind: 'unknown' }, today, procurementDate, refreshReviewQueue };
 }
 
-export function ReviewQueueProvider(props: { readonly refresh: () => Promise<void>; readonly children: ReactNode }): ReactNode {
-  return createElement(ReviewQueueContext.Provider, { value: props.refresh }, props.children);
+export function ReviewQueueProvider(props: ReviewQueue & { readonly children: ReactNode }): ReactNode {
+  return createElement(ReviewQueueContext.Provider, { value: { queue: props.queue, refresh: props.refresh } }, props.children);
 }
 
-export function useRefreshReviewQueue(): () => Promise<void> {
-  const refresh = useContext(ReviewQueueContext);
-  if (refresh === null) throw new Error('审核队列只有壳层能刷新');
-  return refresh;
+export function useReviewQueue(): ReviewQueue {
+  const queue = useContext(ReviewQueueContext);
+  if (queue === null) throw new Error('审核队列只有壳层能刷新');
+  return queue;
 }
 
 export function createQueueRace(): { start(): number; isLatest(ticket: number): boolean } {
@@ -103,22 +107,16 @@ function useShellRequests(input: {
   }, [name, roles, refreshReviewQueue, setToday]);
 }
 
-async function readQueue(): Promise<QueueFacts> {
-  try {
-    return knownQueue(await apiGet('/api/v1/master/review-queue/counts', ReviewCountsSchema));
-  } catch {
-    return { kind: 'unknown' };
-  }
-}
-
-function knownQueue(counts: ReviewCounts): QueueFacts {
-  return {
-    kind: 'known',
-    aliases: counts.aliases,
-    codes: counts.codes,
-    links: counts.links,
-    multiName: counts.multiName,
-  };
+export async function readQueue(): Promise<LoadedQueueFacts> {
+  const [master, factoryPending] = await Promise.all([
+    apiGet('/api/v1/master/review-queue/counts', ReviewCountsSchema).then(
+      (counts): LoadedQueueFacts => ({ kind: 'known', ...counts }),
+      (): LoadedQueueFacts => ({ kind: 'unknown' }),
+    ),
+    apiGet('/api/v1/factory-reports/unlinked?pageSize=1', listResponseSchema(FactoryReportRowViewSchema))
+      .then(({ page }) => page.total, () => null),
+  ]);
+  return factoryPending === null ? master : { ...master, factoryPending };
 }
 
 export function loadShellToday(scope: 'mine' | 'all'): Promise<TodayFacts> {

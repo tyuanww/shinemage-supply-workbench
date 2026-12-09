@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import type { Page } from '../node_modules/.pnpm/node_modules/playwright/index.js';
-import { sidebarNavigation } from './sidebar.ts';
 
 const legacyPath = '/master?tab=unlinked';
 const current = '工厂待处理';
@@ -19,12 +18,15 @@ export async function checkFactoryLinkBoard({ reviewer, openAdmin, origin, out, 
   readonly expectConflict: (path: string) => void;
 }) {
   seedFactoryRows();
-  const sidebar = sidebarNavigation(reviewer);
-  const linkFor = (name: string) => sidebar.getByRole('link', { name, exact: true });
   const currentPanel = reviewer.getByRole('main');
+  await checkFactoryOnlyLanding(reviewer, origin);
+  const views = currentPanel.getByRole('navigation', { name: '工厂关联视图', exact: true });
+  const processLink = views.getByRole('link', { name: '处理上报', exact: true });
+  const diagnosticLink = views.getByRole('link', { name: '关联诊断', exact: true });
+  const scopes = currentPanel.getByRole('navigation', { name: '诊断范围', exact: true });
   const currentPage1 = await readPage(reviewer, current, 1, async () => { await reviewer.goto(new URL(legacyPath, origin).href); });
   await currentPanel.getByText('共 22 条', { exact: true }).waitFor();
-  assert.equal(await linkFor(current).getAttribute('aria-current'), 'page');
+  assert.equal(await processLink.getAttribute('aria-current'), 'page');
   assert.equal(await currentPanel.getByRole('tab').count(), 0);
   assert.equal(await currentPanel.getByRole('button', { name: '建成订单行', exact: true }).count(), 0);
 
@@ -38,11 +40,11 @@ export async function checkFactoryLinkBoard({ reviewer, openAdmin, origin, out, 
   assert.equal(await link.count(), 1);
   assert.equal(await link.isDisabled(), true);
 
-  const activePage1 = await readPage(reviewer, active, 1, () => linkFor(active).click());
+  const activePage1 = await readPage(reviewer, active, 1, () => diagnosticLink.click());
   await currentPanel.getByText('共 21 条', { exact: true }).waitFor();
   const activePage2 = await goToNextPage(reviewer, active);
   await reviewer.getByText('品号 SC06-CURRENT-21', { exact: false }).waitFor();
-  const historicalPage1 = await readPage(reviewer, historical, 1, () => linkFor(historical).click());
+  const historicalPage1 = await readPage(reviewer, historical, 1, () => scopes.getByRole('link', { name: '历史', exact: true }).click());
   await currentPanel.getByText('共 21 条', { exact: true }).waitFor();
   const historicalPage2 = await goToNextPage(reviewer, historical);
   await reviewer.getByText('单号 SC06-HISTORY-21', { exact: false }).waitFor();
@@ -51,7 +53,7 @@ export async function checkFactoryLinkBoard({ reviewer, openAdmin, origin, out, 
   assert.equal(new Set(keys).size, 64, '三个范围中的工厂行只能出现一次');
   await reviewer.screenshot({ path: join(out, 'factory-link-history.png'), animations: 'disabled' });
 
-  await linkFor(current).click();
+  await processLink.click();
   await currentPanel.getByText('共 22 条', { exact: true }).waitFor();
   await goToNextPage(reviewer, current);
   await search.fill('121');
@@ -146,7 +148,29 @@ export async function checkFactoryLinkBoard({ reviewer, openAdmin, origin, out, 
   await adminPanel.getByText('共 20 条', { exact: true }).waitFor();
   await adminPanel.getByLabel('筛选本页表名或行号', { exact: true }).fill('');
   await admin.screenshot({ path: join(out, 'factory-link-board.png'), animations: 'disabled' });
-  return { legacyPath, scopeTotals: [22, 21, 21], uniqueRows: keys.length, linked: linked.linkedOrderLineId, staleLinkStatus, created: created.line.id, staleCreateState: rejected.error.details.state, remaining: 20, bulkActions: 3, backfillUpdated: 1 };
+  return { legacyPath, factoryOnlyLanding: true, scopeTotals: [22, 21, 21], uniqueRows: keys.length, linked: linked.linkedOrderLineId, staleLinkStatus, created: created.line.id, staleCreateState: rejected.error.details.state, remaining: 20, bulkActions: 3, backfillUpdated: 1 };
+}
+
+async function checkFactoryOnlyLanding(page: Page, origin: URL): Promise<void> {
+  const counts = (url: URL) => url.pathname === '/api/v1/master/review-queue/counts';
+  await page.route(counts, (route) => route.fulfill({ json: { aliases: 0, codes: 0, links: 0, multiName: 0 } }));
+  try {
+    const [response] = await Promise.all([
+      page.waitForResponse((candidate) => {
+        const url = new URL(candidate.url());
+        return url.pathname === `${reportPath}/unlinked` && url.searchParams.get('pageSize') === '1';
+      }),
+      page.goto(origin.href),
+    ]);
+    assert.equal(response.status(), 200);
+    const { page: facts } = await response.json();
+    assert.equal(facts.total, 22, '默认入口读取真实的厂报待办总数');
+    await page.waitForURL(new URL('/master', origin).href);
+    await page.getByRole('main').getByRole('heading', { name: current, exact: true, level: 1 }).waitFor();
+    await page.getByRole('main').getByText('SC06 在途 第 101 行', { exact: true }).waitFor();
+  } finally {
+    await page.unroute(counts);
+  }
 }
 
 async function checkCandidateReason(page: Page): Promise<void> {

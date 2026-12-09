@@ -5,15 +5,16 @@ import { useLocation, useParams, useSearchParams } from 'react-router';
 import { MultiNameViewSchema, PartyAliasViewSchema, PartyDetailSchema, listResponseSchema, type ListResponse, type MultiNameView, type PartyAliasView, type PartyDetail } from '@sw/contracts';
 import { apiErrorMessage, apiGet, apiGetWithSignal, apiSend } from '../../shared/api/client.js';
 import { multiNameChoice, roleChoice } from '../../features/master-data/index.js';
-import { useRefreshReviewQueue } from '../../features/shell/index.js';
+import { useReviewQueue } from '../../features/shell/index.js';
 import { writeUrlState } from '../../shared/hooks/url-state.js';
 import { surfaceStyle, WorkbenchPage } from '../../shared/ui/page.js';
 import { SectionGroup, SectionRow } from '../../shared/ui/section.js';
 import { fontSize, space } from '../../theme/tokens.js';
 import { AliasReviewDrawer, type AliasRoles } from './AliasReviewDrawer.js';
 import { BatchReviewLinks } from './batch-review-links.js';
-import { FactoryLinkTab, factoryLinkScopeOf } from './FactoryLinkTab.js';
-import { MASTER_TABS, masterTabOf, type MasterTabKey } from './master-tabs.js';
+import { FactoryLinkTab } from './FactoryLinkTab.js';
+import { factoryLinkScopeOf, masterTitle, reviewBatchId, type FactoryReviewScope, type MasterTabKey } from './master-tabs.js';
+import { ReviewNavigation, useReviewType } from './ReviewNavigation.js';
 import { OwnerMapTab } from './OwnerMapTab.js';
 import { readPartyAliasDrawer, writePartyAliasDrawer } from './party-alias-drawer-url.js';
 import './master-review.css';
@@ -24,27 +25,36 @@ type LoadState<T> =
   | { readonly kind: 'error'; readonly message: string };
 
 export function MasterPage() {
-  const refresh = useRefreshReviewQueue();
+  const { queue, refresh } = useReviewQueue();
   const [params] = useSearchParams();
-  const tab = masterTabOf(params.get('tab'));
+  const tab = useReviewType(params, queue);
   const scope = factoryLinkScopeOf(params.get('scope'));
-  const batchId = tab === 'aliases' || (tab === 'factory-link' && scope === 'actionable') ? params.get('importBatchId') : null;
-  const page = batchId !== null && tab === 'aliases' ? reviewPageOf(params.get('aliasPage')) : 1;
+  const batchId = reviewBatchId(params, { tab, scope });
+  return (
+    <WorkbenchPage title={tab === null ? '关联待处理' : masterTitle(tab, scope)}>
+      {batchId === null ? <ReviewNavigation tab={tab} scope={scope} /> : <BatchReviewLinks batchId={batchId} />}
+      {tab === null ? <Skeleton active paragraph={{ rows: 3 }} /> : <ReviewContent
+        tab={tab} scope={scope} batchId={batchId} aliasPage={params.get('aliasPage')} refresh={refresh} />}
+    </WorkbenchPage>
+  );
+}
+
+function ReviewContent({ tab, scope, batchId, aliasPage, refresh }: {
+  readonly tab: MasterTabKey;
+  readonly scope: FactoryReviewScope;
+  readonly batchId: string | null;
+  readonly aliasPage: string | null;
+  readonly refresh: () => Promise<void>;
+}) {
+  const page = batchId === null ? 1 : reviewPageOf(aliasPage);
   const contents: Record<MasterTabKey, ReactNode> = {
     aliases: <AliasReviewQueue key={JSON.stringify([batchId, page])} batchId={batchId} page={page} refresh={refresh} />,
     multi: <MultiNameReview refresh={refresh} />,
     'owner-map': <OwnerMapTab />,
     'factory-link': <FactoryLinkTab scope={scope} batchId={batchId} refreshReviewQueue={refresh} />,
   };
-  return (
-    <WorkbenchPage title={tab === 'factory-link' ? factoryTitles[scope] : MASTER_TABS.find((item) => item.key === tab)?.label ?? '别名审核'}>
-      {batchId === null ? null : <BatchReviewLinks batchId={batchId} />}
-      {contents[tab]}
-    </WorkbenchPage>
-  );
+  return contents[tab];
 }
-
-const factoryTitles = { actionable: '工厂待处理', active: '当前关联诊断', historical: '历史关联诊断' };
 
 function reviewPageOf(value: string | null): number {
   const page = Number(value);

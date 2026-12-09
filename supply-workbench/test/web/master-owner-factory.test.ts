@@ -51,8 +51,8 @@ it('主数据默认打开别名，旧的未关联上报链接归到工厂关联'
   expect(masterTabOf('factory-link')).toBe('factory-link');
   expect(masterTabOf('unlinked')).toBe('factory-link');
   expect(masterTabOf('nope')).toBe('aliases');
-  expect(writeMasterTab('drawer=alias&aliasId=a1', 'factory-link').toString()).toBe('drawer=alias&aliasId=a1&tab=factory-link');
-  expect(writeMasterTab('drawer=alias&aliasId=a1&tab=owner-map', 'aliases').toString()).toBe('drawer=alias&aliasId=a1');
+  expect(writeMasterTab('drawer=alias&aliasId=a1', 'factory-link')).toBe('?tab=factory-link');
+  expect(writeMasterTab('scope=historical&tab=owner-map', 'aliases')).toBe('?tab=aliases');
 });
 it('覆盖率和来源标签来自接口字段，不猜负责人', () => {
   expect(coverageStats(COVERAGE)).toEqual([
@@ -250,6 +250,18 @@ it('工厂操作有确认、加载态和禁用，仍用 antd 按钮', () => {
   expect(idle).toContain('回填供应商主体');
   const busy = render(FactoryLinkActions, { action: 'relink', onRelink: () => undefined, onSchedule: () => undefined, onBackfill: () => undefined });
   expect(busy).toContain('ant-btn-loading');
+});
+
+it('全局关联入口先呈现真实的工厂待办，四种事项从同一页切换', () => {
+  const queue = { kind: 'known', aliases: 0, codes: 0, links: 0, multiName: 0, factoryPending: 1 } as const;
+  const html = renderMasterRoute('/master', queue);
+  expect(html).toContain('>工厂待处理</h1>');
+  expect(html).toContain('当前待处理上报');
+  expect(html).toMatch(/<a[^>]*aria-current="page"[^>]*href="\/master\?tab=factory-link"[^>]*>工厂关联<\/a>/u);
+  expect(html).toContain('aria-label="待处理类型"');
+  for (const href of ['aliases', 'multi', 'owner-map']) expect(html).toContain(`href="/master?tab=${href}"`);
+  expect(renderMasterRoute('/master?importBatchId=batch-1', queue)).toContain('>别名审核</h1>');
+  expect(renderMasterRoute('/master?tab=aliases', queue)).toContain('>别名审核</h1>');
 });
 
 it('旧工厂待处理链接和两个诊断视图各自显示业务范围', () => {

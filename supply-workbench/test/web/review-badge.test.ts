@@ -2,8 +2,8 @@ import { NAV_ROUTES } from '../../apps/web/src/app/page-manifest.js';
 import { createRequire } from 'node:module';
 import { expect, it } from 'vitest';
 import type { PartyAliasView } from '../../packages/application/src/master-data/views.js';
-import { shellView, useRefreshReviewQueue, type QueueFacts } from '../../apps/web/src/features/shell/index.js';
-import { commitQueue, createQueueRace } from '../../apps/web/src/features/shell/use-shell.js';
+import { shellView, useReviewQueue, type QueueFacts } from '../../apps/web/src/features/shell/index.js';
+import { commitQueue, createQueueRace, readQueue } from '../../apps/web/src/features/shell/use-shell.js';
 import { approveAlias } from '../../apps/web/src/pages/master/MasterPage.js';
 
 const requireWeb = createRequire(new URL('../../apps/web/package.json', import.meta.url));
@@ -39,12 +39,32 @@ it('后返回的旧计数不覆盖新计数', async () => {
   expect(await second).toEqual({ kind: 'known', ...ZEROS });
 });
 
+it('两种计数独立读取，工厂任务取自真正待处理的厂报', async () => {
+  const previous = globalThis.fetch;
+  try {
+    globalThis.fetch = async (input) => {
+      if (String(input) === '/api/v1/master/review-queue/counts') return new Response('{}', { status: 500 });
+      expect(String(input)).toBe('/api/v1/factory-reports/unlinked?pageSize=1');
+      return Response.json({ items: [], page: { page: 1, pageSize: 1, total: 2 } });
+    };
+    expect(await readQueue()).toEqual({ kind: 'unknown', factoryPending: 2 });
+    globalThis.fetch = async (input) => {
+      if (String(input) === '/api/v1/master/review-queue/counts') return Response.json(ONES);
+      expect(String(input)).toBe('/api/v1/factory-reports/unlinked?pageSize=1');
+      return new Response('{}', { status: 503 });
+    };
+    expect(await readQueue()).toEqual({ kind: 'known', ...ONES });
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
 it('没有壳层时不能刷新审核队列', () => {
   expect(() => markup(Probe)).toThrow('审核队列只有壳层能刷新');
 });
 
 function Probe(): null {
-  useRefreshReviewQueue();
+  useReviewQueue();
   return null;
 }
 

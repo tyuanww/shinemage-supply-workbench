@@ -50,7 +50,7 @@ function aliasStep(input: ImportContinuationInput): readonly NextStep[] {
     const query = new URLSearchParams({ importBatchId: input.importBatchId });
     return [{ to: `/master?${query}`, label: '查看本批可追溯的待审别名' }];
   }
-  return input.pendingAliases > 0 ? [{ to: '/master', label: '查看别名审核队列' }] : [];
+  return input.pendingAliases > 0 ? [{ to: '/master?tab=aliases', label: '查看别名审核队列' }] : [];
 }
 
 const COMMITTED_STEP: Partial<Record<TemplateId, NextStep>> = {

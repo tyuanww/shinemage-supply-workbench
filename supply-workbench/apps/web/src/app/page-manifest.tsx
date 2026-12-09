@@ -15,6 +15,7 @@ import { ImportCenter } from '../pages/imports/ImportCenter.js';
 import { LineDetailPage } from '../pages/lines/detail/LineDetailPage.js';
 import { LineListPage } from '../pages/lines/list/LineListPage.js';
 import { MasterPage, PartyPage } from '../pages/master/MasterPage.js';
+import { masterBreadcrumb } from '../pages/master/master-tabs.js';
 import { MembersPage } from '../pages/members/MembersPage.js';
 import { ProductCreatePage } from '../pages/products/ProductCreatePage.js';
 import { ProductDetailPage, ProductListPage } from '../pages/products/ProductPages.js';
@@ -70,7 +71,7 @@ export const PAGE_MANIFEST: readonly PageManifestEntry[] = [
   { path: '/products/:id', nav: null, breadcrumb: (params) => ['产品详情', productSectionLabels[productSection(params)]], element: <ProductDetailPage /> },
   { path: '/imports', nav: { label: '数据接入' }, gate: 'imports', element: <ProductOriginReturn><ImportCenter /></ProductOriginReturn> },
   { path: '/imports/:id', nav: null, breadcrumb: '导入批次', gate: 'imports', menuParent: '/imports', element: <ProductOriginReturn><ImportBatchPage /></ProductOriginReturn> },
-  { path: '/master', nav: { label: '关联待处理' }, gate: 'review', element: <ProductOriginReturn><MasterPage /></ProductOriginReturn> },
+  { path: '/master', nav: { label: '关联待处理' }, gate: 'review', breadcrumb: masterBreadcrumb, element: <ProductOriginReturn><MasterPage /></ProductOriginReturn> },
   { path: SETTINGS_PATH, nav: null, breadcrumb: (params) => ['系统设置', settingsSectionLabels[settingsSection(params).activeKey]], gate: 'admin', element: <SettingsPage /> },
 ];
 

@@ -30,7 +30,7 @@ describe('导入按钮和问题分组', () => {
     expect(factory).toEqual({
       kind: 'committed',
       steps: [
-        { to: '/master', label: '查看别名审核队列' },
+        { to: '/master?tab=aliases', label: '查看别名审核队列' },
         { to: '/master?tab=factory-link&importBatchId=batch-42', label: '查看本批工厂待处理' },
       ],
     });

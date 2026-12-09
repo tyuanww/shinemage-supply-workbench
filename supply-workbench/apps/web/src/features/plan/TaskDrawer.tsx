@@ -160,7 +160,7 @@ function TaskFacts({ item, orderLink, isExecution }: {
 }): ReactNode {
   const canReview = useCanWrite('master.review');
   const factory = item.factoryName?.trim() || (canReview && (item.orderLine !== null || item.counterpartyRole === 'factory')
-    ? <Link to="/master">去主数据关联工厂</Link> : null);
+    ? <Link to="/master?tab=aliases">去主数据关联工厂</Link> : null);
   return <Card size="small" variant="borderless" className="task-drawer-summary">
     <Flex wrap align="baseline" gap={space[2]} className="task-drawer-dates">
       <TaskDates item={item} isExecution={isExecution} />

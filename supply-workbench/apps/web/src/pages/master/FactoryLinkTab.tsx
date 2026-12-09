@@ -18,6 +18,7 @@ import type { LoadState } from './OwnerMapTab.js';
 import { FactoryReadError, FactoryRowsPage, factoryRowsReader } from './FactoryRowsPage.js';
 import { UnlinkedRows, type RowAction } from './UnlinkedFactoryRows.js';
 import { reviewConflictMessage, type TabNotice } from './notice.js';
+import { masterTitle, type FactoryReviewScope } from './master-tabs.js';
 
 const base = '/api/v1/factory-links';
 const diagnosticReaders = {
@@ -25,16 +26,11 @@ const diagnosticReaders = {
   historical: factoryRowsReader(`${base}/unmatched?scope=historical`, UnmatchedFactoryRowViewSchema),
 };
 
-type Scope = 'actionable' | keyof typeof diagnosticReaders;
 type BulkAction = 'relink' | 'schedule' | 'backfill';
 type Action = BulkAction | RowAction;
 
-export function factoryLinkScopeOf(value: string | null): Scope {
-  return value === 'active' || value === 'historical' ? value : 'actionable';
-}
-
 export function FactoryLinkTab({ scope, batchId, refreshReviewQueue }: {
-  readonly scope: Scope;
+  readonly scope: FactoryReviewScope;
   readonly batchId?: string | null;
   readonly refreshReviewQueue: () => Promise<void>;
 }): ReactNode {
@@ -146,7 +142,7 @@ export function FactoryLinkActions(input: {
 }
 
 function UnmatchedFactoryRows({ scope }: { readonly scope: keyof typeof diagnosticReaders }): ReactNode {
-  const title = scope === 'active' ? '当前关联诊断' : '历史关联诊断';
+  const title = masterTitle('factory-link', scope);
   return (
     <FactoryRowsPage title={title} read={diagnosticReaders[scope]}>
       {(rows) => rows.length === 0 ? <Empty description={`没有${title}记录。`} /> : <UnmatchedFactoryRowList rows={rows} />}

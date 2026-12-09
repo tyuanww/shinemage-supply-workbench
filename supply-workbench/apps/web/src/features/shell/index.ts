@@ -5,7 +5,7 @@ export { routeAccess, shellView, todayScope } from './model/shell.js';
 export type { RouteAccess } from './model/shell.js';
 export { ForbiddenPage } from './forbidden.js';
 export { MissingPage } from './missing.js';
-export { ReviewQueueProvider, endSession, useRefreshReviewQueue, useShellLoad } from './use-shell.js';
+export { ReviewQueueProvider, endSession, useReviewQueue, useShellLoad } from './use-shell.js';
 export type { ShellLoadState } from './use-shell.js';
 export type {
   AccountEntry,
