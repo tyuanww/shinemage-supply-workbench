@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { URLSearchParams } from 'node:url';
-import type { ManagementDecision, ManagementMeeting, WeeklyReport } from '../packages/contracts/src/index.ts';
-import type { Locator, Page, Request } from '../node_modules/.pnpm/node_modules/playwright/index.js';
+import type { DirectorProject, ManagementDecision, ManagementMeeting, WeeklyReport } from '../packages/contracts/src/index.ts';
+import type { Locator, Page, Request, Route } from '../node_modules/.pnpm/node_modules/playwright/index.js';
 import { sidebarLink, sidebarNavigation } from './sidebar.ts';
 
 const finishedPo = 'PO20261117009001';
@@ -745,8 +745,7 @@ export async function checkDirectorHome({ page, buyer, lead, origin, out, materi
   await checkDirectorRegister({ page, materialPo });
   await checkDirectorProjects(page);
   await checkDirectorReload(page, home);
-  await checkDirectorViewport(page);
-  await page.screenshot({ path: join(out, 'director-home.png'), animations: 'disabled' });
+  const arrivalGroups = await checkDirectorLayout({ page, home, out });
   const scope = page.getByRole('group', { name: '店铺范围' });
   await scope.getByRole('radio', { name: '合成新品牌' }).click();
   await page.getByRole('region', { name: '新品开发进度' }).getByRole('button', { name: '合成新品牌试产项目' }).waitFor();
@@ -765,7 +764,7 @@ export async function checkDirectorHome({ page, buyer, lead, origin, out, materi
   await page.goto(home);
   await checkDirectorPhone({ page, out });
   return { home: '/home', projectRankDrill: true, projectListMatchesHome: true, reloadResetsHome: true,
-    orderPreviewReturnsHome: true, newBrand: true, phoneWidths: [390, 320], emptyStore: otherStoreName };
+    orderPreviewReturnsHome: true, arrivalGroups, newBrand: true, phoneWidths: [390, 320], emptyStore: otherStoreName };
 
 }
 
@@ -888,7 +887,41 @@ async function checkDirectorReload(page: Page, home: string) {
   assert.equal(await all.isChecked(), true);
   await all.press('ArrowRight');
   await page.getByRole('radio', { name: storeName }).and(page.locator(':checked')).waitFor();
+}
+
+async function checkDirectorLayout({ page, home, out }: { readonly page: Page; readonly home: string; readonly out: string }) {
+  const schedulePath = '/api/v1/dashboard/director/schedule';
+  const [session, schedule] = await Promise.all([
+    page.request.get(new URL('/api/v1/meta/session', home).href),
+    page.request.get(new URL(schedulePath, home).href),
+  ]);
+  assert.ok(session.ok(), `首页业务日 HTTP ${session.status()}`);
+  assert.ok(schedule.ok(), `首页新品排期 HTTP ${schedule.status()}`);
+  const { businessDate }: { readonly businessDate: string } = await session.json();
+  const data: { readonly brands: readonly string[]; readonly projects: readonly DirectorProject[] } = await schedule.json();
+  const year = Number(businessDate.slice(0, 4));
+  const nextMonthIndex = Number(businessDate.slice(5, 7));
+  const dated = data.projects.filter(({ brand, arrival }) => brand === storeName && /^\d{4}[-/.]/u.test(arrival)).slice(0, 5);
+  assert.equal(dated.length, 5, '合成新品排期需要至少五个带日期的项目');
+  const dates = new Map(dated.map(({ row }, index) => [row, new Date(Date.UTC(year, nextMonthIndex + index, 15)).toISOString().slice(0, 10)]));
+  const projects = data.projects.map((project) => {
+    const arrival = dates.get(project.row);
+    return project.brand === storeName && arrival !== undefined ? { ...project, arrival } : project;
+  });
+  const isSchedule = (url: URL) => url.pathname === schedulePath;
+  const spreadMonths = (route: Route) => route.fulfill({ json: { ...data, projects } });
+  await page.route(isSchedule, spreadMonths);
+  let groupCount: number;
+  try {
+    await page.goto(home);
+    groupCount = await checkDirectorViewport(page);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: join(out, 'director-home.png'), animations: 'disabled' });
+  } finally {
+    await page.unroute(isSchedule, spreadMonths);
+  }
   await page.goto(home);
+  return groupCount;
 }
 
 async function checkDirectorViewport(page: Page) {
@@ -897,6 +930,10 @@ async function checkDirectorViewport(page: Page) {
   const cutoff = page.locator('.director-store-filters').getByText(/^\*数据截止/u);
   const lastBrand = shops.getByRole('radio').last();
   const dev = page.getByRole('region', { name: '新品开发进度' });
+  const months = dev.getByRole('group', { name: '按预计入仓月份查看新品' }).getByRole('button');
+  await months.first().waitFor();
+  const groupCount = await months.count();
+  assert.ok(groupCount >= 5, `预计入仓分布至少需要五个分组，实际 ${groupCount} 个`);
   const rank = page.getByRole('region', { name: '新品项目分工' });
   const board = page.locator('.director-board');
   for (const viewport of [{ width: 1280, height: 720 }, { width: 1366, height: 768 }, { width: 1440, height: 900 }]) {
@@ -943,7 +980,7 @@ async function checkDirectorViewport(page: Page) {
         `新品列表应完整展开并随页面滚动。${geometry} 列表高度 ${JSON.stringify(height)}`);
     }
   }
-  await dev.getByRole('button', { name: '月份待确认 · 2 个产品' }).click();
+  await months.last().and(dev.getByRole('button', { name: '月份待确认 · 2 个产品', exact: true })).click();
   const drawer = page.getByRole('dialog', { name: '月份待确认' });
   await drawer.getByText('共 2 个项目').waitFor();
   await drawer.getByRole('button', { name: 'BOM 表 · 已完成 2 个' }).click();
@@ -953,6 +990,7 @@ async function checkDirectorViewport(page: Page) {
   await page.getByRole('dialog', { name: '合成排期产品 24' }).waitFor({ state: 'hidden' });
   await page.keyboard.press('Escape');
   await drawer.waitFor({ state: 'hidden' });
+  return groupCount;
 }
 
 async function checkDirectorPhone({ page, out }: { readonly page: Page; readonly out: string }) {
