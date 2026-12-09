@@ -1,26 +1,22 @@
 import type { ProcurementStore } from '@sw/contracts';
 import type { LocalDate } from '@sw/domain';
-import type { RefCallback } from 'react';
 import { createPath, Link, useLocation } from 'react-router';
 import { homeDeliveryRiskAddress } from '../../features/follow-up/index.js';
 import { HOME_RISK_INBOX_FOCUS, riskInboxAddress } from '../../features/today/index.js';
-import { useDetailFocusLink, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
+import { useDetailFocusLink } from '../../shared/hooks/detail-return-focus.js';
 import { homeAddress, HOME_RISK_GROUP_FOCUS, HOME_RETURN_PARAM, homeRiskLineFocus, homeRiskInboxStore, homeWorkParams, type HomeWorkLocation } from './home-location.js';
 import { productName, type WorkRow } from './work-register.js';
 
 export type RiskSource = { readonly store: ProcurementStore; readonly search: URLSearchParams };
 
-export function useRiskInboxLink({ location, trigger, isReady }: {
-  readonly location: HomeWorkLocation;
-  readonly trigger: RefCallback<HTMLElement>;
-  readonly isReady: boolean;
-}) {
-  const sourcePath = createPath(useLocation());
+export function RiskInboxLink({ location }: { readonly location: HomeWorkLocation }) {
+  const link = useDetailFocusLink(createPath(useLocation()), HOME_RISK_INBOX_FOCUS);
   const store = homeRiskInboxStore(location.scope);
-  const source = useDetailFocusLink(sourcePath, HOME_RISK_INBOX_FOCUS);
-  useDetailReturnFocus(isReady, { sourcePath, matchesSourceLink: (key) => key === HOME_RISK_INBOX_FOCUS });
-  if (store === null) return undefined;
-  return { ...source, to: riskInboxAddress({ store, page: 1, home: homeWorkParams(location).toString() }), trigger };
+  if (store === null) return null;
+  const to = riskInboxAddress({ store, page: 1, home: homeWorkParams(location).toString() });
+  return <div className="director-risk-batch-action">
+    <Link {...link} to={to} className="director-risk-link">查看风险批次清单</Link>
+  </div>;
 }
 
 export function orderIdentity(row: WorkRow) {

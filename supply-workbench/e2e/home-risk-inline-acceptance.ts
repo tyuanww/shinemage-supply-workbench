@@ -52,7 +52,7 @@ async function checkFirstScreenByHoldingBrandRead(page: Page, origin: URL) {
     assert.equal(await page.getByRole('region', { name: '新品开发进度' }).count(), 0);
     gate.resolve();
     await preparing.waitFor({ state: 'hidden' });
-    await page.getByRole('group', { name: '事项概览' }).getByRole('link', { name: /^交期风险/u }).waitFor();
+    await page.getByRole('group', { name: '事项概览' }).getByRole('button', { name: /^交期风险/u }).waitFor();
     await page.getByRole('region', { name: '事项跟踪明细' }).getByRole('table').waitFor();
     await page.getByRole('region', { name: '新品开发进度' }).waitFor();
   } finally {
@@ -65,7 +65,7 @@ async function checkAtWidth(page: Page, origin: URL, out: string, { width, touch
   assert.equal(page.viewportSize()?.width, width);
   await page.goto(new URL(legacyOverdue, origin).href);
   const register = page.getByRole('region', { name: '事项跟踪明细', exact: true });
-  const metric = page.getByRole('group', { name: '事项概览' }).getByRole('link', { name: /^交期风险/u });
+  const metric = page.getByRole('group', { name: '事项概览' }).getByRole('button', { name: /^交期风险/u });
   const drawer = page.getByRole('dialog', { name: '交期风险', exact: true });
   const group = register.getByRole('link', { name: '查看这组订单', exact: true });
   await register.getByText('已逾期', { exact: true }).first().waitFor();

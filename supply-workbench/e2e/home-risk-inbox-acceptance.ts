@@ -44,14 +44,17 @@ async function checkHomeWatch(page: Page, origin: URL, out: string, input: 'desk
   assert.equal(payload.items.find(({ id }) => id === 'inbox-risk-overdue')?.nextDue?.riskInboxEligible, true);
   await verifyGroupedHomeNavigation(page, input);
   const tracking = page.getByRole('region', { name: '事项跟踪明细', exact: true });
-  const risk = metrics.getByRole('link', { name: /^交期风险/u });
+  const risk = metrics.getByRole('button', { name: /^交期风险/u });
   const pureRisk = tracking.getByRole('row').filter({ hasText: 'SYN-RISK-OVERDUE' });
-  await watch.waitFor();
-  assert.equal(await pureRisk.count(), 0);
+  const all = metrics.getByRole('button', { name: /^进行中事项/u });
+  const choose = (control: Locator) => input === 'mobile' ? control.tap() : control.press('Enter');
+  await pureRisk.waitFor();
+  assert.equal(await all.getAttribute('aria-pressed'), 'true');
+  await choose(watch);
+  await pureRisk.waitFor({ state: 'hidden' });
   const count = await tracking.getByRole('status').innerText();
   assert.ok((await watch.innerText()).replace(/\s+/gu, '').includes(count.replace(/\s+/gu, '')));
   const reason = tracking.getByRole('combobox', { name: '筛选关注原因' });
-  const pick = (control: Locator) => input === 'mobile' ? control.tap() : control.press('Enter');
   await reason.click();
   const options = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)');
   await options.getByText('待确认交期', { exact: true }).waitFor();
@@ -61,29 +64,37 @@ async function checkHomeWatch(page: Page, origin: URL, out: string, input: 'desk
   await options.waitFor({ state: 'hidden' });
   await page.screenshot({ path: join(out, `home-watch-${input}.png`) });
 
-  await pick(metrics.getByRole('button', { name: /^进行中事项/u }));
+  await choose(all);
   await pureRisk.waitFor();
   assert.ok((await watch.innerText()).replace(/\s+/gu, '').includes(count.replace(/\s+/gu, '')));
-  await pick(watch);
+  await choose(watch);
   await pureRisk.waitFor({ state: 'hidden' });
-  await pick(risk);
+  await choose(risk);
+  const riskHome = new URL(home);
+  riskHome.searchParams.set('view', 'risk');
+  await page.waitForURL(riskHome.href);
+  await risk.and(metrics.getByRole('button', { pressed: true })).waitFor();
+  await pureRisk.getByText('确认到货日', { exact: true }).waitFor();
+  assert.ok((await watch.innerText()).replace(/\s+/gu, '').includes(count.replace(/\s+/gu, '')));
+  const riskInbox = tracking.getByRole('link', { name: '查看风险批次清单', exact: true });
+  await choose(riskInbox);
   const result = page.getByRole('region', { name: '交期风险待处理', exact: true });
   const batch = result.getByRole('row').filter({ hasText: 'SYN-RISK-OVERDUE' }).getByRole('link', { name: /第 1 批/u });
   await batch.waitFor();
-  await pick(batch);
+  await choose(batch);
   await page.waitForURL((url) => url.pathname === '/lines/inbox-risk-overdue' && url.searchParams.get('focusBatch') === 'inbox-risk-overdue:1');
   await page.getByRole('region', { name: '批次' }).getByRole('heading', { name: '第 1 批', exact: true }).waitFor();
-  await pick(page.getByRole('link', { name: '返回交期风险待处理', exact: true }));
+  await choose(page.getByRole('link', { name: '返回交期风险待处理', exact: true }));
   await batch.and(page.locator(':focus')).waitFor();
-  await pick(result.getByRole('link', { name: '返回首页', exact: true }));
-  await page.waitForURL(home.href);
-  await risk.and(page.locator(':focus')).waitFor();
+  await choose(result.getByRole('link', { name: '返回首页', exact: true }));
+  await page.waitForURL(riskHome.href);
+  await riskInbox.and(page.locator(':focus')).waitFor();
 
   const legacy = new URL('/home?store=unassigned&signal=overdue&q=SYN-RISK-OVERDUE', origin);
   await page.goto(legacy.href);
   await pureRisk.waitFor();
   assert.equal(page.url(), legacy.href);
-  return { input, count, onlyRiskMoved: true, sameBatch: 'inbox-risk-overdue:1', allRowsKept: true,
+  return { input, count, inlineRisk: true, sameBatch: 'inbox-risk-overdue:1', allRowsKept: true,
     legacySignalKept: true, returnFocus: true, hiddenReasons: ['overdue', 'late'] };
 }
 
@@ -115,10 +126,10 @@ async function verifyGroupedHomeNavigation(page: Page, input: 'desktop' | 'mobil
 }
 
 async function checkRiskInbox(page: Page, origin: URL, out: string, input: 'desktop' | 'mobile') {
-  const home = new URL('/home?store=unassigned', origin);
+  const home = new URL('/home?store=unassigned&view=risk', origin);
   await page.goto(home.href);
-  const card = page.getByRole('group', { name: '事项概览' }).getByRole('link', { name: /^交期风险/u });
-  await card.waitFor();
+  const entry = page.getByRole('region', { name: '事项跟踪明细' }).getByRole('link', { name: '查看风险批次清单', exact: true });
+  await entry.waitFor();
   if (input === 'desktop') await page.screenshot({ path: join(out, 'home-risk-inbox-start.png'), animations: 'disabled' });
   const reads: URL[] = [];
   const noteRiskRead = (request: Request) => {
@@ -126,8 +137,8 @@ async function checkRiskInbox(page: Page, origin: URL, out: string, input: 'desk
     if (url.pathname === '/api/v1/today/risk') reads.push(url);
   };
   page.on('request', noteRiskRead);
-  if (input === 'mobile') await card.tap();
-  else await card.press('Enter');
+  if (input === 'mobile') await entry.tap();
+  else await entry.press('Enter');
   await page.waitForURL((url) => url.pathname === '/today' && url.searchParams.get('view') === 'risk', { timeout: 8000 });
   const inbox = new URL(page.url());
   assert.equal(inbox.searchParams.get('store'), 'unassigned');
@@ -185,7 +196,7 @@ async function checkRiskInbox(page: Page, origin: URL, out: string, input: 'desk
   }
   await queue.getByRole('link', { name: '返回首页', exact: true }).press('Enter');
   await page.waitForURL(home.href);
-  await page.getByRole('link', { name: /^交期风险/u }).and(page.locator(':focus')).waitFor();
+  await entry.and(page.locator(':focus')).waitFor();
   return { input, exactBatch: true, laterBatch: true, returnFocus: true, relatedOrderReturn: true, homeReturnFocus: true,
     unassignedScope: true, distinctReasons: true, activationReads: reads.length };
 }

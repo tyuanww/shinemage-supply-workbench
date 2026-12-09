@@ -1,11 +1,13 @@
 import { ClockCircleOutlined, EyeOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import { Alert, Button, Skeleton } from 'antd';
 import type { LocalDate } from '@sw/domain';
-import { useCallback, useMemo, useRef, type ReactNode, type RefCallback } from 'react';
+import { useCallback, useMemo, useRef, type ReactNode, type Ref } from 'react';
+import { createPath, useLocation } from 'react-router';
 import { useShellViewport } from '../../features/shell/index.js';
-import { MetricStrip, type MetricItem } from '../../shared/ui/analytics.js';
+import { HOME_RISK_INBOX_FOCUS } from '../../features/today/index.js';
+import { useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
+import { MetricStrip } from '../../shared/ui/analytics.js';
 import { WorkDetails, WorkDetailsStatus } from './WorkDetails.js';
-import { useRiskInboxLink } from './work-risk-links.js';
 import { WorkRiskDrawer } from './WorkRiskDrawer.js';
 import { homeRiskInboxStore, homeRiskStore, homeScopeLabel, homeWorkParams, type HomeWorkLocation } from './home-location.js';
 import { lineInScope, type BrandScope } from './project-register.js';
@@ -36,9 +38,11 @@ export function DirectorWorkBoard({ location, onLocationChange, today, children,
   const { drawer, filter, scope } = location;
   const rows = useMemo(() => work.kind === 'ready' ? scopedWorkRows({ rows: work.rows, scope, memberships }) : [], [work, memberships, scope]);
   const { viewRows, shouldHideRiskOptions } = workView(rows, location);
-  const riskControl = useRef<HTMLElement>(null);
-  const setRiskControl = useCallback<RefCallback<HTMLElement>>((element) => { riskControl.current = element; }, []);
-  const riskLink = useRiskInboxLink({ location, trigger: setRiskControl, isReady: work.kind === 'ready' });
+  const riskControl = useRef<HTMLButtonElement>(null);
+  const sourcePath = createPath(useLocation());
+  useDetailReturnFocus(work.kind === 'ready', {
+    sourcePath, matchesSourceLink: (key) => key === HOME_RISK_INBOX_FOCUS, fallback: { heading: riskControl },
+  });
   const focusRiskControl = useCallback(() => riskControl.current?.focus({ preventScroll: true }), []);
   const heading = useRef<HTMLElement>(null);
   const isPhone = useShellViewport().band === 'phone';
@@ -50,7 +54,7 @@ export function DirectorWorkBoard({ location, onLocationChange, today, children,
     }
   };
   return <div className="director-board">
-    <WorkMetrics counts={{ all: rows.length, risk: viewRows.risk.length, watch: viewRows.watch.length }} view={filter.view} riskControl={setRiskControl} riskLink={riskLink}
+    <WorkMetrics counts={{ all: rows.length, risk: viewRows.risk.length, watch: viewRows.watch.length }} view={filter.view} riskControl={riskControl}
       onSelect={work.kind === 'ready' ? selectView : undefined} isPending={work.kind === 'pending'} />
     <div className="director-board-columns">
       <div className="director-tracking-column">
@@ -68,8 +72,8 @@ export function DirectorWorkBoard({ location, onLocationChange, today, children,
 }
 
 function workView(rows: readonly WorkRow[], { filter, scope, drawer }: HomeWorkLocation) {
-  const shouldDeduplicateWatch = filter.view !== 'risk' && !isRiskSignal(filter.signal)
-    && drawer?.kind !== 'risk' && homeRiskInboxStore(scope) !== null;
+  const hasLegacyRiskFilter = filter.view === 'watch' && (isRiskSignal(filter.signal) || drawer?.kind === 'risk');
+  const shouldDeduplicateWatch = !hasLegacyRiskFilter && homeRiskInboxStore(scope) !== null;
   return {
     viewRows: { all: rows, watch: rows.filter((row) => watchIncludes(row, shouldDeduplicateWatch)), risk: rows.filter((row) => inView(row, 'risk')) },
     shouldHideRiskOptions: filter.view === 'watch' && shouldDeduplicateWatch,
@@ -92,9 +96,9 @@ function WorkUnavailable({ work }: { readonly work: Exclude<WorkBoardRead, { kin
     action={<Button onClick={work.retry}>重试</Button>} /></WorkDetailsStatus>;
 }
 
-function WorkMetrics({ counts, view, riskControl, riskLink, onSelect, isPending }: {
+function WorkMetrics({ counts, view, riskControl, onSelect, isPending }: {
   readonly counts: Readonly<Record<View, number>>; readonly view: View;
-  readonly riskControl: RefCallback<HTMLElement>; readonly riskLink: MetricItem['link']; readonly onSelect: ((view: View) => void) | undefined; readonly isPending: boolean;
+  readonly riskControl: Ref<HTMLButtonElement>; readonly onSelect: ((view: View) => void) | undefined; readonly isPending: boolean;
 }) {
   const keys: readonly View[] = ['all', 'risk', 'watch'];
   const hints = { all: '每条成品或物料订单行算一件', risk: '下一要货批次已逾期或确认到货晚于需求的订单行', watch: '交期、异常或负责人需要跟踪' };
@@ -103,8 +107,7 @@ function WorkMetrics({ counts, view, riskControl, riskLink, onSelect, isPending 
     key, label: VIEWS[key], value: onSelect === undefined ? '—' : counts[key],
     ...(onSelect === undefined ? {} : { unit: key === 'risk' ? '行' : '件' }),
     hint: hints[key], icon: icons[key],
-    ...(onSelect === undefined ? {} : key === 'risk' && riskLink !== undefined ? { link: riskLink }
-      : { action: { isActive: key === view, select: () => onSelect(key),
+    ...(onSelect === undefined ? {} : { action: { isActive: key === view, select: () => onSelect(key),
       ...(key === 'risk' ? { trigger: riskControl } : {}) } }),
   }))} /></div>;
 }

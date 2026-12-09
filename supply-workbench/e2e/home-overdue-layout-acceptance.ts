@@ -22,6 +22,21 @@ export async function checkHomeOverdueLayout({ page, origin, out }: {
       await register.getByRole('status').filter({ hasText: /^18 件$/u }).waitFor();
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
 
+      if (width >= 992) {
+        const progress = page.getByRole('region', { name: '新品开发进度', exact: true });
+        const ranking = page.getByRole('region', { name: '新品项目分工', exact: true });
+        await ranking.waitFor();
+        const [left, upperRight, lowerRight] = await Promise.all([
+          register.boundingBox(), progress.boundingBox(), ranking.boundingBox(),
+        ]);
+        assert.ok(left && upperRight && lowerRight, '两列都应完整显示');
+        assert.ok(Math.abs(left.y - upperRight.y) < 1, '两列顶边应对齐');
+        assert.ok(Math.abs(left.y + left.height - lowerRight.y - lowerRight.height) < 1, '两列底边应对齐');
+        if (width === 1920) {
+          await page.locator('.director-board').screenshot({ path: join(out, 'home-aligned-columns.png'), animations: 'disabled' });
+        }
+      }
+
       for (const [pageNumber, expectedRows, lastIndex] of [[1, 10, 10], [2, 8, 18]] as const) {
         const pagination = register.locator('.ant-pagination');
         assert.equal(await pagination.getByTitle('3', { exact: true }).count(), 0, '18 条事项应为两页');

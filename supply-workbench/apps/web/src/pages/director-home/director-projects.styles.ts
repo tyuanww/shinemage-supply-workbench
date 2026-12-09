@@ -87,6 +87,7 @@ export const projectStyles = `
 .director-risk-dates dt { color: ${text.secondary}; font-size: ${fontSize.meta}px; }
 .director-risk-dates dd { margin: 0; white-space: nowrap; }
 .director-risk-link { display: inline-flex; align-items: center; min-block-size: 32px; }
+.director-risk-batch-action { display: flex; justify-content: end; margin-block-end: ${space[1]}px; }
 .director-risk-delivery > .director-risk-link { justify-self: start; min-block-size: 28px; line-height: 1.35; }
 .director-filters .director-risk-link { white-space: nowrap; }
 .director-risk-table .ant-table-cell { overflow-wrap: anywhere; vertical-align: top; }
@@ -143,7 +144,17 @@ export const projectStyles = `
   .director-risk-dates dd { font-size: 13px; }
 }
 @media (min-width: 992px) {
-  .director-board-columns { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
+  .director-board-columns { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .director-tracking-column, .director-work-skeleton,
+  .director-board-columns :is(.director-work-details, .director-staff, .director-development:only-child) { display: grid; }
+  .director-projects-skeleton, .director-staff, .director-projects-column > .director-development:only-child { flex: 1; }
+  .director-work-details > .director-card,
+  .director-work-details > .director-card > .ant-card-body,
+  .director-work-results,
+  .director-work-results :is(.ant-table-wrapper, .ant-spin, .ant-spin-container) {
+    display: flex; flex-direction: column; flex: 1;
+  }
+  .director-work-results .ant-spin-container > .ant-table { flex: 1; }
   .director-board-columns :is(.director-work-details, .director-development) .ant-card-head-wrapper {
     min-block-size: calc(${fontSize.section}px * 1.375 + ${fontSize.meta}px * 1.5715 + 2px + var(--director-card-divider-gap));
     align-items: start;
