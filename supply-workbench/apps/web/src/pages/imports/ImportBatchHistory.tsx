@@ -14,7 +14,7 @@ import { SectionGroup, SectionRow } from '../../shared/ui/section.js';
 import { fontSize, space, topBar } from '../../theme/tokens.js';
 import { ImportDataSources } from './ImportDataSources.js';
 import { ImportPagination } from './ImportPagination.js';
-import { importDataSourceOf, importDataSourcesSearch } from './import-data-source-location.js';
+import { importDataSourceOf, importDataSourcesSearch } from '../../features/imports/index.js';
 import { ImportStatusTag } from './import-batch-banner.js';
 
 const PAGE_SIZE = 10;

@@ -17,7 +17,7 @@ import type { UiNotice } from '../../shared/ui/notice.js';
 import { WorkbenchPage } from '../../shared/ui/page.js';
 import { ContentTabs } from '../../shared/ui/view-switch.js';
 import { space } from '../../theme/tokens.js';
-import { importDataSourceOf, importDataSourcesSearch } from '../imports/import-data-source-location.js';
+import { importDataSourceOf, importDataSourcesSearch } from '../../features/imports/index.js';
 import { AuditPanel, ThresholdPanel, UsersPanel } from './SettingsPanels.js';
 import { settingsFormCss } from './settings-form-css.js';
 
