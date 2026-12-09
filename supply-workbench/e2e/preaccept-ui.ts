@@ -160,7 +160,7 @@ async function navigationAcceptance(): Promise<void> {
   await assertManagementEntry(sidebarNavigation(lead));
   const reviewMenu = sidebarNavigation(reviewer);
   await sidebarRoot(reviewMenu);
-  await sidebarGroup(reviewMenu, REVIEW_GROUP_LABEL).waitFor();
+  await reviewMenu.getByRole('link', { name: REVIEW_GROUP_LABEL, exact: true }).waitFor();
   await sidebarGroup(reviewMenu, '采购履约').click();
   assert.equal(await reviewMenu.getByRole('link', { name: '管理看板', exact: true }).count(), 0);
   const adminMenu = sidebarNavigation(admin);

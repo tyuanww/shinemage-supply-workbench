@@ -476,8 +476,7 @@ async function checkReviewPhone(page: Page, origin: URL): Promise<void> {
   assert.ok(hitTarget && hitTarget.height >= 44, '手机待处理类型入口至少 44 px 高');
   await factory.press('Enter');
   await page.waitForURL(new URL('/master?tab=factory-link', origin).href);
-  await factory.and(page.locator(':focus')).waitFor();
-  assert.equal(await factory.getAttribute('aria-current'), 'page');
+  await factory.and(page.locator(':focus')).and(page.locator('[aria-current="page"]')).waitFor();
   await opener.click();
   await imports.press('Enter');
   await page.waitForURL(new URL('/imports', origin).href);
