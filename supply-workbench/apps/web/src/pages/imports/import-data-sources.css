@@ -1,45 +1,36 @@
-.settings-data-sources {
+.import-data-sources {
   display: flex;
   flex-wrap: wrap;
   align-items: start;
   gap: 16px;
 }
 
-.settings-data-sources > nav {
+.import-data-sources > nav {
   flex: 1 1 10rem;
 }
 
-.settings-source-detail {
-  flex: 4 1 24rem;
-  min-inline-size: 0;
-  display: grid;
-  gap: 16px;
-}
-
-.settings-source-name.ant-typography {
-  margin: 0;
-}
-
-.settings-source-links {
+.import-data-source-links {
   list-style: none;
   padding: 0;
   margin: 0;
 }
 
-.settings-source-links a {
+.import-data-source-links a {
   display: flex;
   align-items: center;
   min-block-size: 44px;
   padding-inline: 8px;
 }
 
-.settings-source-links a[aria-current="page"] {
+.import-data-source-links a[aria-current="page"] {
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
 
-.settings-source-fields {
+.import-data-source-fields {
+  flex: 4 1 24rem;
+  min-inline-size: 0;
   display: grid;
   grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
   align-items: baseline;
@@ -47,22 +38,22 @@
   margin: 0;
 }
 
-.settings-source-fields dt {
+.import-data-source-fields dt {
   color: var(--sw-color-text-secondary);
 }
 
-.settings-source-fields dd {
+.import-data-source-fields dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
 
 @media (max-width: 640px) {
-  .settings-data-sources > nav,
-  .settings-source-detail {
+  .import-data-sources > nav,
+  .import-data-source-fields {
     flex-basis: 100%;
   }
 
-  .settings-source-links {
+  .import-data-source-links {
     display: flex;
     flex-wrap: wrap;
   }

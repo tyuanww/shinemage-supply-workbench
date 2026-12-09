@@ -41,6 +41,7 @@ export async function checkImportReviewNavigation({ admin, buyer, lead, manager,
 }) {
   await checkAdminSettings(admin, origin);
   const legacyBatch = await checkBuyerNavigation(buyer, origin);
+  await checkAdminDataSources({ admin, buyer, origin, legacyBatch });
   await checkReviewNavigation(admin, origin, ADMIN_NAV_ENTRIES);
   await checkReviewNavigation(reviewer, origin, REVIEWER_NAV_ENTRIES);
   await checkReviewPhone(reviewer, origin);
@@ -130,6 +131,38 @@ async function checkAdminSettings(page: Page, origin: URL): Promise<void> {
   await page.waitForURL(homeUrl);
   await page.setViewportSize({ width: 1440, height: 900 });
   await checkAccountFocusExit(page, origin);
+}
+
+async function checkAdminDataSources({ admin, buyer, origin, legacyBatch }: {
+  readonly admin: Page;
+  readonly buyer: Page;
+  readonly origin: URL;
+  readonly legacyBatch: string;
+}): Promise<void> {
+  const previous = new URL('/settings?section=sources&source=po-master-v1', origin);
+  const migrated = new URL('/imports?view=history&dataSource=po-master-v1', origin);
+  await admin.goto(previous.href);
+  await admin.waitForURL(migrated.href);
+  const published = admin.getByRole('link', { name: '查看发布批次', exact: true });
+  await published.waitFor();
+  const href = await published.getAttribute('href');
+  assert.ok(href);
+  const publication = new URL(href, origin);
+  assert.equal(publication.pathname, new URL(legacyBatch, origin).pathname);
+  await published.press('Enter');
+  await admin.waitForURL(publication.href);
+  await admin.getByRole('heading', { name: '提交结果', exact: true }).waitFor();
+  await admin.goBack();
+  await published.and(admin.locator(':focus')).waitFor();
+  assert.equal(admin.url(), migrated.href);
+
+  await admin.goto(new URL('/settings', origin).href);
+  await admin.getByRole('tab', { name: '用户', exact: true }).waitFor();
+  assert.equal(await admin.getByRole('tab', { name: '数据源', exact: true }).count(), 0);
+  assert.equal((await buyer.request.get(new URL('/api/v1/settings/data-sources', origin).href)).status(), 403);
+  await buyer.goto(migrated.href);
+  await buyer.getByRole('heading', { name: '导入批次历史', exact: true }).waitFor();
+  assert.equal(await buyer.getByRole('link', { name: '查看发布批次', exact: true }).count(), 0);
 }
 
 async function checkAccountFocusExit(page: Page, origin: URL) {

@@ -1,6 +1,6 @@
 import { settingsSection, settingsSectionLabels } from './settings-section.js';
 import { useEffect, useState, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router';
+import { Navigate, useSearchParams } from 'react-router';
 import { Alert, Button, Result, Skeleton } from 'antd';
 import {
   AuditEntryViewSchema,
@@ -17,15 +17,19 @@ import type { UiNotice } from '../../shared/ui/notice.js';
 import { WorkbenchPage } from '../../shared/ui/page.js';
 import { ContentTabs } from '../../shared/ui/view-switch.js';
 import { space } from '../../theme/tokens.js';
-import { DataSourcesPanel } from './DataSourcesPanel.js';
+import { importDataSourceOf, importDataSourcesSearch } from '../../features/imports/index.js';
 import { AuditPanel, ThresholdPanel, UsersPanel } from './SettingsPanels.js';
 import { settingsFormCss } from './settings-form-css.js';
 
 export function SettingsPage() {
   const [params, setParams] = useSearchParams();
   const { activeKey, defaultSection } = settingsSection(params);
-  const isSources = activeKey === 'sources';
-  const { legacy, sections } = useLegacySettings(params.get('entity') ?? '', !isSources);
+  const isSourceRedirect = params.get('section') === 'sources';
+  const { status, sections } = useSettingsData(params.get('entity') ?? '', !isSourceRedirect);
+  if (isSourceRedirect) {
+    const source = importDataSourceOf(params.get('source')) ?? 'overview';
+    return <Navigate to={{ pathname: '/imports', search: importDataSourcesSearch('', source) }} replace />;
+  }
   return (
     <WorkbenchPage title="设置">
       <style>{settingsFormCss()}</style>
@@ -33,20 +37,17 @@ export function SettingsPage() {
         aria-label="设置内容"
         activeKey={activeKey}
         onChange={(key) => setParams((previous) => nextSettingsParams({ key, previous, defaultSection }))}
-        items={[
-          ...(['users', 'settings', 'audit'] as const).map((key) => ({
-            key,
-            label: settingsSectionLabels[key],
-            children: <SettingsContent {...legacy}>{sections[key]}</SettingsContent>,
-          })),
-          { key: 'sources', label: settingsSectionLabels.sources, children: isSources ? <DataSourcesPanel /> : null },
-        ]}
+        items={(['users', 'settings', 'audit'] as const).map((key) => ({
+          key,
+          label: settingsSectionLabels[key],
+          children: <SettingsContent {...status}>{sections[key]}</SettingsContent>,
+        }))}
       />
     </WorkbenchPage>
   );
 }
 
-function useLegacySettings(entity: string, enabled: boolean) {
+function useSettingsData(entity: string, enabled: boolean) {
   const [users, setUsers] = useState<readonly UserView[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [audit, setAudit] = useState<ListResponse<AuditEntryView> | null>(null);
@@ -61,13 +62,13 @@ function useLegacySettings(entity: string, enabled: boolean) {
     void load({ entity, setUsers, setSettings, setAudit, setLoadState });
   };
   useEffect(() => { if (enabled) refresh(); }, [entity, enabled]);
-  const legacy = { message, loadState, onRetry: refresh };
+  const status = { message, loadState, onRetry: refresh };
   const sections = {
     users: <UsersPanel users={users} onRefresh={refresh} setMessage={setMessage} />,
     settings: settings === null ? null : <ThresholdPanel settings={settings} onDone={setSettings} setMessage={setMessage} />,
     audit: <AuditPanel audit={audit} openId={openId} setOpenId={setOpenId} />,
   };
-  return { legacy, sections };
+  return { status, sections };
 }
 
 function nextSettingsParams({ key, previous, defaultSection }: {
@@ -78,7 +79,7 @@ function nextSettingsParams({ key, previous, defaultSection }: {
   const next = new URLSearchParams(previous);
   if (key === defaultSection) next.delete('section');
   else next.set('section', key);
-  if (key !== 'sources') next.delete('source');
+  next.delete('source');
   return next;
 }
 
