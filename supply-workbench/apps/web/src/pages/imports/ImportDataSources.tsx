@@ -8,7 +8,7 @@ import { useDetailFocusLink, useDetailReturnFocus } from '../../shared/hooks/det
 import { formatDateTime } from '../../shared/ui/format.js';
 import { surfaceStyle } from '../../shared/ui/page.js';
 import { space } from '../../theme/tokens.js';
-import { importDataSourcesSearch, type ImportDataSource } from './import-data-source-location.js';
+import { importDataSourcesSearch, type ImportDataSource } from '../../features/imports/index.js';
 import './import-data-sources.css';
 
 const sourceScope = {
