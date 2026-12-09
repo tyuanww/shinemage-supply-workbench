@@ -182,7 +182,7 @@ function badgeOf(input: {
   readonly today: TodayFacts;
 }): BadgeMark | undefined {
   if (input.entry.to === '/today') return todayMark(input.today);
-  if (input.entry.to === '/master') return reviewMark({ roles: input.roles, queue: input.queue });
+  if (input.entry.to === '/imports') return reviewMark({ roles: input.roles, queue: input.queue });
   return undefined;
 }
 

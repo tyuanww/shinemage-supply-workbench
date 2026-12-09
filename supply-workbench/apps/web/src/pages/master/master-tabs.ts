@@ -40,8 +40,8 @@ export function masterTitle(tab: MasterTabKey, scope: FactoryReviewScope): strin
 }
 
 export function masterBreadcrumb(params: URLSearchParams): readonly string[] {
-  if (!params.has('tab') && !params.has('importBatchId')) return [];
-  return [masterTitle(masterTabOf(params.get('tab')), factoryLinkScopeOf(params.get('scope')))];
+  if (!params.has('tab') && !params.has('importBatchId')) return ['关联待处理'];
+  return ['关联待处理', masterTitle(masterTabOf(params.get('tab')), factoryLinkScopeOf(params.get('scope')))];
 }
 
 export function reviewBatchId(params: URLSearchParams, { tab, scope }: {

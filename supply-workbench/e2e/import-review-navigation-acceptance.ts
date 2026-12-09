@@ -20,8 +20,8 @@ const WORKBOOK = 'po-master-procurement.xlsx';
 const SETTINGS_LABEL = '系统设置';
 const SEARCH_LABEL = '搜索单号、品名、供应商';
 const BUYER_NAV_ENTRIES = 4;
-const ADMIN_NAV_ENTRIES = 6;
-const REVIEWER_NAV_ENTRIES = 5;
+const ADMIN_NAV_ENTRIES = 5;
+const REVIEWER_NAV_ENTRIES = 4;
 
 export async function checkEmptyProductArchive(page: Page, origin: URL, canReadImports: boolean): Promise<void> {
   await page.goto(new URL('/products', origin).href);
@@ -55,7 +55,7 @@ export async function checkImportReviewNavigation({ admin, buyer, lead, manager,
   }
   return {
     buyerEntries: BUYER_NAV_ENTRIES, adminEntries: ADMIN_NAV_ENTRIES, reviewerEntries: REVIEWER_NAV_ENTRIES, legacyBatch,
-    historyFocus: true, keyboardFilePicker: true,
+    historyFocus: true, keyboardFilePicker: true, adminDataSourceHistory: true,
     reviewPhoneWidth: 320, reviewPhoneKeyboardTypeSwitch: true, deniedRoles: ['manager', 'lead'],
     settings: { soleAdminLanding: '/settings', keyboardLink: true, phoneWidth: 320, deniedRoles: settingsDeniedRoles },
     account: { sidebarFooterWidths: [1440, 320], phoneTargetPx: 44, phoneSearchLabel: '搜索', identityRoleLine: true, keyboardLogout: true },
@@ -338,6 +338,7 @@ async function checkBuyerNavigation(page: Page, origin: URL): Promise<string> {
   assert.equal(await sidebarEntries(sidebar).count(), BUYER_NAV_ENTRIES);
   assert.equal(await sidebar.getByRole('link', { name: REVIEW_GROUP_LABEL, exact: true }).count(), 0);
   assert.equal(await sidebar.locator('a[href^="/master"]').count(), 0);
+  assert.equal(await page.getByRole('main').getByRole('link', { name: REVIEW_GROUP_LABEL, exact: true }).count(), 0);
   assert.equal(await imports.getAttribute('aria-current'), 'page');
   const historyFilters = page.getByRole('search', { name: '导入批次历史筛选' });
   await checkProcurementCutoff(page, historyFilters.getByText(/^\*数据截止/u), historyFilters.getByLabel('筛选批次状态'));
@@ -430,7 +431,7 @@ async function checkReviewNavigation(page: Page, origin: URL, expectedEntries: n
   await sidebarRoot(sidebar);
   assert.equal(await sidebarEntries(sidebar).count(), expectedEntries);
   const imports = sidebar.getByRole('link', { name: IMPORT_LABEL, exact: true });
-  const review = sidebar.getByRole('link', { name: REVIEW_GROUP_LABEL, exact: true });
+  const review = page.getByRole('main').getByRole('link', { name: REVIEW_GROUP_LABEL, exact: true });
   const selected = sidebar.locator('[aria-current="page"]');
   await imports.click();
   await page.waitForURL(new URL('/imports', origin).href);
@@ -438,7 +439,7 @@ async function checkReviewNavigation(page: Page, origin: URL, expectedEntries: n
   await imports.and(selected).waitFor();
   await review.click();
   await page.waitForURL(new URL('/master', origin).href);
-  await review.and(selected).waitFor();
+  await imports.and(selected).waitFor();
   assert.equal(await sidebarEntries(sidebar).count(), expectedEntries);
   const main = page.getByRole('main');
   const filter = main.getByRole('navigation', { name: '待处理类型', exact: true });
@@ -450,10 +451,9 @@ async function checkReviewNavigation(page: Page, origin: URL, expectedEntries: n
   await aliases.press('Enter');
   await page.waitForURL(new URL('/master?tab=aliases', origin).href);
   await main.getByRole('heading', { name: MASTER_LABEL, exact: true, level: 1 }).waitFor();
-  await aliases.and(page.locator(':focus')).waitFor();
-  assert.equal(await aliases.getAttribute('aria-current'), 'page');
+  await aliases.and(page.locator(':focus')).and(page.locator('[aria-current="page"]')).waitFor();
   await page.reload();
-  await review.and(selected).waitFor();
+  await imports.and(selected).waitFor();
   assert.equal(await aliases.getAttribute('aria-current'), 'page');
   await imports.click();
   await page.waitForURL(new URL('/imports', origin).href);
@@ -467,9 +467,11 @@ async function checkReviewPhone(page: Page, origin: URL): Promise<void> {
   const drawer = page.getByRole('dialog', { name: '导航', exact: true });
   const sidebar = sidebarNavigation(drawer);
   const imports = sidebar.getByRole('link', { name: IMPORT_LABEL, exact: true });
-  await sidebar.getByRole('link', { name: REVIEW_GROUP_LABEL, exact: true }).press('Enter');
-  await page.waitForURL(new URL('/master', origin).href);
+  await imports.press('Enter');
+  await page.waitForURL(new URL('/imports', origin).href);
   await drawer.waitFor({ state: 'hidden' });
+  await page.getByRole('main').getByRole('link', { name: REVIEW_GROUP_LABEL, exact: true }).press('Enter');
+  await page.waitForURL(new URL('/master', origin).href);
   const filter = page.getByRole('navigation', { name: '待处理类型', exact: true });
   const factory = filter.getByRole('link', { name: '工厂关联', exact: true });
   const hitTarget = await factory.boundingBox();

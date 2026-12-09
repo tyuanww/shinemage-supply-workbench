@@ -22,7 +22,7 @@ import { checkHomeOverdueLayout } from './home-overdue-layout-acceptance.ts';
 import { checkHomeRiskInbox } from './home-risk-inbox-acceptance.ts';
 import { checkHomeRiskInline } from './home-risk-inline-acceptance.ts';
 import {
-  checkAccountLogout, checkEmptyProductArchive, checkImportFactoryDetail, checkImportReviewNavigation, IMPORT_LABEL, REVIEW_GROUP_LABEL,
+  checkAccountLogout, checkEmptyProductArchive, checkImportFactoryDetail, checkImportReviewNavigation, IMPORT_LABEL,
 } from './import-review-navigation-acceptance.ts';
 import { checkPersonalWorkspace } from './personal-workspace-acceptance.ts';
 import { checkDirectorHome, checkManagementMeeting, checkOrderLineNote, checkProductDevelopment, checkStoreSchedule } from './procurement-mainline-acceptance.ts';
@@ -160,7 +160,7 @@ async function navigationAcceptance(): Promise<void> {
   await assertManagementEntry(sidebarNavigation(lead));
   const reviewMenu = sidebarNavigation(reviewer);
   await sidebarRoot(reviewMenu);
-  await reviewMenu.getByRole('link', { name: REVIEW_GROUP_LABEL, exact: true }).waitFor();
+  await reviewMenu.getByRole('link', { name: IMPORT_LABEL, exact: true }).waitFor();
   await sidebarGroup(reviewMenu, '采购履约').click();
   assert.equal(await reviewMenu.getByRole('link', { name: '管理看板', exact: true }).count(), 0);
   const adminMenu = sidebarNavigation(admin);
@@ -232,20 +232,18 @@ async function procurementAcceptance(): Promise<void> {
   result.checks.pageStories = await checkPageStories({ buyer, manager });
   const reviewerMenu = sidebarNavigation(reviewer);
   await sidebarRoot(reviewerMenu);
-  const badge = reviewerMenu.getByRole('link', { name: REVIEW_GROUP_LABEL, exact: true }).getByText(/^[1-9]\d*\+?$/u);
+  const badge = reviewerMenu.getByRole('link', { name: IMPORT_LABEL, exact: true }).getByText(/^[1-9]\d*\+?$/u);
   await badge.waitFor();
   const visibleCount = (await badge.innerText()).trim();
   assert.match(visibleCount, /^[1-9]\d*\+?$/);
   await devtools.send('Accessibility.enable');
   const { nodes } = await devtools.send('Accessibility.getFullAXTree');
-  const reviewGroup = nodes.find((node) => node.role?.value === 'link' && node.name?.value === REVIEW_GROUP_LABEL);
-  assert.equal(reviewGroup?.description?.value, `${visibleCount} 项待办`);
   const importEntry = nodes.find((node) => node.role?.value === 'link' && node.name?.value === IMPORT_LABEL);
-  assert.ok(importEntry);
-  assert.equal(importEntry.description?.value, undefined);
+  assert.equal(importEntry?.description?.value, `${visibleCount} 项待办`);
+  assert.equal(await reviewerMenu.getByRole('link', { name: '关联待处理', exact: true }).count(), 0);
   const queueReads = result.network.filter((row) => row.path === queuePath);
   assert.ok(queueReads.length > 0 && queueReads.every(({ role, status }) => role === 'reviewer' && status === 200));
-  result.checks.reviewQueue = { home: '/master', accessibleName: REVIEW_GROUP_LABEL, describedCount: visibleCount, reads: queueReads.length };
+  result.checks.reviewQueue = { home: '/master', accessibleName: IMPORT_LABEL, describedCount: visibleCount, reads: queueReads.length };
   const { page: admin } = await open('admin', '/', '/settings');
   result.checks.importReviewNavigation = await checkImportReviewNavigation({ admin, buyer, lead, manager, reviewer, origin });
   result.checks.poMasterTemplate = await checkPoMasterTemplate({ page: buyer, origin, out, xlsx });

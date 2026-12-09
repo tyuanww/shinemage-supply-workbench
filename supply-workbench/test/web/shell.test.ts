@@ -13,7 +13,7 @@ import {
 } from '../../apps/web/src/features/shell/index.js';
 
 const HIDDEN = ['/home', '/master', '/settings', '/dashboard', '/reports', '/members'];
-const NAV_LABELS = '首页,今日事项,订单与任务排期,跟进中心,管理看板,新品开发,产品档案,数据接入,关联待处理';
+const NAV_LABELS = '首页,今日事项,订单与任务排期,跟进中心,管理看板,新品开发,产品档案,数据接入';
 
 function counts(values: readonly [number, number, number, number]): QueueFacts {
   const [aliases, codes, links, multiName] = values;
@@ -53,47 +53,46 @@ describe('首页和主数据角标', () => {
   it('审核人只靠多品名也能进主数据，角标是合计', () => {
     const view = home(['reviewer'], counts([0, 0, 0, 2]));
     expect(view.home).toBe('/master');
-    expect(badgeAt(view, '/master')).toEqual({ kind: 'count', value: 2 });
-    expect(badgeAt(view, '/imports')).toEqual({ kind: 'none' });
+    expect(badgeAt(view, '/imports')).toEqual({ kind: 'count', value: 2 });
   });
 
   it('只剩工厂待办时，审核人首页进入关联待处理', () => {
     const queue: QueueFacts = { kind: 'known', aliases: 0, codes: 0, links: 0, multiName: 0, factoryPending: 1 };
     const view = home(['reviewer'], queue);
     expect(view.home).toBe('/master');
-    expect(badgeAt(view, '/master')).toEqual({ kind: 'count', value: 1 });
+    expect(badgeAt(view, '/imports')).toEqual({ kind: 'count', value: 1 });
   });
 
   it('编码计数读取失败时，已知的工厂待办仍可进入', () => {
     const view = home(['reviewer'], { kind: 'unknown', factoryPending: 1 });
     expect(view.home).toBe('/master');
-    expect(badgeAt(view, '/master')).toEqual({ kind: 'missing' });
+    expect(badgeAt(view, '/imports')).toEqual({ kind: 'missing' });
   });
 
   it('四个计数相加', () => {
     const view = home(['reviewer'], counts([1, 2, 3, 4]));
-    expect(badgeAt(view, '/master')).toEqual({ kind: 'count', value: 10 });
+    expect(badgeAt(view, '/imports')).toEqual({ kind: 'count', value: 10 });
   });
 
   it('只有审核人且合计为 0 时回进度，不显示角标', () => {
     const view = home(['reviewer'], counts([0, 0, 0, 0]));
     expect(view.home).toBe('/progress');
-    expect(badgeAt(view, '/master')).toEqual({ kind: 'none' });
+    expect(badgeAt(view, '/imports')).toEqual({ kind: 'none' });
   });
 
   it('只有审核人且队列未知时回进度，角标是缺失', () => {
     const view = home(['reviewer'], { kind: 'unknown' });
     expect(view.home).toBe('/progress');
-    expect(badgeAt(view, '/master')).toEqual({ kind: 'missing' });
+    expect(badgeAt(view, '/imports')).toEqual({ kind: 'missing' });
   });
 
   it('审核人兼管理层在未知和空队列时都进首页', () => {
     const unknown = home(['reviewer', 'manager'], { kind: 'unknown' });
     const empty = home(['reviewer', 'manager'], counts([0, 0, 0, 0]));
     expect(unknown.home).toBe('/home');
-    expect(badgeAt(unknown, '/master')).toEqual({ kind: 'missing' });
+    expect(badgeAt(unknown, '/imports')).toEqual({ kind: 'missing' });
     expect(empty.home).toBe('/home');
-    expect(badgeAt(empty, '/master')).toEqual({ kind: 'none' });
+    expect(badgeAt(empty, '/imports')).toEqual({ kind: 'none' });
   });
 
   it('审核人兼负责人在有待审时进主数据', () => {
@@ -103,15 +102,15 @@ describe('首页和主数据角标', () => {
   it('只有管理员时进设置，主数据行没有数字', () => {
     const view = home(['admin'], counts([3, 0, 0, 0]));
     expect(view.home).toBe('/settings');
-    expect(view.nav.find((item) => item.to === '/imports')?.matchPaths).toEqual(['/imports', '/imports/:id']);
-    expect(badgeAt(view, '/master')).toEqual({ kind: 'none' });
+    expect(view.nav.find((item) => item.to === '/imports')?.matchPaths).toEqual(['/imports', '/imports/:id', '/master']);
+    expect(badgeAt(view, '/imports')).toEqual({ kind: 'none' });
     expect(view.nav.map((item) => item.label).join(',')).toBe(NAV_LABELS);
   });
 
   it('只有管理员且队列未完成时首页未定，主数据角标仍是 none', () => {
     const view = home(['admin'], { kind: 'pending' });
     expect(view.home).toBeUndefined();
-    expect(badgeAt(view, '/master')).toEqual({ kind: 'none' });
+    expect(badgeAt(view, '/imports')).toEqual({ kind: 'none' });
   });
 
   it('管理员兼采购落在进度', () => {
@@ -121,7 +120,7 @@ describe('首页和主数据角标', () => {
   it('管理员兼审核人在有待审时进主数据并显示合计', () => {
     const view = home(['admin', 'reviewer'], counts([1, 1, 0, 0]));
     expect(view.home).toBe('/master');
-    expect(badgeAt(view, '/master')).toEqual({ kind: 'count', value: 2 });
+    expect(badgeAt(view, '/imports')).toEqual({ kind: 'count', value: 2 });
   });
 
   it('单采购进今日，空角色留在进度，日常入口权限各自保留', () => {
@@ -162,7 +161,7 @@ describe('首页和主数据角标', () => {
   it('审核人在队列未完成时首页未定，角标保持 pending', () => {
     const view = home(['reviewer'], { kind: 'pending' });
     expect(view.home).toBeUndefined();
-    expect(badgeAt(view, '/master')).toEqual({ kind: 'pending' });
+    expect(badgeAt(view, '/imports')).toEqual({ kind: 'pending' });
   });
 });
 
