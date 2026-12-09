@@ -197,6 +197,21 @@ it('同单同品同日的要货批次按序号区分，抽屉链接定位所选�
   expect(textOf(dialog)).toContain('未发 —');
 });
 
+it('从已发待收下钻保留线别，列出仍有在途量的部分收货批次', async () => {
+  installMatchMedia();
+  installFetch();
+  page = mount(memoryRouter(element(DashboardPage), '/dashboard?lane=finished'));
+  const receipt = stuckItem({ batchId: 'partial', stage: 'partially_received', daysInStage: 0, nameRaw: '合成待收批次' });
+  const board = { ...base, kpis: { ...base.kpis, shippedNotReceived: 1 } };
+  await respond('lane=finished', board);
+
+  const filter = button('已发待收1批');
+  click(filter);
+  await respond('lane=finished&card=in_transit', { ...board, total: 1, items: [receipt] });
+  expect(textOf('body')).toContain('合成待收批次');
+  expect(button('已发待收1批').getAttribute('aria-pressed')).toBe('true');
+});
+
 it('旧卡点链接按服务端实际展示的页码返回并保留筛选', async () => {
   installMatchMedia();
   installFetch();

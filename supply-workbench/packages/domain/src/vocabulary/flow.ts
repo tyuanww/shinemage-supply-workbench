@@ -80,6 +80,9 @@ export const BATCH_STATUS_LABELS = batchStatus.labels;
 export const batchStatusLabel = batchStatus.label;
 export type BatchStatus = (typeof BATCH_STATUSES)[number];
 
+export const STUCK_CARDS = ['overdue', 'in_transit'] as const;
+export type StuckCard = (typeof STUCK_CARDS)[number];
+
 export const LINE_STAGES = lineStage.values;
 export const LINE_STAGE_LABELS = lineStage.labels;
 export const lineStageLabel = lineStage.label;

@@ -63,7 +63,6 @@ export function composeReporting(input: {
     ids,
     performance: performanceQueries({ db: input.db, clock, timeZone: input.timeZone }),
     freshness: freshnessQueries(input.db),
-    timeZone: input.timeZone,
   });
   return {
     ...apiOf({ input, clock, reports, generate, feishu: input.feishu }),

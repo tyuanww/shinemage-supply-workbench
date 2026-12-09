@@ -2,12 +2,14 @@ import {
   BATCH_STATUSES,
   LANES,
   STUCK_BUCKETS,
+  STUCK_CARDS,
   STUCK_CAUSES,
   parseLocalDate,
   type BatchStatus,
   type Lane,
   type LocalDate,
   type StuckBucket,
+  type StuckCard,
   type StuckCause,
 } from '@sw/domain';
 import {
@@ -32,7 +34,7 @@ export type StuckFilters = {
   readonly stage: BatchStatus | null;
   readonly bucket: StuckBucket | null;
   readonly cause: StuckCause | null;
-  readonly card: 'overdue' | null;
+  readonly card: StuckCard | null;
 };
 
 export type DashboardQuery = StuckFilters & {
@@ -110,7 +112,7 @@ function readSparse(search: string): SparseUrl {
     stage: readMember(params.get('stage'), BATCH_STATUSES),
     bucket: readMember(params.get('bucket'), STUCK_BUCKETS),
     cause: readMember(params.get('cause'), STUCK_CAUSES),
-    card: readMember(params.get('card'), ['overdue']),
+    card: readMember(params.get('card'), STUCK_CARDS),
     supplierPartyId: params.get('supplierPartyId') || null,
     page: readPage(params.get('page')),
   };

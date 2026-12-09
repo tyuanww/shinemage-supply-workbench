@@ -1,10 +1,11 @@
-import { addDays, diffDays, weekStart } from '../dates.js';
+import { addDays, businessDay, diffDays, weekStart } from '../dates.js';
 import { isOpenBatch } from '../batch/status.js';
 import { LOW_SAMPLE_THRESHOLD, STUCK_BUCKET_MAX_DAYS } from '../policies.js';
-import { localDate, type LocalDate } from '../values/local-date.js';
+import type { LocalDate } from '../values/local-date.js';
 import type { EntityId } from '../values/ids.js';
 import type { KpiBatch, KpiInput } from '../entities/kpi.js';
 import { isInFollowStage } from '../line/stage.js';
+import { daysInStage } from '../line/stuck.js';
 
 export type KpiMeasure = {
   readonly numerator: number;
@@ -67,7 +68,7 @@ export function isCurrentlyOverdue(batch: KpiBatch, today: LocalDate): boolean {
 }
 
 export function dateChangeCount(input: KpiInput): KpiMeasure {
-  const changes = input.dateChanges.filter((change) => !change.isFirstSet && inInstant(change.changedAt, input));
+  const changes = input.dateChanges.filter((change) => !change.isFirstSet && inRange(businessDay(change.changedAt, input.timeZone), input));
   return count(changes.length);
 }
 
@@ -101,13 +102,11 @@ export function weeklyOnTimeWindow(to: LocalDate): { readonly from: LocalDate; r
   };
 }
 
-export function stuckDistribution(batches: readonly KpiBatch[], today: LocalDate): Record<string, Record<string, number>> {
+export function stuckDistribution({ batches, today, timeZone }: Pick<KpiInput, 'batches' | 'today' | 'timeZone'>): Record<string, Record<string, number>> {
   const table: Record<string, Record<string, number>> = {};
   for (const batch of batches) {
     if (!isOpenBatch(batch.status)) continue;
-    const day = batch.statusChangedAt.split('T')[0];
-    if (day === undefined) continue;
-    const bucket = stuckBucket(diffDays(today, localDate(day)));
+    const bucket = stuckBucket(daysInStage({ stageChangedAt: batch.statusChangedAt, today, timeZone }));
     const row = table[batch.status] ?? {};
     row[bucket] = bump(row[bucket]);
     table[batch.status] = row;
@@ -232,10 +231,4 @@ function isBefore(left: LocalDate | null, right: LocalDate | null): boolean {
 
 function inRange(date: LocalDate, input: KpiInput): boolean {
   return !isBefore(date, input.from) && !isBefore(input.to, date);
-}
-
-function inInstant(at: string, input: KpiInput): boolean {
-  const day = at.split('T')[0];
-  if (day === undefined) return false;
-  return inRange(localDate(day), input);
 }

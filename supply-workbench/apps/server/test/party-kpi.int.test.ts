@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { devAuth } from '@sw/auth';
 import { PartyDetailSchema } from '@sw/contracts';
-import { createDb, migrate, seed, userDirectory } from '@sw/persistence';
+import { createDb, migrate, schema, seed, userDirectory } from '@sw/persistence';
 import { FixedClock } from '../../../packages/testkit/src/index.js';
 import { composeMasterData } from '../src/composition/master-data.js';
 import { buildHttpApp } from '../src/http/app.js';
@@ -19,6 +19,15 @@ it('主体指标按供应商的近一个月计数，仓库是数出来的 0', as
   await migrate(handle.exec);
   await seed(handle.exec);
   await insertSample(handle.db);
+  await handle.db.insert(schema.batchDateChanges).values({
+    id: 'window-start',
+    batchId: 'changed',
+    field: 'dateBuyerConfirmed',
+    oldValue: '2026-10-06',
+    newValue: '2026-10-07',
+    changedBy: 'buyer-1',
+    changedAt: '2026-09-11T16:30:00.000Z',
+  });
   const api = composeMasterData({ db: handle.db, timeZone: 'Asia/Shanghai', clock: new FixedClock(AT) });
   const app = await buildHttpApp({
     auth: devAuth({ directory: userDirectory(handle.db), accessCode: 'dev-code', secret: SECRET }),
@@ -30,6 +39,7 @@ it('主体指标按供应商的近一个月计数，仓库是数出来的 0', as
   expect(PartyDetailSchema.safeParse(supplier.json()).success).toBe(true);
   expect(supplier.json().kpis.dueBatches).toMatchObject({ n: 9, numerator: 9 });
   expect(supplier.json().kpis.onTime).toMatchObject({ n: 8, numerator: 2, denominator: 8 });
+  expect(supplier.json().kpis.dateChanges).toMatchObject({ n: 2, numerator: 2 });
   expect(supplier.json().kpiWindow).toEqual(WINDOW);
   await expectEmpty({ app, cookie, url: '/api/v1/parties/warehouse' });
   await expectEmpty({ app, cookie, url: `/api/v1/parties/${SEEDED_WAREHOUSE}` });

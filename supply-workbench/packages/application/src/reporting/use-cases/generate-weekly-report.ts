@@ -24,7 +24,6 @@ export const makeGenerateWeeklyReport =
         facts: loaded.facts,
         previous: readReport(previous?.data),
         sources: loaded.sources,
-        timeZone: deps.timeZone,
       });
       const management = tx.managementMeeting;
       const snapshot = management === undefined ? data : {

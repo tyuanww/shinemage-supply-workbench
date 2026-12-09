@@ -9,11 +9,13 @@ import { recordsByBatch, toBatchFacts } from '../performance/batch.js';
 
 type Joined = { readonly line: typeof orderLines.$inferSelect; readonly order: typeof purchaseOrders.$inferSelect };
 
-export async function loadPartyKpi(input: { readonly db: AppDatabase; readonly today: LocalDate; readonly partyId: string }): Promise<KpiInput> {
-  const window = recentMonth(input.today);
+type KpiPeriod = Pick<KpiInput, 'timeZone' | 'today' | 'from' | 'to'>;
+
+export async function loadPartyKpi(input: { readonly db: AppDatabase; readonly timeZone: string; readonly today: LocalDate; readonly partyId: string }): Promise<KpiInput> {
+  const period = { today: input.today, timeZone: input.timeZone, ...recentMonth(input.today) };
   const joined = await supplierLines(input.db, input.partyId);
-  if (joined.length === 0) return emptyKpi({ today: input.today, window });
-  return filledKpi({ db: input.db, today: input.today, window, joined });
+  if (joined.length === 0) return { ...period, batches: [], lines: [], dateChanges: [], exceptions: [] };
+  return filledKpi({ db: input.db, period, joined });
 }
 
 async function supplierLines(db: AppDatabase, partyId: string): Promise<Joined[]> {
@@ -24,11 +26,7 @@ async function supplierLines(db: AppDatabase, partyId: string): Promise<Joined[]
     .where(eq(purchaseOrders.supplierPartyId, partyId));
 }
 
-function emptyKpi(input: { readonly today: LocalDate; readonly window: { readonly from: LocalDate; readonly to: LocalDate } }): KpiInput {
-  return { today: input.today, from: input.window.from, to: input.window.to, batches: [], lines: [], dateChanges: [], exceptions: [] };
-}
-
-async function filledKpi(input: { readonly db: AppDatabase; readonly today: LocalDate; readonly window: { readonly from: LocalDate; readonly to: LocalDate }; readonly joined: readonly Joined[] }): Promise<KpiInput> {
+async function filledKpi(input: { readonly db: AppDatabase; readonly period: KpiPeriod; readonly joined: readonly Joined[] }): Promise<KpiInput> {
   const lineIds = input.joined.map((row) => row.line.id);
   const [batchRows, exceptionRows] = await Promise.all([
     input.db.select().from(deliveryBatches).where(inArray(deliveryBatches.orderLineId, lineIds)),
@@ -50,8 +48,7 @@ async function batchFacts(db: AppDatabase, batchIds: readonly string[]) {
 }
 
 function assemble(input: {
-  readonly today: LocalDate;
-  readonly window: { readonly from: LocalDate; readonly to: LocalDate };
+  readonly period: KpiPeriod;
   readonly joined: readonly Joined[];
   readonly batchRows: readonly (typeof deliveryBatches.$inferSelect)[];
   readonly exceptionRows: readonly (typeof exceptions.$inferSelect)[];
@@ -61,9 +58,7 @@ function assemble(input: {
   const orders = new Map(input.joined.map((row) => [row.order.id, row.order]));
   const records = recordsByBatch(input.facts);
   return {
-    today: input.today,
-    from: input.window.from,
-    to: input.window.to,
+    ...input.period,
     batches: input.batchRows.flatMap((row) => {
       const line = lines.get(row.orderLineId);
       const order = line === undefined ? undefined : orders.get(line.purchaseOrderId);

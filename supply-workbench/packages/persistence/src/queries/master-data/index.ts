@@ -26,7 +26,7 @@ type MasterLookup = MasterDataQueries & {
   linkedReport(input: Parameters<typeof linkedReportView>[1]): ReturnType<typeof linkedReportView>;
 };
 
-export function masterDataQueries(db: AppDatabase, clock: Clock): MasterLookup {
+export function masterDataQueries({ db, clock, timeZone }: { readonly db: AppDatabase; readonly clock: Clock; readonly timeZone: string }): MasterLookup {
   return {
     reviewCounts: () => counts(db),
     listAliases: (query) => listAliases(db, query),
@@ -35,7 +35,7 @@ export function masterDataQueries(db: AppDatabase, clock: Clock): MasterLookup {
     listMultiName: async (query) => pageOf(await multiName(db), query),
     listParties: async (query) => pageOf((await db.select().from(parties)).filter((row) => partyMatches(row, query)).map(partyView), query),
     getParty: (query) => partyDetail({ db, partyId: query.partyId, today: clock.today() }),
-    loadPartyKpi: (query) => supplierKpi({ db, today: clock.today(), partyId: query.partyId }),
+    loadPartyKpi: (query) => supplierKpi({ db, timeZone, today: clock.today(), partyId: query.partyId }),
     listItems: async (query) => pageOf((await db.select().from(items)).filter((row) => query.q === undefined || row.displayName.includes(query.q)).map(itemView), query),
     getItem: (itemId) => itemDetail(db, itemId),
     listUnlinked: (query) => listUnlinkedPage(db, { ...query, ...pageBounds(query) }),

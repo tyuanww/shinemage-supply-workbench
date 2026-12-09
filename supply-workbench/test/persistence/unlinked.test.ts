@@ -14,7 +14,7 @@ it('未关联和含糊的上报会回来，已关联和客供不会', async () =
   await reports.save(row({ id: 'supplied-open', kind: 'customer_supplied', linkStatus: 'unlinked', sheetName: '客供', rowNo: 4 }));
   await reports.save(row({ id: 'schedule-open', kind: 'schedule', linkStatus: 'unlinked', sheetName: '排期', rowNo: 1, raw: { day: '2026-10-01' } }));
   await reports.save(row({ id: 'schedule-blank', kind: 'schedule', linkStatus: 'unlinked', sheetName: '排期', rowNo: 2, raw: {} }));
-  const queries = masterDataQueries(handle.db, new FixedClock('2026-10-12T00:00:00.000Z'));
+  const queries = masterDataQueries({ db: handle.db, clock: new FixedClock('2026-10-12T00:00:00.000Z'), timeZone: 'Asia/Shanghai' });
   const listed = await queries.listUnlinked({});
   expect(listed.items.map((item) => item.id)).toEqual(['ship-amb', 'transit-open', 'schedule-open']);
   expect(listed.items.map((item) => item.id)).not.toContain('stock-linked');
@@ -32,7 +32,7 @@ it('未关联超过一页时第二页仍按行号排，并且总数是全部', a
   for (let index = 0; index < 51; index += 1) {
     await reports.save(row({ id: `ship-${index}`, kind: 'shipment', linkStatus: 'unlinked', sheetName: '出货', rowNo: index + 1 }));
   }
-  const queries = masterDataQueries(handle.db, new FixedClock('2026-10-12T00:00:00.000Z'));
+  const queries = masterDataQueries({ db: handle.db, clock: new FixedClock('2026-10-12T00:00:00.000Z'), timeZone: 'Asia/Shanghai' });
   const first = await queries.listUnlinked({});
   const second = await queries.listUnlinked({ page: 2 });
   expect(first.page).toEqual({ page: 1, pageSize: 50, total: 51 });
@@ -60,7 +60,7 @@ it('看板工厂出货未关联只计入活动快照的待审核出货', async (
     await repo.save({ ...row({ id: 'new-shipment', kind: 'shipment', linkStatus: 'ambiguous', sheetName: '出货', rowNo: 1 }), importBatchId: activeId });
     await repo.save({ ...row({ id: 'linked-shipment', kind: 'shipment', linkStatus: 'linked', sheetName: '出货', rowNo: 2 }), importBatchId: activeId });
     const clock = new FixedClock(newAt);
-    const queue = await masterDataQueries(handle.db, clock).listUnlinked({ sheet: '出货', page: 1, pageSize: 1 });
+    const queue = await masterDataQueries({ db: handle.db, clock, timeZone: 'Asia/Shanghai' }).listUnlinked({ sheet: '出货', page: 1, pageSize: 1 });
     expect(queue).toMatchObject({ items: [{ id: 'new-shipment' }], page: { total: 1 } });
     expect((await bottleneckSummary(handle.db, clock.today())).categories.find(({ key }) => key === 'factory_demand_unlinked'))
       .toMatchObject({ count: queue.page.total });

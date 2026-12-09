@@ -43,19 +43,15 @@ export function weekStart(date: LocalDate): LocalDate {
   return addDays(date, -sinceMonday);
 }
 
-const ONE_MONTH = -1;
-
 export function recentMonth(today: LocalDate): { readonly from: LocalDate; readonly to: LocalDate } {
-  return { from: localDate(shiftMonths(today, ONE_MONTH)), to: today };
-}
-
-function shiftMonths(day: LocalDate, months: number): string {
-  const [yearText, monthText, dateText] = day.split('-');
-  if (yearText === undefined || monthText === undefined || dateText === undefined) return day;
-  const cursor = new Date(Date.UTC(Number(yearText), Number(monthText) - 1 + months, Number(dateText)));
-  const monthOut = String(cursor.getUTCMonth() + 1).padStart(PAD, '0');
-  const dateOut = String(cursor.getUTCDate()).padStart(PAD, '0');
-  return `${cursor.getUTCFullYear()}-${monthOut}-${dateOut}`;
+  const [yearText, monthText, dayText] = today.split('-');
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const previousYear = month === 1 ? year - 1 : year;
+  const previousMonth = month === 1 ? MONTHS_IN_YEAR : month - 1;
+  const previousDay = Math.min(Number(dayText), daysInMonth(previousYear, previousMonth));
+  const from = localDate(`${pad(previousYear, 4)}-${pad(previousMonth, PAD)}-${pad(previousDay, PAD)}`);
+  return { from, to: today };
 }
 
 function zonedParts(instant: number, timeZone: string): Intl.DateTimeFormatPart[] {

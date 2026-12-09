@@ -35,7 +35,7 @@ const CLEAR_FILTERS: StuckScope = { ...CLEAR_BATCH_FILTERS, supplierPartyId: nul
 const BATCH_FILTERS = [
   { key: 'openBatches', label: '全部开放批次', filters: CLEAR_BATCH_FILTERS },
   { key: 'awaitingDate', label: '待确认日期', filters: { ...CLEAR_BATCH_FILTERS, stage: 'awaiting_date' } },
-  { key: 'shippedNotReceived', label: '已发待收', filters: { ...CLEAR_BATCH_FILTERS, stage: 'shipped' } },
+  { key: 'shippedNotReceived', label: '已发待收', filters: { ...CLEAR_BATCH_FILTERS, card: 'in_transit' } },
   { key: 'overdue', label: '逾期', filters: { ...CLEAR_BATCH_FILTERS, card: 'overdue' } },
 ] as const;
 
@@ -191,7 +191,8 @@ function filterText(input: StuckScope, supplierName: string | null): string {
   const bucket = input.bucket === null ? '' : `${input.bucket} 天`;
   const cause = input.cause === null ? '' : CAUSE_LABEL[input.cause];
   const supplier = input.supplierPartyId == null ? '' : `供应商 ${supplierName ?? '已选主体'}`;
-  return [input.card === 'overdue' ? '逾期' : '', supplier, stage, bucket, cause].filter((part) => part !== '').join(' · ');
+  const card = input.card === null ? undefined : BATCH_FILTERS.find(({ filters }) => filters.card === input.card)?.label;
+  return [card, supplier, stage, bucket, cause].filter(Boolean).join(' · ');
 }
 
 function StuckTable(props: {

@@ -34,7 +34,7 @@ function batch(id: string, date: string): KpiBatch {
 
 function facts(batches: readonly KpiBatch[]): PerformanceFacts {
   return {
-    kpi: { today: localDate('2026-10-12'), from: monday, to: addDays(monday, 6), batches, lines: [], dateChanges: [], exceptions: [] },
+    kpi: { timeZone, today: localDate('2026-10-12'), from: monday, to: addDays(monday, 6), batches, lines: [], dateChanges: [], exceptions: [] },
     followUps: [],
     partyNames: { supplier: '宜侬' },
     buyerNames: { 'buyer-1': '样例采购员' },
@@ -52,14 +52,14 @@ it('周报把已知和未归属的供应商事件分别冻结', () => {
   const unknown = { ...batch('unknown', '2026-10-13'), supplierPartyId: null };
   const loaded = facts([known, unknown]);
   const input = { ...loaded, kpi: { ...loaded.kpi, dateChanges: [
-    { field: 'dateBuyerConfirmed' as const, changedAt: at, isFirstSet: false, supplierPartyId: known.supplierPartyId },
+    { field: 'dateBuyerConfirmed' as const, changedAt: '2026-10-11T16:30:00.000Z', isFirstSet: false, supplierPartyId: known.supplierPartyId },
     { field: 'dateBuyerConfirmed' as const, changedAt: at, isFirstSet: false },
   ], exceptions: [
     { status: 'open' as const, openedAt: at, closedAt: null, supplierPartyId: known.supplierPartyId },
     { status: 'open' as const, openedAt: at, closedAt: null },
     { status: 'open' as const, openedAt: at, closedAt: null, supplierPartyId: entityId('exception-only') },
   ] } };
-  const report = WeeklyReportDataSchema.parse(assembleWeeklyReport({ weekStart: monday, facts: input, previous: null, sources: [], timeZone }));
+  const report = WeeklyReportDataSchema.parse(assembleWeeklyReport({ weekStart: monday, facts: input, previous: null, sources: [] }));
   expect(report.suppliers.find((row) => row.partyId === known.supplierPartyId)).toMatchObject({ dateChanges: { numerator: 1 }, openExceptions: { numerator: 1 } });
   expect(report.suppliers.find((row) => row.partyId === 'exception-only')).toMatchObject({ dueBatches: { numerator: 0 }, openExceptions: { numerator: 1 } });
   expect(report.supplierUnassigned).toEqual({ dateChanges: 1, openExceptions: 1 });
@@ -70,14 +70,13 @@ it('不是周一开始就拒绝，没有上一周时不给出变化值', async (
   const clock = new FixedClock(at);
   const generate = makeGenerateWeeklyReport({
     uow: memory.unitOfWork,
-    timeZone,
     clock,
     ids: new SequentialIds(),
     performance: { load: async () => facts([]), stuck: unused, suppliers: unused, buyers: unused },
     freshness: { load: async () => ({ sources: [] }) },
   });
   await expect(generate({ weekStart: addDays(monday, 1) }, anActor('manager'))).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
-  const assembled = assembleWeeklyReport({ weekStart: monday, facts: facts([]), previous: null, sources: [], timeZone });
+  const assembled = assembleWeeklyReport({ weekStart: monday, facts: facts([]), previous: null, sources: [] });
   expect(assembled.overview.dueBatches.previous).toBeNull();
   expect(assembled.overview.onTime.previous).toBeNull();
   expect(assembled.overview.overdue.previous).toBeNull();
@@ -88,7 +87,6 @@ it('生成后数据冻结，重新生成把旧版本标成已被替代', async (
   let batches = [batch('late', '2026-10-06')];
   const generate = makeGenerateWeeklyReport({
     uow: memory.unitOfWork,
-    timeZone,
     clock: new FixedClock(at),
     ids: new SequentialIds(),
     performance: { load: async () => facts(batches), stuck: unused, suppliers: unused, buyers: unused },
@@ -110,7 +108,6 @@ it('有上一周时算出变化，导出把冻结数据交给渲染器', async (
   const clock = new FixedClock(at);
   const generate = makeGenerateWeeklyReport({
     uow: memory.unitOfWork,
-    timeZone,
     clock,
     ids,
     performance: { load: async () => facts([batch('late', '2026-10-06')]), stuck: unused, suppliers: unused, buyers: unused },
@@ -147,7 +144,6 @@ it('飞书没配置时不返回空链接', async () => {
   const memory = createMemory();
   const generate = makeGenerateWeeklyReport({
     uow: memory.unitOfWork,
-    timeZone,
     clock: new FixedClock(at),
     ids: new SequentialIds(),
     performance: { load: async () => facts([]), stuck: unused, suppliers: unused, buyers: unused },
@@ -176,7 +172,7 @@ it('按业务时区划分周初和周末的异常新增及关闭', () => {
       ],
     },
   };
-  const report = assembleWeeklyReport({ weekStart: monday, facts: withEvents, previous: null, sources: [], timeZone });
+  const report = assembleWeeklyReport({ weekStart: monday, facts: withEvents, previous: null, sources: [] });
   expect(report.overview).toMatchObject({ exceptionsOpened: 2, exceptionsClosed: 2 });
   expect(report.exceptions).toEqual({ opened: 2, closed: 2 });
 });
@@ -185,7 +181,6 @@ it('完整周报能按原样读回并通过契约，缺字段的旧对象读不�
   const memory = createMemory();
   const created = await makeGenerateWeeklyReport({
     uow: memory.unitOfWork,
-    timeZone,
     clock: new FixedClock(at),
     ids: new SequentialIds(),
     performance: { load: async () => facts([batch('late', '2026-10-06')]), stuck: unused, suppliers: unused, buyers: unused },

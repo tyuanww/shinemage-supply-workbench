@@ -119,7 +119,7 @@ it('批准对照后，带采购单号的需求行也会变成 linked', async () 
 });
 
 it('主体详情的指标来自 D04，不沿用读模型里算好的数字', async () => {
-  const kpi: KpiInput = { today: localDate('2026-10-12'), from: localDate('2026-10-01'), to: localDate('2026-10-31'), batches: [], lines: [], dateChanges: [], exceptions: [] };
+  const kpi: KpiInput = { today: localDate('2026-10-12'), timeZone: 'Asia/Shanghai', from: localDate('2026-10-01'), to: localDate('2026-10-31'), batches: [], lines: [], dateChanges: [], exceptions: [] };
   const detail = await makeGetPartyDetail({ master: partyQuery(kpi) })({ partyId: 'party-yn' }, anActor('buyer'));
   expect(detail.kpis.dueBatches.numerator).toBe(dueBatches(kpi).numerator);
   expect(detail.kpis.dueBatches.numerator).not.toBe(99);

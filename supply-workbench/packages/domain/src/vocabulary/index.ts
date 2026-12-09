@@ -27,6 +27,7 @@ export {
   LINE_STAGES,
   NOTE_STATUS_LABELS,
   NOTE_STATUSES,
+  STUCK_CARDS,
   TODO_REASON_LABELS,
   TODO_REASONS,
   WAITING_ON_KINDS,
@@ -39,7 +40,7 @@ export {
   todoReasonText,
   waitingOnLabel,
 } from './flow.js';
-export type { BatchStatus, LineStage, NoteStatus, TodoReason, WaitingOnKind } from './flow.js';
+export type { BatchStatus, LineStage, NoteStatus, StuckCard, TodoReason, WaitingOnKind } from './flow.js';
 
 export {
   BATCH_ORIGIN_LABELS,

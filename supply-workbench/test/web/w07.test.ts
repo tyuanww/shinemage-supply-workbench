@@ -35,10 +35,15 @@ describe('管理看板期间', () => {
     );
   });
 
-  it('三月三十日往回一个月停在三月三日', () => {
+  it('业务日三月三十一日的近一个月起始于二月末', () => {
     const march = new Date('2026-03-30T16:30:00.000Z');
+    expect(dashboardQuery('', march)).toMatchObject({
+      preset: 'recent-month',
+      from: localDate('2026-02-28'),
+      to: localDate('2026-03-31'),
+    });
     expect(dashboardSearch({ current: '', now: march, patch: { preset: 'recent-month' } })).toBe(
-      'preset=recent-month&from=2026-03-03&to=2026-03-31',
+      'preset=recent-month&from=2026-02-28&to=2026-03-31',
     );
   });
 
