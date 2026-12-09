@@ -42,10 +42,6 @@ import { systemIds } from '../system/ids.js';
 
 type Clock = { now(): string; today(): LocalDate };
 
-export function register(): never {
-  throw new Error('产品档案路由由 buildHttpApp 挂载');
-}
-
 export function productAttachmentMaxBytes(): number {
   return ATTACHMENT_MAX_BYTES;
 }

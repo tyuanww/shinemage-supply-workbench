@@ -39,10 +39,6 @@ import { platformTriggers, type JobTrigger } from '../jobs/runner.js';
 import { systemClock } from '../system/clock.js';
 import { systemIds } from '../system/ids.js';
 
-export function register(): never {
-  throw new Error('平台路由由 buildHttpApp 挂载');
-}
-
 export function platformHealth(exec: SqlExec): ReturnType<typeof databaseHealth> {
   return databaseHealth(exec);
 }

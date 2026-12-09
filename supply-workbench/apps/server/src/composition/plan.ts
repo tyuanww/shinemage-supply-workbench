@@ -18,10 +18,6 @@ import type { PlanApi } from '../http/plan/api.js';
 
 type Clock = { now(): string; today(): ReturnType<ReturnType<typeof systemClock>['today']> };
 
-export function register(): never {
-  throw new Error('排期路由由 buildHttpApp 挂载');
-}
-
 export function composePlan(input: { readonly db: AppDatabase; readonly timeZone: string; readonly clock?: Clock }): PlanApi {
   const clock = input.clock ?? systemClock(input.timeZone);
   const read = { plan: planQueries(input.db), clock };

@@ -1,11 +1,10 @@
 import { cellIssue } from '@sw/domain';
-import type { ImportParseContext, ProductArchiveParsed } from '../../../../application/src/ports/parsed-rows.js';
+import type { ProductArchiveParsed } from '../../../../application/src/ports/parsed-rows.js';
 import type { WorkbookLike } from '../../../../application/src/ports/workbook-reader.js';
 import { readHeader } from './headers.js';
 import { readBody } from './row.js';
 
-export function parseProductArchive(book: WorkbookLike, ctx: ImportParseContext): ProductArchiveParsed {
-  void ctx;
+export function parseProductArchive(book: WorkbookLike): ProductArchiveParsed {
   const sheet = book.sheets[0];
   if (sheet === undefined) return { template: 'product-archive-v1', coverage: 'full_snapshot', candidateKeyVersion: 'product-archive-v1', rows: [] };
   const header = readHeader(sheet);

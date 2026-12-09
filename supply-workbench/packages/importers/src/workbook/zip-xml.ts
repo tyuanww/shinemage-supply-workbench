@@ -33,7 +33,6 @@ function unzipBounded(bytes: Uint8Array, limits: WorkbookArchiveLimits): ZipFile
     names.add(name);
     const chunks: Uint8Array[] = [];
     let length = 0;
-    // fflate calls this callback with the error, output chunk, and final flag.
     // eslint-disable-next-line max-params
     file.ondata = (error, chunk, final) => {
       if (error !== null) throw new WorkbookUnreadableError(error);

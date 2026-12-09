@@ -19,10 +19,6 @@ import { systemClock } from '../system/clock.js';
 import { systemIds } from '../system/ids.js';
 import type { OwnerApi } from '../http/owner/api.js';
 
-export function register(): never {
-  throw new Error('负责人路由由 buildHttpApp 挂载');
-}
-
 export function composeOwner(input: { readonly db: AppDatabase; readonly timeZone: string }): OwnerApi {
   const clock = systemClock(input.timeZone);
   const owners = ownerQueries(input.db);

@@ -80,10 +80,6 @@ export function followUpAttachmentMaxBytes(): number {
   return ATTACHMENT_MAX_BYTES;
 }
 
-export function register(): never {
-  throw new Error('跟进路由由 buildHttpApp 挂载');
-}
-
 export function composeFollowUp(input: { readonly db: AppDatabase; readonly uploadDir: string; readonly timeZone: string; readonly clock?: Clock }): FollowUpApi {
   const clock = input.clock ?? systemClock(input.timeZone);
   const write = { uow: createUnitOfWork(input.db, (tx) => stores(tx)), clock, ids: systemIds(), files: fileStore(input.uploadDir) };

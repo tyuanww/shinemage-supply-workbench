@@ -13,7 +13,6 @@ const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 export function parseLocalDate(input: string): ParseLocalDateResult {
   const parts = dateParts(input);
   if (parts === null) return { ok: false, reason: 'format' };
-  if (!isRealDate({ year: parts.year, month: parts.month, day: parts.day })) return { ok: false, reason: 'not_a_date' };
   if (!isLocalDate(input)) return { ok: false, reason: 'not_a_date' };
   return { ok: true, value: input };
 }

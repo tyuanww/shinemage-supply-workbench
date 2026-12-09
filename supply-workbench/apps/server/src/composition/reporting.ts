@@ -35,10 +35,6 @@ type Clock = { now(): string; today(): LocalDate };
 type ReportFiles = Parameters<typeof makeExportWeeklyReport>[0]['files'];
 const printReportIds = new AsyncLocalStorage<string>();
 
-export function register(): never {
-  throw new Error('周报路由由 buildHttpApp 挂载');
-}
-
 export function composeReporting(input: {
   readonly db: AppDatabase;
   readonly files?: ReportFiles;
