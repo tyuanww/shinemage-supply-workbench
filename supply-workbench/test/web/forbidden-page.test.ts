@@ -46,10 +46,10 @@ it.each([
   expect(html).not.toContain('aria-label="管理视图"');
 });
 
-it.each(['/dashboard', '/dashboard?view=suppliers', '/dashboard?view=buyers', '/progress/schedule?lens=risk'])('%s 从同一个管理看板导航入口定位', (path) => {
+it.each(['/dashboard', '/dashboard?view=suppliers', '/dashboard?view=buyers', '/members?view=cards', '/progress/schedule?lens=risk'])('%s 从同一个管理看板导航入口定位', (path) => {
   const nav = mainNavigation(render(path, ['manager']));
   expect(nav).toMatch(/<a[^>]*aria-label="管理看板"[^>]*aria-current="page"/);
-  expect(nav).not.toMatch(/aria-label="(?:供应商表现|采购负荷|排期任务进度)"/);
+  expect(nav).not.toMatch(/aria-label="(?:供应商表现|采购负荷|成员|排期任务进度)"/);
 });
 
 it.each(['buyer', 'admin'] satisfies Role[])('%s 的产品档案为下钻按钮，包含橱窗、档案列表和新品开发', (role) => {
@@ -125,6 +125,10 @@ it.each<{ path: string; role: Role; state?: unknown; current: string; links: rea
   { path: '/dashboard?view=suppliers&preset=custom&from=2026-11-16&to=2026-11-22', role: 'lead', current: '供应商表现', links: [
     ['采购履约', '/today'],
     ['管理看板', '/dashboard?preset=custom&from=2026-11-16&to=2026-11-22'],
+  ] },
+  { path: '/members?member=member-id&q=abc&view=cards', role: 'lead', current: '成员', links: [
+    ['采购履约', '/today'],
+    ['管理看板', '/dashboard'],
   ] },
   { path: '/progress/schedule?lens=risk&lane=purchase&preset=custom&from=2026-11-16&to=2026-11-22', role: 'lead', current: '排期任务进度', links: [
     ['采购履约', '/today'],

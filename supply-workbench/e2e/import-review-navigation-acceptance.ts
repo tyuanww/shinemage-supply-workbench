@@ -21,7 +21,7 @@ const SCHEDULE_IMPORT_LINK = '查看排产作业表来源';
 const WORKBOOK = 'po-master-procurement.xlsx';
 const SETTINGS_LABEL = '系统设置';
 const SEARCH_LABEL = '搜索单号、品名、供应商';
-const ADMIN_NAV_ENTRIES = 6;
+const ADMIN_NAV_ENTRIES = 5;
 const REVIEWER_NAV_ENTRIES = 4;
 
 export async function checkEmptyProductArchive(page: Page, origin: URL, canReadImports: boolean): Promise<void> {
@@ -95,7 +95,7 @@ async function checkAdminSettings(page: Page, origin: URL): Promise<void> {
   const entries = sidebarEntries(mobileSidebar);
   assert.equal(await entries.count(), ADMIN_NAV_ENTRIES);
   await entries.first().getByRole('link', { name: '首页', exact: true }).waitFor();
-  await mobileSidebar.getByRole('link', { name: '成员', exact: true }).waitFor();
+  assert.equal(await mobileSidebar.getByRole('link', { name: '成员', exact: true }).count(), 0);
   assert.equal(await mobileSidebar.locator('a[href="/settings"]').count(), 0);
   await (await sidebarLink(mobileSidebar, '采购履约', '待处理')).click();
   await drawer.waitFor({ state: 'hidden' });

@@ -60,7 +60,7 @@ export const PAGE_MANIFEST: readonly PageManifestEntry[] = [
   { path: '/lines', nav: { label: '跟进中心' }, gate: 'always', breadcrumb: (params) => orderLensOf(params) === 'delivery' ? ['按店铺交付'] : [], element: <LineListPage /> },
   { path: '/lines/:id', nav: null, breadcrumb: '订单行详情', element: <ProductOriginReturn><LineDetailPage /></ProductOriginReturn> },
   { path: '/dashboard', nav: { label: '管理看板' }, gate: 'oversight', breadcrumb: dashboardBreadcrumb, element: <DashboardEntry /> },
-  { path: '/members', nav: { label: '成员' }, gate: 'oversight', element: <MembersPage /> },
+  { path: '/members', nav: null, gate: 'oversight', menuParent: '/dashboard', breadcrumb: '成员', element: <MembersPage /> },
   { path: '/reports', nav: null, gate: 'oversight', element: <Navigate to="/dashboard" replace /> },
   { path: '/reports/:id', nav: null, breadcrumb: '周报详情', gate: 'oversight', element: <ReportDetailPage /> },
   { path: '/reports/:id/print', nav: null, gate: 'oversight', standalone: true, element: <ReportPrintPage /> },

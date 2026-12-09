@@ -32,8 +32,11 @@ export async function checkDashboardWorkspace({ page, origin, out }: {
     await page.getByRole('heading', { name: '已归属负责人', exact: true }).waitFor();
     assertQuery(page);
     await page.screenshot({ path: join(out, 'dashboard-buyers-1440.png'), animations: 'disabled' });
+    await checkMembersEntry(page, origin);
 
     await page.setViewportSize({ width: 320, height: 800 });
+    const memberEntry = await position(page.getByRole('link', { name: '按负责人查看', exact: true }));
+    assert.ok(memberEntry.height >= 32);
     await tabs.getByRole('link', { name: '协调总览', exact: true }).click();
     const mobile = await stackedPair(page);
     assertQuery(page);
@@ -42,6 +45,26 @@ export async function checkDashboardWorkspace({ page, origin, out }: {
   } finally {
     if (originalViewport !== null) await page.setViewportSize(originalViewport);
   }
+}
+
+async function checkMembersEntry(page: Page, origin: URL) {
+  const address = page.url();
+  const buyers = page.getByRole('region', { name: '已归属负责人' });
+  const entry = buyers.getByRole('link', { name: '按负责人查看', exact: true });
+  const focused = page.locator(':focus');
+  assert.equal(await entry.getAttribute('href'), '/members');
+  await buyers.getByRole('heading', { name: '已归属负责人' }).focus();
+  await page.keyboard.press('Tab');
+  await entry.and(focused).waitFor();
+  await page.keyboard.press('Enter');
+  await page.waitForURL(new URL('/members', origin).href);
+  await page.getByRole('searchbox', { name: '搜索成员' }).waitFor();
+  const breadcrumb = page.getByRole('navigation', { name: '当前位置' });
+  assert.equal(await breadcrumb.getByRole('link', { name: '成员', exact: true }).getAttribute('aria-current'), 'page');
+
+  await page.goBack();
+  await page.waitForURL(address);
+  await entry.and(focused).waitFor();
 }
 
 async function delayOverview(page: Page, origin: URL, out: string) {

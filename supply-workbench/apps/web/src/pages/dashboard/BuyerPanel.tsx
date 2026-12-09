@@ -4,7 +4,7 @@ import { createPath, Link, useLocation, useSearchParams } from 'react-router';
 import type { LocalDate } from '@sw/domain';
 import { buyerSelectionParams, buyerView, EM_DASH, readBuyerSelection, type BuyerBarRow, type BuyerDrillSelection, type DashboardLoad } from '../../features/performance/index.js';
 import { useShellViewport } from '../../features/shell/index.js';
-import { useDetailFocusLinks, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
+import { useDetailFocusLink, useDetailFocusLinks, useDetailReturnFocus } from '../../shared/hooks/detail-return-focus.js';
 import { BuyerDrillDrawer } from './BuyerDrillDrawer.js';
 import { BuyerLoadSummary } from './dashboard-charts.js';
 import { usePerformancePagination } from './performance-pagination.js';
@@ -29,13 +29,17 @@ export function BuyerPanel({ data, today }: { readonly data: BuyerLoad; readonly
     .sort((left, right) => right.overdue - left.overdue || right.openBatches - left.openBatches);
   const headingId = useId();
   const { heading, selection, isMissing, choose, closeDetail } = useBuyerSelection(rows, lane);
+  const membersLink = useDetailFocusLink(createPath(useLocation()), 'buyer-members');
+  useDetailReturnFocus(true);
 
   return <div className="dashboard-buyer-layout">
     <BuyerLoadSummary inputs={data.buyers} />
     <section className="workbench-surface dashboard-performance-panel" aria-labelledby={headingId}>
       <header className="dashboard-panel-heading dashboard-performance-heading">
         <h2 id={headingId} ref={heading} tabIndex={-1}>已归属负责人</h2>
-        <p>{rows.length} 位负责人 · 当前负荷截至 {today}</p>
+        <p>
+          {rows.length} 位负责人 · 当前负荷截至 {today} · <Link to="/members" className="dashboard-performance-link dashboard-buyer-members-link" {...membersLink}>按负责人查看</Link>
+        </p>
       </header>
       <BuyerTable rows={rows} onDrill={(id) => choose({ kind: 'overdue', buyerId: id })} />
       <div className="dashboard-performance-note">
@@ -90,7 +94,6 @@ function BuyerTable({ rows, onDrill }: { readonly rows: readonly BuyerBarRow[]; 
   const pagination = usePerformancePagination({ total: rows.length, pageSize: 20 });
   const sourcePath = createPath(useLocation());
   const focusLink = useDetailFocusLinks();
-  useDetailReturnFocus(true);
   const maximum = rows.reduce((highest, row) => Math.max(highest, row.openBatches), 1);
   const columns: TableColumnsType<BuyerBarRow> = [
     { title: '负责人', rowScope: 'row', render: (_value, row) =>
