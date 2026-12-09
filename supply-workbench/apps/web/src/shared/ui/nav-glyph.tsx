@@ -9,7 +9,6 @@ import {
   TagsOutlined,
 } from '@ant-design/icons';
 import type { ReactNode } from 'react';
-import { UsersRound } from 'lucide-react';
 import type { NavPath } from '../page-manifest.js';
 
 export function navGlyph(path: NavPath): ReactNode {
@@ -24,8 +23,6 @@ export function navGlyph(path: NavPath): ReactNode {
       return <ProfileOutlined />;
     case '/dashboard':
       return <DashboardOutlined />;
-    case '/members':
-      return <UsersRound />;
     case '/products':
       return <AppstoreOutlined />;
     case '/imports':

@@ -55,7 +55,8 @@
   overflow-wrap: anywhere;
 }
 
-.dashboard-performance-link:hover {
+.dashboard-performance-link:hover,
+.dashboard-buyer-members-link {
   text-decoration: underline;
 }
 
@@ -173,6 +174,11 @@
   .dashboard-performance-link {
     min-block-size: 32px;
     min-inline-size: 24px;
+  }
+
+  .dashboard-buyer-members-link {
+    display: inline-flex;
+    align-items: center;
   }
 
   .dashboard-performance-table .ant-table-tbody .ant-table-cell {

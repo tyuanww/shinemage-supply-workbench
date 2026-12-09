@@ -8,7 +8,6 @@ export type NavPath =
   | '/today'
   | '/lines'
   | '/dashboard'
-  | '/members'
   | '/products'
   | '/imports'
   | '/master';
