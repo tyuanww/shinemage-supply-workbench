@@ -1,5 +1,6 @@
 import {
   AppstoreOutlined,
+  ApartmentOutlined,
   CalendarOutlined,
   DashboardOutlined,
   FieldTimeOutlined,
@@ -17,6 +18,8 @@ export function navGlyph(path: NavPath): ReactNode {
       return <HomeOutlined />;
     case '/progress':
       return <FieldTimeOutlined />;
+    case '/progress/development':
+      return <ApartmentOutlined />;
     case '/today':
       return <CalendarOutlined />;
     case '/lines':

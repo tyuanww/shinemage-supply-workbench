@@ -52,13 +52,14 @@ it.each(['/dashboard', '/dashboard?view=suppliers', '/dashboard?view=buyers', '/
   expect(nav).not.toMatch(/aria-label="(?:供应商表现|采购负荷|成员|排期任务进度)"/);
 });
 
-it.each(['buyer', 'admin'] satisfies Role[])('%s 的产品档案为下钻按钮，包含橱窗、档案列表和新品开发', (role) => {
+it.each(['buyer', 'admin'] satisfies Role[])('%s 从主导航直接进入新品开发，产品档案保留两个视图', (role) => {
   const root = mainNavigation(render('/home', [role]));
   expect(root).toMatch(/<button[^>]*aria-label="产品档案"/);
+  expect(root).toMatch(/aria-label="采购履约".*aria-label="新品开发"[^>]*href="\/progress\/development".*aria-label="产品档案"/);
   expect(root).not.toContain('href="/products?view=showcase"');
   const group = mainNavigation(render('/products', [role]));
   expect(group).toContain('aria-label="返回主导航"');
-  expect([...group.matchAll(/<a[^>]*aria-label="([^"]+)"/g)].map(([, label]) => label)).toEqual(['橱窗', '档案列表', '新品开发']);
+  expect([...group.matchAll(/<a[^>]*aria-label="([^"]+)"/g)].map(([, label]) => label)).toEqual(['橱窗', '档案列表']);
 });
 
 it.each([
@@ -82,8 +83,8 @@ it.each([
   ['/lines?lens=delivery&store=dafuyan', ['采购履约', '按店铺交付']],
   ['/progress/schedule?lens=risk&preset=custom&from=2026-11-16&to=2026-11-22', ['采购履约', '管理看板', '排期任务进度']],
   ['/progress?view=schedule', ['采购履约', '订单与任务排期']],
-  ['/progress/development?planScope=unknown', ['产品档案', '新品开发']],
-  ['/progress?view=development&lens=risk', ['产品档案', '新品开发']],
+  ['/progress/development?planScope=unknown', ['新品开发']],
+  ['/progress?view=development&lens=risk', ['新品开发']],
   ['/lines', ['采购履约', '订单查询']],
   ['/lines/id', ['采购履约', '订单查询', '订单行详情']],
   ['/products', ['产品档案', '档案列表']],

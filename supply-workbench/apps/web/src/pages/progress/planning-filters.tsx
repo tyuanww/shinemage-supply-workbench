@@ -5,6 +5,7 @@ import type { LocalDate } from '@sw/domain';
 import { statusOptions, type ScheduleOptions, type ScheduleQuery, type ScheduleWindow } from '../../features/progress/index.js';
 import { useShellViewport } from '../../features/shell/index.js';
 import { isWorkItemStatus, workItemStatusLabel } from '../../features/today/index.js';
+import { ProcurementCutoff } from '../../shared/ui/procurement-cutoff.js';
 import { ScheduleWindowControls } from './schedule-window-controls.js';
 import type { PlanningScope } from './planning-rows.js';
 
@@ -26,7 +27,6 @@ type Filters = PlanningToolbarSlots & {
   readonly onSearch: (value: string) => void;
   readonly onQuery: (query: ScheduleQuery) => void;
   readonly clear: () => void;
-  readonly context?: ReactNode;
 };
 
 const filterDefinitions = [
@@ -43,7 +43,7 @@ type FilterState = ReturnType<typeof usePlanningFilterState>;
 type SearchState = ReturnType<typeof usePlanningSearch>;
 
 export function PlanningFilters(props: Filters): ReactNode {
-  const { storeLabel, hasStoreFilter, keyword, query, window, today, onSearch, onQuery, context, managementLink, resultCount } = props;
+  const { storeLabel, hasStoreFilter, keyword, query, window, today, onSearch, onQuery, managementLink, resultCount } = props;
   const isPhone = useShellViewport().band === 'phone';
   const filters = usePlanningFilterState(props, isPhone);
   const search = usePlanningSearch(keyword);
@@ -51,6 +51,7 @@ export function PlanningFilters(props: Filters): ReactNode {
     aria-label="搜索排期" aria-controls={search.id} aria-expanded={search.isOpen} onClick={search.toggle}>{isPhone ? '搜索' : '搜索排期'}</Button>;
   const reset = <FilterReset state={filters} clear={props.clear} hasStoreFilter={hasStoreFilter} keyword={keyword} />;
   const summary = <div className="planning-toolbar-summary">
+    <ProcurementCutoff />
     <span className="planning-result-context">{isPhone ? null : <span>{storeLabel}</span>}
       <span className="planning-result-summary" role="status">{resultCount}</span></span>
     {managementLink}
@@ -63,7 +64,6 @@ export function PlanningFilters(props: Filters): ReactNode {
         <ScheduleWindowControls className="planning-period" label="排期刻度" scale={query.scale} window={window} today={today}
           onScale={(scale) => onQuery({ ...query, scale })} onAnchor={(anchor) => onQuery({ ...query, anchor })} />
         {isPhone ? null : <>{searchToggle}{reset}</>}
-        {context}
       </div>
       {isPhone ? null : summary}
     </div>

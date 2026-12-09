@@ -300,10 +300,10 @@ async function checkBuyerRiskEntry(buyer: Page): Promise<void> {
 async function checkLegacyPlanningNavigation({ buyer, manager }: { readonly buyer: Page; readonly manager: Page }) {
   await buyer.goto(new URL('/progress?view=development&store=dafuyan', origin).href);
   const progress = sidebarNavigation(buyer);
-  const development = await sidebarLink(progress, '产品档案', '新品开发');
+  const development = progress.getByRole('link', { name: '新品开发', exact: true });
   await development.and(progress.locator('[aria-current="page"]')).waitFor();
   const trail = buyer.getByRole('navigation', { name: '当前位置' });
-  assert.deepEqual(await trail.getByRole('link').allTextContents(), ['产品档案', '新品开发']);
+  assert.deepEqual(await trail.getByRole('link').allTextContents(), ['新品开发']);
   assert.equal(await progress.getByRole('link', { name: '当前进度', exact: true }).count(), 0);
   const scheduling = await sidebarLink(progress, '采购履约', '订单与任务排期');
   assert.equal(await scheduling.getAttribute('href'), '/progress/schedule?store=dafuyan');
@@ -795,7 +795,7 @@ async function downloadLineHeaders(page: Page, link: Locator): Promise<string[]>
 
 async function checkNavigation(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(new URL('/progress?view=development', origin).href);
+  await page.goto(new URL('/products?view=showcase', origin).href);
   const desktopSidebar = sidebarNavigation(page);
   const focused = page.locator(':focus');
   await sidebarBack(desktopSidebar).press('Enter');
@@ -829,7 +829,7 @@ async function checkNavigation(page: Page) {
   assert.equal((await sidebarItemPaint(back)).focusStyle, 'solid');
   await back.hover();
   assert.equal((await sidebarItemPaint(back)).focusStyle, 'solid');
-  await desktopSidebar.getByRole('link', { name: '新品开发', exact: true }).hover();
+  await desktopSidebar.getByRole('link', { name: '橱窗', exact: true }).hover();
   await back.and(focused).waitFor();
   assert.equal((await sidebarItemPaint(back)).focusStyle, 'solid');
   assert.equal((await sidebarItemPaint(back)).selectionBorder, '0px');
@@ -847,7 +847,8 @@ async function checkNavigation(page: Page) {
   await toggle.press('Enter');
   const navigation = page.getByRole('dialog', { name: '导航', exact: true });
   const mobileSidebar = sidebarNavigation(navigation);
-  await (await sidebarLink(mobileSidebar, '产品档案', '新品开发')).waitFor();
+  await sidebarRoot(mobileSidebar);
+  await mobileSidebar.getByRole('link', { name: '新品开发', exact: true }).waitFor();
   assert.equal(await mobileSidebar.getByRole('link', { name: '当前进度', exact: true }).count(), 0);
   const link = await sidebarLink(mobileSidebar, '采购履约', '订单查询');
   await link.waitFor();

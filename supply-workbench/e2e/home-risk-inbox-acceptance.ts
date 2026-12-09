@@ -93,9 +93,14 @@ async function verifyGroupedHomeNavigation(page: Page, input: 'desktop' | 'mobil
   const drawer = page.getByRole('dialog', { name: '导航', exact: true });
   if (isMobile) await page.getByRole('button', { name: '打开菜单', exact: true }).tap();
   const menu = sidebarNavigation(isMobile ? drawer : page);
+  const items = await menu.locator('.shell-nav-item').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-label')));
+  const developmentIndex = items.indexOf('新品开发');
+  assert.ok(developmentIndex > 0);
+  assert.deepEqual(items.slice(developmentIndex - 1, developmentIndex + 2), ['采购履约', '新品开发', '产品档案']);
+  assert.equal(await menu.getByRole('link', { name: '新品开发', exact: true }).getAttribute('href'), '/progress/development');
   for (const [group, labels] of [
     ['采购履约', ['待处理', '订单查询', '按店铺交付', '订单与任务排期', '管理看板']],
-    ['产品档案', ['橱窗', '档案列表', '新品开发']],
+    ['产品档案', ['橱窗', '档案列表']],
   ] as const) {
     await activate(sidebarGroup(menu, group));
     const links = menu.getByRole('link');

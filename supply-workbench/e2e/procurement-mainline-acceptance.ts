@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { URLSearchParams } from 'node:url';
 import type { DirectorProject, ManagementDecision, ManagementMeeting, WeeklyReport } from '../packages/contracts/src/index.ts';
 import type { Locator, Page, Request, Route } from '../node_modules/.pnpm/node_modules/playwright/index.js';
-import { sidebarLink, sidebarNavigation } from './sidebar.ts';
+import { sidebarLink, sidebarNavigation, sidebarRoot } from './sidebar.ts';
 
 const finishedPo = 'PO20261117009001';
 const finishedName = '测试成品水';
@@ -154,7 +154,7 @@ export async function checkStoreSchedule({ page, manager, origin, out }: Scenari
   const planning = await sidebarLink(sidebarNavigation(page), '采购履约', '订单与任务排期');
   await planning.click();
   await page.waitForURL((url) => url.pathname === '/progress/schedule');
-  await page.getByRole('tab', { name: '订单与任务排期', selected: true }).waitFor();
+  await page.getByRole('heading', { name: '订单与任务排期', level: 1, exact: true }).waitFor();
   await planning.and(page.locator('[aria-current="page"]')).waitFor();
   const taskContext = await checkScheduleTaskContext({ page, manager, origin, out });
   return { store, excludedStore: 'yiling', po: finishedPo, stages: ['下单', '齐料', '生产', '交付'], plannedDelivery: '2026-11-26',
@@ -398,7 +398,10 @@ export async function checkProductDevelopment({ buyer, reviewer, buyerId, review
     plannedStart: '2026-11-19', plannedEnd: required, ownerUserId: reviewerId, buyerUserId: buyerId,
   });
   await buyer.goto(new URL('/progress?store=' + store, origin).href);
-  await buyer.getByRole('tab', { name: '新品开发', exact: true }).click();
+  const menu = sidebarNavigation(buyer);
+  await sidebarRoot(menu);
+  await menu.getByRole('link', { name: '新品开发', exact: true }).click();
+  await buyer.waitForURL(new URL('/progress/development?store=' + store, origin).href);
   await buyer.getByRole('link', { name: `打开项目 ${title}`, exact: true }).click();
   await buyer.getByRole('region', { name: '节点看板', exact: true }).getByRole('button', { name: node, exact: true }).click();
   const detail = buyer.getByRole('dialog', { name: new RegExp(node, 'u') });
@@ -756,7 +759,7 @@ export async function checkDirectorHome({ page, buyer, lead, origin, out, materi
   await scope.getByRole('radio', { name: otherStoreName }).click();
   await page.getByText('当前店铺没有新品排期记录', { exact: true }).waitFor();
   await scope.getByRole('radio', { name: storeName }).click();
-  await page.getByRole('region', { name: '新品项目分工' }).getByRole('button', { name: /第 20 名/ }).waitFor();
+  await page.getByRole('region', { name: '新品项目分工' }).getByRole('button', { name: /第 4 名/u }).waitFor();
   await checkDirectorProjectLink(page, storeName);
   await lead.goto(home);
   await lead.getByRole('region', { name: '新品开发进度' }).waitFor();
@@ -847,10 +850,20 @@ async function checkDirectorProjects(page: Page) {
   await detail.waitFor({ state: 'hidden' });
   await page.keyboard.press('Escape');
   await list.waitFor({ state: 'hidden' });
+  const remaining = ranking.getByRole('group', { name: '其他项目对接人', exact: true });
+  const pages = ranking.getByRole('navigation', { name: '新品项目分工分页', exact: true });
+  assert.equal(await remaining.getByRole('button').count(), 5);
+  await remaining.getByRole('button', { name: /^第 8 名/u }).waitFor();
+  await pages.getByTitle('4', { exact: true }).click();
+  await first.waitFor();
+  assert.equal(await remaining.getByRole('button', { name: /^第 4 名/u }).count(), 0);
   await ranking.getByRole('button', { name: /第 20 名/u }).click();
   await page.getByRole('dialog').getByText('共 1 个项目', { exact: true }).waitFor();
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  await page.getByRole('group', { name: '店铺范围' }).getByRole('radio', { name: storeName, exact: true }).click();
+  await remaining.getByRole('button', { name: /^第 4 名/u }).waitFor();
+  assert.equal(await remaining.getByRole('button').count(), 5);
 }
 
 async function checkDirectorProjectLink(page: Page, brand: string, expectedCount?: number) {
@@ -862,7 +875,7 @@ async function checkDirectorProjectLink(page: Page, brand: string, expectedCount
   const home = page.url();
   await entry.press('Enter');
   await page.waitForURL((url) => url.pathname === '/progress/development' && url.searchParams.get('developmentSource') === 'home');
-  await page.getByRole('tab', { name: '新品开发', selected: true }).waitFor();
+  await page.getByRole('heading', { name: '新品开发', level: 1, exact: true }).waitFor();
   await page.getByRole('heading', { name: '首页新品排期 · ' + brand }).waitFor();
   await page.getByRole('status').and(page.getByText(`共 ${count} 个项目`, { exact: true })).waitFor();
   assert.equal(await page.getByRole('dialog').count(), 0);
@@ -916,7 +929,7 @@ async function checkDirectorLayout({ page, home, out }: { readonly page: Page; r
     await page.goto(home);
     groupCount = await checkDirectorViewport(page);
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({ path: join(out, 'director-home.png'), animations: 'disabled' });
+    await page.screenshot({ path: join(out, 'director-home.png'), animations: 'disabled', fullPage: true });
   } finally {
     await page.unroute(isSchedule, spreadMonths);
   }
@@ -936,6 +949,9 @@ async function checkDirectorViewport(page: Page) {
   assert.ok(groupCount >= 5, `预计入仓分布至少需要五个分组，实际 ${groupCount} 个`);
   const rank = page.getByRole('region', { name: '新品项目分工' });
   const board = page.locator('.director-board');
+  const trackingRows = page.getByRole('region', { name: '事项跟踪明细' }).locator('tbody tr[data-row-key]');
+  await trackingRows.first().waitFor();
+  assert.equal(await trackingRows.count(), 10);
   for (const viewport of [{ width: 1280, height: 720 }, { width: 1366, height: 768 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(viewport);
     await page.evaluate(async () => {

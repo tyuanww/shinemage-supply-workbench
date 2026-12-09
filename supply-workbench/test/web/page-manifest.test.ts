@@ -2,12 +2,12 @@ import { expect, it } from 'vitest';
 import { NAV_ROUTES, PAGE_MANIFEST } from '../../apps/web/src/app/page-manifest.js';
 
 it('页面清单和导航从同一份清单派生', () => {
-  expect(NAV_ROUTES.map((route) => route.to)).toEqual(['/home', '/today', '/progress', '/lines', '/dashboard', '/products', '/imports', '/master']);
-  expect(NAV_ROUTES.map((route) => route.label)).toEqual(['首页', '今日事项', '计划与新品', '跟进中心', '管理看板', '产品档案', '数据接入', '关联待处理']);
-  expect(NAV_ROUTES.map((route) => route.gate)).toEqual(['oversight', 'always', 'always', 'always', 'oversight', 'always', 'imports', 'review']);
+  expect(NAV_ROUTES.map((route) => route.to)).toEqual(['/home', '/today', '/progress', '/lines', '/dashboard', '/progress/development', '/products', '/imports', '/master']);
+  expect(NAV_ROUTES.map((route) => route.label)).toEqual(['首页', '今日事项', '订单与任务排期', '跟进中心', '管理看板', '新品开发', '产品档案', '数据接入', '关联待处理']);
+  expect(NAV_ROUTES.map((route) => route.gate)).toEqual(['oversight', 'always', 'always', 'always', 'oversight', 'always', 'always', 'imports', 'review']);
   const planning = NAV_ROUTES.find((route) => route.to === '/progress');
-  expect(planning?.matchPaths).toEqual(['/progress', '/progress/schedule', '/progress/development']);
-  expect(planning?.destinations?.map(({ label }) => label)).toEqual(['订单与任务排期', '新品开发']);
+  expect(planning?.matchPaths).toEqual(['/progress', '/progress/schedule']);
+  expect(NAV_ROUTES.find((route) => route.to === '/progress/development')?.matchPaths).toEqual(['/progress/development']);
   const dashboard = NAV_ROUTES.find((route) => route.to === '/dashboard');
   expect(dashboard?.matchPaths).toEqual(['/dashboard', '/members']);
   expect(dashboard?.destinations).toBeUndefined();

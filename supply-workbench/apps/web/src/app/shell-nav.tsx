@@ -1,5 +1,5 @@
 import {
-  ApartmentOutlined, BarsOutlined, CalendarOutlined, DashboardOutlined,
+  BarsOutlined, CalendarOutlined, DashboardOutlined,
   HistoryOutlined, ImportOutlined, LeftOutlined, LinkOutlined, ProfileOutlined,
   RightOutlined, ShopOutlined, TagsOutlined, UnorderedListOutlined, UserSwitchOutlined,
 } from '@ant-design/icons';
@@ -124,7 +124,7 @@ function RootNavigation({ rows, activeRow, selected, isCollapsed, onNavigate, on
             <NavItem label={row.label} icon={navGlyph(row.to)} row={row} isCollapsed={isCollapsed}
               action={hasDestinations(row)
                 ? { kind: 'group', current: activeRow === row.to, parentRef: parentRef(row.to), select: () => onGroup(row.to) }
-                : { kind: 'link', to: row.to, current: selected === row.to, onNavigate }} />
+                : { kind: 'link', to: row.href ?? row.to, current: selected === row.to, onNavigate }} />
           </li>
         ))}
       </ul>
@@ -198,7 +198,6 @@ const destinationGlyphs = new Map<string, ReactNode>([
   ['/lines?lens=delivery', <ShopOutlined />],
   ['/dashboard', <DashboardOutlined />],
   [schedulePath, <CalendarOutlined />],
-  ['/progress/development', <ApartmentOutlined />],
   ['/products?view=showcase', <ShopOutlined />],
   ['/products?view=table', <UnorderedListOutlined />],
   ['/imports', <ImportOutlined />],

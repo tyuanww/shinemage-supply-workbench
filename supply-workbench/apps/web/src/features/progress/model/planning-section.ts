@@ -13,6 +13,7 @@ export function planningScope(params: URLSearchParams, entry: PlanningEntry): Pl
   return value === 'all' || value === 'orders' || value === 'development' ? value : entry;
 }
 
-export function planningSectionOf(scope: PlanningScope): PlanningEntry {
-  return scope === 'development' ? 'development' : 'orders';
+export function planningSectionForEntry(params: URLSearchParams, entry: PlanningEntry): PlanningEntry {
+  if (entry === 'development' && params.get('developmentSource') === 'home') return entry;
+  return planningScope(params, entry) === 'development' ? 'development' : 'orders';
 }
