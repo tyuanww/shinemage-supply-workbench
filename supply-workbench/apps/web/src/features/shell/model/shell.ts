@@ -9,7 +9,8 @@ type KnownQueue = {
   readonly multiName: number;
 };
 
-export type QueueFacts = KnownQueue | { readonly kind: 'unknown' } | { readonly kind: 'pending' };
+export type LoadedQueueFacts = (KnownQueue | { readonly kind: 'unknown' }) & { readonly factoryPending?: number };
+export type QueueFacts = LoadedQueueFacts | { readonly kind: 'pending' };
 
 export type TodayFacts =
   | { readonly kind: 'pending' }
@@ -100,12 +101,12 @@ function isSoleAdmin(roles: readonly Role[]): boolean {
 }
 
 function hasReviewWork(queue: QueueFacts): boolean {
-  if (queue.kind !== 'known') return false;
-  return queueSum(queue) > 0;
+  if (queue.kind === 'known') return queueSum(queue) > 0;
+  return queue.kind === 'unknown' && (queue.factoryPending ?? 0) > 0;
 }
 
-function queueSum(queue: KnownQueue): number {
-  return queue.aliases + queue.codes + queue.links + queue.multiName;
+function queueSum(queue: Extract<LoadedQueueFacts, { kind: 'known' }>): number {
+  return queue.aliases + queue.codes + queue.links + queue.multiName + (queue.factoryPending ?? 0);
 }
 
 function reviewMark(input: {

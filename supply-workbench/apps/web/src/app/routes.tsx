@@ -73,7 +73,7 @@ function Workbench({ user }: { readonly user: SessionUser }) {
   });
   if (isHomeGate(pathname)) return <HomeGate home={view.home} />;
   return (
-    <ReviewQueueProvider refresh={loaded.refreshReviewQueue}>
+    <ReviewQueueProvider queue={loaded.queue} refresh={loaded.refreshReviewQueue}>
       <Shell view={{ ...view, userId: user.id }} />
     </ReviewQueueProvider>
   );

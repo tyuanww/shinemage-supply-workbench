@@ -1,7 +1,6 @@
 import {
-  BarsOutlined, CalendarOutlined, DashboardOutlined,
-  HistoryOutlined, ImportOutlined, LeftOutlined, LinkOutlined, ProfileOutlined,
-  RightOutlined, ShopOutlined, TagsOutlined, UnorderedListOutlined, UserSwitchOutlined,
+  CalendarOutlined, DashboardOutlined, ImportOutlined, LeftOutlined, ProfileOutlined,
+  RightOutlined, ShopOutlined, UnorderedListOutlined,
 } from '@ant-design/icons';
 import { Button, Tooltip, Typography } from 'antd';
 import {
@@ -201,12 +200,6 @@ const destinationGlyphs = new Map<string, ReactNode>([
   ['/products?view=showcase', <ShopOutlined />],
   ['/products?view=table', <UnorderedListOutlined />],
   ['/imports', <ImportOutlined />],
-  ['/master', <TagsOutlined />],
-  ['/master?tab=multi', <BarsOutlined />],
-  ['/master?tab=owner-map', <UserSwitchOutlined />],
-  ['/master?tab=factory-link', <ShopOutlined />],
-  ['/master?tab=factory-link&scope=active', <LinkOutlined />],
-  ['/master?tab=factory-link&scope=historical', <HistoryOutlined />],
 ]);
 
 type NavAction =

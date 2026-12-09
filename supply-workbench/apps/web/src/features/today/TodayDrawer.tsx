@@ -124,7 +124,7 @@ function DrawerContent(props: TodayDrawerProps & { readonly canRecord: boolean }
 
 function ReviewLinks() {
   return <Flex gap="middle" wrap>
-    <Link to="/master">查看别名审核</Link>
+    <Link to="/master?tab=aliases">查看别名审核</Link>
     <Link to="/master?tab=multi">查看一号多名</Link>
     <Link to="/master?tab=factory-link">查看工厂待处理</Link>
   </Flex>;

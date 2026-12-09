@@ -1,3 +1,49 @@
+.master-review-controls {
+  margin-block-end: 12px;
+  padding: 4px;
+  border: 1px solid var(--sw-color-border);
+  border-radius: 8px;
+  background: var(--sw-color-background-surface);
+}
+
+.master-review-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.master-review-links + .master-review-links {
+  border-block-start: 1px solid var(--sw-color-border);
+  margin-block-start: 4px;
+  padding-block-start: 4px;
+}
+
+.master-review-links a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 32px;
+  padding-inline: 12px;
+  border-radius: 6px;
+  color: var(--sw-color-text-secondary);
+}
+
+.master-review-links a[aria-current="page"] {
+  color: var(--sw-color-text-primary);
+  background: var(--sw-color-background-page);
+  font-weight: 600;
+}
+
+.master-review-links a:focus-visible {
+  outline: 2px solid var(--sw-color-primary-hover);
+  outline-offset: 1px;
+}
+
+@media (max-width: 48rem), (pointer: coarse) {
+  .master-review-links a {
+    min-block-size: 44px;
+  }
+}
+
 .party-detail-sections {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));

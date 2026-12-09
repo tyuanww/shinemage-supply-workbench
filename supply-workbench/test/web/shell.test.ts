@@ -57,6 +57,19 @@ describe('首页和主数据角标', () => {
     expect(badgeAt(view, '/imports')).toEqual({ kind: 'none' });
   });
 
+  it('只剩工厂待办时，审核人首页进入关联待处理', () => {
+    const queue: QueueFacts = { kind: 'known', aliases: 0, codes: 0, links: 0, multiName: 0, factoryPending: 1 };
+    const view = home(['reviewer'], queue);
+    expect(view.home).toBe('/master');
+    expect(badgeAt(view, '/master')).toEqual({ kind: 'count', value: 1 });
+  });
+
+  it('编码计数读取失败时，已知的工厂待办仍可进入', () => {
+    const view = home(['reviewer'], { kind: 'unknown', factoryPending: 1 });
+    expect(view.home).toBe('/master');
+    expect(badgeAt(view, '/master')).toEqual({ kind: 'missing' });
+  });
+
   it('四个计数相加', () => {
     const view = home(['reviewer'], counts([1, 2, 3, 4]));
     expect(badgeAt(view, '/master')).toEqual({ kind: 'count', value: 10 });
