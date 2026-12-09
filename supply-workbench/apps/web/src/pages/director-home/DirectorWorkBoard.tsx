@@ -47,7 +47,7 @@ export function DirectorWorkBoard({ location, onLocationChange, today, children,
   const heading = useRef<HTMLElement>(null);
   const isPhone = useShellViewport().band === 'phone';
   const selectView = (view: View) => {
-    onLocationChange({ ...location, filter: { ...initialFilter, view }, page: 1, isSearchOpen: false, drawer: null });
+    if (view !== filter.view) onLocationChange({ ...location, filter: { ...initialFilter, view }, page: 1, isSearchOpen: false, drawer: null });
     if (view === 'risk') {
       heading.current?.focus({ preventScroll: true });
       heading.current?.scrollIntoView({ block: isPhone ? 'start' : 'nearest' });

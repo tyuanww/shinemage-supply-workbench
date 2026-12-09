@@ -146,17 +146,45 @@ it('切换店铺保留交期风险、关注原因、搜索和排序，清除原�
   }
 });
 
+it('再次选择当前交期风险时保留负责人、原因、搜索与页码，并把焦点移到明细', async () => {
+  const query = new URLSearchParams({ view: 'risk', owner: 'buyer-a', signal: 'late', q: '瓶盖', page: '2' });
+  const root = openHome('/home?' + query);
+  const items = Array.from({ length: 11 }, (_, index) => {
+    const number = String(index + 1).padStart(2, '0');
+    return { ...purchase, id: `line-${number}`, nameRaw: `瓶盖${number}` };
+  });
+  try {
+    await act(async () => {
+      fulfill({ urlPart: brands, status: 200, body: [] });
+      fulfill({ urlPart: schedule, status: 200, body: projectPlan });
+      fulfill({ urlPart: lines, status: 200, body: { items, page: { ...page.page, total: items.length } } });
+    });
+    const activeMetric = document.querySelector<HTMLButtonElement>(`${metrics} button[aria-pressed="true"]`);
+    expect(activeMetric?.textContent).toContain('交期风险');
+    expect(textOf(tracking)).toContain('瓶盖11');
+    expect(textOf(tracking)).not.toContain('瓶盖01');
+    if (activeMetric === null) throw new Error('缺少选中的交期风险按钮');
+    click(activeMetric);
+    expect(textOf('output')).toBe(query.toString());
+    expect(textOf(tracking)).toContain('瓶盖11');
+    expect(textOf(tracking)).not.toContain('瓶盖01');
+    expect(document.activeElement).toBe(document.querySelector(`${tracking} h2`));
+  } finally {
+    act(() => { root.unmount(); });
+  }
+});
+
 it.each([
-  { address: '/home', hasPureRisk: true, count: 4 },
-  { address: '/home?view=watch', hasPureRisk: false, count: 4 },
-  { address: '/home?view=watch&signal=overdue', hasPureRisk: true, count: 5 },
-  { address: '/home?store=brand%3A第三店铺', hasPureRisk: true, count: 5 },
-  { address: '/home?view=all', hasPureRisk: true, count: 4 },
-  { address: '/home?view=risk', hasPureRisk: true, count: 4 },
-  { address: '/home?signal=overdue', hasPureRisk: true, count: 4 },
-  { address: '/home?signal=late', hasPureRisk: true, count: 4 },
-  { address: '/home?drawer=risk', hasPureRisk: true, count: 4 },
-])('首页 $address 的待关注统计与明细遵守兼容入口', async ({ address, hasPureRisk, count }) => {
+  { address: '/home', view: '进行中事项', hasPureRisk: true, count: 4 },
+  { address: '/home?view=watch', view: '需要关注', hasPureRisk: false, count: 4 },
+  { address: '/home?view=watch&signal=overdue', view: '需要关注', hasPureRisk: true, count: 5 },
+  { address: '/home?store=brand%3A第三店铺', view: '需要关注', hasPureRisk: true, count: 5 },
+  { address: '/home?store=brand%3A第三店铺&view=all', view: '进行中事项', hasPureRisk: true, count: 5 },
+  { address: '/home?view=risk', view: '交期风险', hasPureRisk: true, count: 4 },
+  { address: '/home?signal=overdue', view: '需要关注', hasPureRisk: true, count: 5 },
+  { address: '/home?signal=late', view: '需要关注', hasPureRisk: true, count: 5 },
+  { address: '/home?drawer=risk', view: '需要关注', hasPureRisk: true, count: 5 },
+])('首页 $address 的待关注统计与明细遵守兼容入口', async ({ address, view, hasPureRisk, count }) => {
   const root = openHome(address);
   const nextDue = purchase.nextDue;
   if (nextDue === null) throw new Error('合成风险缺少要货批次');
@@ -166,6 +194,7 @@ it.each([
     { ...purchase, id: 'line-3', nameRaw: '服务端业务日尚未逾期', nextDue: { ...nextDue, overdueDays: null, dateFactoryRequired: null, riskInboxEligible: false } },
     { ...purchase, id: 'line-4', nameRaw: '交期待确认', stage: 'awaiting_date', nextDue: null },
     { ...purchase, id: 'line-5', nameRaw: '尚未建批', stage: 'no_batch', buyer: null, nextDue: null },
+    { ...purchase, id: 'line-6', nameRaw: '按计划进行的订单', nextDue: null },
   ];
   try {
     await act(async () => {
@@ -173,13 +202,15 @@ it.each([
       fulfill({ urlPart: schedule, status: 200, body: projectPlan });
       fulfill({ urlPart: lines, status: 200, body: { ...page, items: purchases, page: { ...page.page, total: purchases.length } } });
     });
+    expect(textOf(`${metrics} button[aria-pressed="true"]`)).toContain(view);
     expect(textOf(tracking).includes('已有要货的纯交期风险')).toBe(hasPureRisk);
+    expect(textOf(tracking).includes('按计划进行的订单')).toBe(view === '进行中事项');
     expect(textOf(tracking)).toContain('仍有异常的交期风险');
     expect(textOf(tracking).includes('服务端业务日尚未逾期')).toBe(address !== '/home?signal=late');
     if (address === '/home') {
       expect(textOf(tracking)).toContain('交期待确认');
       expect(textOf(tracking)).toContain('尚未建批');
-      expect(textOf(tracking)).toContain('进行中事项 · 5 件');
+      expect(textOf(tracking)).toContain('进行中事项 · 6 件');
     }
     expect(textOf(metrics)).toMatch(new RegExp(`需要关注\\s*${count}件`, 'u'));
   } finally {

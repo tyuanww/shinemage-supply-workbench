@@ -146,7 +146,9 @@ export const projectStyles = `
 @media (min-width: 992px) {
   .director-board-columns { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
   .director-tracking-column, .director-work-skeleton,
-  .director-board-columns :is(.director-work-details, .director-staff, .director-development:only-child) { display: grid; }
+  .director-board-columns :is(.director-work-details, .director-staff, .director-development:only-child) {
+    display: grid; grid-template-columns: minmax(0, 1fr);
+  }
   .director-projects-skeleton, .director-staff, .director-projects-column > .director-development:only-child { flex: 1; }
   .director-work-details > .director-card,
   .director-work-details > .director-card > .ant-card-body,

@@ -132,7 +132,7 @@ async function checkAtWidth(page: Page, origin: URL, out: string, { width, touch
   else await page.keyboard.press('Escape');
   await drawer.waitFor({ state: 'hidden' });
   await metric.and(page.locator(':focus')).waitFor();
-  await page.waitForURL(new URL(legacyOverdue, origin).href);
+  await page.waitForURL(new URL('/home?view=watch&signal=overdue', origin).href);
   return { width, input: touch ? 'touch' : 'keyboard', risks: ['已逾期', '确认到货晚于需求'], fixtureOrders: ids.length, batchReturnFocus: true, groupReturnFocus: true };
 }
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { URLSearchParams } from 'node:url';
 import type { Locator, Page, Request } from '../node_modules/.pnpm/node_modules/playwright/index.js';
 import { writeAcceptanceJson } from './acceptance-diagnostics.ts';
 import { seedDemoFixture } from './procurement-today-acceptance.ts';
@@ -20,7 +21,8 @@ export async function checkHomeRiskInbox({ desktop, mobile, origin, out }: {
     const wide = await checkRiskInbox(desktop, origin, out, 'desktop');
     const narrow = await checkRiskInbox(mobile, origin, out, 'mobile');
     const thirdBrandDelivery = await checkThirdBrandDelivery(desktop, origin);
-    const result = { checks: [wide, narrow], watch, thirdBrandDelivery };
+    const filteredRoundTrip = await checkFilteredRiskRoundTrip(desktop, origin);
+    const result = { checks: [wide, narrow], watch, thirdBrandDelivery, filteredRoundTrip };
     await writeAcceptanceJson(join(out, 'home-risk-inbox.json'), result);
     return result;
   } finally {
@@ -29,7 +31,7 @@ export async function checkHomeRiskInbox({ desktop, mobile, origin, out }: {
 }
 
 async function checkHomeWatch(page: Page, origin: URL, out: string, input: 'desktop' | 'mobile') {
-  const home = new URL('/home?store=unassigned', origin);
+  const home = new URL('/home?store=unassigned&view=all', origin);
   const metrics = page.getByRole('group', { name: '事项概览' });
   const watch = metrics.getByRole('button', { name: /^需要关注/u });
   await watch.waitFor();
@@ -53,7 +55,9 @@ async function checkHomeWatch(page: Page, origin: URL, out: string, input: 'desk
   await choose(watch);
   await pureRisk.waitFor({ state: 'hidden' });
   const count = await tracking.getByRole('status').innerText();
-  assert.ok((await watch.innerText()).replace(/\s+/gu, '').includes(count.replace(/\s+/gu, '')));
+  const countOnCard = async () => (await watch.locator('.metric-card-value').innerText()).replace(/\s+/gu, '');
+  const expectedCount = count.replace(/\s+/gu, '');
+  assert.equal(await countOnCard(), expectedCount);
   const reason = tracking.getByRole('combobox', { name: '筛选关注原因' });
   await reason.click();
   const options = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)');
@@ -66,7 +70,7 @@ async function checkHomeWatch(page: Page, origin: URL, out: string, input: 'desk
 
   await choose(all);
   await pureRisk.waitFor();
-  assert.ok((await watch.innerText()).replace(/\s+/gu, '').includes(count.replace(/\s+/gu, '')));
+  assert.equal(await countOnCard(), expectedCount);
   await choose(watch);
   await pureRisk.waitFor({ state: 'hidden' });
   await choose(risk);
@@ -75,7 +79,7 @@ async function checkHomeWatch(page: Page, origin: URL, out: string, input: 'desk
   await page.waitForURL(riskHome.href);
   await risk.and(metrics.getByRole('button', { pressed: true })).waitFor();
   await pureRisk.getByText('确认到货日', { exact: true }).waitFor();
-  assert.ok((await watch.innerText()).replace(/\s+/gu, '').includes(count.replace(/\s+/gu, '')));
+  assert.equal(await countOnCard(), expectedCount);
   const riskInbox = tracking.getByRole('link', { name: '查看风险批次清单', exact: true });
   await choose(riskInbox);
   const result = page.getByRole('region', { name: '交期风险待处理', exact: true });
@@ -90,12 +94,52 @@ async function checkHomeWatch(page: Page, origin: URL, out: string, input: 'desk
   await page.waitForURL(riskHome.href);
   await riskInbox.and(page.locator(':focus')).waitFor();
 
+  const bookmark = new URL('/home?store=unassigned&q=SYN-RISK-OVERDUE', origin);
+  await page.goto(bookmark.href);
+  await watch.and(metrics.getByRole('button', { pressed: true })).waitFor();
+  await tracking.getByRole('status').filter({ hasText: /^0 件$/u }).waitFor();
+  assert.equal(await pureRisk.count(), 0, '旧关注收藏保留原来的结果范围');
+
   const legacy = new URL('/home?store=unassigned&signal=overdue&q=SYN-RISK-OVERDUE', origin);
   await page.goto(legacy.href);
   await pureRisk.waitFor();
   assert.equal(page.url(), legacy.href);
   return { input, count, inlineRisk: true, sameBatch: 'inbox-risk-overdue:1', allRowsKept: true,
     legacySignalKept: true, returnFocus: true, hiddenReasons: ['overdue', 'late'] };
+}
+
+async function checkFilteredRiskRoundTrip(page: Page, origin: URL) {
+  seedDemoFixture(new URL('../fixtures/demo/home-overdue-layout.sql', import.meta.url));
+  try {
+    const search = '合成逾期事项';
+    const query = new URLSearchParams({ view: 'risk', owner: '0199f0a0-0000-7000-8000-000000000002',
+      signal: 'overdue', q: search, page: '2' });
+    const home = new URL('/home?' + query, origin);
+    await page.goto(home.href);
+    const tracking = page.getByRole('region', { name: '事项跟踪明细', exact: true });
+    const row = tracking.getByRole('row').filter({ hasText: 'SYN-HOME-11' });
+    await row.waitFor();
+    await tracking.getByRole('status').filter({ hasText: /^18 件$/u }).waitFor();
+    const entry = tracking.getByRole('link', { name: '查看风险批次清单', exact: true });
+    await entry.press('Enter');
+    const batchList = page.getByRole('region', { name: '交期风险待处理', exact: true });
+    await batchList.getByRole('link', { name: '返回首页', exact: true }).press('Enter');
+    await page.waitForURL(home.href);
+    await entry.and(page.locator(':focus')).waitFor();
+    await row.waitFor();
+    const searchBox = tracking.getByRole('textbox', { name: '搜索事项', exact: true });
+    assert.equal(await searchBox.inputValue(), search);
+
+    const risk = page.getByRole('group', { name: '事项概览' }).getByRole('button', { name: /^交期风险/u, pressed: true });
+    await risk.press('Enter');
+    await tracking.getByRole('heading', { name: '事项跟踪明细', exact: true }).and(page.locator(':focus')).waitFor();
+    assert.equal(page.url(), home.href, '重复激活交期风险时保留查询和页码');
+    assert.equal(await searchBox.inputValue(), search);
+    assert.equal(await row.count(), 1);
+    return { page: 2, matches: 18, focusRestored: true, activeRiskPreservesQuery: true };
+  } finally {
+    seedDemoFixture(new URL('../fixtures/demo/home-overdue-layout-cleanup.sql', import.meta.url));
+  }
 }
 
 async function verifyGroupedHomeNavigation(page: Page, input: 'desktop' | 'mobile'): Promise<void> {
