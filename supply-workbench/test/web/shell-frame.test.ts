@@ -130,9 +130,9 @@ describe('壳标记', () => {
   });
 
   it.each([
-    { platform: 'MacIntel', shortcut: '⌘K', ariaKeys: 'Meta+K' },
-    { platform: 'Win32', shortcut: 'Ctrl+K', ariaKeys: 'Control+K' },
-  ])('顶栏吸顶，搜索按钮显示并声明 $platform 的快捷键', ({ platform, shortcut, ariaKeys }) => {
+    { platform: 'MacIntel', ariaKeys: 'Meta+K' },
+    { platform: 'Win32', ariaKeys: 'Control+K' },
+  ])('顶栏吸顶，搜索按钮声明 $platform 的快捷键', ({ platform, ariaKeys }) => {
     vi.stubGlobal('navigator', { platform });
     onTestFinished(() => { vi.unstubAllGlobals(); });
     const html = inRouter(h(ShellTop, {
@@ -149,7 +149,7 @@ describe('壳标记', () => {
     expect(html).not.toContain('开发登录');
     const searchButton = html.match(/<button\b[^>]*aria-label="搜索单号、品名、供应商"[^>]*>.*?<\/button>/)?.[0];
     expect(searchButton).toContain(`aria-keyshortcuts="${ariaKeys}"`);
-    expect(searchButton?.match(/<kbd[^>]*aria-hidden="true"[^>]*>([^<]*)<\/kbd>/)?.[1]).toBe(shortcut);
+    expect(searchButton).not.toContain('<kbd');
     expect(html).not.toContain('搜索 单号 / 品名 / 编码');
   });
 

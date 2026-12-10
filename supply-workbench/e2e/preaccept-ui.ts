@@ -615,7 +615,7 @@ async function checkShell(page: Page, entry: { readonly asset: string; readonly 
   const search = page.getByRole('button', { name: searchLabel });
   const mac = process.platform === 'darwin';
   const label = mac ? '⌘K' : 'Ctrl+K';
-  assert.ok((await search.textContent())?.includes(label));
+  await search.getByText(searchLabel, { exact: true }).waitFor();
   assert.equal(await search.getAttribute('aria-keyshortcuts'), mac ? 'Meta+K' : 'Control+K');
   await page.keyboard.press(mac ? 'Meta+k' : 'Control+k');
   await page.getByRole('dialog', { name: '搜索' }).waitFor();

@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import { Building2, Package, Rows3 } from 'lucide-react';
-import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList } from '../../shared/ui/command.js';
+import { Check, CircleUserRound, Package, ShoppingCart } from 'lucide-react';
+import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandMenuKeys } from '../../shared/ui/command.js';
 import type { RecordGroup, SearchLink } from './hits.js';
 import { useRecordSearch } from './use-record-search.js';
 
@@ -24,45 +24,50 @@ function SearchRecords({ onClose }: Pick<Props, 'onClose'>) {
     <CommandList label="搜索结果">
       {state.kind === 'ready' && state.groups.map((group) => <ResultGroup key={group.key} group={group} open={open} />)}
       {state.kind === 'idle' && <div className="sw-command-status" role="status">输入至少 2 个字符开始搜索</div>}
-      {state.kind === 'loading' && <div className="sw-command-status" role="status">正在搜索…</div>}
+      {state.kind === 'loading' && <div className="sw-command-status" role="status" aria-busy="true">正在搜索…</div>}
       {state.kind === 'ready' && state.groups.length === 0 && <div className="sw-command-status" role="status">没有找到匹配记录</div>}
       {state.kind === 'error' && <>
         <div className="sw-command-status" role="alert">搜索失败</div>
         <CommandItem value="retry" onSelect={() => { input.current?.focus(); retry(); }}>重试</CommandItem>
       </>}
     </CommandList>
-    <footer className="sw-command-keys" aria-hidden="true">
-      <span><kbd>↑ ↓</kbd> 选择</span><span><kbd>↵</kbd> 打开</span><span><kbd>Esc</kbd> 关闭</span>
-    </footer>
+    <CommandMenuKeys />
   </>;
 }
 
-const icons = { lines: Rows3, products: Package, parties: Building2 };
+const icons = { lines: ShoppingCart, products: Package, parties: CircleUserRound };
 
 function ResultGroup({ group, open }: { readonly group: RecordGroup; readonly open: (href: string) => void }) {
   const Icon = icons[group.key];
   return <CommandGroup heading={group.title}>
-    {group.items.map((hit) => <div key={hit.to} className="sw-command-record">
-      <ResultLink link={hit} open={open}>
-        <Icon size={17} aria-hidden="true" />
-        <span><span className="sw-command-title">{hit.label}</span>
-          {hit.description && <span className="sw-command-detail">{hit.description}</span>}</span>
-      </ResultLink>
-      {hit.actions?.map((action) => <ResultLink key={action.to} link={action} open={open}
-        name={hit.label + ' · ' + action.label} className="sw-command-action">{action.label}</ResultLink>)}
-    </div>)}
-    {group.more && <ResultLink link={group.more} open={open} className="sw-command-action">{group.more.label}</ResultLink>}
+    {group.items.flatMap((hit) => [
+      <ResultLink key={hit.to} link={hit} open={open}>
+        <Icon size={16} aria-hidden="true" /><RecordLabel label={hit.label} detail={hit.description} />
+      </ResultLink>,
+      ...(hit.actions ?? []).map((action) => <ResultLink key={action.to} link={action} open={open}
+        name={hit.label + ' · ' + action.label}>
+        <ShoppingCart size={16} aria-hidden="true" /><RecordLabel label={action.label} detail={hit.label} />
+      </ResultLink>),
+    ])}
+    {group.more && <ResultLink link={group.more} open={open}>
+      <ShoppingCart size={16} aria-hidden="true" /><RecordLabel label={group.more.label} />
+    </ResultLink>}
   </CommandGroup>;
 }
 
+function RecordLabel({ label, detail }: { readonly label: string; readonly detail?: string }) {
+  return <span className="sw-command-copy"><span className="sw-command-title" title={label}>{label}</span>
+    {detail && <span className="sw-command-detail" title={detail}>{detail}</span>}</span>;
+}
+
 function ResultLink(props: { readonly link: SearchLink; readonly open: (href: string) => void;
-  readonly name?: string; readonly className?: string; readonly children: ReactNode }) {
+  readonly name?: string; readonly children: ReactNode }) {
   const { link, open } = props;
   return <CommandItem asChild value={link.to} onSelect={() => open(link.to)}>
-    <a href={link.to} tabIndex={-1} aria-label={props.name} className={props.className}
+    <a href={link.to} tabIndex={-1} aria-label={props.name}
       onClickCapture={(event) => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) event.stopPropagation();
         else event.preventDefault();
-      }}>{props.children}</a>
+      }}>{props.children}<Check className="sw-command-indicator" size={16} aria-hidden="true" /></a>
   </CommandItem>;
 }

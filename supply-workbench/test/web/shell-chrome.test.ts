@@ -15,7 +15,7 @@ import { readViewport, shellQuery, subscribeViewport, unknownViewport } from '..
 import { matchesShortcut, searchShortcutHint, type Shortcut } from '../../apps/web/src/shared/hooks/shortcuts.js';
 import { antdTheme, paintedTheme } from '../../apps/web/src/theme/antd.js';
 import { resolvedPalette } from '../../apps/web/src/theme/palette.js';
-import { drawerFrame, headerBarStyle, headerGridColumns, searchButtonStyle, searchTextStyle, siderBarStyle } from '../../apps/web/src/app/shell-frame.js';
+import { drawerFrame, headerBarStyle, headerGridColumns, siderBarStyle } from '../../apps/web/src/app/shell-frame.js';
 import { surfaceStyle } from '../../apps/web/src/shared/ui/page.js';
 import { bg, border, navigationColor, navWidth, radius, radiusCard, space } from '../../apps/web/src/theme/tokens.js';
 
@@ -163,9 +163,8 @@ describe('层、圆角和菜单对比', () => {
     expect(narrow.top).toBe(0);
     expect(narrow.zIndex).toBe(shellLayer.header);
     expect(roomy.zIndex).toBe(shellLayer.header);
-    expect(narrow.gridTemplateColumns).toContain('minmax(0, 280px)');
-    expect(roomy.gridTemplateColumns).toContain('minmax(0, 280px)');
-    expect(searchButtonStyle().width).toBe(280);
+    expect(narrow.gridTemplateColumns).toContain('minmax(0, 256px)');
+    expect(roomy.gridTemplateColumns).toContain('minmax(0, 256px)');
     expect(siderBarStyle()).toMatchObject({
       zIndex: shellLayer.sider, height: '100vh', alignSelf: 'flex-start', background: navigationColor.background,
     });
@@ -175,9 +174,8 @@ describe('层、圆角和菜单对比', () => {
 
   it('手机顶栏为菜单、可缩搜索和账号，宽屏搜索固定在账号左边', () => {
     expect(headerGridColumns({ isPhone: true })).toBe('auto minmax(0, 1fr) auto');
-    expect(headerGridColumns({ isPhone: false })).toBe('minmax(0, 1fr) minmax(0, 280px) auto');
+    expect(headerGridColumns({ isPhone: false })).toBe('minmax(0, 1fr) minmax(0, 256px) auto');
     expect(headerBarStyle({ contentInset: 16, isPhone: true }).gridTemplateColumns).toBe('auto minmax(0, 1fr) auto');
-    expect(searchTextStyle()).toMatchObject({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
   });
 
   it('matchMedia 变化会通知订阅者，取消订阅后不再通知', () => {
