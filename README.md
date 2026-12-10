@@ -2,13 +2,15 @@
 
 导入 Excel 采购表，按 OA 需求、采购单和交付批次跟进排期、催货、发货与实收。
 
-[项目介绍](#项目介绍) · [快速开始](#快速开始) · [版本](#版本) · [功能展示](#功能展示) · [架构设计](#架构设计) · [文档与开发](#文档与开发)
+首次试用可以[启动工作台并导入合成采购表](#快速开始)。接手开发可以先[按业务任务定位源码](#架构设计)，再[用首页筛选跑通第一次验证](CONTRIBUTING.md#验证首页筛选)。
 
 ## 项目介绍
 
 SHINEMAGE 是一个自托管的采购跟进工作台。采购每天查还有哪些货要催、哪些货在途。产品经理按店铺查交期和新品节点。管理层从同一份订单与批次记录复核卡点和周报。
 
 多款成品共用一个盖子时，工作台把它们关联到同一笔子件采购事项。采购打开一条记录就能看受影响的成品，并回查原表的工作表和行号。
+
+改统计或导入时，先确定业务对象。**导入批次**记录一次文件接入的来源、预览和提交结果。**订单行**是一条成品或物料采购记录。**要货批次**记录这条订单的分批交付。同一订单行可以分多批到货，首页按订单行统计交期风险，风险批次清单按要货批次展开。
 
 ![采购流转图。预览采购表并确认提交后，两款成品关联到同一笔盖子采购事项。采购按未发量、在途和实收分别跟进。](supply-workbench/docs/images/procurement-flow.png)
 
@@ -49,7 +51,7 @@ docker compose -p shinemage-demo -f docker/compose.yml up -d app
 
 ## 版本
 
-公开版本 [v0.3.44](https://github.com/tyuanww/shinemage-supply-workbench/tree/v0.3.44) 可下载采购订单总表模板，也可以导出确认日表，填好后按指定要货批次导回。需要复现某个版本时，从对应标签获取源码。[查看所有标签](https://github.com/tyuanww/shinemage-supply-workbench/tags)
+本页的入口和开发步骤对应 `main`。复现历史版本时检出对应标签。例如，`v0.3.44` 支持下载采购订单总表模板、导出确认日表和按要货批次导回。[查看所有标签](https://github.com/tyuanww/shinemage-supply-workbench/tags)
 
 ## 功能展示
 
@@ -63,9 +65,11 @@ docker compose -p shinemage-demo -f docker/compose.yml up -d app
 
 | 角色 | 在哪里看 | 可以做什么 |
 | --- | --- | --- |
-| 采购 | 今日事项、跟进中心 | 按未发量和工厂找待催批次，复制催单。已发在途到备忘录核对，按批次登记发货与实收。 |
-| 产品经理 | 计划与新品、跟进中心 | 核对订单与任务排期、新品开发节点和店铺交付。 |
-| 管理层 | 首页、管理看板（含周报） | 首页可按店铺查在做的成品与物料订单、交期风险和需要关注的事项。点新品项目对接人可查名下产品、主要事项和预计入仓时间。管理看板可查订单卡点、采购负荷、供应商表现和周会决定。 |
+| 采购 | 采购履约中的「待处理」和「订单查询」 | 按未发量和工厂找待催批次，复制催单。在「在途待收」核对已发数量，按批次登记发货与实收。 |
+| 产品经理 | 采购履约、新品开发、产品档案 | 在采购履约查订单与任务排期、按店铺交付。在独立的「新品开发」看项目节点，在「产品档案」查 SKU 和包装资料。 |
+| 管理层 | 首页、采购履约中的「管理看板」 | 首页默认看进行中事项，点「交期风险」就地筛选明细，再按需打开风险批次清单。点新品对接人查看名下项目。在管理看板查采购负荷、供应商表现和周报。 |
+| 审核人 | 数据接入中的「关联待处理」 | 核对待审记录及候选关联。已有的 `/master` 链接可直接打开审核队列。 |
+| 管理员 | 数据接入、账户菜单中的「系统设置」 | 在「导入批次历史」点「按来源查看」回查 Excel 数据源。在系统设置维护用户、角色和阈值，查看审计记录。 |
 
 ### 客户能查什么
 
@@ -79,9 +83,10 @@ docker compose -p shinemage-demo -f docker/compose.yml up -d app
 
 | 找什么 | 维护源 |
 | --- | --- |
-| 页面与导航 | [页面清单](supply-workbench/apps/web/src/app/page-manifest.tsx) |
-| 能力与授权 | [能力清单](supply-workbench/packages/contracts/src/capabilities.ts) |
-| 导入模板 | [模板注册表](supply-workbench/packages/importers/src/registry.ts) |
+| 页面、路由与菜单 | [页面清单与访问条件](supply-workbench/apps/web/src/app/page-manifest.tsx) · [侧栏分组](supply-workbench/apps/web/src/app/sidebar-groups.ts) · [各页面实现](supply-workbench/apps/web/src/pages/) |
+| API 与权限 | [HTTP 入口](supply-workbench/apps/server/src/http/) · [请求与响应契约](supply-workbench/packages/contracts/src/) · [能力清单](supply-workbench/packages/contracts/src/capabilities.ts) |
+| 业务规则与写入 | [领域规则](supply-workbench/packages/domain/src/) · [应用用例](supply-workbench/packages/application/src/) · [数据库查询、仓储与迁移](supply-workbench/packages/persistence/src/) |
+| Excel 导入 | [模板注册表](supply-workbench/packages/importers/src/registry.ts) · [导入用例](supply-workbench/packages/application/src/imports/) · [合成样本](supply-workbench/fixtures/synthetic/) |
 | 部署结构与配图 | [Compose 配置](supply-workbench/docker/compose.yml) · [配图源文件](supply-workbench/docs/readme-diagrams.md) |
 
 ## 文档与开发
@@ -89,13 +94,13 @@ docker compose -p shinemage-demo -f docker/compose.yml up -d app
 | 我想做什么 | 从哪里开始 |
 | --- | --- |
 | 启动试用，换端口或查日志 | [本机运行手册](supply-workbench/RUNBOOK.md) |
-| 安装依赖，准备第一次提交 | [贡献指南](CONTRIBUTING.md) |
+| 安装依赖，验证一个改动并准备 PR | [贡献指南](CONTRIBUTING.md) |
 | 找各页面的 antd 组件与验收规则 | [内部页面组件与验收](supply-workbench/DESIGN.md#11-内部页面组件与验收) |
 | 找客户查询范围 | [客户查询设计](supply-workbench/DESIGN.md#101-入口按用户要查的对象设计) |
 | 加页面、能力或导入模板 | [扩展生成器](supply-workbench/docs/extension-generator.md) |
 | 选择验证范围或排查 CI | [CI 验证](supply-workbench/docs/ci-verification.md) |
 
-应用代码在 `supply-workbench/`。用 Node.js 24 和 pnpm 11 安装依赖。在该目录运行 `pnpm install --frozen-lockfile`，再按改动范围选择检查。提交前核对[项目约定](AGENTS.md)。报告问题时附上复现步骤和合成样本。[GitHub Issues](https://github.com/tyuanww/shinemage-supply-workbench/issues)
+提交前核对[项目约定](AGENTS.md)。报告问题时附上复现步骤和合成样本。[GitHub Issues](https://github.com/tyuanww/shinemage-supply-workbench/issues)
 
 ## 许可证
 
