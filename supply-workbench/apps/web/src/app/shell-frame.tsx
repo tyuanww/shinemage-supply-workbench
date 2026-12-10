@@ -1,8 +1,9 @@
 import { Button, Drawer, Layout } from 'antd';
-import { CloseOutlined, MenuFoldOutlined, MenuUnfoldOutlined, SearchOutlined } from '@ant-design/icons';
+import { CloseOutlined, MenuFoldOutlined, MenuUnfoldOutlined } from '@ant-design/icons';
 import { useRef, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router';
 import { shellLayer, type NavRow, type ShellChrome, type ShellView } from '../features/shell/index.js';
+import { CommandMenuTrigger } from '../shared/ui/command.js';
 import { searchShortcutHint } from '../shared/hooks/shortcuts.js';
 import { AcceptanceLabel } from '../shared/ui/acceptance-label.js';
 import { bg, border, navCollapsed, navWidth, navigationColor, space, topBar } from '../theme/tokens.js';
@@ -10,7 +11,7 @@ import { closeOnNavigate, ShellNavigation, useSidebarNavigation } from './shell-
 import { AccountMenu, ColorModeMenu } from './shell-session.js';
 import './shell-nav.css';
 
-export const searchTrackPx = 280;
+const searchTrackPx = 256;
 const searchLabel = '搜索单号、品名、供应商';
 
 export function headerGridColumns(input: { readonly isPhone: boolean }): string {
@@ -61,22 +62,6 @@ export function drawerFrame(input: { readonly width: typeof navWidth }): {
   readonly size: typeof navWidth;
 } {
   return { placement: 'left', size: input.width };
-}
-
-export function searchButtonStyle(): CSSProperties {
-  return {
-    width: searchTrackPx,
-    maxWidth: '100%',
-    minWidth: 0,
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    overflow: 'hidden',
-  };
-}
-
-export function searchTextStyle(): CSSProperties {
-  return { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
 }
 
 export type MenuButton = {
@@ -165,7 +150,7 @@ export function ShellTop(input: {
   return (
     <Layout.Header className="shell-header" style={headerBarStyle({ contentInset: input.contentInset, isPhone })}>
       <HeaderStart brandTo={input.brandTo} menuButton={input.menuButton} startContent={input.startContent} />
-      <SearchButton onSearch={input.onSearch} hitPx={input.menuButton?.hitPx} />
+      <CommandMenuTrigger label={searchLabel} shortcut={searchShortcutHint().ariaKeys} onOpen={input.onSearch} />
       <ColorModeMenu hitPx={input.menuButton?.hitPx} />
     </Layout.Header>
   );
@@ -241,35 +226,6 @@ function HeaderMenuButton({ button }: { readonly button: MenuButton }) {
       icon={button.isOpen ? <MenuFoldOutlined aria-hidden="true" /> : <MenuUnfoldOutlined aria-hidden="true" />}
       style={{ width: button.hitPx, height: button.hitPx, flexShrink: 0 }}
     />
-  );
-}
-
-function SearchButton({ onSearch, hitPx }: { readonly onSearch: () => void; readonly hitPx: number | undefined }) {
-  const hint = searchShortcutHint();
-  const isPhone = hitPx !== undefined;
-  return (
-    <Button
-      aria-label={searchLabel}
-      aria-haspopup="dialog"
-      aria-keyshortcuts={hint.ariaKeys}
-      onClick={onSearch}
-      style={isPhone
-        ? {
-          ...searchButtonStyle(),
-          minHeight: hitPx,
-          minWidth: hitPx,
-          justifyContent: 'center',
-          paddingInline: space[2],
-          lineHeight: 'var(--ant-line-height, 1.5)',
-        }
-        : searchButtonStyle()}
-    >
-      <span className="shell-search-label">
-        <SearchOutlined aria-hidden="true" />
-        <span style={searchTextStyle()}>{isPhone ? '搜索' : searchLabel}</span>
-      </span>
-      {isPhone ? null : <kbd className="shell-search-shortcut" aria-hidden="true">{hint.label}</kbd>}
-    </Button>
   );
 }
 

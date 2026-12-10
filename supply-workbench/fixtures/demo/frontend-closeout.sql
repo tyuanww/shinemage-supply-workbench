@@ -16,6 +16,10 @@ INSERT INTO parties (id, created_at, updated_at, display_name, is_supplier, is_f
 VALUES ('ui-demo-factory', now(), now(), '演示包装工厂', true, true, false)
 ON CONFLICT (id) DO NOTHING;
 
+INSERT INTO party_aliases (id, created_at, updated_at, raw_name, norm_name, party_id, status, seen_count)
+VALUES ('ui-demo-packaging-alias', now(), now(), '合成包材简称', '合成包材简称', 'ui-demo-factory', 'approved', 1)
+ON CONFLICT (id) DO NOTHING;
+
 INSERT INTO purchase_orders (id, created_at, updated_at, po_raw, po_norm, po_format, related_po_raws, supplier_party_id, supplier_raw, lane)
 SELECT 'ui-demo-po-' || key, now(), now(), po, po, 'OTHER', ARRAY[]::text[], 'ui-demo-factory',
   CASE WHEN key = 'buyer' THEN 'UI-DEMO-SUPPLIER-ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZ' END, 'finished'

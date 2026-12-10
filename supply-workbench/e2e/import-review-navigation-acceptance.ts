@@ -185,11 +185,8 @@ async function checkAccountFocusExit(page: Page, origin: URL) {
       }
       await navigation.click();
     } else {
-      const hint = search.getByText(/^(Ctrl\+K|⌘K)$/u);
-      const hintBox = await hint.boundingBox();
-      assert.ok(hintBox, '桌面应显示快捷键提示');
-      const hintInset = searchBox.x + searchBox.width - hintBox.x - hintBox.width;
-      assert.ok(hintInset >= 0 && hintInset <= 24, '桌面快捷键提示应贴近搜索按钮右侧');
+      await search.getByText(SEARCH_LABEL, { exact: true }).waitFor();
+      assert.equal(searchBox.width, 256);
     }
     const sidebar = isPhone ? drawer : page.locator('aside[data-collapsed]');
     const trigger = sidebar.getByRole('button', { name: '管理员', exact: true });
@@ -485,14 +482,10 @@ async function checkReviewPhone(page: Page, origin: URL): Promise<void> {
   await drawer.waitFor({ state: 'hidden' });
 
   const search = page.getByRole('banner').getByRole('button', { name: SEARCH_LABEL, exact: true });
-  const label = search.getByText('搜索', { exact: true });
-  await label.waitFor();
-  assert.equal(await search.getByText(/Ctrl\+K|⌘K/u).count(), 0);
-  const [labelBox, searchBox] = await Promise.all([label.boundingBox(), search.boundingBox()]);
-  assert.ok(labelBox && searchBox, '手机应显示搜索按钮及文案');
-  assert.ok(labelBox.x >= searchBox.x && labelBox.x + labelBox.width <= searchBox.x + searchBox.width
-    && labelBox.y >= searchBox.y && labelBox.y + labelBox.height <= searchBox.y + searchBox.height,
-  '320 px 下搜索文案应完整处于按钮内');
+  assert.equal(await search.getByText(SEARCH_LABEL, { exact: true }).isVisible(), false);
+  const iconBox = await search.locator('svg').boundingBox();
+  const target = await search.boundingBox();
+  assert.ok(iconBox && target && iconBox.width === 16 && target.width >= 44 && target.height >= 44);
   await search.click();
   const dialog = page.getByRole('dialog', { name: '搜索', exact: true });
   await dialog.waitFor();

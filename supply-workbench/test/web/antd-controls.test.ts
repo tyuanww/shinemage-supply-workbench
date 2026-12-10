@@ -29,6 +29,7 @@ const adaptedNativeTags = new Map<string, readonly string[]>([
   ['src/pages/progress/delivery-week-picker.tsx', ['button']],
   ['src/pages/progress/delivery-workspace-results.tsx', ['button', 'select', 'table']],
   ['src/pages/progress/delivery-workspace.tsx', ['button', 'details', 'h2', 'input']],
+  ['src/shared/ui/command.tsx', ['button']],
   ['src/shared/ui/filter-select.tsx', ['select']],
   ['src/pages/products/ProductCreatePage.tsx', ['h1', 'h2', 'button', 'form', 'input']],
   ['src/pages/products/product-create-media.tsx', ['h2', 'button', 'input']],

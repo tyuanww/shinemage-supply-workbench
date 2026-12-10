@@ -1,0 +1,213 @@
+/* Dashboardblocks command-menu-02 uses shadcn/ui Vega. Scope its neutral theme to search. */
+@font-face {
+  font-family: "Geist Variable";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2");
+}
+.sw-command-dialog, .sw-command-trigger {
+  --cmd-surface: oklch(1 0 0);
+  --cmd-text: oklch(.145 0 0);
+  --cmd-muted: oklch(.97 0 0);
+  --cmd-secondary: oklch(.556 0 0);
+  --cmd-border: oklch(.922 0 0);
+  --cmd-input: var(--cmd-border);
+  --cmd-ring: oklch(.708 0 0);
+  font: 400 .875rem/1.25rem "Geist Variable", sans-serif;
+  color: var(--cmd-text);
+}
+[data-color-mode="dark"] :is(.sw-command-dialog, .sw-command-trigger) {
+  --cmd-surface: oklch(.205 0 0);
+  --cmd-text: oklch(.985 0 0);
+  --cmd-muted: oklch(.269 0 0);
+  --cmd-secondary: oklch(.708 0 0);
+  --cmd-border: oklch(1 0 0 / 10%);
+  --cmd-input: oklch(1 0 0 / 15%);
+  --cmd-ring: oklch(.556 0 0);
+}
+.sw-command-trigger {
+  justify-self: end;
+  width: 16rem;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.sw-command-trigger-face {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+  height: 2.25rem;
+  padding: 0 .625rem;
+  border: 1px solid var(--cmd-border);
+  border-radius: .5rem;
+  color: color-mix(in oklab, var(--cmd-text) 90%, transparent);
+  background: var(--cmd-surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
+  font-weight: 500;
+  transition: background-color 150ms, border-color 150ms, color 150ms;
+}
+[data-color-mode="dark"] .sw-command-trigger-face {
+  border-color: var(--cmd-input);
+  background: color-mix(in oklab, var(--cmd-input) 30%, transparent);
+}
+.sw-command-trigger:hover .sw-command-trigger-face { color: var(--cmd-text); background: var(--cmd-muted); }
+[data-color-mode="dark"] .sw-command-trigger:hover .sw-command-trigger-face {
+  background: color-mix(in oklab, var(--cmd-input) 50%, transparent);
+}
+.sw-command-trigger:focus-visible { outline: none; }
+.sw-command-trigger:focus-visible .sw-command-trigger-face {
+  border-color: var(--cmd-ring);
+  outline: 3px solid color-mix(in oklab, var(--cmd-ring) 50%, transparent);
+}
+.sw-command-trigger-face > span, .sw-command-title, .sw-command-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sw-command-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgb(0 0 0 / 10%);
+  backdrop-filter: blur(4px);
+}
+.sw-command-dialog {
+  position: fixed;
+  z-index: 1000;
+  top: 33.333333%;
+  left: 50%;
+  translate: -50% 0;
+  width: 100%;
+  max-width: calc(100% - 2rem);
+  overflow: hidden;
+  border-radius: .875rem;
+  background: var(--cmd-surface);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--cmd-text) 10%, transparent);
+  outline: none;
+}
+.sw-command-dialog *, .sw-command-trigger * { box-sizing: border-box; }
+@media (prefers-reduced-motion: no-preference) {
+  .sw-command-overlay[data-state="open"] { animation: sw-command-fade-in 100ms ease-out; }
+  .sw-command-dialog[data-state="open"] { animation: sw-command-zoom-in 100ms ease-out; }
+  .sw-command-overlay[data-state="closed"] { animation: sw-command-fade-out 100ms ease-in; }
+  .sw-command-dialog[data-state="closed"] { animation: sw-command-zoom-out 100ms ease-in; }
+}
+@keyframes sw-command-fade-in { from { opacity: 0; } }
+@keyframes sw-command-zoom-in { from { opacity: 0; scale: .95; } }
+@keyframes sw-command-fade-out { to { opacity: 0; } }
+@keyframes sw-command-zoom-out { to { opacity: 0; scale: .95; } }
+.sw-command-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.sw-command-dialog [cmdk-root] {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(66dvh - 1rem);
+  overflow: hidden;
+  padding: .25rem;
+}
+.sw-command-input-wrap { flex: none; padding: .25rem .25rem 0; }
+.sw-command-input-group {
+  display: flex;
+  align-items: center;
+  height: 2rem;
+  border: 1px solid var(--cmd-input);
+  border-radius: .625rem;
+  background: color-mix(in oklab, var(--cmd-input) 30%, transparent);
+}
+.sw-command-input-addon {
+  display: flex;
+  align-items: center;
+  padding: .375rem 0 .375rem .5rem;
+  color: var(--cmd-secondary);
+}
+.sw-command-input-addon svg { opacity: .5; }
+.sw-command-input-group input {
+  width: 100%;
+  min-width: 0;
+  padding: 0 0 0 .375rem;
+  border: 0;
+  outline: none;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+.sw-command-input-group input::placeholder { color: var(--cmd-secondary); }
+.sw-command-dialog [cmdk-list] {
+  min-height: 0;
+  max-height: 18rem;
+  overflow: hidden auto;
+  scroll-padding-block: .25rem;
+  scrollbar-width: none;
+}
+.sw-command-dialog [cmdk-group] { overflow: hidden; padding: .25rem; }
+.sw-command-dialog [cmdk-group-heading] {
+  padding: .375rem .5rem;
+  color: var(--cmd-secondary);
+  font-size: .75rem;
+  line-height: 1rem;
+  font-weight: 500;
+}
+.sw-command-dialog [cmdk-item] {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .375rem .5rem;
+  border-radius: .625rem;
+  color: inherit;
+  text-decoration: none;
+  cursor: default;
+  outline: none;
+  user-select: none;
+}
+.sw-command-dialog [cmdk-item][data-selected="true"] { background: var(--cmd-muted); }
+.sw-command-dialog svg, .sw-command-trigger svg { flex-shrink: 0; }
+.sw-command-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; }
+.sw-command-detail { font-size: .75rem; line-height: 1rem; color: var(--cmd-secondary); }
+.sw-command-indicator { margin-inline-start: auto; opacity: 0; }
+.sw-command-status { padding: 1.5rem 0; text-align: center; }
+.sw-command-status[aria-busy="true"] { color: var(--cmd-secondary); }
+.sw-command-keys {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1rem;
+  padding: .5rem .75rem;
+  border-top: 1px solid var(--cmd-border);
+  color: var(--cmd-secondary);
+  font-size: .75rem;
+  line-height: 1rem;
+}
+.sw-command-keys span { display: inline-flex; align-items: center; gap: .375rem; }
+.sw-command-keys span:last-child { margin-inline-start: auto; }
+.sw-command-keys kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 .25rem;
+  border-radius: .375rem;
+  background: var(--cmd-muted);
+  font: inherit;
+  font-weight: 500;
+}
+@media (min-width: 640px) {
+  .sw-command-dialog { max-width: 28rem; }
+}
+@media (min-width: 640px) and (max-width: 767px) {
+  .sw-command-trigger { min-height: 44px; }
+}
+@media (max-width: 639.98px) {
+  .sw-command-keys, .sw-command-trigger-face > span { display: none; }
+  .sw-command-trigger { width: 44px; height: 44px; display: grid; place-items: center; }
+  .sw-command-trigger-face { width: 2.25rem; padding: 0; justify-content: center; }
+}
