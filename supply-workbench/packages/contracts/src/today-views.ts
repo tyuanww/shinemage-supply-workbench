@@ -206,42 +206,22 @@ export const TodayChaseResponseSchema: z.ZodType<readonly TodayChaseRow[]> = z.a
   unit: nullable(z.string()),
 }));
 
-export const SearchHitSchema: z.ZodType<SearchHit> = z.discriminatedUnion('kind', [
-  strictObject({
-    kind: z.literal('line'),
-    id: z.string(),
-    poRaw: nullable(z.string()),
-    nameRaw: nullable(z.string()),
-    barcodeRaw: nullable(z.string()),
-    itemCodeRaw: nullable(z.string()),
-  }),
-  strictObject({
-    kind: z.literal('product'),
-    id: z.string(),
-    skuName: z.string(),
-    barcodeRaw: z.string(),
-    filingName: nullable(z.string()),
-  }),
-  strictObject({ kind: z.literal('party'), id: z.string(), displayName: z.string() }),
-]);
+const lineHit = strictObject({
+  kind: z.literal('line'), id: z.string(), poRaw: nullable(z.string()), nameRaw: nullable(z.string()),
+  barcodeRaw: nullable(z.string()), itemCodeRaw: nullable(z.string()),
+});
+const productHit = strictObject({
+  kind: z.literal('product'), id: z.string(), skuName: z.string(), barcodeRaw: z.string(), filingName: nullable(z.string()),
+});
+const partyHit = strictObject({
+  kind: z.literal('party'), id: z.string(), displayName: z.string(), matchedAlias: optional(nullable(z.string())),
+  isSupplier: optional(z.boolean()), isFactory: optional(z.boolean()), isOwnWarehouse: optional(z.boolean()),
+});
+
+export const SearchHitSchema: z.ZodType<SearchHit> = z.discriminatedUnion('kind', [lineHit, productHit, partyHit]);
 
 export const SearchResultSchema: z.ZodType<SearchResult> = strictObject({
-  lines: z.array(strictObject({
-    kind: z.literal('line'),
-    id: z.string(),
-    poRaw: nullable(z.string()),
-    nameRaw: nullable(z.string()),
-    barcodeRaw: nullable(z.string()),
-    itemCodeRaw: nullable(z.string()),
-  })),
-  products: z.array(strictObject({
-    kind: z.literal('product'),
-    id: z.string(),
-    skuName: z.string(),
-    barcodeRaw: z.string(),
-    filingName: nullable(z.string()),
-  })),
-  parties: z.array(strictObject({ kind: z.literal('party'), id: z.string(), displayName: z.string() })),
+  lines: z.array(lineHit), products: z.array(productHit), parties: z.array(partyHit),
 });
 
 export type { PersonalTodayQuery, PersonalTodayResponse, PersonalTodayScope, SearchHit, SearchResult, TodayChaseQuery, TodayChaseRow, TodayFactory, TodayInbox, TodayPageQuery, TodayPageResponse, TodayPaging, TodayQuery, TodayResponse, TodaySort, TodoItem, TodoItemView };

@@ -1,0 +1,114 @@
+.sw-command-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgb(20 17 30 / 42%);
+}
+
+.sw-command-dialog {
+  position: fixed;
+  z-index: 1000;
+  inset-block-start: min(15dvh, 120px);
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: min(600px, calc(100% - 24px));
+  overflow: hidden;
+  color: var(--sw-color-text-primary);
+  background: var(--sw-color-background-surface);
+  border: 1px solid var(--sw-color-border);
+  border-radius: 12px;
+  box-shadow: 0 16px 56px rgb(20 17 30 / 20%);
+  font: inherit;
+}
+
+.sw-command-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.sw-command-input {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 54px 0 18px;
+  border-bottom: 1px solid var(--sw-color-border);
+  color: var(--sw-color-text-secondary);
+}
+.sw-command-input input {
+  flex: 1;
+  min-width: 0;
+  height: 54px;
+  border: 0;
+  outline: none;
+  color: var(--sw-color-text-primary);
+  background: transparent;
+  font: inherit;
+  font-size: 16px;
+}
+.sw-command-input input::placeholder { color: var(--sw-color-text-tertiary); }
+.sw-command-close {
+  position: absolute;
+  inset-block-start: 9px;
+  inset-inline-end: 10px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: var(--sw-color-text-secondary);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.sw-command-close:hover { background: var(--sw-color-background-muted); }
+.sw-command-dialog [cmdk-list] {
+  max-height: min(52dvh, 400px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+}
+.sw-command-dialog [cmdk-group-heading] {
+  padding: 8px 10px 4px;
+  color: var(--sw-color-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.sw-command-dialog [cmdk-item] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  text-decoration: none;
+  line-height: 1.4;
+}
+.sw-command-dialog [cmdk-item][data-selected="true"] {
+  color: var(--sw-color-brand-800);
+  background: var(--sw-color-brand-100);
+  box-shadow: inset 2px 0 var(--sw-color-brand-600);
+}
+.sw-command-dialog svg { flex-shrink: 0; }
+.sw-command-record {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.sw-command-record > [cmdk-item]:first-child { flex: 1 1 180px; }
+.sw-command-record > .sw-command-action { color: var(--sw-color-brand-800); font-size: 13px; }
+.sw-command-title, .sw-command-detail { display: block; overflow-wrap: anywhere; }
+.sw-command-title { font-weight: 600; }
+.sw-command-detail { margin-top: 2px; font-size: 13px; color: var(--sw-color-text-secondary); }
+.sw-command-status { padding: 18px 12px; color: var(--sw-color-text-secondary); }
+.sw-command-keys { display: flex; justify-content: flex-end; gap: 14px; padding: 8px 18px; border-top: 1px solid var(--sw-color-border); color: var(--sw-color-text-secondary); font-size: 12px; }
+.sw-command-keys kbd { font-family: inherit; font-weight: 600; }
+@media (max-width: 600px) {
+  .sw-command-dialog { inset-block-start: max(12px, env(safe-area-inset-top)); }
+  .sw-command-keys { display: none; }
+  .sw-command-dialog [cmdk-item] { min-height: 44px; box-sizing: border-box; }
+}

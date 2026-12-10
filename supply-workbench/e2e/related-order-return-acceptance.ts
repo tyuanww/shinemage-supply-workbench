@@ -256,18 +256,19 @@ async function checkGlobalSearchReturn(page: Page, origin: URL) {
 
   const trigger = page.getByRole('button', { name: '搜索单号、品名、供应商', exact: true });
   const search = page.getByRole('dialog', { name: '搜索', exact: true });
-  const input = search.getByPlaceholder('单号 / 品名 / 编码');
+  const input = search.getByRole('combobox');
   async function chooseOrder({ repeatShortcut = false } = {}) {
     await trigger.press('Enter');
     await input.fill('FS-COMPONENT');
     if (repeatShortcut) await input.press('Control+k');
-    await search.locator('a[href="/lines/scope-line-component"]').press('Enter');
+    await search.locator('a[href="/lines/scope-line-component"][aria-selected="true"]').waitFor();
+    await input.press('Enter');
     await page.waitForURL(destination);
   }
 
   await chooseOrder();
   await component.waitFor();
-  await page.getByPlaceholder('单号 / 品名 / 编码').waitFor({ state: 'detached' });
+  await input.waitFor({ state: 'detached' });
   assert.equal(page.url(), destination);
   await trigger.and(page.locator(':focus')).waitFor();
   await page.goBack();

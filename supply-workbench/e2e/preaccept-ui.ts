@@ -17,6 +17,7 @@ import { checkFollowUpOrderQuery } from './follow-up-order-query-acceptance.ts';
 import { checkCrossPageFulfillment } from './cross-page-fulfillment-acceptance.ts';
 import { checkDashboardWorkspace } from './dashboard-workspace-acceptance.ts';
 import { checkFactoryImportScope } from './factory-import-scope-acceptance.ts';
+import { checkRecordSearch } from './record-search-acceptance.ts';
 import { checkFrontendCloseout } from './frontend-closeout-acceptance.ts';
 import { checkHomeOverdueLayout } from './home-overdue-layout-acceptance.ts';
 import { checkHomeRiskInbox } from './home-risk-inbox-acceptance.ts';
@@ -256,6 +257,7 @@ async function procurementAcceptance(): Promise<void> {
   });
   seedDemoFixture(new URL('../fixtures/demo/frontend-closeout.sql', import.meta.url));
   result.checks.importFactoryDetail = await checkImportFactoryDetail(admin, origin);
+  result.checks.recordSearch = await checkRecordSearch(buyer, origin, out);
   result.checks.frontendCloseout = await checkFrontendCloseout({ page: admin, buyer, manager, origin, out });
   result.checks.redReview = await checkRedReview({ page: admin, origin, out });
   result.checks.crossPageFulfillment = await checkCrossPageFulfillment({ page: admin, origin, buyer: users.buyer, warehouse });
@@ -914,8 +916,8 @@ async function checkColorModes(page: Page) {
   await system.focus();
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
   const search = page.getByRole('dialog', { name: '搜索', exact: true });
-  await search.getByRole('textbox').and(focused).waitFor();
-  await themeMenu.and(page.locator('[aria-expanded="false"]')).waitFor();
+  await search.getByRole('combobox').and(focused).waitFor();
+  await page.locator('button[aria-label="颜色模式"][aria-expanded="false"]').waitFor({ state: 'attached' });
   await system.waitFor({ state: 'hidden' });
   await page.keyboard.press('Escape');
   await search.waitFor({ state: 'hidden' });

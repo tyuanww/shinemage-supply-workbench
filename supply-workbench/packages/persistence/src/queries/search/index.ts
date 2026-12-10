@@ -1,4 +1,4 @@
-import { and, eq, ilike, inArray, isNotNull, or, type SQL } from 'drizzle-orm';
+import { and, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { SearchQueries } from '../../../../application/src/ports/search-queries.js';
 import type { AppDatabase } from '../../client.js';
 import { products } from '../../schema/archive.js';
@@ -26,14 +26,16 @@ type LineHit = {
 type Bridge = { readonly lineIds: readonly string[]; readonly poKeys: readonly string[] };
 
 export function searchQueries(db: AppDatabase): SearchQueries {
-  return { search: (query) => searchAll(db, needle(query.q)) };
+  return { search: (query) => searchAll(db, { exact: escapeLike(query.q), contains: needle(query.q) }) };
 }
 
-async function searchAll(db: AppDatabase, like: string) {
+type SearchTerms = { readonly exact: string; readonly contains: string };
+
+async function searchAll(db: AppDatabase, terms: SearchTerms) {
   const [lines, foundProducts, foundParties] = await Promise.all([
-    searchLines(db, like),
-    searchProducts(db, like),
-    searchParties(db, like),
+    searchLines(db, terms),
+    searchProducts(db, terms),
+    searchParties(db, terms),
   ]);
   return { lines, products: foundProducts, parties: foundParties };
 }
@@ -46,18 +48,19 @@ function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (char) => `\\${char}`);
 }
 
-async function searchLines(db: AppDatabase, like: string): Promise<LineHit[]> {
-  const direct = await directLines(db, like);
-  const bridged = await linesForBridge(db, await factoryBridge(db, like));
+async function searchLines(db: AppDatabase, terms: SearchTerms): Promise<LineHit[]> {
+  const direct = await directLines(db, terms);
+  const bridged = await linesForBridge(db, await factoryBridge(db, terms.contains));
   return uniqueById([...direct, ...bridged]).slice(0, GROUP_LIMIT);
 }
 
-async function directLines(db: AppDatabase, like: string): Promise<LineHit[]> {
+async function directLines(db: AppDatabase, terms: SearchTerms): Promise<LineHit[]> {
   const rows = await db
     .select(lineColumns())
     .from(orderLines)
     .innerJoin(purchaseOrders, eq(purchaseOrders.id, orderLines.purchaseOrderId))
-    .where(directWhere(like))
+    .where(directWhere(terms.contains))
+    .orderBy(sql`case when ${directWhere(terms.exact)} then 0 else 1 end`, orderLines.id)
     .limit(GROUP_LIMIT);
   return rows.map(lineHit);
 }
@@ -196,6 +199,7 @@ async function linesForBridge(db: AppDatabase, bridge: Bridge): Promise<LineHit[
     .from(orderLines)
     .innerJoin(purchaseOrders, eq(purchaseOrders.id, orderLines.purchaseOrderId))
     .where(where)
+    .orderBy(orderLines.id)
     .limit(GROUP_LIMIT);
   return rows.map(lineHit);
 }
@@ -208,7 +212,7 @@ function bridgeWhere(bridge: Bridge): SQL | undefined {
   return parts.length === 1 ? parts[0] : or(...parts);
 }
 
-async function searchProducts(db: AppDatabase, like: string) {
+async function searchProducts(db: AppDatabase, { contains: like, exact }: SearchTerms) {
   const rows = await db
     .select({ id: products.id, skuName: products.skuName, barcodeRaw: products.barcodeRaw, filingName: products.filingName })
     .from(products)
@@ -218,23 +222,25 @@ async function searchProducts(db: AppDatabase, like: string) {
       ilike(products.barcodeBase, like),
       ilike(products.filingName, like),
     ))
+    .orderBy(sql`case when ${ilike(products.barcodeRaw, exact)} then 0
+      when ${or(ilike(products.barcodeBase, exact), ilike(products.skuName, exact), ilike(products.filingName, exact))} then 1 else 2 end`, products.id)
     .limit(GROUP_LIMIT);
   return rows.map((row) => ({ kind: 'product' as const, ...row }));
 }
 
-async function searchParties(db: AppDatabase, like: string) {
-  const named = await db
-    .select({ id: parties.id, displayName: parties.displayName })
-    .from(parties)
-    .where(ilike(parties.displayName, like))
+async function searchParties(db: AppDatabase, { contains, exact }: SearchTerms) {
+  const exactAlias = ilike(partyAliases.rawName, exact);
+  const rows = await db.select({
+    id: parties.id, displayName: parties.displayName, isSupplier: parties.isSupplier,
+    isFactory: parties.isFactory, isOwnWarehouse: parties.isOwnWarehouse,
+    matchedAlias: sql<string | null>`coalesce(min(${partyAliases.rawName}) filter (where ${exactAlias}), min(${partyAliases.rawName}))`,
+  }).from(parties)
+    .leftJoin(partyAliases, and(eq(partyAliases.partyId, parties.id), ilike(partyAliases.rawName, contains)))
+    .where(or(ilike(parties.displayName, contains), sql`${partyAliases.id} is not null`))
+    .groupBy(parties.id)
+    .orderBy(sql`case when ${ilike(parties.displayName, exact)} then 0 when bool_or(${exactAlias}) then 1 else 2 end`, parties.id)
     .limit(GROUP_LIMIT);
-  const aliased = await db
-    .select({ id: parties.id, displayName: parties.displayName })
-    .from(partyAliases)
-    .innerJoin(parties, eq(parties.id, partyAliases.partyId))
-    .where(and(ilike(partyAliases.rawName, like), isNotNull(partyAliases.partyId)))
-    .limit(GROUP_LIMIT);
-  return uniqueById([...named, ...aliased]).slice(0, GROUP_LIMIT).map((row) => ({ kind: 'party' as const, ...row }));
+  return rows.map((row) => ({ kind: 'party' as const, ...row }));
 }
 
 function uniqueById<T extends { readonly id: string }>(rows: readonly T[]): T[] {
