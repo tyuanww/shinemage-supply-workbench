@@ -43,7 +43,7 @@ export function makeGetBuyerDrill(deps: Deps): (input: BuyerDrillQuery, actor: A
     }
     const today = deps.clock.today();
     const { kpi, batchLabels } = await loadScoped(deps.performance, {
-      from: today, to: today, ...(input.lane === undefined ? {} : { lane: input.lane }),
+      view: 'buyers', from: today, to: today, ...(input.lane === undefined ? {} : { lane: input.lane }),
     });
     const items = kpi.batches
       .filter((batch) => batch.buyerUserId === input.buyerId && isCurrentlyOverdue(batch, kpi.today))

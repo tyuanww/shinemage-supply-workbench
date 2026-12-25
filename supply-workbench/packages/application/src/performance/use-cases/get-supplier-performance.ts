@@ -10,7 +10,7 @@ export const makeGetSupplierPerformance =
   (deps: GetSupplierPerformanceDeps): GetSupplierPerformance =>
   async (input, actor) => {
     authorize(actor, 'dashboard.read');
-    const facts = await loadScoped(deps.performance, input);
+    const facts = await loadScoped(deps.performance, { ...input, view: 'suppliers' });
     if (input.partyId !== undefined) return { rows: [], detail: detailOf(facts, input.partyId) };
     const { kpi, partyNames } = facts;
     return supplierSummary({

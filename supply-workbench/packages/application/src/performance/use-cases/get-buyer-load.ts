@@ -9,7 +9,7 @@ export const makeGetBuyerLoad =
   (deps: GetBuyerLoadDeps): GetBuyerLoad =>
   async (input, actor) => {
     authorize(actor, 'dashboard.read');
-    const facts = await loadScoped(deps.performance, input);
+    const facts = await loadScoped(deps.performance, { ...input, view: 'buyers' });
     return {
       rows: buyerLoadRows(facts, input.lane),
       unassignedExceptions: input.lane === undefined ? unassignedOpenExceptionCount(facts.kpi) : null,

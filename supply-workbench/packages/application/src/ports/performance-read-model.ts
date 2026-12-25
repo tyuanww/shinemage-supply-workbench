@@ -34,7 +34,7 @@ export type PerformanceFacts = {
   readonly bomMissingOrderLineIds: ReadonlySet<string>;
 };
 
-export type PerformanceView = 'metrics' | 'stuck';
+export type PerformanceView = 'metrics' | 'stuck' | 'buyers' | 'suppliers';
 
 export interface PerformanceReadModel {
   load(query: PeriodQuery, view: PerformanceView): Promise<PerformanceFacts>;

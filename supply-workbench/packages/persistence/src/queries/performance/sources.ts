@@ -18,24 +18,27 @@ type Scope = {
   readonly view: PerformanceView;
 };
 
+type Source = 'records' | 'changes' | 'followUps' | 'parties' | 'users';
+const sourcesByView: Record<PerformanceView, readonly Source[]> = {
+  metrics: ['records', 'changes', 'followUps', 'parties', 'users'],
+  stuck: ['records', 'parties', 'users'],
+  buyers: ['followUps', 'users'],
+  suppliers: ['records', 'changes', 'parties'],
+};
+
 const openBatchStatuses = BATCH_STATUSES.filter(isOpenBatch);
 
 export async function loadSources(db: AppDatabase, scope: Scope) {
   const { view, lane } = scope;
   const isStuckView = view === 'stuck';
-  const changeDay = sql`timezone(${sqlTimeZone(scope.timeZone)}, ${batchDateChanges.changedAt})::date`;
+  const sources = sourcesByView[view];
   const [batchRows, lineRows, orderRows, records, changeRows, exceptionRows, followRows, partyRows, userRows, causes] = await Promise.all([
     db.select(batchColumns).from(deliveryBatches).innerJoin(orderLines, eq(orderLines.id, deliveryBatches.orderLineId))
       .where(and(laneWhere(lane), isStuckView ? inArray(deliveryBatches.status, openBatchStatuses) : undefined)),
     db.select(lineColumns).from(orderLines),
     db.select(orderColumns).from(purchaseOrders),
-    loadRecords(db, scope),
-    isStuckView ? [] : db.select({ batchId: batchDateChanges.batchId, changedAt: batchDateChanges.changedAt }).from(batchDateChanges)
-      .where(and(
-        eq(batchDateChanges.field, 'dateBuyerConfirmed'),
-        isNotNull(batchDateChanges.oldValue),
-        between(changeDay, scope.from, scope.to),
-      )),
+    sources.includes('records') ? loadRecords(db, scope) : { receipts: [], shipments: [], notes: [] },
+    sources.includes('changes') ? loadChanges(db, scope) : [],
     db.select({
       orderLineId: exceptions.orderLineId,
       batchId: exceptions.batchId,
@@ -43,12 +46,22 @@ export async function loadSources(db: AppDatabase, scope: Scope) {
       createdAt: exceptions.createdAt,
       closedAt: exceptions.closedAt,
     }).from(exceptions).where(isStuckView ? eq(exceptions.status, 'open') : undefined),
-    isStuckView || lane !== undefined ? [] : loadFollowUps(db, scope),
-    db.select({ id: parties.id, displayName: parties.displayName }).from(parties),
-    db.select({ id: users.id, name: users.name }).from(users),
+    sources.includes('followUps') ? loadFollowUps(db, scope) : [],
+    sources.includes('parties') ? db.select({ id: parties.id, displayName: parties.displayName }).from(parties) : [],
+    sources.includes('users') ? db.select({ id: users.id, name: users.name }).from(users) : [],
     isStuckView ? loadCauses(db) : { factoryLinkRows: [], aliasRows: [], productRows: [], bomRows: [] },
   ]);
   return { batchRows, lineRows, orderRows, records, changeRows, exceptionRows, followRows, partyRows, userRows, ...causes };
+}
+
+function loadChanges(db: AppDatabase, scope: Scope) {
+  const changeDay = sql`timezone(${sqlTimeZone(scope.timeZone)}, ${batchDateChanges.changedAt})::date`;
+  return db.select({ batchId: batchDateChanges.batchId, changedAt: batchDateChanges.changedAt }).from(batchDateChanges)
+    .where(and(
+      eq(batchDateChanges.field, 'dateBuyerConfirmed'),
+      isNotNull(batchDateChanges.oldValue),
+      between(changeDay, scope.from, scope.to),
+    ));
 }
 
 async function loadCauses(db: AppDatabase) {
@@ -69,6 +82,7 @@ function sqlTimeZone(timeZone: string) {
 }
 
 function loadFollowUps(db: AppDatabase, scope: Scope) {
+  if (scope.lane !== undefined) return [];
   const businessDay = sql`timezone(${sqlTimeZone(scope.timeZone)}, ${followUps.createdAt})::date`;
   const inPeriod = between(businessDay, scope.from, scope.to);
   const current = db.select({ createdBy: followUps.createdBy, on: sql<string>`(${businessDay})::text`.as('on') })
