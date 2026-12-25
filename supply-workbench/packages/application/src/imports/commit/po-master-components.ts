@@ -32,10 +32,15 @@ export async function commitPoComponents(input: ComponentCommit): Promise<void> 
   const { ctx, repo, preview, suppliers } = input;
   const assessed = preview.componentFacts.map(assessFact);
   const duplicates = duplicateIdentities(assessed);
-  const supplierConflictsByPo = await conflictingSuppliers(assessed, suppliers);
   const confirmedBySource = confirmedLinks(input);
-  const poNumbers = [...new Set(assessed.flatMap(({ identity }) => identity === null ? [] : [identity.poNorm]))];
+  const poNumbers = [...new Set(assessed.flatMap(({ identity, fact }) =>
+    identity !== null && confirmedBySource.has(procurementSourceKey(fact.source)) ? [identity.poNorm] : []))];
   const [blocked, existing] = await Promise.all([repo.blockedIdentities(), repo.materialsByPoNumbers(poNumbers)]);
+  await suppliers.preload([
+    ...assessed.map(({ identity, fact }) => identity === null ? null : fact.supplierRaw),
+    ...existing.orders.map(({ supplierRaw, supplierPartyId }) => supplierPartyId === null ? supplierRaw : null),
+  ]);
+  const supplierConflictsByPo = conflictingSuppliers(assessed, suppliers);
   const materials = indexMaterials(existing);
   const observations = [];
   for (const item of assessed) {
@@ -86,12 +91,12 @@ function duplicateIdentities(items: readonly AssessedFact[]): ReadonlySet<string
 
 type SupplierIdentity = { readonly name: string | null; readonly partyId: EntityId | null };
 
-async function conflictingSuppliers(items: readonly AssessedFact[], lookup: PoMasterSuppliers): Promise<ReadonlySet<string>> {
+function conflictingSuppliers(items: readonly AssessedFact[], lookup: PoMasterSuppliers): ReadonlySet<string> {
   const suppliers = new Map<string, SupplierIdentity>();
   const conflicts = new Set<string>();
   for (const { identity, fact } of items) {
     if (identity === null) continue;
-    const supplier = await supplierIdentity({ raw: fact.supplierRaw }, lookup);
+    const supplier = supplierIdentity({ raw: fact.supplierRaw }, lookup);
     if (supplier === null) continue;
     if (supplierConflicts(suppliers.get(identity.poNorm), supplier)) conflicts.add(identity.poNorm);
     suppliers.set(identity.poNorm, supplier);
@@ -99,9 +104,9 @@ async function conflictingSuppliers(items: readonly AssessedFact[], lookup: PoMa
   return conflicts;
 }
 
-async function supplierIdentity({ raw, approvedPartyId }: { readonly raw: string | null; readonly approvedPartyId?: EntityId | null | undefined }, suppliers: PoMasterSuppliers): Promise<SupplierIdentity | null> {
+function supplierIdentity({ raw, approvedPartyId }: { readonly raw: string | null; readonly approvedPartyId?: EntityId | null | undefined }, suppliers: PoMasterSuppliers): SupplierIdentity | null {
   const name = normalized(raw);
-  const partyId = approvedPartyId ?? await suppliers.approvedPartyId(raw);
+  const partyId = approvedPartyId ?? suppliers.approvedPartyId(raw);
   return name === null && partyId === null ? null : { name, partyId };
 }
 
@@ -137,8 +142,8 @@ async function resolveFact(input: {
   const material = currentMaterial(materials, identity);
   if (material.kind === 'ambiguous') return { materialLineId: null, reasons: ['unresolved_history'] };
   const supplier = providedText(fact.supplierRaw);
-  const previousSupplier = await supplierIdentity({ raw: material.po?.supplierRaw ?? null, approvedPartyId: material.po?.supplierPartyId }, suppliers);
-  if (supplierConflicts(previousSupplier, await supplierIdentity({ raw: supplier }, suppliers))) return { materialLineId: null, reasons: ['supplier_conflict'] };
+  const previousSupplier = supplierIdentity({ raw: material.po?.supplierRaw ?? null, approvedPartyId: material.po?.supplierPartyId }, suppliers);
+  if (supplierConflicts(previousSupplier, supplierIdentity({ raw: supplier }, suppliers))) return { materialLineId: null, reasons: ['supplier_conflict'] };
   const saved = await saveMaterial({ ctx, fact, identity, material, supplier, suppliers });
   materials.orders.set(saved.po.id, saved.po);
   return { materialLineId: saved.line.id, reasons: [] };
@@ -206,8 +211,8 @@ type SaveInput = {
 async function saveMaterial({ ctx, fact, identity, material, supplier, suppliers }: SaveInput): Promise<{ readonly po: PurchaseOrder; readonly line: OrderLine }> {
   const existingPo = material.po;
   const po = existingPo === undefined
-    ? materialPo({ ctx, identity, supplierRaw: supplier, supplierPartyId: await suppliers.approvedPartyId(supplier) })
-    : await fillSupplier({ po: existingPo, supplier, suppliers, at: ctx.at });
+    ? materialPo({ ctx, identity, supplierRaw: supplier, supplierPartyId: suppliers.approvedPartyId(supplier) })
+    : fillSupplier({ po: existingPo, supplier, suppliers, at: ctx.at });
   if (po !== existingPo) await ctx.tx.purchaseOrders.save(po);
 
   const previous = material.line;
@@ -230,9 +235,9 @@ async function assignBuyer({ ctx, line, fact }: { readonly ctx: CommitContext; r
   await applyPoOwner({ ctx, lineId: line.id, name: buyer, lookupName });
 }
 
-async function fillSupplier({ po, supplier, suppliers, at }: { readonly po: PurchaseOrder; readonly supplier: string | null; readonly suppliers: PoMasterSuppliers; readonly at: string }): Promise<PurchaseOrder> {
+function fillSupplier({ po, supplier, suppliers, at }: { readonly po: PurchaseOrder; readonly supplier: string | null; readonly suppliers: PoMasterSuppliers; readonly at: string }): PurchaseOrder {
   const supplierRaw = po.supplierRaw ?? supplier;
-  const supplierPartyId = po.supplierPartyId ?? await suppliers.approvedPartyId(supplierRaw);
+  const supplierPartyId = po.supplierPartyId ?? suppliers.approvedPartyId(supplierRaw);
   if (supplierRaw === po.supplierRaw && supplierPartyId === po.supplierPartyId) return po;
   return { ...po, supplierRaw, supplierPartyId, updatedAt: at };
 }
