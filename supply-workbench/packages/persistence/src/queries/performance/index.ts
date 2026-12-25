@@ -1,10 +1,10 @@
-import { LANES, LINE_STAGES, localDate, normalizeText, type EntityId, type KpiBatch, type KpiInput, type Lane, type LocalDate, type OrderLineLoad } from '@sw/domain';
+import { LANES, LINE_STAGES, localDate, normalizeText, type EntityId, type KpiInput, type Lane, type LocalDate, type OrderLineLoad } from '@sw/domain';
 import { entityId, entityIdOrNull } from '../../mappers/id.js';
-import type { PerformanceReadModel, PerformanceView } from '../../../../application/src/ports/performance-read-model.js';
+import type { PerformanceFacts, PerformanceReadModel, PerformanceView } from '../../../../application/src/ports/performance-read-model.js';
 import type { AppDatabase } from '../../client.js';
 import { instant, instantOrNull } from '../../mappers/time.js';
 import type { EffectiveFactoryLink } from '../factory-links/line-association.js';
-import { recordsByBatch, toBatchFacts, type LineRow, type OrderRow } from './batch.js';
+import { recordsByBatch, toBatchFacts } from './batch.js';
 import { loadSources } from './sources.js';
 
 type Clock = { today(): LocalDate };
@@ -15,23 +15,27 @@ export function performanceQueries({ db, clock, timeZone }: { readonly db: AppDa
   };
 }
 
-async function loadFacts(db: AppDatabase, ctx: { readonly clock: Clock; readonly timeZone: string; readonly lane: Lane | undefined; readonly from: LocalDate; readonly to: LocalDate; readonly view: PerformanceView }) {
-  const { batchRows, lineRows, orderRows, records, changeRows, exceptionRows, factoryLinkRows, followRows, partyRows, userRows, aliasRows, productRows, bomRows } = await loadSources(db, ctx);
-  const lines = new Map(lineRows.map((row) => [row.id, row]));
-  const orders = new Map(orderRows.map((row) => [row.id, row]));
+async function loadFacts(db: AppDatabase, ctx: { readonly clock: Clock; readonly timeZone: string; readonly lane: Lane | undefined; readonly from: LocalDate; readonly to: LocalDate; readonly view: PerformanceView }): Promise<PerformanceFacts> {
+  const { batchRows, lineRows, supplierRows, buyerRows, records, changeRows, exceptionRows, factoryLinkRows, followRows, partyRows, userRows, aliasRows, productRows, bomRows } = await loadSources(db, ctx);
   const lookup = recordsByBatch(records);
   const shouldIncludeBatchDelivery = ctx.view === 'stuck';
-  const batchSources = batchRows.flatMap((row) => {
-    const line = lines.get(row.orderLineId);
-    const order = line === undefined ? undefined : orders.get(line.purchaseOrderId);
-    if (line === undefined || order === undefined) return [];
+  const batchSources = batchRows.map(({ row, line, order }) => {
     const { kpi, delivery } = toBatchFacts({ row, line, order, records: lookup(row.id), includeBatchDelivery: shouldIncludeBatchDelivery });
-    return [{ kpi, delivery, label: { seq: row.seq, poRaw: order.poRaw, nameRaw: line.nameRaw, orderLineId: line.id } }];
+    return { kpi, delivery, label: { seq: row.seq, poRaw: order.poRaw, nameRaw: line.nameRaw, orderLineId: line.id } };
   });
-  const batches = batchSources.map(({ kpi }) => kpi);
-  const batchesById = new Map<string, (typeof batches)[number]>(batches.map((batch) => [batch.id, batch]));
   return {
-    kpi: kpiOf({ ctx, batches, batchesById, lineRows, changeRows, exceptionRows, lines, orders }),
+    kpi: {
+      today: ctx.clock.today(),
+      timeZone: ctx.timeZone,
+      from: ctx.from,
+      to: ctx.to,
+      batches: batchSources.map(({ kpi }) => kpi),
+      lines: lineRows.flatMap(lineLoad),
+      dateChanges: changeRows.map(dateChangeOf),
+      exceptions: exceptionRows.map(exceptionOf),
+    },
+    supplierIds: supplierRows.flatMap(({ id }) => id === null ? [] : [entityId(id)]),
+    buyerIds: buyerRows.flatMap(({ id }) => id === null ? [] : [entityId(id)]),
     followUps: followRows.map((row) => ({ buyerUserId: entityId(row.createdBy), on: localDate(row.on) })),
     partyNames: Object.fromEntries(partyRows.map((row) => [row.id, row.displayName])),
     buyerNames: Object.fromEntries(userRows.map((row) => [row.id, row.name])),
@@ -40,52 +44,32 @@ async function loadFacts(db: AppDatabase, ctx: { readonly clock: Clock; readonly
     linkedFactoryOrderLineIds: linkedFactoryLineIds(factoryLinkRows),
     unlinkedFactoryOrderLineIds: unlinkedFactoryLineIds(factoryLinkRows),
     openExceptionOrderLineIds: openExceptionLineIds(exceptionRows),
-    pendingSupplierAliasOrderLineIds: pendingSupplierAliasLineIds({ aliasRows, lineRows, orders }),
-    bomMissingOrderLineIds: bomMissingLineIds({ lineRows, productRows, bomRows }),
+    pendingSupplierAliasOrderLineIds: pendingSupplierAliasLineIds({ aliasRows, batchRows }),
+    bomMissingOrderLineIds: bomMissingLineIds({ batchRows, productRows, bomRows }),
   };
 }
 
 type Sources = Awaited<ReturnType<typeof loadSources>>;
-type KpiSources = Pick<Sources, 'lineRows' | 'changeRows' | 'exceptionRows'> & {
-  readonly ctx: Pick<KpiInput, 'timeZone' | 'from' | 'to'> & { readonly clock: Clock };
-  readonly batches: KpiInput['batches'];
-  readonly batchesById: ReadonlyMap<string, KpiBatch>;
-  readonly lines: ReadonlyMap<string, LineRow>;
-  readonly orders: ReadonlyMap<string, OrderRow>;
-};
 
-function kpiOf(input: KpiSources): KpiInput {
-  return {
-    today: input.ctx.clock.today(),
-    timeZone: input.ctx.timeZone,
-    from: input.ctx.from,
-    to: input.ctx.to,
-    batches: input.batches,
-    lines: input.lineRows.flatMap(lineLoad),
-    dateChanges: input.changeRows.map((row) => dateChangeOf(row, input.batchesById)),
-    exceptions: input.exceptionRows.map((row) => exceptionOf(row, input)),
-  };
-}
-
-function dateChangeOf(row: KpiSources['changeRows'][number], batches: KpiSources['batchesById']): KpiInput['dateChanges'][number] {
-  const batch = batches.get(row.batchId);
+function dateChangeOf(row: Sources['changeRows'][number]): KpiInput['dateChanges'][number] {
+  const lane = row.orderId === null ? null : known(LANES, row.lane);
   return {
     field: 'dateBuyerConfirmed', changedAt: instant(row.changedAt), isFirstSet: false,
-    supplierPartyId: batch?.supplierPartyId ?? null, ...(batch === undefined ? {} : { lane: batch.lane }),
+    supplierPartyId: entityIdOrNull(row.supplierPartyId), ...(lane === null ? {} : { lane }),
   };
 }
 
-function exceptionOf(row: KpiSources['exceptionRows'][number], input: KpiSources): KpiInput['exceptions'][number] {
-  const line = input.lines.get(row.orderLineId);
-  const batch = row.batchId === null ? undefined : input.batchesById.get(row.batchId);
-  const lane = line === undefined ? null : known(LANES, line.lane);
-  const supplier = line === undefined ? null : input.orders.get(line.purchaseOrderId)?.supplierPartyId ?? null;
+function exceptionOf(row: Sources['exceptionRows'][number]): KpiInput['exceptions'][number] {
+  const lane = known(LANES, row.lane);
   return {
     status: row.status === 'closed' ? 'closed' : 'open',
     openedAt: instant(row.createdAt),
     closedAt: instantOrNull(row.closedAt),
-    buyerUserId: resolveExceptionBuyer({ lineBuyerUserId: line?.buyerUserId, batchBuyerUserId: batch?.buyerUserId }),
-    supplierPartyId: entityIdOrNull(supplier),
+    buyerUserId: resolveExceptionBuyer({
+      lineBuyerUserId: row.lineBuyerUserId,
+      batchBuyerUserId: row.batchOrderId === null ? null : row.batchBuyerUserId,
+    }),
+    supplierPartyId: entityIdOrNull(row.supplierPartyId),
     ...(lane === null ? {} : { lane }),
   };
 }
@@ -105,21 +89,19 @@ function openExceptionLineIds(rows: Sources['exceptionRows']): ReadonlySet<strin
 /** 与别名审核同一套 normalizeText：待审核别名的 normName 命中采购单供应商原文的订单行。 */
 function pendingSupplierAliasLineIds(input: {
   readonly aliasRows: Sources['aliasRows'];
-  readonly lineRows: readonly (LineRow)[];
-  readonly orders: ReadonlyMap<string, OrderRow>;
+  readonly batchRows: Sources['batchRows'];
 }): ReadonlySet<string> {
   const pending = new Set(input.aliasRows.map((row) => row.normName));
   if (pending.size === 0) return new Set();
-  return new Set(input.lineRows.flatMap((line) => {
-    const supplierRaw = input.orders.get(line.purchaseOrderId)?.supplierRaw ?? null;
-    if (supplierRaw === null || normalizeText(supplierRaw) === '') return [];
-    return pending.has(normalizeText(supplierRaw)) ? [line.id] : [];
+  return new Set(input.batchRows.flatMap(({ line, order }) => {
+    const supplier = order.supplierRaw === null ? '' : normalizeText(order.supplierRaw);
+    return supplier !== '' && pending.has(supplier) ? [line.id] : [];
   }));
 }
 
 /** 产品档案有条码但 bom_lines 没有该条码的任何行时，订单行算产品缺 BOM。 */
 function bomMissingLineIds(input: {
-  readonly lineRows: readonly (LineRow)[];
+  readonly batchRows: Sources['batchRows'];
   readonly productRows: Sources['productRows'];
   readonly bomRows: Sources['bomRows'];
 }): ReadonlySet<string> {
@@ -130,7 +112,7 @@ function bomMissingLineIds(input: {
     return [barcode];
   }));
   if (productsWithoutBom.size === 0) return new Set();
-  return new Set(input.lineRows.flatMap((line) => {
+  return new Set(input.batchRows.flatMap(({ line }) => {
     const barcode = line.barcodeRaw === null ? '' : normalizeText(line.barcodeRaw);
     return barcode !== '' && productsWithoutBom.has(barcode) ? [line.id] : [];
   }));
@@ -140,7 +122,7 @@ export function resolveExceptionBuyer(input: { readonly lineBuyerUserId: string 
   return entityIdOrNull(input.lineBuyerUserId ?? input.batchBuyerUserId ?? null);
 }
 
-function lineLoad(row: LineRow): OrderLineLoad[] {
+function lineLoad(row: Sources['lineRows'][number]): OrderLineLoad[] {
   const lane = known(LANES, row.lane);
   const stage = known(LINE_STAGES, row.stage);
   if (lane === null || stage === null) return [];
@@ -152,7 +134,7 @@ function lineLoad(row: LineRow): OrderLineLoad[] {
   }];
 }
 
-function known<T extends string>(values: readonly T[], value: string): T | null {
+function known<T extends string>(values: readonly T[], value: string | null): T | null {
   for (const item of values) if (item === value) return item;
   return null;
 }

@@ -16,9 +16,10 @@ export const makeGetBuyerLoad =
     };
   };
 
-export function buyerLoadRows(facts: Pick<PerformanceFacts, 'kpi' | 'followUps' | 'buyerNames'>, lane?: Lane): BuyerLoadRow[] {
+export function buyerLoadRows(facts: Pick<PerformanceFacts, 'kpi' | 'followUps' | 'buyerNames' | 'buyerIds'>, lane?: Lane): BuyerLoadRow[] {
   const followUps = lane === undefined ? facts.followUps : [];
-  return buyerLoads(facts.kpi, followUps).map((load) => toRow({ load, names: facts.buyerNames, lane }));
+  const loads = buyerLoads({ ...facts.kpi, buyerIds: facts.buyerIds }, followUps);
+  return loads.map((load) => toRow({ load, names: facts.buyerNames, lane }));
 }
 
 function toRow({ load, names, lane }: { readonly load: BuyerLoad; readonly names: Readonly<Record<string, string>>; readonly lane: Lane | undefined }): BuyerLoadRow {

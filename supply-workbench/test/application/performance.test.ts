@@ -4,9 +4,7 @@ import { makeGetBuyerLoad, makeGetStuckBatches, makeGetSupplierPerformance } fro
 import type { PerformanceFacts, PerformanceReadModel } from '../../packages/application/src/ports/performance-read-model.js';
 import type { StuckQuery } from '../../packages/application/src/performance/views.js';
 import { aUser } from '../../packages/testkit/src/index.js';
-import { createDb } from '../../packages/persistence/src/client.js';
-import { migrate } from '../../packages/persistence/src/migrate.js';
-import { performanceQueries } from '../../packages/persistence/src/queries/performance/index.js';
+import { createDb, migrate, performanceQueries } from '../../packages/persistence/src/index.js';
 
 const from = localDate('2026-10-01');
 const to = localDate('2026-10-31');
@@ -68,6 +66,8 @@ const changes = kpi(sample.batches, {
 function facts(input: KpiInput, extra: Partial<PerformanceFacts> = {}): PerformanceFacts {
   return {
     kpi: input,
+    supplierIds: [],
+    buyerIds: [],
     followUps: [{ buyerUserId: entityId('buyer-1'), on: day('2026-10-10') }],
     partyNames: { supplier: '宜侬', warehouse: '上海仓' },
     buyerNames: {},
@@ -287,7 +287,7 @@ it('卡点按上海营业日计算停留天数和 15 天以上筛选', async () 
   expect(aged.items.map(({ batchId }) => batchId)).toEqual(['before-midnight']);
 });
 
-it('读模型从待审别名和 BOM 缺行算出订单行集合', async () => {
+it('卡点按开放批次的订单行识别待审别名和缺失 BOM', async () => {
   const handle = await createDb({ driver: 'pglite' });
   try {
     await migrate(handle.exec);
@@ -298,14 +298,19 @@ it('读模型从待审别名和 BOM 缺行算出订单行集合', async () => {
     await insertLine(handle, { id: 'line-alias', purchaseOrderId: 'po-alias', barcode: '111', at });
     await insertLine(handle, { id: 'line-bom', purchaseOrderId: 'po-clean', barcode: '222', at });
     await insertLine(handle, { id: 'line-clean', purchaseOrderId: 'po-clean', barcode: '333', at });
+    await handle.exec(`insert into delivery_batches (id, created_at, updated_at, order_line_id, seq, planned_qty, planned_unit, receiver_party_id, status, status_changed_at, origin)
+      select 'batch-' || id, '${at}', '${at}', id, 1, 1, '件', 'warehouse', 'confirmed', '${at}', 'manual' from order_lines`);
     await handle.exec(`insert into party_aliases (id, created_at, updated_at, raw_name, norm_name, party_id, status, first_seen_import_batch_id, seen_count, seen_batch_count, reviewed_by, reviewed_at) values ('alias-1', '${at}', '${at}', ' 宜侬 ', '宜侬', null, 'pending', null, 1, 1, null, null)`);
     await insertProduct(handle, { id: 'product-bom', barcode: '222', at });
     await insertProduct(handle, { id: 'product-clean', barcode: '333', at });
     await handle.exec(`insert into bom_lines (product_barcode_raw, product_name, reorder_count, cumulative_qty, part_code_raw, part_name, import_batch_id, row_no, merged_fill) values ('333', '有 BOM 的产品', null, null, 'PART-1', '物料', 'batch-1', 2, false)`);
 
-    const facts = await performanceQueries({ db: handle.db, clock: { today: () => today }, timeZone: 'Asia/Shanghai' }).load(query(), 'stuck');
-    expect([...facts.pendingSupplierAliasOrderLineIds]).toEqual(['line-alias']);
-    expect([...facts.bomMissingOrderLineIds]).toEqual(['line-bom']);
+    const performance = performanceQueries({ db: handle.db, clock: { today: () => today }, timeZone: 'Asia/Shanghai' });
+    const getStuck = makeGetStuckBatches({ performance });
+    const aliases = await getStuck(query({ cause: 'supplier_pending' }), actor);
+    const missing = await getStuck(query({ cause: 'bom_missing' }), actor);
+    expect(aliases.items.map((item) => item.orderLineId)).toEqual(['line-alias']);
+    expect(missing.items.map((item) => item.orderLineId)).toEqual(['line-bom']);
   } finally {
     await handle.close();
   }

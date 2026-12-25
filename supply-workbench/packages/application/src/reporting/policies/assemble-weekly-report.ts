@@ -11,6 +11,7 @@ import {
   type KpiInput,
   type LocalDate,
 } from '@sw/domain';
+import { byBatchId } from '../../shared/batch-order.js';
 import type { PerformanceFacts } from '../../ports/performance-read-model.js';
 import type { FreshnessSource } from '../../platform/index.js';
 import { buyerLoadRows, supplierSummary } from '../../performance/index.js';
@@ -94,7 +95,7 @@ function inWeek(at: string, period: Pick<KpiInput, 'from' | 'to' | 'timeZone'>):
 function risksOf(input: KpiInput, labels: PerformanceFacts['batchLabels']): WeeklyReportData['risks'] {
   return input.batches
     .flatMap((batch) => riskOf({ batch, today: input.today, labels }))
-    .sort((left, right) => right.overdueDays - left.overdueDays)
+    .sort((left, right) => right.overdueDays - left.overdueDays || byBatchId(left, right))
     .slice(0, RISK_LIMIT);
 }
 
@@ -114,7 +115,7 @@ function dueNext(input: KpiInput, labels: PerformanceFacts['batchLabels']): Week
     if (!isOpenBatch(batch.status) || batch.dateBuyerConfirmed === null) return [];
     if (diffDays(batch.dateBuyerConfirmed, start) < 0 || diffDays(end, batch.dateBuyerConfirmed) < 0) return [];
     return [{ batchId: batch.id, dueDate: batch.dateBuyerConfirmed, nameRaw: labels[batch.id]?.nameRaw ?? null }];
-  });
+  }).sort((left, right) => left.dueDate.localeCompare(right.dueDate) || byBatchId(left, right));
 }
 
 function distributionOf(input: KpiInput): WeeklyReportData['stuck'] {

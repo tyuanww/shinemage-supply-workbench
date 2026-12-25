@@ -35,6 +35,8 @@ function batch(id: string, date: string): KpiBatch {
 
 function facts(batches: readonly KpiBatch[]): PerformanceFacts {
   return {
+    supplierIds: [],
+    buyerIds: [],
     kpi: { timeZone, today: localDate('2026-10-12'), from: monday, to: addDays(monday, 6), batches, lines: [], dateChanges: [], exceptions: [] },
     followUps: [],
     partyNames: { supplier: '宜侬' },
@@ -47,6 +49,15 @@ function facts(batches: readonly KpiBatch[]): PerformanceFacts {
     bomMissingOrderLineIds: new Set<string>(),
   };
 }
+
+it('周报保留只有历史记录的供应商和采购员，不为零值行虚构批次', () => {
+  const input = { ...facts([]), supplierIds: [entityId('inactive-supplier')], buyerIds: [entityId('inactive-buyer')] };
+  const report = assembleWeeklyReport({ weekStart: monday, facts: input, previous: null, sources: [] });
+  expect(report.suppliers).toMatchObject([{ partyId: 'inactive-supplier', dueBatches: { numerator: 0 }, onTime: { denominator: 0 } }]);
+  expect(report.buyers).toMatchObject([{ buyer: { id: 'inactive-buyer' }, openBatches: 0, openLines: 0 }]);
+  expect(report.risks).toEqual([]);
+  expect(report.dueNextWeek).toEqual([]);
+});
 
 it('周报把已知和未归属的供应商事件分别冻结', () => {
   const known = batch('known', '2026-10-13');
@@ -274,4 +285,31 @@ it('周报按当前确认日的逾期天数排序，同周下钻只返回指定�
     batchId: 'received', orderLineId: 'line-3', poRaw: '', nameRaw: '',
     firstConfirmedDate: '2026-10-13', lastReceivedOn: monday, onTime: true,
   }] });
+});
+
+it('同天逾期超过 20 批时，周报在截取风险名单前按批次 ID 排定并列名次', () => {
+  const tied = Array.from({ length: 21 }, (_, index) => batch(`tied-${100 + index}`, '2026-10-10'));
+  const older = batch('urgent', '2026-10-09');
+  const batchLabels = Object.fromEntries([...tied, older].map(({ id }) => [
+    id, { seq: 1, poRaw: null, nameRaw: null, orderLineId: `line-${id}` },
+  ]));
+  for (const order of [tied, [...tied].reverse()]) {
+    const input = { ...facts([...order, older]), batchLabels };
+    const report = assembleWeeklyReport({ weekStart: monday, facts: input, previous: null, sources: [] });
+    expect(report.risks.map((risk) => risk.batchId)).toEqual(['urgent', ...tied.slice(0, 19).map(({ id }) => id)]);
+  }
+});
+
+it('下周应到与供应商明细先按各自日期、再按批次 ID 排序', async () => {
+  const input = facts([
+    batch('a-next', '2026-10-20'), batch('c-next', '2026-10-19'), batch('b-next', '2026-10-19'),
+    { ...batch('a-done', '2026-10-14'), status: 'received' },
+    { ...batch('c-done', '2026-10-13'), status: 'received' },
+    { ...batch('b-done', '2026-10-13'), status: 'received' },
+  ]);
+  const report = assembleWeeklyReport({ weekStart: monday, facts: input, previous: null, sources: [] });
+  expect(report.dueNextWeek.map((item) => item.batchId)).toEqual(['b-next', 'c-next', 'a-next']);
+  const getSuppliers = makeGetSupplierPerformance({ performance: { load: async () => input } });
+  const result = await getSuppliers({ from: monday, to: addDays(monday, 6), partyId: 'supplier' }, anActor('manager'));
+  expect(result.detail?.map((item) => item.batchId)).toEqual(['b-done', 'c-done', 'a-done']);
 });

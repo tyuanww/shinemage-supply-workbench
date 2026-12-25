@@ -6,8 +6,8 @@ import { batchFulfillmentOf, batchNoteStatus } from '../batch-delivery.js';
 
 export type BatchRow = Pick<typeof deliveryBatches.$inferSelect,
   'id' | 'orderLineId' | 'seq' | 'status' | 'firstConfirmedDate' | 'dateBuyerConfirmed' | 'statusChangedAt' | 'cancelledAt' | 'closedAt' | 'receiverPartyId' | 'plannedQty' | 'plannedUnit'>;
-export type LineRow = Pick<typeof orderLines.$inferSelect, 'id' | 'purchaseOrderId' | 'lane' | 'buyerUserId' | 'cancelledAt' | 'stage' | 'nameRaw' | 'barcodeRaw'>;
-export type OrderRow = Pick<typeof purchaseOrders.$inferSelect, 'id' | 'poRaw' | 'supplierPartyId' | 'supplierRaw'>;
+export type LineRow = Pick<typeof orderLines.$inferSelect, 'id' | 'lane' | 'buyerUserId' | 'cancelledAt' | 'nameRaw' | 'barcodeRaw'>;
+export type OrderRow = Pick<typeof purchaseOrders.$inferSelect, 'poRaw' | 'supplierPartyId' | 'supplierRaw'>;
 export type ReceiptRow = Pick<typeof receipts.$inferSelect, 'batchId' | 'receivedOn' | 'voidedAt' | 'qty' | 'fulfillment'>;
 export type ShipmentRow = Pick<typeof shipments.$inferSelect, 'id' | 'batchId' | 'shippedOn' | 'voidedAt' | 'qty' | 'fulfillment'>;
 export type NoteRow = Pick<typeof deliveryNotes.$inferSelect, 'batchId' | 'returnedOn' | 'voidedAt' | 'status'>;

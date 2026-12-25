@@ -1,6 +1,6 @@
-import { and, between, eq, exists, inArray, isNotNull, isNull, not, sql } from 'drizzle-orm';
+import { and, between, eq, inArray, isNotNull, isNull, ne, not, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { alias, unionAll } from 'drizzle-orm/pg-core';
-import { BATCH_STATUSES, isOpenBatch, weeklyOnTimeWindow, type Lane, type LocalDate } from '@sw/domain';
+import { BATCH_STATUSES, LANES, LINE_STAGES, isInFollowStage, isOpenBatch, weeklyOnTimeWindow, type Lane, type LocalDate } from '@sw/domain';
 import type { PerformanceView } from '../../../../application/src/ports/performance-read-model.js';
 import type { AppDatabase } from '../../client.js';
 import { batchDateChanges, deliveryBatches, deliveryNotes, exceptions, followUps, orderLines, purchaseOrders, receipts, shipments } from '../../schema/orders.js';
@@ -18,50 +18,118 @@ type Scope = {
   readonly view: PerformanceView;
 };
 
-type Source = 'records' | 'changes' | 'followUps' | 'parties' | 'users';
-const sourcesByView: Record<PerformanceView, readonly Source[]> = {
-  metrics: ['records', 'changes', 'followUps', 'parties', 'users'],
-  stuck: ['records', 'parties', 'users'],
-  buyers: ['followUps', 'users'],
-  suppliers: ['records', 'changes', 'parties'],
-};
-
 const openBatchStatuses = BATCH_STATUSES.filter(isOpenBatch);
+const followLineStages = LINE_STAGES.filter(isInFollowStage);
+const exceptionBatchLine = alias(orderLines, 'exception_batch_line');
+const exceptionBatchOrder = alias(purchaseOrders, 'exception_batch_order');
 
 export async function loadSources(db: AppDatabase, scope: Scope) {
-  const { view, lane } = scope;
+  const { view } = scope;
   const isStuckView = view === 'stuck';
-  const sources = sourcesByView[view];
-  const [batchRows, lineRows, orderRows, records, changeRows, exceptionRows, followRows, partyRows, userRows, causes] = await Promise.all([
-    db.select(batchColumns).from(deliveryBatches).innerJoin(orderLines, eq(orderLines.id, deliveryBatches.orderLineId))
-      .where(and(laneWhere(lane), isStuckView ? inArray(deliveryBatches.status, openBatchStatuses) : undefined)),
-    db.select(lineColumns).from(orderLines),
-    db.select(orderColumns).from(purchaseOrders),
-    sources.includes('records') ? loadRecords(db, scope) : { receipts: [], shipments: [], notes: [] },
-    sources.includes('changes') ? loadChanges(db, scope) : [],
-    db.select({
-      orderLineId: exceptions.orderLineId,
-      batchId: exceptions.batchId,
-      status: exceptions.status,
-      createdAt: exceptions.createdAt,
-      closedAt: exceptions.closedAt,
-    }).from(exceptions).where(isStuckView ? eq(exceptions.status, 'open') : undefined),
-    sources.includes('followUps') ? loadFollowUps(db, scope) : [],
-    sources.includes('parties') ? db.select({ id: parties.id, displayName: parties.displayName }).from(parties) : [],
-    sources.includes('users') ? db.select({ id: users.id, name: users.name }).from(users) : [],
+  const hasSupplierMetrics = view === 'suppliers' || view === 'metrics';
+  const hasBuyerLoad = view === 'buyers' || view === 'metrics';
+  const [batchRows, buyerSources, supplierRows, records, changeRows, exceptionRows, partyRows, userRows, causes] = await Promise.all([
+    loadBatches(db, scope),
+    hasBuyerLoad ? loadBuyerSources(db, scope) : { lineRows: [], buyerRows: [], followRows: [] },
+    hasSupplierMetrics ? loadSupplierIds(db, scope) : [],
+    view === 'buyers' ? { receipts: [], shipments: [], notes: [] } : loadRecords(db, scope),
+    hasSupplierMetrics ? loadChanges(db, scope) : [],
+    loadExceptions(db, scope),
+    view === 'buyers' ? [] : db.select({ id: parties.id, displayName: parties.displayName }).from(parties),
+    view === 'suppliers' ? [] : db.select({ id: users.id, name: users.name }).from(users),
     isStuckView ? loadCauses(db) : { factoryLinkRows: [], aliasRows: [], productRows: [], bomRows: [] },
   ]);
-  return { batchRows, lineRows, orderRows, records, changeRows, exceptionRows, followRows, partyRows, userRows, ...causes };
+  return { batchRows, supplierRows, records, changeRows, exceptionRows, partyRows, userRows, ...buyerSources, ...causes };
+}
+
+function loadBatches(db: AppDatabase, scope: Scope) {
+  const open = inArray(deliveryBatches.status, openBatchStatuses);
+  const isOpenOnly = scope.view === 'stuck' || scope.view === 'buyers';
+  return db.select({ row: batchColumns, line: lineColumns, order: orderColumns }).from(deliveryBatches)
+    .innerJoin(orderLines, eq(orderLines.id, deliveryBatches.orderLineId))
+    .innerJoin(purchaseOrders, eq(purchaseOrders.id, orderLines.purchaseOrderId))
+    .where(and(laneWhere(scope.lane), isOpenOnly ? open : or(
+      open,
+      and(ne(deliveryBatches.status, 'cancelled'), dueInWindow(scope)),
+      noteReturnedInPeriod(db, scope),
+    )));
+}
+
+function loadSupplierIds(db: AppDatabase, scope: Scope) {
+  return db.selectDistinct({ id: purchaseOrders.supplierPartyId }).from(deliveryBatches)
+    .innerJoin(orderLines, eq(orderLines.id, deliveryBatches.orderLineId))
+    .innerJoin(purchaseOrders, eq(purchaseOrders.id, orderLines.purchaseOrderId))
+    .where(and(laneWhere(scope.lane), isNotNull(purchaseOrders.supplierPartyId)));
+}
+
+async function loadBuyerSources(db: AppDatabase, scope: Scope) {
+  const lane = laneWhere(scope.lane) ?? inArray(orderLines.lane, LANES);
+  const [lineRows, buyerRows, followRows] = await Promise.all([
+    db.select({ id: orderLines.id, lane: orderLines.lane, stage: orderLines.stage, buyerUserId: orderLines.buyerUserId })
+      .from(orderLines).where(and(lane, inArray(orderLines.stage, followLineStages))),
+    loadBuyerIds(db, lane),
+    loadFollowUps(db, scope),
+  ]);
+  return { lineRows, buyerRows, followRows };
+}
+
+function loadBuyerIds(db: AppDatabase, lane: SQL) {
+  const closedExceptionLines = db.select({ id: exceptions.orderLineId }).from(exceptions).where(eq(exceptions.status, 'closed'));
+  return db.selectDistinct({ id: orderLines.buyerUserId }).from(orderLines).where(and(
+    isNotNull(orderLines.buyerUserId),
+    or(and(lane, inArray(orderLines.stage, LINE_STAGES)), inArray(orderLines.id, closedExceptionLines)),
+  ));
 }
 
 function loadChanges(db: AppDatabase, scope: Scope) {
-  const changeDay = sql`timezone(${sqlTimeZone(scope.timeZone)}, ${batchDateChanges.changedAt})::date`;
-  return db.select({ batchId: batchDateChanges.batchId, changedAt: batchDateChanges.changedAt }).from(batchDateChanges)
+  const changeDay = businessDate(batchDateChanges.changedAt, scope.timeZone);
+  return db.select({
+    changedAt: batchDateChanges.changedAt,
+    lane: orderLines.lane,
+    orderId: purchaseOrders.id,
+    supplierPartyId: purchaseOrders.supplierPartyId,
+  }).from(batchDateChanges)
+    .leftJoin(deliveryBatches, eq(deliveryBatches.id, batchDateChanges.batchId))
+    .leftJoin(orderLines, and(eq(orderLines.id, deliveryBatches.orderLineId), laneWhere(scope.lane)))
+    .leftJoin(purchaseOrders, eq(purchaseOrders.id, orderLines.purchaseOrderId))
     .where(and(
       eq(batchDateChanges.field, 'dateBuyerConfirmed'),
       isNotNull(batchDateChanges.oldValue),
       between(changeDay, scope.from, scope.to),
     ));
+}
+
+function loadExceptions(db: AppDatabase, scope: Scope) {
+  return db.select({
+    orderLineId: exceptions.orderLineId,
+    status: exceptions.status,
+    createdAt: exceptions.createdAt,
+    closedAt: exceptions.closedAt,
+    lane: orderLines.lane,
+    supplierPartyId: purchaseOrders.supplierPartyId,
+    lineBuyerUserId: orderLines.buyerUserId,
+    batchBuyerUserId: exceptionBatchLine.buyerUserId,
+    batchOrderId: exceptionBatchOrder.id,
+  }).from(exceptions)
+    .leftJoin(orderLines, eq(orderLines.id, exceptions.orderLineId))
+    .leftJoin(purchaseOrders, eq(purchaseOrders.id, orderLines.purchaseOrderId))
+    .leftJoin(deliveryBatches, and(eq(deliveryBatches.id, exceptions.batchId),
+      scope.view === 'stuck' ? inArray(deliveryBatches.status, openBatchStatuses) : undefined))
+    .leftJoin(exceptionBatchLine, and(eq(exceptionBatchLine.id, deliveryBatches.orderLineId),
+      scope.lane === undefined ? undefined : eq(exceptionBatchLine.lane, scope.lane)))
+    .leftJoin(exceptionBatchOrder, eq(exceptionBatchOrder.id, exceptionBatchLine.purchaseOrderId))
+    .where(exceptionScope(scope));
+}
+
+function exceptionScope(scope: Scope) {
+  if (scope.view === 'stuck') return eq(exceptions.status, 'open');
+  const open = ne(exceptions.status, 'closed');
+  if (scope.view !== 'metrics') return open;
+  return or(
+    open,
+    between(businessDate(exceptions.createdAt, scope.timeZone), scope.from, scope.to),
+    between(businessDate(exceptions.closedAt, scope.timeZone), scope.from, scope.to),
+  );
 }
 
 async function loadCauses(db: AppDatabase) {
@@ -74,6 +142,10 @@ async function loadCauses(db: AppDatabase) {
   return { factoryLinkRows, aliasRows, productRows, bomRows };
 }
 
+function businessDate(column: SQLWrapper, timeZone: string) {
+  return sql`timezone(${sqlTimeZone(timeZone)}, ${column})::date`;
+}
+
 function sqlTimeZone(timeZone: string) {
   if (!/^[+-]/.test(timeZone)) return sql`${timeZone}::text`;
   // 固定偏移按 ISO 8601 解释正负号，PostgreSQL 的文本时区使用 POSIX 约定。
@@ -83,7 +155,7 @@ function sqlTimeZone(timeZone: string) {
 
 function loadFollowUps(db: AppDatabase, scope: Scope) {
   if (scope.lane !== undefined) return [];
-  const businessDay = sql`timezone(${sqlTimeZone(scope.timeZone)}, ${followUps.createdAt})::date`;
+  const businessDay = businessDate(followUps.createdAt, scope.timeZone);
   const inPeriod = between(businessDay, scope.from, scope.to);
   const current = db.select({ createdBy: followUps.createdBy, on: sql<string>`(${businessDay})::text`.as('on') })
     .from(followUps).where(inPeriod);
@@ -96,15 +168,11 @@ function loadFollowUps(db: AppDatabase, scope: Scope) {
 async function loadRecords(db: AppDatabase, scope: Scope) {
   const lane = laneWhere(scope.lane);
   const open = inArray(deliveryBatches.status, openBatchStatuses);
-  const onTime = weeklyOnTimeWindow(scope.to);
-  const receiptFrom = scope.from < onTime.from ? scope.from : onTime.from;
   const receiptScope = scope.view === 'stuck' ? open : and(
     eq(deliveryBatches.status, 'received'),
-    between(deliveryBatches.firstConfirmedDate, receiptFrom, onTime.to),
+    dueInWindow(scope),
   );
-  const returnedNote = alias(deliveryNotes, 'returned_note');
-  const returnedInPeriod = exists(db.select({ id: returnedNote.id }).from(returnedNote)
-    .where(and(eq(returnedNote.batchId, deliveryBatches.id), isNull(returnedNote.voidedAt), between(returnedNote.returnedOn, scope.from, scope.to))));
+  const returnedInPeriod = noteReturnedInPeriod(db, scope);
   const [receiptRows, shipmentRows, noteRows] = await Promise.all([
     db.select(receiptColumns).from(receipts)
       .innerJoin(deliveryBatches, eq(deliveryBatches.id, receipts.batchId))
@@ -120,6 +188,19 @@ async function loadRecords(db: AppDatabase, scope: Scope) {
       .where(and(lane, isNull(deliveryNotes.voidedAt), scope.view === 'stuck' ? open : and(isNotNull(deliveryNotes.returnedOn), returnedInPeriod))),
   ]);
   return { receipts: receiptRows, shipments: shipmentRows, notes: noteRows };
+}
+
+function dueInWindow(scope: Scope) {
+  const onTime = weeklyOnTimeWindow(scope.to);
+  const from = scope.from < onTime.from ? scope.from : onTime.from;
+  return between(deliveryBatches.firstConfirmedDate, from, onTime.to);
+}
+
+function noteReturnedInPeriod(db: AppDatabase, scope: Scope) {
+  return inArray(deliveryBatches.id, db.select({ id: deliveryNotes.batchId }).from(deliveryNotes).where(and(
+    isNull(deliveryNotes.voidedAt),
+    between(deliveryNotes.returnedOn, scope.from, scope.to),
+  )));
 }
 
 function laneWhere(lane: Lane | undefined) {
@@ -144,16 +225,13 @@ const batchColumns = {
 const lineColumns = {
   id: orderLines.id,
   lane: orderLines.lane,
-  purchaseOrderId: orderLines.purchaseOrderId,
   nameRaw: orderLines.nameRaw,
   barcodeRaw: orderLines.barcodeRaw,
   buyerUserId: orderLines.buyerUserId,
   cancelledAt: orderLines.cancelledAt,
-  stage: orderLines.stage,
 } satisfies Record<keyof LineRow, unknown>;
 
 const orderColumns = {
-  id: purchaseOrders.id,
   poRaw: purchaseOrders.poRaw,
   supplierPartyId: purchaseOrders.supplierPartyId,
   supplierRaw: purchaseOrders.supplierRaw,
