@@ -52,6 +52,7 @@ it.skipIf(url === undefined).each(['source', 'presence'] as const)('导入等待
       await main.exec(`
         delete from order_line_snapshots where order_line_id in ('${sample.lineId}', '${presentLine}');
         delete from import_rows where import_batch_id in ('${previousId}', '${batchId}');
+        delete from procurement_import_files where import_batch_id in ('${previousId}', '${batchId}');
         delete from import_batches where id in ('${previousId}', '${batchId}');
       `);
     }
@@ -104,6 +105,7 @@ it.skipIf(url === undefined).each(['source', 'presence'] as const)('采购按 B�
       await main.exec(`
         delete from order_line_snapshots where order_line_id in ('${a}', '${b}');
         delete from import_rows where import_batch_id in ('${previousId}', '${batchId}');
+        delete from procurement_import_files where import_batch_id in ('${previousId}', '${batchId}');
         delete from import_batches where id in ('${previousId}', '${batchId}');
       `);
     }
