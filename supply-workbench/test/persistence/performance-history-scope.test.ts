@@ -43,9 +43,12 @@ it('指标保留跨周的应到与回单，卡点只加载开放批次的活动�
     expect(weeklyOnTime(suppliers.kpi)).toEqual(weeklyOnTime(metrics.kpi));
     expect(noteReturnDays(suppliers.kpi)).toEqual(noteReturnDays(metrics.kpi));
 
-    const stuck = await queries.load(period, 'stuck');
-    expect(stuck.kpi.batches.map(({ id }) => id)).toEqual(['open']);
-    expect(stuck.batchDelivery?.open?.fulfillment).toMatchObject({ receivedQty: 0, unshippedQty: 80, inTransitQty: 20 });
+    await queries.withStuckSnapshot({}, async (snapshot) => {
+      expect(snapshot.batches.map(({ batchId }) => batchId)).toEqual(['open']);
+      expect(snapshot.batches[0]?.inTransit).toBe(true);
+      const details = await snapshot.details(['open']);
+      expect(details.get('open')?.fulfillment).toMatchObject({ receivedQty: 0, unshippedQty: 80, inTransitQty: 20 });
+    });
   } finally {
     await handle.close();
   }

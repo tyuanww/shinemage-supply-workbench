@@ -21,7 +21,10 @@ export const purchaseOrders = pgTable(
     lane: text('lane').notNull(),
     oaDemandRef: text('oa_demand_ref'),
   },
-  (table) => [index('purchase_orders_po_norm').on(table.poNorm)],
+  (table) => [
+    index('purchase_orders_po_norm').on(table.poNorm),
+    index('purchase_orders_supplier_party_id').on(table.supplierPartyId).where(sql`${table.supplierPartyId} IS NOT NULL`),
+  ],
 );
 
 export const orderLines = pgTable(
@@ -128,7 +131,7 @@ export const shipments = pgTable('shipments', {
   voidedAt: at('voided_at'),
   voidedBy: text('voided_by'),
   voidReason: text('void_reason'),
-});
+}, (table) => [index('shipments_active_batch').on(table.batchId).where(sql`${table.voidedAt} IS NULL`)]);
 
 export const receipts = pgTable('receipts', {
   ...meta(),
@@ -143,7 +146,7 @@ export const receipts = pgTable('receipts', {
   voidedAt: at('voided_at'),
   voidedBy: text('voided_by'),
   voidReason: text('void_reason'),
-});
+}, (table) => [index('receipts_active_batch').on(table.batchId).where(sql`${table.voidedAt} IS NULL`)]);
 
 export const deliveryNotes = pgTable('delivery_notes', {
   ...meta(),
@@ -157,7 +160,10 @@ export const deliveryNotes = pgTable('delivery_notes', {
   voidedAt: at('voided_at'),
   voidedBy: text('voided_by'),
   voidReason: text('void_reason'),
-}, (table) => [index('delivery_notes_active_file').on(table.fileId).where(sql`${table.voidedAt} IS NULL AND ${table.fileId} IS NOT NULL`)]);
+}, (table) => [
+  index('delivery_notes_active_file').on(table.fileId).where(sql`${table.voidedAt} IS NULL AND ${table.fileId} IS NOT NULL`),
+  index('delivery_notes_active_batch').on(table.batchId).where(sql`${table.voidedAt} IS NULL`),
+]);
 
 export const exceptions = pgTable('exceptions', {
   ...meta(),

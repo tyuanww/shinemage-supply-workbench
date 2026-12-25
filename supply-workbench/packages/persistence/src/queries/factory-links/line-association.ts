@@ -6,7 +6,7 @@ import { lineFactoryLinks } from '../../schema/orders.js';
 export type EffectiveFactoryLink = Pick<typeof lineFactoryLinks.$inferSelect, 'orderLineId' | 'factoryPartyId' | 'status' | 'source' | 'confidence' | 'reason' | 'linkedAt'>;
 
 type Scope = {
-  readonly db: AppDatabase;
+  readonly db: Pick<AppDatabase, 'select' | 'selectDistinctOn'>;
   readonly activeFactoryBatchIds: ReadonlySet<string>;
   readonly lineIds?: readonly string[];
 };

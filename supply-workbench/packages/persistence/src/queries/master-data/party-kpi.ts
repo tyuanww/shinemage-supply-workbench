@@ -62,7 +62,7 @@ function assemble(input: {
     batches: input.batchRows.flatMap((row) => {
       const line = lines.get(row.orderLineId);
       const order = line === undefined ? undefined : orders.get(line.purchaseOrderId);
-      return line === undefined || order === undefined ? [] : [toBatchFacts({ row, line, order, records: records(row.id) }).kpi];
+      return line === undefined || order === undefined ? [] : [toBatchFacts({ row, line, order, records: records(row.id) })];
     }),
     lines: input.joined.map((row) => lineLoad(row.line)),
     dateChanges: changesOf(input.facts.changes),
