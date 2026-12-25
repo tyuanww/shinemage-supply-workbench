@@ -1,4 +1,4 @@
-import { normalizeText, type BatchFulfillment, type LocalDate } from '@sw/domain';
+import { daysInStage, normalizeText, type BatchFulfillment, type LocalDate } from '@sw/domain';
 import { and, eq, exists, inArray, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { StuckDetail, StuckScope, StuckSnapshot } from '../../../../application/src/ports/stuck-read-model.js';
@@ -10,7 +10,6 @@ import { batchFulfillmentOf, batchNoteStatus } from '../batch-delivery.js';
 import { effectiveFactoryLinks } from '../factory-links/line-association.js';
 import { activeFactoryBatchIds } from '../factory-links/snapshot-scope.js';
 import { batchStatusOf, byBatchId, dateOrNull, openBatchStatuses } from './batch.js';
-import { businessDate } from './sources.js';
 
 type ReadDatabase = Pick<AppDatabase, 'select' | 'selectDistinct' | 'selectDistinctOn'>;
 type SnapshotInput = { readonly scope: StuckScope; readonly today: LocalDate; readonly timeZone: string };
@@ -22,7 +21,7 @@ const receiptEvidence = { batchId: receipts.batchId, qty: receipts.qty, fulfillm
 
 export async function readStuck<T>({ db, scope, today, timeZone }: SnapshotInput & { readonly db: ReadDatabase }, read: (snapshot: StuckSnapshot) => Promise<T>): Promise<T> {
   const activeFactoryIds = await activeFactoryBatchIds(db);
-  const rows = await loadCandidates(db, { scope, today, timeZone, activeFactoryIds });
+  const rows = await loadCandidates(db, { scope, activeFactoryIds });
   if (rows.length === 0) return read({ today, batches: [], details: async () => new Map() });
 
   const pendingAliases = rows.some((row) => row.supplierRaw !== null) ? await pendingSupplierAliases(db) : new Set<string>();
@@ -35,7 +34,7 @@ export async function readStuck<T>({ db, scope, today, timeZone }: SnapshotInput
       return {
         batchId: row.batchId,
         status: batchStatusOf(row.status),
-        daysInStage: row.daysInStage,
+        daysInStage: daysInStage({ today, timeZone, stageChangedAt: row.statusChangedAt }),
         dateBuyerConfirmed: dateOrNull(row.dateBuyerConfirmed),
         buyerUserId: row.buyerUserId,
         inTransit: typeof quantity === 'number' && quantity > 0,
@@ -50,14 +49,14 @@ export async function readStuck<T>({ db, scope, today, timeZone }: SnapshotInput
   });
 }
 
-function loadCandidates(db: ReadDatabase, { scope, today, timeZone, activeFactoryIds }: SnapshotInput & { readonly activeFactoryIds: ReadonlySet<string> }) {
+function loadCandidates(db: ReadDatabase, { scope, activeFactoryIds }: { readonly scope: StuckScope; readonly activeFactoryIds: ReadonlySet<string> }) {
   const factory = effectiveFactoryLinks({ db, activeFactoryBatchIds: activeFactoryIds }).as('stuck_factory');
   const openException = db.select({ id: exceptions.id }).from(exceptions)
     .where(and(eq(exceptions.orderLineId, orderLines.id), eq(exceptions.status, 'open')));
   return db.select({
     batchId: deliveryBatches.id,
     status: deliveryBatches.status,
-    daysInStage: sql<number>`${today}::date - ${businessDate(deliveryBatches.statusChangedAt, timeZone)}`,
+    statusChangedAt: deliveryBatches.statusChangedAt,
     dateBuyerConfirmed: deliveryBatches.dateBuyerConfirmed,
     buyerUserId: orderLines.buyerUserId,
     supplierRaw: purchaseOrders.supplierRaw,

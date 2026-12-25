@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
-import { localDate } from '../../packages/domain/src/index.js';
+import { daysInStage, localDate } from '../../packages/domain/src/index.js';
 import { makeGetStuckBatches } from '../../packages/application/src/performance/index.js';
 import { createDb, migrate, performanceQueries, type AppHandle } from '../../packages/persistence/src/index.js';
 import { aUser } from '../../packages/testkit/src/index.js';
@@ -79,6 +79,29 @@ it.skipIf(url === undefined)('PostgreSQL 两次读取间订单行被更新，本
     });
     const refreshed = await makeGetStuckBatches({ performance })({ ...period, ...scope }, manager);
     expect(refreshed.items.map((row) => row.nameRaw)).toEqual(['新品名', '新品名']);
+  } finally {
+    await handle.close();
+  }
+});
+
+it('卡点停留天数与周报业务日一致，覆盖时区别名和夏令时变更', async () => {
+  const handle = await createDb({ driver: 'pglite' });
+  try {
+    await migrate(handle.exec);
+    await seed(handle, 'west');
+    for (const [timeZone, stageChangedAt, date] of [
+      ['America/Los_Angeles', '2026-07-15T07:30:00Z', '2026-07-29'],
+      ['PST', '2026-07-15T07:30:00Z', '2026-07-29'],
+      ['America/Vancouver', '2026-12-01T07:30:00Z', '2026-12-15'],
+    ] as const) {
+      const asOf = localDate(date);
+      await handle.exec(`update delivery_batches set status_changed_at = '${stageChangedAt}' where id = 'west-1'`);
+      const performance = performanceQueries({ db: handle.db, clock: { today: () => asOf }, timeZone });
+      const get = makeGetStuckBatches({ performance });
+      const result = await get({ from: asOf, to: asOf, supplierPartyId: 'west' }, manager);
+      const batch = result.items.find(({ batchId }) => batchId === 'west-1');
+      expect(batch?.daysInStage, timeZone).toBe(daysInStage({ stageChangedAt, today: asOf, timeZone }));
+    }
   } finally {
     await handle.close();
   }

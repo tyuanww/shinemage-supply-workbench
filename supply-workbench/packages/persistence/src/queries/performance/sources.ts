@@ -122,7 +122,7 @@ function exceptionScope(scope: Scope) {
   );
 }
 
-export function businessDate(column: SQLWrapper, timeZone: string) {
+function businessDate(column: SQLWrapper, timeZone: string) {
   return sql`timezone(${sqlTimeZone(timeZone)}, ${column})::date`;
 }
 
