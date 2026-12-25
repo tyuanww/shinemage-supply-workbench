@@ -1,4 +1,4 @@
-import type { OrderLine, PurchaseOrder } from '@sw/domain';
+import type { EntityId, OrderLine, PurchaseOrder } from '@sw/domain';
 import type { ProcurementFact, ProcurementPreview, ProcurementResolution } from './procurement-preview.js';
 
 export type ProcurementObservation = ProcurementResolution & {
@@ -18,17 +18,7 @@ export type ProcurementMaterials = {
   readonly lines: readonly OrderLine[];
 };
 
-export type FinishedImportRequest = {
-  readonly poNumbers: readonly string[];
-  readonly blankSuppliers: readonly (string | null)[];
-  readonly candidatesByPo: ReadonlyMap<string | null, ReadonlySet<string>>;
-};
-
-export type FinishedImportPurchases = {
-  readonly numberedOrders: readonly PurchaseOrder[];
-  readonly blankOrders: readonly PurchaseOrder[];
-  readonly candidates: readonly FinishedImportCandidate[];
-};
+export type FinishedImportCandidateKeys = ReadonlyMap<string | null, ReadonlySet<string>>;
 
 export type FinishedImportCandidate = {
   readonly poNorm: string | null;
@@ -40,7 +30,8 @@ export interface ProcurementRepository {
   lockCommit(): Promise<void>;
   originalBatchId(fileId: string): Promise<string | null>;
   recordFile(input: { readonly fileId: string; readonly importBatchId: string }): Promise<void>;
-  finishedForImport(input: FinishedImportRequest): Promise<FinishedImportPurchases>;
+  finishedImportCandidates(keys: FinishedImportCandidateKeys): Promise<readonly FinishedImportCandidate[]>;
+  finishedOrderWithoutNumber(supplierRaw: string | null): Promise<EntityId | undefined>;
   materialsByPoNumbers(poNumbers: readonly string[]): Promise<ProcurementMaterials>;
   blockedIdentities(): Promise<ReadonlySet<string>>;
   recordObservations(rows: readonly ProcurementObservation[]): Promise<void>;

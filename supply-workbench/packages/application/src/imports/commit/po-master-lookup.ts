@@ -1,15 +1,15 @@
-import type { EntityId, ImportRow, OrderLine, PurchaseOrder } from '@sw/domain';
+import type { EntityId, ImportRow, OrderLine } from '@sw/domain';
 import type { PoMasterPayload } from '../../ports/parsed-rows.js';
-import type { FinishedImportPurchases, FinishedImportRequest } from '../../ports/procurement-repository.js';
+import type { FinishedImportCandidate, FinishedImportCandidateKeys } from '../../ports/procurement-repository.js';
 import { StateConflictError } from '../../shared/errors.js';
 import { poMasterLegacyKey } from '../po-master-identity.js';
 import type { CommitContext } from './context.js';
 
 export interface PoMasterLookup {
   findLine(poNorm: string | null, keys: readonly string[]): OrderLine | undefined;
-  orderId(payload: PoMasterPayload): EntityId | undefined;
-  rememberOrder(order: PurchaseOrder): void;
-  rememberLine(line: OrderLine): void;
+  orderId(payload: PoMasterPayload): Promise<EntityId | undefined>;
+  rememberOrder(payload: PoMasterPayload, id: EntityId): void;
+  rememberLine(line: OrderLine, poNorm?: string | null): void;
 }
 
 type LookupInput = {
@@ -18,56 +18,40 @@ type LookupInput = {
 };
 
 export async function loadPoMasterLookup(ctx: CommitContext, input: LookupInput): Promise<PoMasterLookup> {
-  const request = lookupRequest(ctx.rows, input);
-  const data = ctx.tx.procurement === undefined
-    ? await readByPo(ctx.tx, request)
-    : await ctx.tx.procurement.finishedForImport(request);
-  return new PoMasterIndex(data);
+  const keys = candidateKeysByPo(ctx.rows, input);
+  const candidates = ctx.tx.procurement === undefined
+    ? await readByPo(ctx.tx, keys)
+    : await ctx.tx.procurement.finishedImportCandidates(keys);
+  return new PoMasterIndex(ctx.tx, candidates);
 }
 
-function lookupRequest(rows: readonly ImportRow[], { keys, readPayload }: LookupInput): FinishedImportRequest {
-  const poNumbers = new Set<string>();
-  const blankSuppliers = new Set<string | null>();
+function candidateKeysByPo(rows: readonly ImportRow[], { keys, readPayload }: LookupInput): FinishedImportCandidateKeys {
   const candidatesByPo = new Map<string | null, Set<string>>();
   for (const row of rows) {
     const key = keys.get(row.id);
-    if (key === undefined) continue;
+    if (key === undefined || row.targetId !== null) continue;
     const payload = readPayload(row);
     if (payload === null) continue;
     const poNorm = payload.po.value?.poNorm || null;
-    if (row.targetId === null) {
-      const candidates = setFor(candidatesByPo, poNorm);
-      candidates.add(key);
-      candidates.add(poMasterLegacyKey(row));
-    }
-    if (row.action === 'create' || row.action === 'update') {
-      if (poNorm === null) blankSuppliers.add(payload.supplierRaw.value);
-      else poNumbers.add(poNorm);
-    }
+    const candidates = setFor(candidatesByPo, poNorm);
+    candidates.add(key);
+    candidates.add(poMasterLegacyKey(row));
   }
-  return { poNumbers: [...poNumbers], blankSuppliers: [...blankSuppliers], candidatesByPo };
+  return candidatesByPo;
 }
 
-async function readByPo(tx: CommitContext['tx'], request: FinishedImportRequest): Promise<FinishedImportPurchases> {
-  const numberedOrders: PurchaseOrder[] = [];
-  const blankOrders: PurchaseOrder[] = [];
-  const candidates: FinishedImportPurchases['candidates'][number][] = [];
-  const scopes = new Set<string | null>([...request.poNumbers, ...request.candidatesByPo.keys()]);
-  if (request.blankSuppliers.length > 0) scopes.add(null);
-  for (const poNorm of scopes) {
+async function readByPo(tx: CommitContext['tx'], candidatesByPo: FinishedImportCandidateKeys): Promise<FinishedImportCandidate[]> {
+  const candidates: FinishedImportCandidate[] = [];
+  for (const [poNorm, keys] of candidatesByPo) {
     const orders = poNorm === null
       ? await tx.purchaseOrders.listNoNumber('finished')
       : (await tx.purchaseOrders.listByPoNorm(poNorm)).filter((order) => order.lane === 'finished');
-    if (poNorm === null) blankOrders.push(...orders);
-    else numberedOrders.push(...orders);
-    const keys = request.candidatesByPo.get(poNorm);
-    if (keys === undefined) continue;
     for (const order of orders) {
       const lines = await tx.orderLines.listByPurchaseOrder(order.id);
       candidates.push(...lines.filter((line) => line.candidateKey !== null && keys.has(line.candidateKey)).map((line) => ({ line, poNorm })));
     }
   }
-  return { numberedOrders, blankOrders, candidates };
+  return candidates;
 }
 
 class PoMasterIndex implements PoMasterLookup {
@@ -76,10 +60,8 @@ class PoMasterIndex implements PoMasterLookup {
   private readonly scopesByOrder = new Map<EntityId, Set<string | null>>();
   private readonly linesByScope = new Map<string | null, Map<string, OrderLine | 'ambiguous'>>();
 
-  constructor(data: FinishedImportPurchases) {
-    for (const order of data.numberedOrders) this.rememberNumbered(order);
-    for (const order of data.blankOrders) this.rememberBlank(order);
-    for (const { poNorm, line } of data.candidates) this.rememberCandidate(poNorm, line);
+  constructor(private readonly tx: CommitContext['tx'], candidates: readonly FinishedImportCandidate[]) {
+    for (const { poNorm, line } of candidates) this.rememberCandidate(poNorm, line);
   }
 
   findLine(poNorm: string | null, keys: readonly string[]): OrderLine | undefined {
@@ -96,31 +78,32 @@ class PoMasterIndex implements PoMasterLookup {
     return found;
   }
 
-  orderId(payload: PoMasterPayload): EntityId | undefined {
+  async orderId(payload: PoMasterPayload): Promise<EntityId | undefined> {
     const poNorm = payload.po.value?.poNorm;
-    return poNorm ? this.numbered.get(poNorm) : this.blanks.get(payload.supplierRaw.value);
+    const supplierRaw = payload.supplierRaw.value;
+    const cached = poNorm ? this.numbered.get(poNorm) : this.blanks.get(supplierRaw);
+    if (cached !== undefined) return cached;
+    const found = poNorm
+      ? (await this.tx.purchaseOrders.listByPoNorm(poNorm)).find((order) => order.lane === 'finished')?.id
+      : await this.orderWithoutNumber(supplierRaw);
+    if (found !== undefined) this.rememberOrder(payload, found);
+    return found;
   }
 
-  rememberOrder(order: PurchaseOrder): void {
-    if (order.lane !== 'finished') return;
-    this.rememberNumbered(order);
-    if (order.poRaw === null && order.poFormat === 'NONE') this.rememberBlank(order);
+  rememberOrder(payload: PoMasterPayload, id: EntityId): void {
+    const poNorm = payload.po.value?.poNorm;
+    if (poNorm) this.numbered.set(poNorm, id);
+    else this.blanks.set(payload.supplierRaw.value, id);
   }
 
-  rememberLine(line: OrderLine): void {
-    for (const poNorm of this.scopesByOrder.get(line.purchaseOrderId) ?? []) this.rememberCandidate(poNorm, line);
+  rememberLine(line: OrderLine, poNorm?: string | null): void {
+    if (poNorm !== undefined) setFor(this.scopesByOrder, line.purchaseOrderId).add(poNorm || null);
+    for (const scope of this.scopesByOrder.get(line.purchaseOrderId) ?? []) this.rememberCandidate(scope, line);
   }
 
-  private rememberNumbered(order: PurchaseOrder): void {
-    const poNorm = order.poNorm;
-    if (!poNorm) return;
-    if (!this.numbered.has(poNorm)) this.numbered.set(poNorm, order.id);
-    setFor(this.scopesByOrder, order.id).add(poNorm);
-  }
-
-  private rememberBlank(order: PurchaseOrder): void {
-    if (!this.blanks.has(order.supplierRaw)) this.blanks.set(order.supplierRaw, order.id);
-    setFor(this.scopesByOrder, order.id).add(null);
+  private async orderWithoutNumber(supplierRaw: string | null): Promise<EntityId | undefined> {
+    if (this.tx.procurement !== undefined) return this.tx.procurement.finishedOrderWithoutNumber(supplierRaw);
+    return (await this.tx.purchaseOrders.listNoNumber('finished')).find((order) => order.supplierRaw === supplierRaw)?.id;
   }
 
   private rememberCandidate(poNorm: string | null, line: OrderLine): void {

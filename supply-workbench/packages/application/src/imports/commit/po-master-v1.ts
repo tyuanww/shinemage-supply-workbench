@@ -129,7 +129,7 @@ async function createPoRow(input: PoRow): Promise<WrittenPoRow> {
   const snapshotId = entityId(`${lineId}:snap`);
   const line = orderLine({ id: lineId, purchaseOrderId, payload: input.payload, key: input.key, at: input.ctx.at, snapshotId });
   await input.ctx.tx.orderLines.insertImported(line);
-  input.lookup.rememberLine(line);
+  input.lookup.rememberLine(line, input.payload.po.value?.poNorm ?? null);
   return { lineId, snapshotId, action: 'create' };
 }
 
@@ -210,13 +210,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 async function purchaseOrderIdOf({ ctx, payload, row, suppliers, lookup }: PoRow): Promise<EntityId> {
-  const existing = lookup.orderId(payload);
+  const existing = await lookup.orderId(payload);
   if (existing !== undefined) return existing;
   const id = entityId(`${row.id}:po`);
   const supplierPartyId = await suppliers.approvedPartyId(payload.supplierRaw.value);
   const order = purchaseOrder({ id, payload, supplierPartyId, at: ctx.at });
   await ctx.tx.purchaseOrders.save(order);
-  lookup.rememberOrder(order);
+  lookup.rememberOrder(payload, id);
   return id;
 }
 
