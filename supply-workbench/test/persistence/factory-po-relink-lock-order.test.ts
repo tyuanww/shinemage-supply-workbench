@@ -51,6 +51,7 @@ it.skipIf(url === undefined)('PO总表按反序更新工厂列时和自动重联
         delete from order_lines where id in ('${seeded.a}', '${seeded.b}');
         delete from party_aliases where first_seen_import_batch_id = '${imported}';
         delete from import_rows where import_batch_id = '${imported}';
+        delete from procurement_import_files where import_batch_id = '${imported}';
         delete from import_batches where id = '${imported}';`);
     }
   });
