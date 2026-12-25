@@ -9,7 +9,7 @@ import { itemCodes, parties, partyAliases, storedFiles, users } from '../../sche
 import { and, asc, count, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import { pendingProcurementAliasCount, procurementSubmission } from './procurement.js';
 import { factoryReceipt } from './factory-receipt.js';
-import { toSummary } from './summary.js';
+import { supplierNormNames, toSummary } from './summary.js';
 import { rowFilter, rowView } from './rows.js';
 import { bomLineRepository } from '../../repositories/products.js';
 
@@ -45,7 +45,7 @@ export function importQueries(db: AppDatabase): ImportQueries {
       const where = batchFilter(query);
       const rows = await db.select(batchColumns).from(importBatches).where(where).orderBy(desc(importBatches.createdAt)).limit(pageSize).offset((page - 1) * pageSize);
       const names = await lookup(db);
-      return { items: rows.map((row) => toSummary({ batch: row, rows: [], names })).map(listItem), page: { page, pageSize, total: await totalOf(db, where) } };
+      return { items: rows.map((row) => toSummary({ batch: row, rows: [], names, pendingAliases: 0 })).map(listItem), page: { page, pageSize, total: await totalOf(db, where) } };
     },
     async listRows(query) {
       const page = query.page ?? DEFAULT_PAGE;
@@ -65,7 +65,9 @@ export function importQueries(db: AppDatabase): ImportQueries {
 async function batchSummary(db: ReadDatabase, id: string) {
   const batch = await oneBatch(db, id);
   const rows = await db.select().from(importRows).where(eq(importRows.importBatchId, batch.id));
-  const summary = toSummary({ batch, rows, names: await lookup(db), hasProcurementPreview: batch.hasProcurementPreview });
+  const names = await lookup(db);
+  const pendingAliases = await pendingAliasCount(db, supplierNormNames(rows));
+  const summary = toSummary({ batch, rows, names, pendingAliases, hasProcurementPreview: batch.hasProcurementPreview });
   if (summary.status === 'committed' && summary.template === 'factory-progress-v1') {
     return { batch, summary: { ...summary, factoryReceipt: await factoryReceipt(db, id) } };
   }
@@ -95,9 +97,18 @@ async function lookup(db: ReadDatabase) {
     userRows: await db.select().from(users),
     partyRows: await db.select().from(parties),
     fileRows: await db.select().from(storedFiles),
-    aliasRows: await db.select().from(partyAliases),
     codeRows: await db.select().from(itemCodes),
   };
+}
+
+async function pendingAliasCount(db: ReadDatabase, names: readonly string[]): Promise<number> {
+  if (names.length === 0) return 0;
+  const [approved] = await db.select({ value: count() }).from(partyAliases).where(and(
+    eq(partyAliases.status, 'approved'),
+    sql`${partyAliases.normName} in (select jsonb_array_elements_text(${JSON.stringify(names)}::jsonb))`,
+  ));
+  if (approved === undefined) throw new Error('已通过供应商别名计数没有结果');
+  return names.length - approved.value;
 }
 
 function batchFilter(query: { readonly template?: string; readonly status?: string; readonly factoryPartyId?: string }) {
