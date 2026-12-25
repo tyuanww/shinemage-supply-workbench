@@ -1,10 +1,11 @@
 import { expect, it } from 'vitest';
+import { makeGetBuyerLoad, makeGetSupplierPerformance } from '../../packages/application/src/performance/index.js';
 import { WeeklyReportDataSchema } from '../../packages/contracts/src/index.js';
 import { packWeekly, unpackWeekly } from '../../packages/application/src/reporting/policies/stored-weekly.js';
 import {addDays, localDate, weekStart, type KpiBatch, entityId} from '../../packages/domain/src/index.js';
 import { makeExportWeeklyReport, makeGenerateWeeklyReport, makeGetWeeklyReport, makeListWeeklyReports, makePublishWeeklyReportToFeishu } from '../../packages/application/src/reporting/index.js';
 import { assembleWeeklyReport } from '../../packages/application/src/reporting/policies/assemble-weekly-report.js';
-import type { PerformanceFacts } from '../../packages/application/src/ports/performance-read-model.js';
+import type { PerformanceFacts, PerformanceReadModel } from '../../packages/application/src/ports/performance-read-model.js';
 import type { ReportRenderer } from '../../packages/application/src/ports/report-renderer.js';
 import { FeishuNotConfiguredError } from '../../packages/application/src/shared/errors.js';
 import { anActor, createMemory, FixedClock, SequentialIds } from '../../packages/testkit/src/index.js';
@@ -65,6 +66,53 @@ it('周报把已知和未归属的供应商事件分别冻结', () => {
   expect(report.supplierUnassigned).toEqual({ dateChanges: 1, openExceptions: 1 });
 });
 
+it('同一周的看板与周报逐项一致，改期单独出现不新增供应商，线别不串数据', async () => {
+  const a = entityId('a');
+  const b = entityId('b');
+  const loaded = facts([
+    { ...batch('material', '2026-10-12'), supplierPartyId: b, lane: 'material' },
+    { ...batch('finished', '2026-10-13'), supplierPartyId: a, status: 'received', receipts: [{ receivedOn: monday, voidedAt: null }] },
+    { ...batch('next-week', '2026-10-19'), supplierPartyId: a },
+  ]);
+  const change = { field: 'dateBuyerConfirmed', changedAt: at, isFirstSet: false } as const;
+  const input: PerformanceFacts = {
+    ...loaded,
+    kpi: {
+      ...loaded.kpi,
+      dateChanges: [
+        { ...change, supplierPartyId: a, lane: 'finished' },
+        { ...change, supplierPartyId: a, lane: 'material' },
+        { ...change, supplierPartyId: entityId('change-only'), lane: 'finished' },
+        { ...change, lane: 'material' },
+      ],
+      exceptions: [{ status: 'open', openedAt: at, closedAt: null, supplierPartyId: b, lane: 'finished' }],
+    },
+    followUps: [{ buyerUserId: entityId('buyer-2'), on: monday }],
+  };
+  const performance: PerformanceReadModel = { load: async () => input };
+  const manager = anActor('manager');
+  const getSuppliers = makeGetSupplierPerformance({ performance });
+  const period = { from: monday, to: addDays(monday, 6) };
+  const suppliers = await getSuppliers(period, manager);
+  const buyers = await makeGetBuyerLoad({ performance })(period, manager);
+  const report = assembleWeeklyReport({ weekStart: monday, facts: input, previous: null, sources: [] });
+  expect(report.suppliers).toEqual(suppliers.rows);
+  expect(report.supplierUnassigned).toEqual({ dateChanges: 1, openExceptions: 0 });
+  expect(report.supplierUnassigned).toEqual(suppliers.unassigned);
+  expect(report.buyers).toEqual(buyers.rows);
+  expect(report.buyers.map((row) => row.followUpsInPeriod)).toEqual([0, 1]);
+  expect(report.suppliers).toMatchObject([
+    { partyId: a, dueBatches: { numerator: 1 }, onTime: { numerator: 1, denominator: 1 }, dateChanges: { numerator: 2 } },
+    { partyId: b, dueBatches: { numerator: 1 }, onTime: { numerator: 0, denominator: 0 }, openExceptions: { numerator: 1 } },
+  ]);
+  const finished = await getSuppliers({ ...period, lane: 'finished' }, manager);
+  expect(finished.rows).toMatchObject([
+    { partyId: a, dateChanges: { numerator: 1 } },
+    { partyId: b, dueBatches: { numerator: 0 }, openExceptions: { numerator: 1 } },
+  ]);
+  expect(finished.unassigned).toEqual({ dateChanges: 0, openExceptions: 0 });
+});
+
 it('不是周一开始就拒绝，没有上一周时不给出变化值', async () => {
   const memory = createMemory();
   const clock = new FixedClock(at);
@@ -72,7 +120,7 @@ it('不是周一开始就拒绝，没有上一周时不给出变化值', async (
     uow: memory.unitOfWork,
     clock,
     ids: new SequentialIds(),
-    performance: { load: async () => facts([]), stuck: unused, suppliers: unused, buyers: unused },
+    performance: { load: async () => facts([]) },
     freshness: { load: async () => ({ sources: [] }) },
   });
   await expect(generate({ weekStart: addDays(monday, 1) }, anActor('manager'))).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
@@ -89,7 +137,7 @@ it('生成后数据冻结，重新生成把旧版本标成已被替代', async (
     uow: memory.unitOfWork,
     clock: new FixedClock(at),
     ids: new SequentialIds(),
-    performance: { load: async () => facts(batches), stuck: unused, suppliers: unused, buyers: unused },
+    performance: { load: async () => facts(batches) },
     freshness: { load: async () => ({ sources: [{ template: 'po-master-v1', factoryPartyId: null, label: '总表', lastCommittedAt: null, fileModifiedAt: null }] }) },
   });
   const first = await generate({ weekStart: monday }, anActor('manager'));
@@ -110,7 +158,7 @@ it('有上一周时算出变化，导出把冻结数据交给渲染器', async (
     uow: memory.unitOfWork,
     clock,
     ids,
-    performance: { load: async () => facts([batch('late', '2026-10-06')]), stuck: unused, suppliers: unused, buyers: unused },
+    performance: { load: async () => facts([batch('late', '2026-10-06')]) },
     freshness: { load: async () => ({ sources: [] }) },
   });
   const previousId = await generate({ weekStart: previousMonday(monday) }, anActor('manager'));
@@ -146,7 +194,7 @@ it('飞书没配置时不返回空链接', async () => {
     uow: memory.unitOfWork,
     clock: new FixedClock(at),
     ids: new SequentialIds(),
-    performance: { load: async () => facts([]), stuck: unused, suppliers: unused, buyers: unused },
+    performance: { load: async () => facts([]) },
     freshness: { load: async () => ({ sources: [] }) },
   });
   const created = await generate({ weekStart: monday }, anActor('manager'));
@@ -183,7 +231,7 @@ it('完整周报能按原样读回并通过契约，缺字段的旧对象读不�
     uow: memory.unitOfWork,
     clock: new FixedClock(at),
     ids: new SequentialIds(),
-    performance: { load: async () => facts([batch('late', '2026-10-06')]), stuck: unused, suppliers: unused, buyers: unused },
+    performance: { load: async () => facts([batch('late', '2026-10-06')]) },
     freshness: { load: async () => ({ sources: [{ template: 'po-master-v1', factoryPartyId: null, label: '总表', lastCommittedAt: null, fileModifiedAt: null }] }) },
   })({ weekStart: monday }, anActor('manager'));
   const loaded = await makeGetWeeklyReport({ reports: memory.stores.weeklyReports })({ reportId: created.reportId }, anActor('manager'));
@@ -198,6 +246,32 @@ function previousMonday(start: ReturnType<typeof localDate>) {
   return addDays(start, -7);
 }
 
-function unused(): never {
-  throw new Error('周报不应调用已经算好的看板');
-}
+it('周报按当前确认日的逾期天数排序，同周下钻只返回指定供应商的已结论批次', async () => {
+  const other = { ...batch('other', '2026-10-02'), supplierPartyId: entityId('other') };
+  const received: KpiBatch = {
+    ...batch('received', '2026-10-13'),
+    status: 'received',
+    receipts: [{ receivedOn: monday, voidedAt: null }],
+  };
+  const loaded = facts([batch('late', '2026-10-10'), other, received, batch('pending', '2026-10-13')]);
+  const input = {
+    ...loaded,
+    partyNames: { supplier: '' },
+    buyerNames: { 'buyer-1': '' },
+    batchLabels: {
+      ...loaded.batchLabels,
+      other: { seq: 1, poRaw: 'PO2', nameRaw: null, orderLineId: 'line-2' },
+      received: { seq: 2, poRaw: '', nameRaw: '', orderLineId: 'line-3' },
+    },
+  };
+  const report = assembleWeeklyReport({ weekStart: monday, facts: input, previous: null, sources: [] });
+  expect(report.suppliers.map((row) => [row.partyId, row.displayName])).toEqual([['other', null], ['supplier', '']]);
+  expect(report.buyers[0]?.buyer.name).toBe('');
+  expect(report.risks.map(({ batchId, overdueDays }) => [batchId, overdueDays])).toEqual([['other', 10], ['late', 2]]);
+  const suppliers = makeGetSupplierPerformance({ performance: { load: async () => input } });
+  const detail = await suppliers({ from: monday, to: addDays(monday, 6), partyId: 'supplier' }, anActor('manager'));
+  expect(detail).toEqual({ rows: [], detail: [{
+    batchId: 'received', orderLineId: 'line-3', poRaw: '', nameRaw: '',
+    firstConfirmedDate: '2026-10-13', lastReceivedOn: monday, onTime: true,
+  }] });
+});

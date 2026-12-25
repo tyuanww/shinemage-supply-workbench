@@ -17,7 +17,7 @@ it('platform、today、search 和 performance 的公开入口', () => {
   names(platform, ['makeListUsers', 'makeCreateUser', 'makeUpdateUser', 'makeGetSettings', 'makeUpdateSettings', 'makeListAuditEntries', 'makeListDataSources', 'makeGetFreshness', 'makeReadStoredFile']);
   names(today, ['makeGetToday', 'makeListDeliveryRisks']);
   names(search, ['makeSearchEverything']);
-  names(performance, ['makeGetStuckBatches', 'makeGetSupplierPerformance', 'makeGetBuyerLoad', 'makeGetBuyerDrill', 'scopedSupplierIds', 'supplierEvents', 'supplierEventFigures']);
+  names(performance, ['makeGetStuckBatches', 'makeGetSupplierPerformance', 'makeGetBuyerLoad', 'makeGetBuyerDrill', 'supplierSummary', 'buyerLoadRows']);
 });
 
 it('imports、reporting、product-archive 的公开用例入口', () => {

@@ -18,6 +18,9 @@ import type {
 } from '../ports/parsed-rows.js';
 import type { FactoryReviewMatchBasis } from '../ports/factory-link-views.js';
 import type { ListResult, PageQuery } from '../shared/page.js';
+import type { KpiFigures } from '../shared/kpi-figures.js';
+
+export type { KpiFigure, KpiFigures } from '../shared/kpi-figures.js';
 
 export type ReviewCounts = {
   readonly aliases: number;
@@ -133,23 +136,6 @@ export type PartyDetail = {
   readonly aliases: readonly PartyAliasView[];
   readonly kpis: KpiFigures;
   readonly kpiWindow: { readonly from: LocalDate; readonly to: LocalDate };
-};
-
-/** K1–K7。分子、分母、样本数都要在，平均天数也不收成一个裸数字。 */
-export type KpiFigures = {
-  readonly dueBatches: KpiFigure;
-  readonly onTime: KpiFigure;
-  readonly averageDelayDays: KpiFigure;
-  readonly overdueNow: KpiFigure;
-  readonly dateChanges: KpiFigure;
-  readonly noteReturnDays: KpiFigure;
-  readonly openExceptions: KpiFigure;
-};
-
-export type KpiFigure = {
-  readonly numerator: number | null;
-  readonly denominator: number | null;
-  readonly n: number;
 };
 
 export type AliasListQuery = PageQuery & { readonly status?: ReviewStatus; readonly importBatchId?: EntityId };

@@ -156,3 +156,37 @@ it('开放异常只计入它所属的负责人，不复制给其他负责人', (
     exceptions: [{ status: 'open', openedAt: '2026-10-01T00:00:00.000Z', closedAt: null, buyerUserId: null }],
   }))).toBe(1);
 });
+
+it('同一采购员从多个来源累计，历史跟进和关闭异常保留零负荷，未分配不生成负责人', () => {
+  const a = entityId('a');
+  const b = entityId('b');
+  const c = entityId('c');
+  const d = entityId('d');
+  const openedAt = '2026-09-12T00:00:00Z';
+  const loads = buyerLoads(input([
+    batch({ id: entityId('late'), buyerUserId: b, status: 'shipped', dateBuyerConfirmed: from }),
+    batch({ id: entityId('due'), buyerUserId: b, status: 'confirmed', dateBuyerConfirmed: today }),
+    batch({ id: entityId('no-date'), buyerUserId: b, status: 'awaiting_date' }),
+    batch({ id: entityId('closed'), buyerUserId: a, status: 'closed', dateBuyerConfirmed: today }),
+    batch({ id: entityId('unassigned'), buyerUserId: null, status: 'confirmed', dateBuyerConfirmed: from }),
+  ], {
+    lines: [orderLine('active', { stage: 'awaiting_shipment', buyerUserId: b })],
+    exceptions: [
+      { status: 'closed', openedAt, closedAt: openedAt, buyerUserId: d },
+      { status: 'open', openedAt, closedAt: null, buyerUserId: b },
+      { status: 'open', openedAt, closedAt: null },
+    ],
+  }), [
+    { buyerUserId: c, on: day('2026-09-30') },
+    { buyerUserId: b, on: from },
+    { buyerUserId: b, on: to },
+    { buyerUserId: b, on: day('2026-11-01') },
+  ]);
+  const empty = { openLines: 0, openBatches: 0, overdue: 0, dueToday: 0, missingDate: 0, openExceptions: 0, followUps: 0 };
+  expect(loads).toEqual([
+    { buyerUserId: a, ...empty },
+    { buyerUserId: b, openLines: 1, openBatches: 3, overdue: 1, dueToday: 1, missingDate: 1, openExceptions: 1, followUps: 2 },
+    { buyerUserId: c, ...empty },
+    { buyerUserId: d, ...empty },
+  ]);
+});

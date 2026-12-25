@@ -31,6 +31,18 @@ it('指标保留跨周的应到与回单，卡点只加载开放批次的活动�
       ]);
     }
 
+    const buyers = await queries.load(period, 'buyers');
+    expect(buyers.followUps).toEqual(metrics.followUps);
+    expect(buyers.kpi.batches.map(({ id }) => id).sort()).toEqual(['old', 'open', 'previous-week']);
+    expect(buyers.kpi.batches.flatMap((batch) => [...batch.receipts, ...batch.shipments])).toEqual([]);
+    expect(buyers.kpi.dateChanges).toEqual([]);
+
+    const suppliers = await queries.load(period, 'suppliers');
+    expect(suppliers.followUps).toEqual([]);
+    expect(suppliers.kpi.dateChanges).toEqual(metrics.kpi.dateChanges);
+    expect(weeklyOnTime(suppliers.kpi)).toEqual(weeklyOnTime(metrics.kpi));
+    expect(noteReturnDays(suppliers.kpi)).toEqual(noteReturnDays(metrics.kpi));
+
     const stuck = await queries.load(period, 'stuck');
     expect(stuck.kpi.batches.map(({ id }) => id)).toEqual(['open']);
     expect(stuck.batchDelivery?.open?.fulfillment).toMatchObject({ receivedQty: 0, unshippedQty: 80, inTransitQty: 20 });

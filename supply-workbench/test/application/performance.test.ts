@@ -82,16 +82,7 @@ function facts(input: KpiInput, extra: Partial<PerformanceFacts> = {}): Performa
 }
 
 function readModel(loaded: PerformanceFacts): PerformanceReadModel {
-  return {
-    load: async () => loaded,
-    stuck: refusing,
-    suppliers: refusing,
-    buyers: refusing,
-  };
-}
-
-function refusing(): never {
-  throw new Error('用例不应调用已经算好的看板');
+  return { load: async () => loaded };
 }
 
 function query(patch: Partial<StuckQuery> = {}): StuckQuery {
@@ -146,12 +137,19 @@ async function expectSuppliers(performance: PerformanceReadModel): Promise<void>
     openExceptions: { numerator: 1 },
   });
   expect(row?.weekly).toHaveLength(8);
+  const { detail } = await makeGetSupplierPerformance({ performance })({ ...query(), partyId: 'supplier' }, actor);
+  expect(detail).toHaveLength(8);
+  expect(detail?.find((item) => item.batchId === 'ontime')).toEqual({
+    batchId: 'ontime', orderLineId: null, poRaw: null, nameRaw: null,
+    firstConfirmedDate: '2026-10-05', lastReceivedOn: '2026-10-05', onTime: true,
+  });
   expect(row?.dueBatches.numerator).toBe(10);
   expect(row?.onTime).toMatchObject({ numerator: 2, denominator: 8 });
 }
 
 async function expectBuyers(performance: PerformanceReadModel): Promise<void> {
   const buyers = await makeGetBuyerLoad({ performance })(query(), actor);
+  expect(buyers.unassignedExceptions).toBe(0);
   expect(buyers.rows[0]).toEqual({
     buyer: { id: 'buyer-1', name: null },
     openLines: 1,
@@ -189,6 +187,7 @@ it('线和期间会改供应商与采购的口径，卡点只吃线', async () =
   expect(buyers.rows[0]?.openBatches).toBe(6);
   expect(buyers.rows[0]?.followUpsInPeriod).toBeNull();
   expect(buyers.rows[0]?.openExceptions).toBeNull();
+  expect(buyers.unassignedExceptions).toBeNull();
   expect(finished.rows[0]?.dateChanges.numerator).toBe(0);
 });
 
