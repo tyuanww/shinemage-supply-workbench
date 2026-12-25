@@ -2,6 +2,7 @@ import { daysInMonth } from './values/calendar.js';
 import { localDate, type LocalDate } from './values/local-date.js';
 
 const ISO_DATE_LENGTH = 10;
+const ISO_DATE_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
 const YEAR_WIDTH = 4;
 const PAD = 2;
 const DAYS_PER_WEEK = 7;
@@ -12,16 +13,16 @@ const MIN_EPOCH_DAY = Date.parse('0001-01-01') / MILLISECONDS_PER_DAY;
 const MAX_EPOCH_DAY = Date.parse('9999-12-31') / MILLISECONDS_PER_DAY;
 const MONTHS_IN_YEAR = 12;
 
-let lastFormatter: { readonly timeZone: string; readonly formatter: Intl.DateTimeFormat } | undefined;
+let lastFormatter: {
+  readonly timeZone: string;
+  readonly formatter: Intl.DateTimeFormat;
+  readonly isIsoLayout: boolean;
+} | undefined;
 
 export function businessDay(instant: string, timeZone: string): LocalDate {
   const parsed = Date.parse(instant);
   if (!Number.isFinite(parsed)) throw new Error('业务日无法从时区算出');
-  const parts = zonedParts(parsed, timeZone);
-  const year = part(parts, 'year');
-  const month = part(parts, 'month');
-  const day = part(parts, 'day');
-  return localDate(`${year}-${month.padStart(PAD, '0')}-${day.padStart(PAD, '0')}`);
+  return localDate(zonedDate(parsed, timeZone));
 }
 
 export function addDays(date: LocalDate, days: number): LocalDate {
@@ -60,20 +61,29 @@ export function recentMonth(today: LocalDate): { readonly from: LocalDate; reado
   return { from, to: today };
 }
 
-function zonedParts(instant: number, timeZone: string): Intl.DateTimeFormatPart[] {
+function zonedDate(instant: number, timeZone: string): string {
   try {
-    if (lastFormatter === undefined || lastFormatter.timeZone !== timeZone) {
-      lastFormatter = {
+    let parts: Intl.DateTimeFormatPart[];
+    if (lastFormatter !== undefined && lastFormatter.timeZone === timeZone) {
+      const { formatter, isIsoLayout } = lastFormatter;
+      const formatted = isIsoLayout ? formatter.format(instant) : undefined;
+      if (formatted !== undefined && ISO_DATE_SHAPE.test(formatted)) return formatted;
+      parts = formatter.formatToParts(instant);
+    } else {
+      const formatter = new Intl.DateTimeFormat('en-CA', {
         timeZone,
-        formatter: new Intl.DateTimeFormat('en-CA', {
-          timeZone,
-          year: 'numeric',
-          month: '2-digit',
-          day: '2-digit',
-        }),
-      };
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      });
+      parts = formatter.formatToParts(instant);
+      const layout = parts.map(({ type, value }) => type === 'literal' ? value : type).join('');
+      lastFormatter = { timeZone, formatter, isIsoLayout: layout === 'year-month-day' };
     }
-    return lastFormatter.formatter.formatToParts(new Date(instant));
+    const year = part(parts, 'year');
+    const month = part(parts, 'month');
+    const day = part(parts, 'day');
+    return `${year}-${month.padStart(PAD, '0')}-${day.padStart(PAD, '0')}`;
   } catch (error) {
     if (error instanceof RangeError) throw new Error('业务日无法从时区算出', { cause: error });
     throw error;

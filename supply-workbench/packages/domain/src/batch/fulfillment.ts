@@ -164,6 +164,7 @@ const QUANTITY_PRECISION = 4;
 const decimalQuantity = new Intl.NumberFormat('en-US', { useGrouping: false, maximumFractionDigits: QUANTITY_PRECISION });
 
 export function roundQuantity(value: number): number {
+  if (Number.isSafeInteger(value)) return value;
   // 按数据库 numeric(18,4) 的十进制半入规则取值。
   return Number.isFinite(value) ? Number(decimalQuantity.format(value)) : value;
 }

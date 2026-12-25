@@ -5,7 +5,7 @@ import { localDate } from '../../packages/domain/src/values/local-date.js';
 import { addDays, businessDay, compareDates, diffDays, weekStart } from '../../packages/domain/src/dates.js';
 import { isDueToday, isUpcoming, overdueDays } from '../../packages/domain/src/overdue.js';
 import { deriveBatchStatus, noteStatus, qtyVariance } from '../../packages/domain/src/batch/status.js';
-import { batchFulfillment } from '../../packages/domain/src/batch/fulfillment.js';
+import { batchFulfillment, roundQuantity, sumQuantities } from '../../packages/domain/src/batch/fulfillment.js';
 import {
   addReceipt,
   addShipment,
@@ -54,6 +54,29 @@ it('日期加减、比较和周一', () => {
   expect(compareDates(day('2026-10-01'), day('2026-10-02'))).toBe(-1);
   expect(weekStart(day('2024-01-03'))).toBe(day('2024-01-01'));
   expect(weekStart(day('2024-01-07'))).toBe(day('2024-01-01'));
+});
+
+it.each([
+  [1.23444999, 1.2344],
+  [1.23445, 1.2345],
+  [-1.23444999, -1.2344],
+  [-1.23445, -1.2345],
+  [10_000_000_000.00005, 10_000_000_000.0001],
+  [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER],
+  [Number.MAX_SAFE_INTEGER + 1, Number.MAX_SAFE_INTEGER + 1],
+  [Number.MAX_VALUE, Number.MAX_VALUE],
+  [-0, -0],
+  [-Number.MIN_VALUE, -0],
+  [Number.MIN_VALUE, 0],
+  [Number.NaN, Number.NaN],
+  [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY],
+  [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY],
+])('履约数量 %s 按四位十进制半入得到 %s', (input, expected) => {
+  expect(roundQuantity(input)).toBe(expected);
+});
+
+it('履约数量逐条按四位小数半入，再取合计的四位小数', () => {
+  expect(sumQuantities([{ qty: 1 }, { qty: 0.00005 }, { qty: 0.00005 }])).toBe(1.0002);
 });
 
 it('02 第 5.1 节每个状态都能推导出来', () => {
