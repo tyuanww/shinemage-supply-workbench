@@ -12,6 +12,7 @@ import { importBatchRepository } from '../../packages/persistence/src/repositori
 import { bomLineRepository, productRepository } from '../../packages/persistence/src/repositories/products.js';
 import { createUnitOfWork } from '../../packages/persistence/src/unit-of-work.js';
 import { aUser, FixedClock } from '../../packages/testkit/src/index.js';
+import { gate } from './factory-demand-generation-fixture.js';
 
 const url = process.env.DATABASE_URL;
 const pgIt = url === undefined ? it.skip : it;
@@ -34,8 +35,7 @@ describe.skipIf(url === undefined)('导入并发', () => {
       raw: {}, parsed: {}, issues: [], action: 'create', targetId: null, skipReason: null,
     } satisfies ImportRow;
     const repo = importBatchRepository(handle.db);
-    const ready = Promise.withResolvers<void>();
-    const finish = Promise.withResolvers<void>();
+    const writing = gate();
     try {
       await migrate(handle.exec);
       await repo.save(batch);
@@ -57,15 +57,11 @@ describe.skipIf(url === undefined)('导入并发', () => {
       });
       const commit = makeCommitImport({ uow, clock, executors: [{ template: batch.template, async run({ tx }) {
         await tx.imports.saveRow({ ...row, targetId: orderLineId('applied-line') });
-        ready.resolve();
-        await finish.promise;
+        await writing.hold();
         return { affectedLineIds: [], presentLineIds: [] };
       } }] });
-      const committing = commit({ importBatchId: batch.id, expectedRevision: 1 }, actor).catch((error: unknown) => {
-        ready.reject(error);
-        throw error;
-      });
-      const deciding = ready.promise.then(() => makeSaveImportDecisions({ uow: decisionUow, clock })({
+      const committing = commit({ importBatchId: batch.id, expectedRevision: 1 }, actor);
+      const deciding = Promise.race([writing.entered, committing]).then(() => makeSaveImportDecisions({ uow: decisionUow, clock })({
         importBatchId: batch.id, expectedRevision: 1,
         decisions: { issueDecisions: {}, conflictResolutions: [], rowSkips: [{ rowId: row.id, reason: '稍后核对' }] },
       }, actor));
@@ -78,7 +74,7 @@ describe.skipIf(url === undefined)('导入并发', () => {
           ) as waiting
         `), { timeout: 5000 }).toMatchObject({ rows: [{ waiting: true }] });
       } finally {
-        finish.resolve();
+        writing.release();
         await settled;
       }
 

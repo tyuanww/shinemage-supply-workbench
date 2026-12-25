@@ -28,11 +28,7 @@ export function importBatchRepository(db: AppDatabase): ImportBatchRepository {
       const result = await db.update(importBatches).set({ ...entity, coverage: entity.coverage ?? 'full_snapshot', revision: expectedRevision + 1 }).where(and(eq(importBatches.id, entity.id), eq(importBatches.revision, expectedRevision)));
       return (result.rowCount === undefined || result.rowCount === null ? 0 : result.rowCount) > 0;
     },
-    async lockRevision(id, revision) {
-      const [row] = await db.select({ id: importBatches.id }).from(importBatches)
-        .where(and(eq(importBatches.id, id), eq(importBatches.revision, revision))).for('no key update');
-      return row !== undefined;
-    },
+    lockRevision: (id, revision) => lockRevision(db, { id, revision }),
     async list() {
       return (await db.select().from(importBatches)).map(toBatch);
     },
@@ -53,6 +49,12 @@ export function importBatchRepository(db: AppDatabase): ImportBatchRepository {
     saveRow: (row) => saveImportRows(db, [row]),
     saveRows: (rows) => saveImportRows(db, rows),
   };
+}
+
+async function lockRevision(db: AppDatabase, { id, revision }: { readonly id: string; readonly revision: number }): Promise<boolean> {
+  const [row] = await db.select({ id: importBatches.id }).from(importBatches)
+    .where(and(eq(importBatches.id, id), eq(importBatches.revision, revision))).for('no key update');
+  return row !== undefined;
 }
 
 async function applyRowDecisions(db: AppDatabase, { batchId, decisions }: {
