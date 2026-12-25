@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { TodayChaseResponseSchema, TodayPageResponseSchema, TodayResponseSchema } from '@sw/contracts';
+import { PersonalTodayResponseSchema, TodayChaseResponseSchema, TodayPageResponseSchema, TodayResponseSchema } from '@sw/contracts';
 import { FixedClock } from '../../../packages/testkit/src/index.js';
 import { loginAs } from './helpers/server.js';
 import { open, TODAY } from './helpers/today.js';
@@ -97,6 +97,40 @@ it('本人已约按下次时间和业务日排列，未分派和审核另有入�
     expect(cleared.statusCode, cleared.body).toBe(200);
     expect((await page('inbox=today&work=internal_note')).items).toContainEqual(expect.objectContaining({ id: 'batch:inbox-14', reasons: ['note_missing'] }));
     expect(await chase('inbox=today&itemId=batch:inbox-14')).toEqual([]);
+  } finally {
+    await scenario.close();
+  }
+});
+
+it('承诺、普通跟进和提醒分别选取最新记录，同一时间按记录编号取舍', async () => {
+  const scenario = await fixture();
+  try {
+    const { app, exec, get } = scenario;
+    const createdAt = '2099-01-09T04:00:00.000Z';
+    await exec(`
+      INSERT INTO follow_ups (id, created_at, updated_at, order_line_id, batch_id, kind, text, reminder, created_by)
+      SELECT id, created_at, created_at, 'inbox-line-1', batch_id, kind, id, reminder, '${BUYER}'
+      FROM (VALUES
+        ('message-b', '${createdAt}'::timestamptz, 'inbox-1', 'message', NULL::jsonb),
+        ('message-a', '${createdAt}', 'inbox-1', 'message', NULL),
+        ('promise-b', '2099-01-08T04:00:00Z', 'inbox-1', 'promise', '{"nextAt":null}'),
+        ('promise-a', '2099-01-08T04:00:00Z', 'inbox-1', 'promise', '{"nextAt":"2099-01-11T04:00:00.000Z"}'),
+        ('line-note', '2099-01-10T04:00:00Z', NULL, 'note', NULL)
+      ) AS history(id, created_at, batch_id, kind, reminder);
+    `);
+
+    const personal = PersonalTodayResponseSchema.parse(await get('/api/v1/today/personal'));
+    const mine = TodayResponseSchema.parse(await get('/api/v1/today?scope=mine'));
+    const admin = await loginAs(app, 'admin');
+    const all = TodayResponseSchema.parse(await get('/api/v1/today?scope=all', admin));
+    for (const { items } of [personal, mine, all]) {
+      const batch = items.find(({ id }) => id === 'batch:inbox-1')?.batch;
+      expect(batch).toMatchObject({
+        latestFollowUp: { id: 'message-b', text: 'message-b', createdAt },
+        latestPromise: { id: 'promise-b', text: 'promise-b', createdAt: '2099-01-08T04:00:00.000Z' },
+      });
+      expect(batch).not.toHaveProperty('nextFollowUpAt');
+    }
   } finally {
     await scenario.close();
   }
