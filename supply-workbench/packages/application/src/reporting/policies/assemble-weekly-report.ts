@@ -1,5 +1,4 @@
 import {
-  BATCH_STATUSES,
   addDays,
   currentlyOverdue,
   diffDays,
@@ -11,6 +10,7 @@ import {
   type KpiInput,
   type LocalDate,
 } from '@sw/domain';
+import { stuckRows } from '../../shared/stuck-rows.js';
 import { byBatchId } from '../../shared/batch-order.js';
 import type { PerformanceFacts } from '../../ports/performance-read-model.js';
 import type { FreshnessSource } from '../../platform/index.js';
@@ -37,7 +37,7 @@ export function assembleWeeklyReport(input: WeeklyAssemblyInput): WeeklyReportDa
   return {
     overview,
     risks: risksOf(week, input.facts.batchLabels),
-    stuck: distributionOf(week),
+    stuck: stuckRows(stuckDistribution(week)),
     suppliers: suppliers.rows,
     supplierUnassigned: suppliers.unassigned,
     buyers: buyerLoadRows(facts),
@@ -116,21 +116,4 @@ function dueNext(input: KpiInput, labels: PerformanceFacts['batchLabels']): Week
     if (diffDays(batch.dateBuyerConfirmed, start) < 0 || diffDays(end, batch.dateBuyerConfirmed) < 0) return [];
     return [{ batchId: batch.id, dueDate: batch.dateBuyerConfirmed, nameRaw: labels[batch.id]?.nameRaw ?? null }];
   }).sort((left, right) => left.dueDate.localeCompare(right.dueDate) || byBatchId(left, right));
-}
-
-function distributionOf(input: KpiInput): WeeklyReportData['stuck'] {
-  const table = stuckDistribution(input);
-  return BATCH_STATUSES.flatMap((stage) => {
-    const row = table[stage];
-    return row === undefined ? [] : [{ stage, buckets: bucketsOf(row) }];
-  });
-}
-
-function bucketsOf(row: Record<string, number>): WeeklyReportData['stuck'][number]['buckets'] {
-  return { '0-3': count(row, '0-3'), '4-7': count(row, '4-7'), '8-14': count(row, '8-14'), '15+': count(row, '15+') };
-}
-
-function count(row: Record<string, number>, key: string): number {
-  const value = row[key];
-  return value === undefined ? 0 : value;
 }

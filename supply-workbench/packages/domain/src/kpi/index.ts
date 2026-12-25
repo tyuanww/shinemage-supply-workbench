@@ -63,7 +63,7 @@ export function currentlyOverdue(input: KpiInput): KpiMeasure {
   return count(input.batches.filter((batch) => isCurrentlyOverdue(batch, input.today)).length);
 }
 
-export function isCurrentlyOverdue(batch: KpiBatch, today: LocalDate): boolean {
+export function isCurrentlyOverdue(batch: Pick<KpiBatch, 'status' | 'dateBuyerConfirmed'>, today: LocalDate): boolean {
   return isOpenBatch(batch.status) && isBefore(batch.dateBuyerConfirmed, today);
 }
 
@@ -103,10 +103,14 @@ export function weeklyOnTimeWindow(to: LocalDate): { readonly from: LocalDate; r
 }
 
 export function stuckDistribution({ batches, today, timeZone }: Pick<KpiInput, 'batches' | 'today' | 'timeZone'>): Record<string, Record<string, number>> {
+  return stuckCountsByStage(batches, (batch) => daysInStage({ stageChangedAt: batch.statusChangedAt, today, timeZone }));
+}
+
+export function stuckCountsByStage<T extends Pick<KpiBatch, 'status'>>(batches: readonly T[], ageOf: (batch: T) => number) {
   const table: Record<string, Record<string, number>> = {};
   for (const batch of batches) {
     if (!isOpenBatch(batch.status)) continue;
-    const bucket = stuckBucket(daysInStage({ stageChangedAt: batch.statusChangedAt, today, timeZone }));
+    const bucket = stuckBucket(ageOf(batch));
     const row = table[batch.status] ?? {};
     row[bucket] = bump(row[bucket]);
     table[batch.status] = row;

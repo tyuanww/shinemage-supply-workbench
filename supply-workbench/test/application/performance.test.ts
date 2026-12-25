@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { readModel } from './stuck-fixture.js';
 import {currentlyOverdue, dueBatches, localDate, onTimeRate, stuckDistribution, type KpiBatch, type KpiInput, type OrderLineLoad, entityId} from '../../packages/domain/src/index.js';
 import { makeGetBuyerLoad, makeGetStuckBatches, makeGetSupplierPerformance } from '../../packages/application/src/performance/index.js';
 import type { PerformanceFacts, PerformanceReadModel } from '../../packages/application/src/ports/performance-read-model.js';
@@ -63,7 +64,7 @@ const changes = kpi(sample.batches, {
   exceptions: [{ status: 'open', openedAt: '2026-10-01T00:00:00.000Z', closedAt: null, buyerUserId: entityId('buyer-1'), supplierPartyId: entityId('supplier'), lane: 'finished' }, { status: 'closed', openedAt: '2026-09-01T00:00:00.000Z', closedAt: '2026-10-02T00:00:00.000Z', buyerUserId: entityId('buyer-1') }],
 });
 
-function facts(input: KpiInput, extra: Partial<PerformanceFacts> = {}): PerformanceFacts {
+function facts(input: KpiInput): PerformanceFacts {
   return {
     kpi: input,
     supplierIds: [],
@@ -72,17 +73,7 @@ function facts(input: KpiInput, extra: Partial<PerformanceFacts> = {}): Performa
     partyNames: { supplier: '宜侬', warehouse: '上海仓' },
     buyerNames: {},
     batchLabels: { overdue: { seq: 1, poRaw: 'PO1', nameRaw: '面膜', orderLineId: 'line-1' } },
-    linkedFactoryOrderLineIds: new Set<string>(),
-    unlinkedFactoryOrderLineIds: new Set<string>(),
-    openExceptionOrderLineIds: new Set<string>(),
-    pendingSupplierAliasOrderLineIds: new Set<string>(),
-    bomMissingOrderLineIds: new Set<string>(),
-    ...extra,
   };
-}
-
-function readModel(loaded: PerformanceFacts): PerformanceReadModel {
-  return { load: async () => loaded };
 }
 
 function query(patch: Partial<StuckQuery> = {}): StuckQuery {
@@ -97,7 +88,7 @@ it('手算样例的三个用例与 D04 一致', async () => {
   await expectBuyers(performance);
 });
 
-async function expectStuck(performance: PerformanceReadModel): Promise<void> {
+async function expectStuck(performance: ReturnType<typeof readModel>): Promise<void> {
   const stuck = await makeGetStuckBatches({ performance })(query(), actor);
   const table = stuckDistribution(changes);
   const confirmed = stuck.distribution.find((row) => row.stage === 'confirmed');
@@ -219,28 +210,21 @@ it('无批次的供应商仍显示本线开放异常', async () => {
   expect(all.rows.map((row) => row.partyId)).toEqual(['finished-only', 'material-only']);
 });
 
-it('卡点按订单行映射工厂关联、工厂未关联、未关闭异常、供应商待审和产品缺 BOM', async () => {
-  const loaded = facts(kpi([...sample.batches]), {
-    linkedFactoryOrderLineIds: new Set(['line-1']),
-    unlinkedFactoryOrderLineIds: new Set(['line-1']),
-    openExceptionOrderLineIds: new Set(['line-1']),
-    pendingSupplierAliasOrderLineIds: new Set(['line-1']),
-    bomMissingOrderLineIds: new Set(['line-1']),
+it('卡点展示对应批次的工厂关联、未关闭异常、供应商待审和产品缺 BOM', async () => {
+  const performance = readModel(facts(sample), {
+    overdue: { factoryLinked: true, factoryUnlinked: true, exceptionOpen: true, supplierAliasPending: true, bomMissing: true },
   });
-  const stuck = await makeGetStuckBatches({ performance: readModel(loaded) })(query(), actor);
+  const stuck = await makeGetStuckBatches({ performance })(query(), actor);
   expect(stuck.items.find((item) => item.batchId === 'overdue')).toMatchObject({ factoryLinked: true, factoryUnlinked: true, exceptionOpen: true, supplierAliasPending: true, bomMissing: true });
   expect(stuck.items.find((item) => item.batchId === 'changed')).toMatchObject({ factoryLinked: false, factoryUnlinked: false, exceptionOpen: false, supplierAliasPending: false, bomMissing: false });
 });
 
 it('原因筛选和徽标使用同一批次判定，且其他原因保留可选数量', async () => {
   const pending = batch({ id: entityId('pending'), status: 'awaiting_date', buyerUserId: null });
-  const data = facts(kpi([...sample.batches, pending]), {
-    pendingSupplierAliasOrderLineIds: new Set(['line-1']),
-    bomMissingOrderLineIds: new Set(['line-1']),
-    unlinkedFactoryOrderLineIds: new Set(['line-1']),
-    openExceptionOrderLineIds: new Set(['line-1']),
+  const performance = readModel(facts(kpi([...sample.batches, pending])), {
+    overdue: { supplierAliasPending: true, bomMissing: true, factoryUnlinked: true, exceptionOpen: true },
   });
-  const getStuck = makeGetStuckBatches({ performance: readModel(data) });
+  const getStuck = makeGetStuckBatches({ performance });
   const cases = [
     ['missing_owner', ['pending']],
     ['missing_factory', ['changed', 'overdue', 'due-today', 'first-set', 'future', 'pending', 'voided']],

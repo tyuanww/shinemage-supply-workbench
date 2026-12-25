@@ -1,124 +1,81 @@
 import {
-  BATCH_STATUSES,
-  currentlyOverdue,
-  daysInStage,
   hasUnshippedBatch,
   isBatchNoteMissing,
   isCurrentlyOverdue,
-  isOpenBatch,
   needsBatchFulfillmentReview,
   stuckBucket,
-  stuckDistribution,
-  type BatchStatus,
-  type KpiBatch,
-  type KpiInput,
+  stuckCountsByStage,
   type StuckCause,
 } from '@sw/domain';
-import type { GetStuckBatches, GetStuckBatchesDeps } from '../boundary.js';
-import { byBatchId } from '../../shared/batch-order.js';
-import type { BatchDeliveryFacts, PerformanceFacts } from '../../ports/performance-read-model.js';
-import type { NamedPerson, StuckBuckets, StuckDashboard, StuckItem, StuckQuery } from '../views.js';
-import { loadScoped, scopedBatches } from './scope.js';
+import type { StuckCandidate, StuckDetail, StuckSnapshot } from '../../ports/stuck-read-model.js';
 import { authorize } from '../../shared/authorize.js';
+import { byBatchId } from '../../shared/batch-order.js';
+import { stuckRows } from '../../shared/stuck-rows.js';
+import type { GetStuckBatches, GetStuckBatchesDeps } from '../boundary.js';
+import type { StuckDashboard, StuckItem, StuckQuery } from '../views.js';
 
 const PAGE_SIZE = 50;
 
 const matchesCause = {
-  missing_owner: (item) => item.buyer === null,
-  missing_factory: (item) => !item.factoryLinked,
-  supplier_pending: (item) => item.supplierAliasPending,
-  missing_date: (item) => item.dateBuyerConfirmed === null,
-  exception_open: (item) => item.exceptionOpen,
-  aged_15: (item) => stuckBucket(item.daysInStage) === '15+',
-  bom_missing: (item) => item.bomMissing,
-  factory_demand_unlinked: (item) => item.factoryUnlinked,
-} satisfies Record<StuckCause, (item: StuckItem) => boolean>;
+  missing_owner: (batch) => batch.buyerUserId === null,
+  missing_factory: (batch) => !batch.factoryLinked,
+  supplier_pending: (batch) => batch.supplierAliasPending,
+  missing_date: (batch) => batch.dateBuyerConfirmed === null,
+  exception_open: (batch) => batch.exceptionOpen,
+  aged_15: (batch) => stuckBucket(batch.daysInStage) === '15+',
+  bom_missing: (batch) => batch.bomMissing,
+  factory_demand_unlinked: (batch) => batch.factoryUnlinked,
+} satisfies Record<StuckCause, (batch: StuckCandidate) => boolean>;
 
 export const makeGetStuckBatches =
-  (deps: GetStuckBatchesDeps): GetStuckBatches =>
+  ({ performance }: GetStuckBatchesDeps): GetStuckBatches =>
   async (input, actor) => {
     authorize(actor, 'dashboard.read');
-    // K4、K9 看今天仍开放的批次，不按期间裁。期间进供应商和采购负荷。线会裁。
-    return dashboardOf(await loadScoped(deps.performance, { ...input, view: 'stuck' }), input);
+    return performance.withStuckSnapshot(input, (snapshot) => dashboardOf(snapshot, input));
   };
 
-function dashboardOf(facts: PerformanceFacts, query: StuckQuery): StuckDashboard {
-  const kpi = query.supplierPartyId === undefined ? facts.kpi : scopedBatches(facts.kpi, query.supplierPartyId);
-  const asOf = kpi.today;
-  const inTransit = pendingReceiptBatchIds(kpi, facts.batchDelivery);
-  const scoped = kpi.batches
-    .filter((batch) => isListed(batch, query.stage)
-      && (query.card !== 'overdue' || isCurrentlyOverdue(batch, asOf))
-      && (query.card !== 'in_transit' || inTransit.has(batch.id)))
-    .map((batch) => itemOf(batch, facts))
-    .filter((item) => query.bucket === undefined || stuckBucket(item.daysInStage) === query.bucket);
+async function dashboardOf(snapshot: StuckSnapshot, query: StuckQuery): Promise<StuckDashboard> {
+  const { batches, today } = snapshot;
+  const { kpis, scoped } = selectBatches(snapshot, query);
   const matched = query.cause === undefined ? scoped : scoped.filter(matchesCause[query.cause]);
   const total = matched.length;
   const page = Math.min(query.page ?? 1, Math.max(1, Math.ceil(total / PAGE_SIZE)));
   const offset = (page - 1) * PAGE_SIZE;
+  const selected = matched.sort(byDays).slice(offset, offset + PAGE_SIZE);
   return {
-    asOf,
-    kpis: kpisOf(kpi, inTransit.size),
-    distribution: distributionOf(kpi),
+    asOf: today,
+    kpis,
+    distribution: stuckRows(stuckCountsByStage(batches, (batch) => batch.daysInStage)),
     causeCounts: causeCountsOf(scoped),
     total,
     page,
     pageSize: PAGE_SIZE,
-    items: matched.sort(byDays).slice(offset, offset + PAGE_SIZE),
+    items: await pageItems(snapshot, selected),
   };
 }
 
-function pendingReceiptBatchIds(kpi: KpiInput, deliveries: PerformanceFacts['batchDelivery']): ReadonlySet<string> {
-  return new Set(kpi.batches
-    .filter((batch) => {
-      const quantity = deliveries?.[batch.id]?.fulfillment.inTransitQty;
-      return isOpenBatch(batch.status) && typeof quantity === 'number' && quantity > 0;
-    })
-    .map((batch) => batch.id));
+function selectBatches({ batches, today }: StuckSnapshot, query: StuckQuery) {
+  const kpis = { openBatches: batches.length, overdue: 0, awaitingDate: 0, shippedNotReceived: 0 };
+  const scoped: StuckCandidate[] = [];
+  for (const batch of batches) {
+    const isOverdue = isCurrentlyOverdue(batch, today);
+    if (isOverdue) kpis.overdue++;
+    if (batch.status === 'awaiting_date') kpis.awaitingDate++;
+    if (batch.inTransit) kpis.shippedNotReceived++;
+    if (query.card === 'overdue' && !isOverdue) continue;
+    if (query.card === 'in_transit' && !batch.inTransit) continue;
+    if (matchesStage(batch, query)) scoped.push(batch);
+  }
+  return { kpis, scoped };
 }
 
-function kpisOf(kpi: KpiInput, shippedNotReceived: number): StuckDashboard['kpis'] {
-  return {
-    openBatches: countStatus(kpi.batches),
-    overdue: currentlyOverdue(kpi).numerator,
-    awaitingDate: countStatus(kpi.batches, 'awaiting_date'),
-    shippedNotReceived,
-  };
+function matchesStage(batch: StuckCandidate, query: StuckQuery): boolean {
+  return (query.stage === undefined || batch.status === query.stage)
+    && (query.bucket === undefined || stuckBucket(batch.daysInStage) === query.bucket);
 }
 
-function countStatus(batches: readonly KpiBatch[], status?: BatchStatus): number {
-  return batches.filter((batch) => isListed(batch, status)).length;
-}
-
-function isListed(batch: KpiBatch, status: BatchStatus | undefined): boolean {
-  if (!isOpenBatch(batch.status)) return false;
-  return status === undefined || batch.status === status;
-}
-
-function distributionOf(kpi: KpiInput): StuckDashboard['distribution'] {
-  const table = stuckDistribution(kpi);
-  return BATCH_STATUSES.flatMap((stage) => {
-    const row = table[stage];
-    return row === undefined ? [] : [{ stage, buckets: bucketsOf(row) }];
-  });
-}
-
-function bucketsOf(row: Record<string, number>): StuckBuckets {
-  return {
-    '0-3': bucketCount(row, '0-3'),
-    '4-7': bucketCount(row, '4-7'),
-    '8-14': bucketCount(row, '8-14'),
-    '15+': bucketCount(row, '15+'),
-  };
-}
-
-function bucketCount(row: Record<string, number>, key: string): number {
-  const value = row[key];
-  return value === undefined ? 0 : value;
-}
-
-function causeCountsOf(items: readonly StuckItem[]): StuckDashboard['causeCounts'] {
-  const count = (cause: StuckCause): number => items.filter(matchesCause[cause]).length;
+function causeCountsOf(batches: readonly StuckCandidate[]): StuckDashboard['causeCounts'] {
+  const count = (cause: StuckCause) => batches.reduce((total, batch) => total + Number(matchesCause[cause](batch)), 0);
   return {
     missing_owner: count('missing_owner'),
     missing_factory: count('missing_factory'),
@@ -131,80 +88,53 @@ function causeCountsOf(items: readonly StuckItem[]): StuckDashboard['causeCounts
   };
 }
 
-function itemOf(batch: KpiBatch, facts: PerformanceFacts): StuckItem {
-  const days = daysInStage({
-    stageChangedAt: batch.statusChangedAt,
-    today: facts.kpi.today,
-    timeZone: facts.kpi.timeZone,
+async function pageItems(snapshot: StuckSnapshot, selected: readonly StuckCandidate[]): Promise<StuckItem[]> {
+  if (selected.length === 0) return [];
+  const details = await snapshot.details(selected.map((batch) => batch.batchId));
+  return selected.map((batch) => {
+    const detail = details.get(batch.batchId);
+    if (detail === undefined) throw new Error('当前快照缺少卡点批次明细');
+    return itemOf(batch, detail);
   });
-  const label = facts.batchLabels[batch.id];
-  const orderLineId = label?.orderLineId ?? null;
+}
+
+function itemOf(batch: StuckCandidate, detail: StuckDetail): StuckItem {
   return {
-    batchId: batch.id,
-    ...(label === undefined ? {} : { batchSeq: label.seq }),
-    ...(orderLineId === null ? {} : { orderLineId }),
+    batchId: batch.batchId,
+    batchSeq: detail.seq,
+    orderLineId: detail.orderLineId,
     stage: batch.status,
-    daysInStage: days,
-    poRaw: label?.poRaw ?? null,
-    nameRaw: label?.nameRaw ?? null,
-    ...itemDelivery(batch, facts),
-    buyer: person(batch.buyerUserId, facts.buyerNames),
+    daysInStage: batch.daysInStage,
+    poRaw: detail.poRaw,
+    nameRaw: detail.nameRaw,
+    waitingOn: waitingOf(batch, detail),
+    fulfillment: detail.fulfillment,
+    buyer: batch.buyerUserId === null ? null : { id: batch.buyerUserId, name: detail.buyerName },
     dateBuyerConfirmed: batch.dateBuyerConfirmed,
-    factoryLinked: onOrderLine(orderLineId, facts.linkedFactoryOrderLineIds),
-    factoryUnlinked: onOrderLine(orderLineId, facts.unlinkedFactoryOrderLineIds),
-    exceptionOpen: onOrderLine(orderLineId, facts.openExceptionOrderLineIds),
-    supplierAliasPending: onOrderLine(orderLineId, facts.pendingSupplierAliasOrderLineIds),
-    bomMissing: onOrderLine(orderLineId, facts.bomMissingOrderLineIds),
+    factoryLinked: batch.factoryLinked,
+    factoryUnlinked: batch.factoryUnlinked,
+    exceptionOpen: batch.exceptionOpen,
+    supplierAliasPending: batch.supplierAliasPending,
+    bomMissing: batch.bomMissing,
   };
 }
 
-function itemDelivery(batch: KpiBatch, facts: PerformanceFacts): Pick<StuckItem, 'waitingOn' | 'fulfillment'> {
-  const delivery = facts.batchDelivery?.[batch.id];
-  return {
-    waitingOn: waitingOf({ batch, delivery, names: facts.partyNames }),
-    ...(delivery === undefined ? {} : { fulfillment: delivery.fulfillment }),
-  };
-}
-
-function onOrderLine(orderLineId: string | null, ids: ReadonlySet<string>): boolean {
-  return orderLineId !== null && ids.has(orderLineId);
-}
-
-function waitingOf({ batch, delivery, names }: {
-  readonly batch: KpiBatch;
-  readonly delivery: BatchDeliveryFacts | undefined;
-  readonly names: Readonly<Record<string, string>>;
-}): StuckItem['waitingOn'] {
+function waitingOf(batch: StuckCandidate, detail: StuckDetail): StuckItem['waitingOn'] {
   const internal = { kind: 'internal', partyId: null, displayName: null } satisfies StuckItem['waitingOn'];
-  if (delivery === undefined) return internal;
-  const { fulfillment } = delivery;
-  if (hasUnshippedBatch({ ...delivery, status: batch.status })) {
+  if (hasUnshippedBatch({ status: batch.status, isLineCancelled: detail.isLineCancelled, fulfillment: detail.fulfillment })) {
     return {
-      kind: 'supplier', partyId: batch.supplierPartyId, displayName: partyName(names, batch.supplierPartyId),
+      kind: 'supplier', partyId: detail.supplierPartyId, displayName: detail.supplierName?.trim() || null,
       reason: batch.dateBuyerConfirmed === null ? 'supplier_date' : 'supplier_shipment',
     };
   }
-  if (isBatchNoteMissing({ status: batch.status, noteStatus: delivery.noteStatus })) return { ...internal, reason: 'internal_note' };
-  if (needsBatchFulfillmentReview(fulfillment)) return { ...internal, reason: 'internal_review' };
-  if (fulfillment.inTransitQty !== null && fulfillment.inTransitQty > 0) {
-    return { kind: 'receiver', partyId: batch.receiverPartyId, displayName: partyName(names, batch.receiverPartyId), reason: 'receiver_arrival' };
+  if (isBatchNoteMissing({ status: batch.status, noteStatus: detail.noteStatus })) return { ...internal, reason: 'internal_note' };
+  if (needsBatchFulfillmentReview(detail.fulfillment)) return { ...internal, reason: 'internal_review' };
+  if (batch.inTransit) {
+    return { kind: 'receiver', partyId: detail.receiverPartyId, displayName: detail.receiverName?.trim() || null, reason: 'receiver_arrival' };
   }
   return internal;
 }
 
-function partyName(names: Readonly<Record<string, string>>, id: string | null): string | null {
-  return id === null ? null : names[id]?.trim() || null;
-}
-
-function person(id: string | null, names: Readonly<Record<string, string>>): NamedPerson | null {
-  if (id === null) return null;
-  return { id, name: nameOf(names, id) };
-}
-
-function nameOf(names: Readonly<Record<string, string>>, id: string): string | null {
-  return names[id] ?? null;
-}
-
-function byDays(left: StuckItem, right: StuckItem): number {
+function byDays(left: StuckCandidate, right: StuckCandidate): number {
   return right.daysInStage - left.daysInStage || byBatchId(left, right);
 }
