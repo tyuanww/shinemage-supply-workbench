@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, ne, notExists, type SQL } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, ne, notExists, type SQL } from 'drizzle-orm';
 import { BATCH_STATUSES, LANES, LINE_STAGES, PO_FORMATS, businessDay, compareDates, countsInRecordedQuantity, isOpenBatch, localDate, overdueDays, type LocalDate } from '@sw/domain';
 import type { PendingBatchSource, TodayCatalog, TodoBatchSource, TodoBatchView, TodoLineView } from '../../../../application/src/today/views.js';
 import type { TodayCatalogScope, TodayReadModel, UncommittedImport } from '../../../../application/src/ports/today-read-model.js';
@@ -11,7 +11,7 @@ import { deliveryBatches, deliveryNotes, followUps, orderLines, orderLineSnapsho
 import { importBatches } from '../../schema/archive.js';
 import { batchFulfillmentOf, batchNoteStatus } from '../batch-delivery.js';
 import { readSnapshot } from '../read-snapshot.js';
-import { catalogFilters } from './catalog-scope.js';
+import { catalogScope } from './catalog-scope.js';
 
 export function todayQueries({ db, timeZone }: { readonly db: AppDatabase; readonly timeZone: string }): TodayReadModel {
   return {
@@ -25,13 +25,17 @@ export function todayQueries({ db, timeZone }: { readonly db: AppDatabase; reado
 }
 
 async function loadCatalog(db: AppDatabase, { today, scope }: { readonly today: LocalDate; readonly scope: TodayCatalogScope }): Promise<TodayCatalog> {
-  const [heads, lines, orders, shipped, received, notes, names, followUpRows, promiseRows, reminders, openExceptions] = await catalogRows(db, scope);
+  const { lines, heads, orders, names, openExceptions, forBatch } = await catalogScope(db, scope);
+  const followUpBatch = forBatch(followUps.batchId);
+  const followUpRows = await latestFollowUps(db, { batch: followUpBatch, promisesOnly: false });
+  const promiseRows = await latestFollowUps(db, { batch: followUpBatch, promisesOnly: true });
+  const reminders = await latestReminders(db, followUpBatch);
   const lineOf = new Map(lines.map((row) => [row.id, row]));
   const orderOf = new Map(orders.map((row) => [row.id, row]));
   const child = {
-    shipped: rowsByBatch(shipped),
-    received: rowsByBatch(received),
-    notes: rowsByBatch(notes),
+    shipped: rowsByBatch(await db.select().from(shipments).where(and(isNull(shipments.voidedAt), forBatch(shipments.batchId)))),
+    received: rowsByBatch(await db.select().from(receipts).where(and(isNull(receipts.voidedAt), forBatch(receipts.batchId)))),
+    notes: rowsByBatch(await db.select().from(deliveryNotes).where(and(isNull(deliveryNotes.voidedAt), forBatch(deliveryNotes.batchId)))),
   };
   const viewRows = heads.map((head) => ({
     head,
@@ -46,24 +50,6 @@ async function loadCatalog(db: AppDatabase, { today, scope }: { readonly today: 
     batches: viewRows.flatMap((batch) => batchView({ ...batch, child })),
     parties: names,
   };
-}
-
-async function catalogRows(db: AppDatabase, scope: TodayCatalogScope) {
-  const { line, batch, order, party, forBatch, openExceptions } = catalogFilters(db, scope);
-  const followUpBatch = forBatch(followUps.batchId);
-  return [
-    await db.select().from(deliveryBatches).where(batch),
-    await db.select().from(orderLines).where(line),
-    await db.select().from(purchaseOrders).where(order),
-    await db.select().from(shipments).where(forBatch(shipments.batchId)),
-    await db.select().from(receipts).where(forBatch(receipts.batchId)),
-    await db.select().from(deliveryNotes).where(forBatch(deliveryNotes.batchId)),
-    await db.select({ id: parties.id, displayName: parties.displayName }).from(parties).where(party),
-    await latestFollowUps(db, { batch: followUpBatch, promisesOnly: false }),
-    await latestFollowUps(db, { batch: followUpBatch, promisesOnly: true }),
-    await latestReminders(db, followUpBatch),
-    await openExceptions(),
-  ] as const;
 }
 
 async function loadPendingBatch(db: AppDatabase, buyerId: string | null): Promise<readonly PendingBatchSource[]> {

@@ -1,21 +1,21 @@
-import { and, eq, inArray, isNull, or, type SQL } from 'drizzle-orm';
+import { and, eq, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { TodayCatalogScope } from '../../../../application/src/ports/today-read-model.js';
-import type { TodoExceptionSource } from '../../../../application/src/today/views.js';
 import type { AppDatabase } from '../../client.js';
 import { deliveryBatches, exceptions, orderLines, purchaseOrders } from '../../schema/orders.js';
 import { parties } from '../../schema/platform.js';
 
-type CatalogFilters = {
-  readonly line?: SQL | undefined;
-  readonly batch?: SQL | undefined;
-  readonly order?: SQL | undefined;
-  readonly party?: SQL | undefined;
-  readonly forBatch: (column: AnyPgColumn) => SQL | undefined;
-  readonly openExceptions: () => PromiseLike<readonly TodoExceptionSource[]>;
-};
+function mineOrUnassigned(actorId: string) {
+  return or(eq(orderLines.buyerUserId, actorId), isNull(orderLines.buyerUserId));
+}
 
-function exceptionRows(db: AppDatabase, scope: TodayCatalogScope) {
+function byId(column: AnyPgColumn, values: readonly (string | null)[]): SQL {
+  const ids = [...new Set(values.filter((id) => id !== null))];
+  return sql`${column} = any(${sql.param(ids)}::text[])`;
+}
+
+async function exceptionRows(db: AppDatabase, scope: TodayCatalogScope) {
+  if (scope.kind === 'personal') return [];
   const open = eq(exceptions.status, 'open');
   const openedBy = scope.kind === 'all' ? undefined : eq(exceptions.openedBy, scope.actorId);
   const lineOwner = scope.kind === 'inbox' ? mineOrUnassigned(scope.actorId) : undefined;
@@ -26,25 +26,24 @@ function exceptionRows(db: AppDatabase, scope: TodayCatalogScope) {
     .where(and(open, openedBy, lineOwner));
 }
 
-export function catalogFilters(db: AppDatabase, scope: TodayCatalogScope): CatalogFilters {
-  const openExceptions = () => scope.kind === 'personal' ? Promise.resolve([]) : exceptionRows(db, scope);
-  if (scope.kind === 'all') return { forBatch: () => undefined, openExceptions };
+export async function catalogScope(db: AppDatabase, scope: TodayCatalogScope) {
+  const isAll = scope.kind === 'all';
+  const openExceptions = await exceptionRows(db, scope);
   const owner = scope.kind === 'personal' ? eq(orderLines.buyerUserId, scope.actorId) : mineOrUnassigned(scope.actorId);
-  const ownedLines = db.select({ id: orderLines.id }).from(orderLines).where(owner);
-  const visibleExceptions = scope.kind === 'personal' ? undefined : exceptionRows(db, scope).as('today_exceptions');
-  const line = or(owner, visibleExceptions === undefined ? undefined : inArray(orderLines.id,
-    db.select({ id: visibleExceptions.orderLineId }).from(visibleExceptions)));
-  const batch = or(inArray(deliveryBatches.orderLineId, ownedLines), visibleExceptions === undefined ? undefined : inArray(deliveryBatches.id,
-    db.select({ id: visibleExceptions.batchId }).from(visibleExceptions)));
-  const order = inArray(purchaseOrders.id, db.select({ id: orderLines.purchaseOrderId }).from(orderLines).where(line));
-  const party = or(
-    inArray(parties.id, db.select({ id: deliveryBatches.receiverPartyId }).from(deliveryBatches).where(batch)),
-    inArray(parties.id, db.select({ id: purchaseOrders.supplierPartyId }).from(purchaseOrders).where(order)),
-  );
-  const batchIds = db.select({ id: deliveryBatches.id }).from(deliveryBatches).where(batch);
-  return { line, batch, order, party, forBatch: (column) => inArray(column, batchIds), openExceptions };
-}
-
-function mineOrUnassigned(actorId: string) {
-  return or(eq(orderLines.buyerUserId, actorId), isNull(orderLines.buyerUserId));
+  const lines = await db.select().from(orderLines).where(isAll ? undefined : or(
+    owner, byId(orderLines.id, openExceptions.map((row) => row.orderLineId)),
+  ));
+  const heads = await db.select().from(deliveryBatches).where(isAll ? undefined : or(
+    byId(deliveryBatches.orderLineId, lines.filter((row) => row.buyerUserId === scope.actorId || row.buyerUserId === null).map((row) => row.id)),
+    byId(deliveryBatches.id, openExceptions.map((row) => row.batchId)),
+  ));
+  const orders = await db.select().from(purchaseOrders)
+    .where(isAll ? undefined : byId(purchaseOrders.id, lines.map((row) => row.purchaseOrderId)));
+  const names = await db.select({ id: parties.id, displayName: parties.displayName }).from(parties)
+    .where(isAll ? undefined : byId(parties.id, [
+      ...heads.map((head) => head.receiverPartyId), ...orders.map((order) => order.supplierPartyId),
+    ]));
+  const batchIds = isAll ? undefined : sql.param(heads.map((row) => row.id));
+  const forBatch = (column: AnyPgColumn) => batchIds === undefined ? undefined : sql`${column} = any(${batchIds}::text[])`;
+  return { lines, heads, orders, names, openExceptions, forBatch };
 }

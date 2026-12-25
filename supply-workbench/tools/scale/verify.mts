@@ -50,11 +50,11 @@ async function measure(label: string, work: () => Promise<void>) {
   const start = performance.now();
   await work();
   const ms = Math.round(performance.now() - start);
-  const result = await pool.query<{ calls: number; version_checks: number; rows: number; exec_ms: number; temp_blocks: number }>(`
+  const result = await pool.query<{ calls: number; version_checks: number; rows: number; exec_ms: number; temp_blocks: number; shared_blocks: number }>(`
     select (sum(calls) filter (where query !~* '^select record_product_archive_version'))::int as calls,
       coalesce(sum(calls) filter (where query ~* '^select record_product_archive_version'), 0)::int as version_checks,
       sum(rows)::int as rows, round(sum(total_exec_time))::int as exec_ms,
-      sum(temp_blks_written)::int as temp_blocks
+      sum(shared_blks_hit + shared_blks_read)::int as shared_blocks, sum(temp_blks_written)::int as temp_blocks
     from pg_stat_statements where dbid = (select oid from pg_database where datname = current_database())
       and query !~* '^select pg_stat_statements_reset' and toplevel`);
   const stats = result.rows[0];
@@ -142,6 +142,12 @@ async function orders(owner: string, count: number) {
       date_buyer_confirmed,first_confirmed_date,status,status_changed_at,origin)
     select '${owner}-'||n,now(),now(),'${owner}-'||n,1,100,'件','0199f0a0-0000-7000-8000-000000000010',
       '2099-01-01','2099-01-01','confirmed',now(),'manual' from generate_series(1,${count}) n;
+    insert into follow_ups(id,created_at,updated_at,order_line_id,batch_id,kind,text,created_by)
+    select 'follow-'||id,now(),now(),order_line_id,id,'message','合成跟进','${owner}'
+    from delivery_batches where id like '${owner}-%';
+    insert into exceptions(id,created_at,updated_at,order_line_id,batch_id,type,note,status,opened_by)
+    select 'issue-'||id,now(),now(),order_line_id,id,'quality','合成异常','open','${owner}'
+    from delivery_batches where id like '${owner}-%';
     analyze`);
 }
 

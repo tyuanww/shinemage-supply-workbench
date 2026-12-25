@@ -176,7 +176,9 @@ export const exceptions = pgTable('exceptions', {
   closedBy: text('closed_by'),
   closedAt: at('closed_at'),
   closeNote: text('close_note'),
-});
+}, (table) => [
+  index('exceptions_open_actor').on(table.openedBy).where(sql`${table.status} = 'open'`),
+]);
 
 export const followUps = pgTable('follow_ups', {
   ...meta(),
@@ -188,6 +190,8 @@ export const followUps = pgTable('follow_ups', {
   partyId: text('party_id'),
   createdBy: text('created_by').notNull(),
 }, (table) => [
+  index('follow_ups_batch_history').on(table.batchId, table.createdAt.desc(), table.id.desc())
+    .where(sql`${table.batchId} IS NOT NULL`),
   index('follow_ups_batch_reminder').on(table.batchId, table.createdAt.desc(), table.id.desc())
     .where(sql`${table.reminder} IS NOT NULL AND ${table.batchId} IS NOT NULL`),
 ]);
