@@ -20,7 +20,7 @@ export interface OrderLineRepository {
   /** 插入或按 id 覆盖。事务由 UnitOfWork.run 负责。 */
   save(entity: OrderLine): Promise<void>;
   /** 新采购行只插入，不能覆盖同一 ID 或采购候选键的订单。 */
-  insertImported(entity: OrderLine): Promise<void>;
+  insertImportedMany(lines: readonly OrderLine[]): Promise<void>;
   /** 更新采购来源字段。不覆盖负责人、取消状态、批次投影或其他运营字段。 */
   updateImportedMany(changes: readonly ImportedOrderLineChange[]): Promise<void>;
   /** 只有 updatedAt 仍等于读取时的值才覆盖，返回是否写入。 */

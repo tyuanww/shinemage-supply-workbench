@@ -10,7 +10,7 @@ import { orderLineSnapshots, orderLines } from '../schema/orders.js';
 import { deliveryBatchIdOrNull, entityId, entityIdOrNull, orderLineId } from '../mappers/id.js';
 import { lockImportRows } from './import-line-locks.js';
 import { updateImportedMany } from './import-line-updates.js';
-import { importWriteChunks } from './import-write-chunks.js';
+import { importInsertChunks, importWriteChunks } from './import-write-chunks.js';
 import { postgresErrorCode, violatesUnique } from './unique-violation.js';
 
 export function orderLineRepository(db: AppDatabase): OrderLineRepository {
@@ -19,7 +19,7 @@ export function orderLineRepository(db: AppDatabase): OrderLineRepository {
     lock: (id, options) => lockLine(db, { id, noWait: options?.noWait === true }),
     find: (id) => findLine(db, id),
     save: (entity) => saveLine(db, entity),
-    insertImported: (entity) => insertImported(db, entity),
+    insertImportedMany: (lines) => insertImportedMany(db, lines),
     updateImportedMany: (changes) => updateImportedMany(db, changes),
     lockForImport: async (ids) => (await lockImportRows(db, ids)).map(orderLineOfRow),
     saveConditional: (entity, expectedUpdatedAt) => saveLineConditional({ db, entity, expectedUpdatedAt }),
@@ -103,9 +103,11 @@ async function saveLine(db: AppDatabase, entity: OrderLine): Promise<void> {
   }
 }
 
-async function insertImported(db: AppDatabase, entity: OrderLine): Promise<void> {
-  const rows = await db.insert(orderLines).values(toLineRow(entity)).onConflictDoNothing().returning();
-  if (rows.length !== 1) throw new StateConflictError('candidate_key');
+async function insertImportedMany(db: AppDatabase, lines: readonly OrderLine[]): Promise<void> {
+  for (const chunk of importInsertChunks(lines)) {
+    const inserted = await db.insert(orderLines).values(chunk.map(toLineRow)).onConflictDoNothing();
+    if (inserted.rowCount !== chunk.length) throw new StateConflictError('candidate_key');
+  }
 }
 
 async function saveLineConditional(input: { readonly db: AppDatabase; readonly entity: OrderLine; readonly expectedUpdatedAt: string }): Promise<boolean> {

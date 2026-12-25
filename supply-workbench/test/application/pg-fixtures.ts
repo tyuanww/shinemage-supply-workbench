@@ -11,6 +11,7 @@ import { lineFactoryLinkRepository } from '../../packages/persistence/src/reposi
 import { orderLineRepository } from '../../packages/persistence/src/repositories/order-lines.js';
 import { ownerAssignmentRepository } from '../../packages/persistence/src/repositories/owner-assignments.js';
 import { placeholderStores } from '../../packages/persistence/src/repositories/index.js';
+import { procurementRepository } from '../../packages/persistence/src/repositories/procurement.js';
 import { purchaseOrderRepository } from '../../packages/persistence/src/repositories/purchase-orders.js';
 import { userRepository } from '../../packages/persistence/src/repositories/users.js';
 import { requireDatabase } from '../../packages/persistence/src/require-database.js';
@@ -23,7 +24,7 @@ export type PgFixture = {
 };
 
 /** P1/P2 用例需要的真实仓储；其它 store 保持 placeholder。 */
-export async function createPgFixture(): Promise<PgFixture> {
+export async function createPgFixture(options?: { readonly procurement: boolean }): Promise<PgFixture> {
   const handle = await createDb({ driver: 'pglite' });
   await migrate(handle.exec);
   const uow = createUnitOfWork(handle.db, (tx) => {
@@ -34,6 +35,7 @@ export async function createPgFixture(): Promise<PgFixture> {
       parties: partyRepository(db),
       aliases: aliasRepository(db),
       purchaseOrders: purchaseOrderRepository(db),
+      ...(options?.procurement ? { procurement: procurementRepository(db) } : {}),
       orderLines: orderLineRepository(db),
       imports: importBatchRepository(db),
       factoryReports: factoryReportRepository(db),

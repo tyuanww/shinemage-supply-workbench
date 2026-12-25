@@ -1,5 +1,5 @@
 import { entityId, orderLineId, type EntityId, type ImportAction, type ImportRow, type OrderLine, type OrderLineId, type OrderLineSnapshot, type PurchaseOrder } from '@sw/domain';
-import type { ImportedOrderLineChange, OrderLineRepository } from '../../ports/order-line-repository.js';
+import { PoMasterWrites } from './po-master-writes.js';
 import type { PoMasterPayload } from '../../ports/parsed-rows.js';
 import type { CommitContext, CommitResult } from './context.js';
 import { loadPoMasterLookup, type PoMasterLookup } from './po-master-lookup.js';
@@ -38,7 +38,7 @@ async function preparePoRows({ ctx, isProcurementWorkbook }: PoWorkbook) {
 async function commitFinishedRows(workbook: PoWorkbook) {
   const { ctx, suppliers, isProcurementWorkbook } = workbook;
   const { keys, lookup, comparison, explicitCreates } = await preparePoRows(workbook);
-  const updates = pendingUpdates(ctx.tx.orderLines);
+  const writes = new PoMasterWrites(ctx.tx);
   const sources: ImportRow[] = [];
   const snapshots: OrderLineSnapshot[] = [];
   const presentLineIds: string[] = [];
@@ -54,7 +54,7 @@ async function commitFinishedRows(workbook: PoWorkbook) {
       continue;
     }
     if (payload === null || key === undefined) continue;
-    const written = await writePoRow({ ...workbook, row, key, payload, comparison, lookup, updates, hasExplicitCreate: explicitCreates.has(row.id) });
+    const written = await writePoRow({ ...workbook, row, key, payload, comparison, lookup, writes, hasExplicitCreate: explicitCreates.has(row.id) });
     if (written === null) continue;
     const { lineId, snapshotId, action } = written;
     sources.push({ ...row, action, targetId: lineId });
@@ -65,7 +65,7 @@ async function commitFinishedRows(workbook: PoWorkbook) {
     const factory = poFactoryRelation({ lineId, payload });
     if (factory !== null) factoryRelations.push(factory);
   }
-  await updates.flush();
+  await writes.flush();
   await ctx.tx.orderLines.saveSnapshots(snapshots);
   await ctx.tx.imports.saveRows(sources);
   await applyPoFactories(ctx, factoryRelations);
@@ -97,22 +97,8 @@ type WrittenPoRow = {
   readonly action: ImportAction;
 };
 
-function pendingUpdates(lines: OrderLineRepository) {
-  let changes: ImportedOrderLineChange[] = [];
-  return {
-    add(change: ImportedOrderLineChange) {
-      changes.push(change);
-    },
-    async flush() {
-      if (changes.length === 0) return;
-      await lines.updateImportedMany(changes);
-      changes = [];
-    },
-  };
-}
-
 type PoRow = PoWorkbook & {
-  readonly updates: ReturnType<typeof pendingUpdates>;
+  readonly writes: PoMasterWrites;
   readonly lookup: PoMasterLookup;
   readonly row: ImportRow;
   readonly payload: PoMasterPayload;
@@ -131,7 +117,7 @@ async function writePoRow(input: PoRow & {
   if (written === null) return null;
   const owner = poRowOwner(payload);
   if (owner !== null) {
-    await input.updates.flush();
+    await input.writes.flush();
     await applyPoOwner({ ctx: input.ctx, lineId: written.lineId, name: owner });
   }
   return written;
@@ -152,12 +138,12 @@ async function createPoRow(input: PoRow): Promise<WrittenPoRow> {
   const purchaseOrderId = await purchaseOrderIdOf(input);
   const snapshotId = entityId(`${lineId}:snap`);
   const line = orderLine({ id: lineId, purchaseOrderId, payload: input.payload, key: input.key, at: input.ctx.at, snapshotId });
-  await input.ctx.tx.orderLines.insertImported(line);
+  await input.writes.addLine(line);
   input.lookup.rememberLine(line, input.payload.po.value?.poNorm ?? null);
   return { lineId, snapshotId, action: 'create' };
 }
 
-function applyComparedRow({ ctx, lookup, action, payload, existing, updates }: PoRow & { readonly action: ImportAction; readonly existing: OrderLine }): WrittenPoRow {
+function applyComparedRow({ ctx, lookup, action, payload, existing, writes }: PoRow & { readonly action: ImportAction; readonly existing: OrderLine }): WrittenPoRow {
   const snapshotId = existing.currentSnapshotId ?? entityId(`${existing.id}:snap`);
   if (action === 'update' || existing.currentSnapshotId === null) {
     const patch = {
@@ -165,16 +151,16 @@ function applyComparedRow({ ctx, lookup, action, payload, existing, updates }: P
       ...(existing.currentSnapshotId === null ? { currentSnapshotId: snapshotId } : {}),
       ...(action === 'update' ? { barcodeRaw: payload.barcodeRaw.value, nameRaw: payload.nameRaw.value, qtyOrdered: payload.qtyOrdered.value } : {}),
     };
-    updates.add({ id: existing.id, patch });
+    writes.update({ id: existing.id, patch });
     lookup.rememberLine({ ...existing, ...patch });
   }
   return { lineId: existing.id, snapshotId, action };
 }
 
-async function existingLine({ ctx, row, payload, key, lookup, hasExplicitCreate, updates }: PoRow & { readonly hasExplicitCreate: boolean }): Promise<OrderLine | undefined> {
+async function existingLine({ ctx, row, payload, key, lookup, hasExplicitCreate, writes }: PoRow & { readonly hasExplicitCreate: boolean }): Promise<OrderLine | undefined> {
   if (row.action === 'create' && hasExplicitCreate) return undefined;
   if (row.targetId !== null) {
-    await updates.flush();
+    await writes.flush();
     const line = await ctx.tx.orderLines.find(row.targetId);
     return line?.lane === 'finished' ? line : undefined;
   }
@@ -234,13 +220,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-async function purchaseOrderIdOf({ ctx, payload, row, suppliers, lookup }: PoRow): Promise<EntityId> {
+async function purchaseOrderIdOf({ ctx, payload, row, suppliers, lookup, writes }: PoRow): Promise<EntityId> {
+  if (lookup.needsBlankLookup(payload)) await writes.flushCreates();
   const existing = await lookup.orderId(payload);
   if (existing !== undefined) return existing;
   const id = entityId(`${row.id}:po`);
   const supplierPartyId = await suppliers.approvedPartyId(payload.supplierRaw.value);
   const order = purchaseOrder({ id, payload, supplierPartyId, at: ctx.at });
-  await ctx.tx.purchaseOrders.save(order);
+  writes.addOrder(order);
   lookup.rememberOrder(payload, id);
   return id;
 }

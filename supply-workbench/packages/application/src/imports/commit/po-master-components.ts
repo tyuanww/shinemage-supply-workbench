@@ -214,7 +214,7 @@ async function saveMaterial({ ctx, fact, identity, material, supplier, suppliers
   const line = previous === undefined
     ? newMaterial({ fact, identity, po, at: ctx.at })
     : await updateMaterial({ ctx, previous, fact });
-  if (previous === undefined) await ctx.tx.orderLines.insertImported(line);
+  if (previous === undefined) await ctx.tx.orderLines.insertImportedMany([line]);
   if (previous === undefined || fact.status === 'active') await assignBuyer({ ctx, line, fact });
   return { po, line };
 }
