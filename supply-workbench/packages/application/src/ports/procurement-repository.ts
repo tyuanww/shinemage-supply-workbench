@@ -33,6 +33,7 @@ export type FinishedImportCandidate = {
 export interface ProcurementRepository {
   preview(importBatchId: string): Promise<ProcurementPreview | null>;
   lockCommit(): Promise<void>;
+  lockReview(): Promise<void>;
   originalBatchId(fileId: string): Promise<string | null>;
   recordFile(input: { readonly fileId: string; readonly importBatchId: string }): Promise<void>;
   finishedImportCandidates(keys: FinishedImportCandidateKeys): Promise<readonly FinishedImportCandidate[]>;

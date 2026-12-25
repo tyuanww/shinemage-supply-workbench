@@ -1,3 +1,4 @@
+import { readSnapshot } from '../read-snapshot.js';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { type FactoryReportKind, type LineFactoryLinkSource, type LineFactoryLinkStatus, type LineFactoryMatchBasis } from '@sw/domain';
 import type { FactoryLinkQueries, FactoryRowMatchRef, LineFactoryLinkView, OrderLineMatchRef } from '../../../../application/src/ports/factory-link-views.js';
@@ -20,7 +21,7 @@ export function factoryLinkQueries(db: AppDatabase): FactoryLinkQueries {
     listFactoryRowRefs: () => listFactoryRowRefs(db),
     listActiveScheduleRefs: () => listActiveScheduleRefs(db),
     listUnmatched: (limit) => listUnmatched(db, limit),
-    listDiagnosticPage: (input) => listDiagnosticPage(db, input),
+    listDiagnosticPage: (input) => readSnapshot(db, (read) => listDiagnosticPage(read, input)),
     getView: (orderLineId) => getView(db, orderLineId),
     countStates: () => countStates(db),
     listApprovedSupplierAliases: () => listApprovedSupplierAliases(db),

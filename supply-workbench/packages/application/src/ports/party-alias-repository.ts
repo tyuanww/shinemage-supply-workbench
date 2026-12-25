@@ -3,6 +3,7 @@ import type { PartyAlias } from '@sw/domain';
 export interface PartyAliasRepository {
   /** 找不到就抛 NotFoundError。 */
   get(id: string): Promise<PartyAlias>;
+  lock(id: string): Promise<PartyAlias>;
   /** 找不到返回 undefined。 */
   find(id: string): Promise<PartyAlias | undefined>;
   listByNormNames(normNames: readonly string[]): Promise<readonly PartyAlias[]>;

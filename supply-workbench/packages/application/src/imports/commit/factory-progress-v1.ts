@@ -18,23 +18,19 @@ export async function commitFactory(ctx: CommitContext): Promise<CommitResult> {
   if (partyId === null) throw new ImportFactoryRequiredError();
   const assigned = ctx.rows.map((row) => fingerprintOnRow(row));
   const carried = await carriedLinks(ctx, assigned);
-  for (let index = 0; index < ctx.rows.length; index += 1) {
-    const row = ctx.rows[index];
+  const reports = ctx.rows.flatMap((row, index) => {
+    if (row.action === 'skip') return [];
+    const kind = kindOf(row.sheetName);
     const fingerprint = assigned[index];
-    if (row === undefined || fingerprint === undefined) continue;
-    await saveRow({ ctx, row, partyId, link: carried[index] ?? null, fingerprint: fingerprint.value });
+    if (kind === null || fingerprint === undefined) return [];
+    return [withCarriedLink(reportOf({ ctx, row, partyId, kind, fingerprint: fingerprint.value }), carried[index] ?? null)];
+  });
+  if (ctx.tx.factoryReports.insertSnapshotRows !== undefined) {
+    await ctx.tx.factoryReports.insertSnapshotRows(reports);
+  } else {
+    for (const report of reports) await ctx.tx.factoryReports.save(report);
   }
   return { affectedLineIds: [], presentLineIds: [] };
-}
-
-async function saveRow(input: { readonly ctx: CommitContext; readonly row: ImportRow; readonly partyId: EntityId; readonly link: CarryLink | null; readonly fingerprint: string }): Promise<void> {
-  // unchanged 的行也要写进新批次：旧快照在提交时会被退休，新活动快照必须是当前文件的全量镜像，
-  // 否则只有变化行留在活动快照里，已交量/未关联队列会丢行。skip 表示本轮明确不导入，仍然跳过。
-  // 新批次 id 不同，仓储 upsert 键含 import_batch_id，因此这里是插入完整镜像行而不是覆盖旧行。
-  if (input.row.action === 'skip') return;
-  const kind = kindOf(input.row.sheetName);
-  if (kind === null) return;
-  await input.ctx.tx.factoryReports.save(withCarriedLink(reportOf({ ctx: input.ctx, row: input.row, partyId: input.partyId, kind, fingerprint: input.fingerprint }), input.link));
 }
 
 /**

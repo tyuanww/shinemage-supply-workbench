@@ -14,6 +14,8 @@
     "test": "vitest run --sequence.shuffle",
     "build": "tsc -b --pretty false && node --experimental-strip-types scripts/copy-migrations.ts",
     "verify": "pnpm typecheck && pnpm lint && pnpm lint:deps && pnpm check:conventions && pnpm test && pnpm build",
+    "verify:scale": "bash tools/verify-isolated.sh scale",
+    "verify:recovery": "bash tools/verify-isolated.sh recovery",
     "verify:pg": "node --experimental-strip-types scripts/verify-pg.ts",
     "db:migrate": "node --experimental-strip-types scripts/db-lifecycle.ts migrate",
     "verify:e2e": "sh e2e/isolated.sh",

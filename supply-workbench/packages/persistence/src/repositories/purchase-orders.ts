@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { NotFoundError } from '@sw/application/errors';
 import { normalizeText, type EntityId, type Lane, type PoFormat, type PurchaseOrder } from '@sw/domain';
 import { LANES, PO_FORMATS } from '@sw/domain';
@@ -6,6 +6,7 @@ import type { PurchaseOrderRepository } from '../../../application/src/ports/pur
 import type { AppDatabase } from '../client.js';
 import { purchaseOrders } from '../schema/orders.js';
 import { entityId, entityIdOrNull } from '../mappers/id.js';
+import { lockAgainstPoCommit } from './procurement-lock.js';
 import { instant } from '../mappers/time.js';
 
 export function purchaseOrderRepository(db: AppDatabase): PurchaseOrderRepository {
@@ -19,6 +20,11 @@ export function purchaseOrderRepository(db: AppDatabase): PurchaseOrderRepositor
     async save(entity) {
       const row = { ...entity, relatedPoRaws: [...entity.relatedPoRaws] };
       await db.insert(purchaseOrders).values(row).onConflictDoUpdate({ target: purchaseOrders.id, set: row });
+    },
+    async lockForTransit(poNorm) {
+      await lockAgainstPoCommit(db);
+      const key = 'supply.follow-up.finished-order:' + JSON.stringify(poNorm);
+      await db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
     },
     async listByPoNorm(poNorm) {
       return (await db.select().from(purchaseOrders).where(eq(purchaseOrders.poNorm, poNorm))).map(purchaseOrderOfRow);

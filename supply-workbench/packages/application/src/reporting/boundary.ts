@@ -23,15 +23,20 @@ import type {
 
 export type * from './views.js';
 
-type GenerateDeps = {
-  readonly uow: UnitOfWork<UnitOfWorkStores & { readonly managementMeeting?: ManagementMeetingRepository }>;
-  readonly clock: Clock;
-  readonly ids: IdGenerator;
+export interface WeeklyReportSources {
   readonly performance: PerformanceReadModel;
   readonly freshness: FreshnessQueries;
-};
+  readonly weeklyReports: Pick<WeeklyReportRepository, 'findCurrent'>;
+  readonly managementMeeting?: Pick<ManagementMeetingRepository, 'load'>;
+}
 
-export type GenerateWeeklyReportDeps = GenerateDeps;
+export interface GenerateWeeklyReportDeps {
+  readonly uow: UnitOfWork<Pick<UnitOfWorkStores, 'weeklyReports' | 'audit'>>;
+  readonly clock: Clock;
+  readonly ids: IdGenerator;
+  readSnapshot<T>(read: (sources: WeeklyReportSources) => Promise<T>): Promise<T>;
+}
+
 export type GenerateWeeklyReport = (input: GenerateWeeklyReportInput, actor: Actor) => Promise<{ readonly reportId: string }>;
 export type ExportWeeklyReportDeps = {
   readonly reports: WeeklyReportRepository;

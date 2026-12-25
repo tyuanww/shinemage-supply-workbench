@@ -1,16 +1,18 @@
+import { withProcurementFixture } from './procurement-fixture.js';
 import { expect, it } from 'vitest';
-import { makeCreateLine } from '../../packages/application/src/follow-up/index.js';
+import { makeCreateLine, makeCreateLineFromInTransit } from '../../packages/application/src/follow-up/index.js';
 import type { PoMasterPayload } from '../../packages/application/src/ports/parsed-rows.js';
 import { entityId, parsePoCell, type EntityId, type ImportRow, type OrderLine } from '../../packages/domain/src/index.js';
 import {
   auditRepository, createUnitOfWork, deliveryBatchRepository, importBatchRepository, orderLineRepository,
-  placeholderStores, procurementRepository, purchaseOrderRepository, requireDatabase, type AppHandle,
+  placeholderStores, procurementRepository, purchaseOrderRepository, requireDatabase, seed, type AppHandle,
 } from '../../packages/persistence/src/index.js';
 import { makeCommitImport } from '../application/commit-import-fixture.js';
-import { clock, url, withFixture, writes } from './factory-demand-generation-fixture.js';
+import { transit } from './transit-fixture.js';
+import { blockedOnPostgres, clock, gate, settled, url, wait, writes } from './factory-demand-generation-fixture.js';
 
 it.skipIf(url === undefined)('采购总表写入期间手工创建同单号时复用手工采购单', async () => {
-  await withFixture(async ({ main, competing, sample }) => {
+  await withProcurementFixture('allowOtherImports', async ({ main, competing, sample }) => {
     const firstNumber = sample.poRaw;
     const secondNumber = `P0${firstNumber.slice(2)}`;
     const batchId = entityId(`${sample.importId}-po-create`);
@@ -135,3 +137,62 @@ async function queryRows(handle: AppHandle, statement: string): Promise<readonly
   if (result !== null && typeof result === 'object' && 'rows' in result && Array.isArray(result.rows)) return result.rows;
   throw new Error('预期 PostgreSQL 返回行集');
 }
+
+it.skipIf(!url)('在途转单尚未提交时，总表确认等待并复用同一成品采购单', async () => {
+  await withProcurementFixture('allowOtherImports', async ({ main, competing, sample, applicationName }) => {
+    await seed(main.exec);
+    const rowId = await transit(main.db, { sample, index: 1, number: sample.poRaw });
+    const batchId = entityId(sample.id + '-po-transit');
+    const row = poRow(batchId, { rowNo: 2, poNumber: sample.poRaw, name: '总表成品', status: '待发货' });
+    const imports = importBatchRepository(main.db);
+    await imports.save({
+      ...await imports.get(sample.importId), id: batchId, fileId: batchId, template: 'po-master-v1',
+      status: 'parsed', revision: 1, committedAt: null, committedBy: null,
+    });
+    await imports.saveRow(row);
+    const uow = createUnitOfWork(competing.db, (transaction) => {
+      const db = requireDatabase(transaction);
+      const source = importBatchRepository(db);
+      return {
+        ...placeholderStores(), audit: auditRepository(db), batches: deliveryBatchRepository(db),
+        imports: { ...source, async listPoMasterPresence() {
+          if (!source.listPoMasterPresence) throw new Error('需要采购来源查询');
+          return (await source.listPoMasterPresence()).filter(({ id }) => id === row.id + ':line');
+        } },
+        procurement: procurementRepository(db), purchaseOrders: purchaseOrderRepository(db), orderLines: orderLineRepository(db),
+      };
+    });
+    const hold = gate();
+    const create = makeCreateLineFromInTransit(writes(main.db, { afterLineSave: hold.hold }));
+    const commit = makeCommitImport({ clock, uow });
+    const creating = create({ rowId }, sample.buyer);
+    let committing: ReturnType<typeof commit> | undefined;
+    try {
+      await Promise.race([hold.entered, creating]);
+      expect(hold.hasEntered()).toBe(true);
+      const pending = settled(commit({ importBatchId: batchId, expectedRevision: 1 }, sample.buyer));
+      committing = pending.result;
+      await expect.poll(() => pending.isDone() || blockedOnPostgres(main, applicationName), wait).toBe(true);
+      expect(pending.isDone()).toBe(false);
+      hold.release();
+      const [created] = await Promise.all([creating, committing]);
+      const lines = orderLineRepository(main.db);
+      const transitLine = await lines.get(created.lineId);
+      const imported = await lines.get(row.id + ':line');
+      expect(imported.purchaseOrderId).toBe(transitLine.purchaseOrderId);
+      expect(await purchaseOrderRepository(main.db).listByPoNorm(sample.poRaw)).toHaveLength(1);
+      expect((await imports.get(batchId)).status).toBe('committed');
+    } finally {
+      hold.release();
+      await Promise.allSettled([creating, committing]);
+      await main.exec(`
+        delete from factory_in_transit_rows where id = '${rowId}';
+        delete from order_line_snapshots where import_batch_id = '${batchId}';
+        delete from order_lines where id = '${row.id}:line';
+        delete from import_rows where import_batch_id = '${batchId}';
+        delete from procurement_import_files where import_batch_id = '${batchId}';
+        delete from import_batches where id = '${batchId}';
+      `);
+    }
+  });
+}, 15000);

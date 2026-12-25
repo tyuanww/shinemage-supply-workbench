@@ -204,10 +204,10 @@ export type TodoExceptionSource = {
   readonly type: string;
   readonly note: string;
   readonly openedBy: string;
-  readonly lineOwnerUserId?: string | null;
 };
 
 export type TodayCatalog = {
+  readonly exceptions: readonly TodoExceptionSource[];
   readonly sources: readonly TodoBatchSource[];
   readonly lines: readonly TodoLineView[];
   readonly batches: readonly TodoBatchView[];

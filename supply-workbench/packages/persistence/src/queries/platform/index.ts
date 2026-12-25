@@ -1,8 +1,9 @@
+import { readSnapshot } from '../read-snapshot.js';
 import { TEMPLATE_IDS, TEMPLATE_ID_LABELS, type TemplateId } from '@sw/domain';
-import { and, count, desc, eq, gte, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
 import type { AuditQueries } from '../../../../application/src/ports/audit-queries.js';
 import type { FreshnessQueries } from '../../../../application/src/ports/freshness-queries.js';
-import type { AuditEntryView, FreshnessResponse, FreshnessSource } from '../../../../application/src/platform/views.js';
+import type { AuditEntryView } from '../../../../application/src/platform/views.js';
 import type { AppDatabase } from '../../client.js';
 import { instant, instantOrNull } from '../../mappers/time.js';
 import { importBatches } from '../../schema/archive.js';
@@ -18,9 +19,12 @@ export function auditQueries(db: AppDatabase): AuditQueries {
       const page = query.page ?? DEFAULT_PAGE;
       const pageSize = query.pageSize ?? DEFAULT_PAGE_SIZE;
       const where = filters(query);
-      const rows = await db.select().from(auditLog).where(where).orderBy(desc(auditLog.at)).limit(pageSize).offset((page - 1) * pageSize);
-      const totalRow = (await db.select({ total: count() }).from(auditLog).where(where))[0];
-      return { items: rows.map(toEntry), page: { page, pageSize, total: totalRow === undefined ? 0 : totalRow.total } };
+      return readSnapshot(db, async (read) => {
+        const rows = await read.select().from(auditLog).where(where).orderBy(desc(auditLog.at), desc(auditLog.id))
+          .limit(pageSize).offset((page - 1) * pageSize);
+        const total = await read.$count(auditLog, where);
+        return { items: rows.map(toEntry), page: { page, pageSize, total } };
+      });
     },
   };
 }
@@ -28,9 +32,22 @@ export function auditQueries(db: AppDatabase): AuditQueries {
 export function freshnessQueries(db: AppDatabase): FreshnessQueries {
   return {
     async load() {
-      const rows = await db.select({ batch: importBatches, uploadedAt: storedFiles.createdAt }).from(importBatches)
-        .leftJoin(storedFiles, eq(storedFiles.id, importBatches.fileId)).where(isPublishedImportBatch());
-      return latest(rows);
+      const { template, factoryPartyId, committedAt, fileMeta } = importBatches;
+      const rows = await db.selectDistinctOn([template, factoryPartyId], {
+        template, factoryPartyId, committedAt, uploadedAt: storedFiles.createdAt,
+        modified: sql<unknown>`${fileMeta} -> 'coreXmlModifiedAt'`,
+      }).from(importBatches).leftJoin(storedFiles, eq(storedFiles.id, importBatches.fileId))
+        .where(isPublishedImportBatch())
+        .orderBy(template, factoryPartyId, sql`${committedAt} desc nulls last`, desc(importBatches.id));
+      const sources = rows.map((row) => {
+        const id = templateOf(row.template);
+        return {
+          template: id, factoryPartyId: row.factoryPartyId, label: TEMPLATE_ID_LABELS[id],
+          lastCommittedAt: instantOrNull(row.committedAt), fileModifiedAt: modifiedAt({ coreXmlModifiedAt: row.modified }),
+        };
+      });
+      const uploaded = rows.find((row) => row.template === 'po-master-v1' && row.factoryPartyId === null)?.uploadedAt;
+      return { sources, ...(uploaded ? { procurementUploadedAt: instant(uploaded) } : {}) };
     },
   };
 }
@@ -48,27 +65,6 @@ function filters(query: { readonly entity?: string; readonly entityId?: string; 
 
 function toEntry(row: typeof auditLog.$inferSelect): AuditEntryView {
   return { ...row, at: instant(row.at) };
-}
-
-type AppliedSource = { readonly batch: typeof importBatches.$inferSelect; readonly uploadedAt: string | null };
-
-function latest(rows: readonly AppliedSource[]): FreshnessResponse {
-  const grouped = new Map<string, { source: FreshnessSource; uploadedAt: string | null }>();
-  for (const { batch, uploadedAt } of rows) {
-    const key = `${batch.template}:${batch.factoryPartyId ?? ''}`;
-    const current = grouped.get(key);
-    const at = instantOrNull(batch.committedAt);
-    if (current !== undefined && !isLaterCommit(at, current.source.lastCommittedAt)) continue;
-    const template = templateOf(batch.template);
-    const source = { template, factoryPartyId: batch.factoryPartyId, label: TEMPLATE_ID_LABELS[template], lastCommittedAt: at, fileModifiedAt: modifiedAt(batch.fileMeta) };
-    grouped.set(key, { source, uploadedAt });
-  }
-  const uploaded = grouped.get('po-master-v1:')?.uploadedAt;
-  return { sources: [...grouped.values()].map(({ source }) => source), ...(uploaded ? { procurementUploadedAt: instant(uploaded) } : {}) };
-}
-
-function isLaterCommit(at: string | null, previous: string | null): boolean {
-  return at !== null && (previous === null || at > previous);
 }
 
 function templateOf(value: string): TemplateId {

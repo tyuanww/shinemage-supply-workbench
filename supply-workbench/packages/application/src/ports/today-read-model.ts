@@ -1,5 +1,5 @@
 import type { LocalDate } from '@sw/domain';
-import type { PendingBatchSource, TodayCatalog, TodoExceptionSource } from '../today/views.js';
+import type { PendingBatchSource, TodayCatalog } from '../today/views.js';
 
 export interface UncommittedImport {
   readonly id: string;
@@ -14,11 +14,23 @@ export interface ReviewQueueCounts {
   readonly multiName: number;
 }
 
+export interface TodayCatalogScope {
+  readonly kind: 'all' | 'mine' | 'inbox' | 'personal';
+  readonly actorId: string;
+}
+
+export interface TodaySnapshot {
+  readonly catalog: TodayCatalog;
+  readonly candidates: readonly PendingBatchSource[] | undefined;
+  readonly reviewCounts: ReviewQueueCounts;
+  readonly uncommittedImports: readonly UncommittedImport[];
+}
+
 export interface TodayReadModel {
-  loadCatalog(asOf: LocalDate): Promise<TodayCatalog>;
-  loadPendingBatch(buyerId: string | null): Promise<readonly PendingBatchSource[]>;
-  loadOpenExceptions(): Promise<readonly TodoExceptionSource[]>;
-  loadReviewCounts(): Promise<ReviewQueueCounts>;
-  /** 这个用户上传、状态仍是 parsed 的导入。 */
-  loadUncommittedImports(actorId: string): Promise<readonly UncommittedImport[]>;
+  load(input: {
+    readonly today: LocalDate;
+    readonly scope: TodayCatalogScope;
+    readonly includeReview: boolean;
+    readonly pendingBuyerId?: string | null;
+  }): Promise<TodaySnapshot>;
 }

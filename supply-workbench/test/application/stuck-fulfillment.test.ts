@@ -45,7 +45,7 @@ it('卡点和今日读取同一批次的实物数量，区分催工厂、等回�
     `);
 
     const performance = performanceQueries({ db: handle.db, clock: { today: () => today }, timeZone: 'Asia/Shanghai' });
-    const catalog = await todayQueries({ db: handle.db, timeZone: 'Asia/Shanghai' }).loadCatalog(today);
+    const { catalog } = await todayQueries({ db: handle.db, timeZone: 'Asia/Shanghai' }).load({ today, scope: { kind: 'all', actorId: actor.id }, includeReview: false });
     const get = makeGetStuckBatches({ performance });
     const stuck = await get({ from: today, to: today }, actor);
     const transit = await get({ from: today, to: today, card: 'in_transit' }, actor);

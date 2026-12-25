@@ -9,6 +9,7 @@ export function aliasRepository(box: MemoryBox): PartyAliasRepository {
   const repo = idRepository(() => box.current.aliases, '别名');
   return {
     ...repo,
+    lock: repo.get,
     async listByNormNames(normNames) {
       if (normNames.length === 0) return [];
       const names = new Set(normNames);

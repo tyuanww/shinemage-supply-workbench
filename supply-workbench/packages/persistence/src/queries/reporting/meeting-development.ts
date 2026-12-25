@@ -10,7 +10,8 @@ export const loadMeetingDevelopment: LoadManagementMeetingDevelopment = async (d
   if (store === 'unassigned') return [];
 
   const queries = productDevelopmentQueries(db);
-  const [projects, nodes] = await Promise.all([queries.projects(store), queries.nodes(store)]);
+  const projects = await queries.projects(store);
+  const nodes = await queries.nodes(store);
   const open = nodes.filter((node) =>
     node.formalLink === null && node.destination !== 'other'
     && isOpenWorkItemStatus(node.status) && compareDates(node.plannedEnd, weekEnd) <= 0,

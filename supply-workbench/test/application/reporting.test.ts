@@ -6,6 +6,7 @@ import {addDays, localDate, weekStart, type KpiBatch, entityId} from '../../pack
 import { makeExportWeeklyReport, makeGenerateWeeklyReport, makeGetWeeklyReport, makeListWeeklyReports, makePublishWeeklyReportToFeishu } from '../../packages/application/src/reporting/index.js';
 import { assembleWeeklyReport } from '../../packages/application/src/reporting/policies/assemble-weekly-report.js';
 import type { PerformanceFacts, PerformanceReadModel } from '../../packages/application/src/ports/performance-read-model.js';
+import type { GenerateWeeklyReportDeps } from '../../packages/application/src/reporting/index.js';
 import type { ReportRenderer } from '../../packages/application/src/ports/report-renderer.js';
 import { FeishuNotConfiguredError } from '../../packages/application/src/shared/errors.js';
 import { anActor, createMemory, FixedClock, SequentialIds } from '../../packages/testkit/src/index.js';
@@ -13,6 +14,14 @@ import { anActor, createMemory, FixedClock, SequentialIds } from '../../packages
 const monday = weekStart(localDate('2026-10-12'));
 const at = '2026-10-12T01:00:00.000Z';
 const timeZone = 'Asia/Shanghai';
+
+function snapshot(memory: ReturnType<typeof createMemory>, input: { rows: () => readonly KpiBatch[]; hasSource?: boolean }): GenerateWeeklyReportDeps['readSnapshot'] {
+  return (read) => read({
+    weeklyReports: memory.stores.weeklyReports,
+    performance: { load: async () => facts(input.rows()) },
+    freshness: { load: async () => ({ sources: input.hasSource ? [{ template: 'po-master-v1', factoryPartyId: null, label: '总表', lastCommittedAt: null, fileModifiedAt: null }] : [] }) },
+  });
+}
 
 function batch(id: string, date: string): KpiBatch {
   return {
@@ -126,8 +135,7 @@ it('不是周一开始就拒绝，没有上一周时不给出变化值', async (
     uow: memory.unitOfWork,
     clock,
     ids: new SequentialIds(),
-    performance: { load: async () => facts([]) },
-    freshness: { load: async () => ({ sources: [] }) },
+    readSnapshot: snapshot(memory, { rows: () => [] }),
   });
   await expect(generate({ weekStart: addDays(monday, 1) }, anActor('manager'))).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
   const assembled = assembleWeeklyReport({ weekStart: monday, facts: facts([]), previous: null, sources: [] });
@@ -143,8 +151,7 @@ it('生成后数据冻结，重新生成把旧版本标成已被替代', async (
     uow: memory.unitOfWork,
     clock: new FixedClock(at),
     ids: new SequentialIds(),
-    performance: { load: async () => facts(batches) },
-    freshness: { load: async () => ({ sources: [{ template: 'po-master-v1', factoryPartyId: null, label: '总表', lastCommittedAt: null, fileModifiedAt: null }] }) },
+    readSnapshot: snapshot(memory, { rows: () => batches, hasSource: true }),
   });
   const first = await generate({ weekStart: monday }, anActor('manager'));
   const frozen = await makeGetWeeklyReport({ reports: memory.stores.weeklyReports })({ reportId: first.reportId }, anActor('manager'));
@@ -164,8 +171,7 @@ it('有上一周时算出变化，导出把冻结数据交给渲染器', async (
     uow: memory.unitOfWork,
     clock,
     ids,
-    performance: { load: async () => facts([batch('late', '2026-10-06')]) },
-    freshness: { load: async () => ({ sources: [] }) },
+    readSnapshot: snapshot(memory, { rows: () => [batch('late', '2026-10-06')] }),
   });
   const previousId = await generate({ weekStart: previousMonday(monday) }, anActor('manager'));
   const currentId = await generate({ weekStart: monday }, anActor('manager'));
@@ -200,8 +206,7 @@ it('飞书没配置时不返回空链接', async () => {
     uow: memory.unitOfWork,
     clock: new FixedClock(at),
     ids: new SequentialIds(),
-    performance: { load: async () => facts([]) },
-    freshness: { load: async () => ({ sources: [] }) },
+    readSnapshot: snapshot(memory, { rows: () => [] }),
   });
   const created = await generate({ weekStart: monday }, anActor('manager'));
   const publish = makePublishWeeklyReportToFeishu({
@@ -237,8 +242,7 @@ it('完整周报能按原样读回并通过契约，缺字段的旧对象读不�
     uow: memory.unitOfWork,
     clock: new FixedClock(at),
     ids: new SequentialIds(),
-    performance: { load: async () => facts([batch('late', '2026-10-06')]) },
-    freshness: { load: async () => ({ sources: [{ template: 'po-master-v1', factoryPartyId: null, label: '总表', lastCommittedAt: null, fileModifiedAt: null }] }) },
+    readSnapshot: snapshot(memory, { rows: () => [batch('late', '2026-10-06')], hasSource: true }),
   })({ weekStart: monday }, anActor('manager'));
   const loaded = await makeGetWeeklyReport({ reports: memory.stores.weeklyReports })({ reportId: created.reportId }, anActor('manager'));
   const stored = packWeekly({ report: loaded.data, generatedByName: '经理' });

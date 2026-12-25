@@ -11,8 +11,8 @@ export const makeRejectAlias =
     const reason = requireText(input.reason, '驳回要写原因');
     const at = deps.clock.now();
     await deps.uow.run(async (tx) => {
-      await tx.procurement?.lockCommit();
-      const alias = await tx.aliases.get(input.aliasId);
+      await tx.procurement?.lockReview();
+      const alias = await tx.aliases.lock(input.aliasId);
       const after = { ...reviewed(alias, { actorId: actor.id, at, status: 'rejected' }), partyId: null };
       await tx.aliases.save(after);
       await tx.audit.record(auditOf({ action: 'alias.reject', subject: after, ctx: { actor, at, before: alias, after: { ...after, reason }, entity: '别名' } }));

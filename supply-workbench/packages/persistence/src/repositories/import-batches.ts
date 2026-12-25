@@ -2,7 +2,7 @@ import { and, asc, desc, eq, isNotNull, isNull, ne, notInArray, or, sql } from '
 import { NotFoundError } from '@sw/application/errors';
 import type { ImportBatch, ImportRow, LocalDate } from '@sw/domain';
 import { IMPORT_ACTIONS, IMPORT_STATUSES, TEMPLATE_IDS, factoryReportDayOf, factoryRevisionOf, importCoverageOf, projectLatestImportPresence } from '@sw/domain';
-import type { ImportBatchRepository, PoMasterPresenceRow } from '../../../application/src/ports/import-batch-repository.js';
+import type { ImportBatchRepository, ImportRowDecision, PoMasterPresenceRow } from '../../../application/src/ports/import-batch-repository.js';
 import type { AppDatabase } from '../client.js';
 import { importBatches, importRows } from '../schema/archive.js';
 import { orderLines, orderLineSnapshots } from '../schema/orders.js';
@@ -28,6 +28,7 @@ export function importBatchRepository(db: AppDatabase): ImportBatchRepository {
       const result = await db.update(importBatches).set({ ...entity, coverage: entity.coverage ?? 'full_snapshot', revision: expectedRevision + 1 }).where(and(eq(importBatches.id, entity.id), eq(importBatches.revision, expectedRevision)));
       return (result.rowCount === undefined || result.rowCount === null ? 0 : result.rowCount) > 0;
     },
+    lockRevision: (id, revision) => lockRevision(db, { id, revision }),
     async list() {
       return (await db.select().from(importBatches)).map(toBatch);
     },
@@ -44,9 +45,34 @@ export function importBatchRepository(db: AppDatabase): ImportBatchRepository {
         .orderBy(asc(importRows.rowNo), asc(importRows.id));
       return rows.map(toRow);
     },
+    applyRowDecisions: (batchId, decisions) => applyRowDecisions(db, { batchId, decisions }),
     saveRow: (row) => saveImportRows(db, [row]),
     saveRows: (rows) => saveImportRows(db, rows),
   };
+}
+
+async function lockRevision(db: AppDatabase, { id, revision }: { readonly id: string; readonly revision: number }): Promise<boolean> {
+  const [row] = await db.select({ id: importBatches.id }).from(importBatches)
+    .where(and(eq(importBatches.id, id), eq(importBatches.revision, revision))).for('no key update');
+  return row !== undefined;
+}
+
+async function applyRowDecisions(db: AppDatabase, { batchId, decisions }: {
+  readonly batchId: string;
+  readonly decisions: readonly ImportRowDecision[];
+}): Promise<void> {
+  await db.execute(sql`
+    update ${importRows} as row
+    set action = decision.action,
+      skip_reason = decision."skipReason",
+      target_id = case when decision.action = 'skip' then row.target_id else decision."targetId" end
+    from jsonb_to_recordset(${JSON.stringify(decisions)}::jsonb)
+      as decision("rowId" text, action text, "skipReason" text, "targetId" text)
+    where row.id = decision."rowId" and row.import_batch_id = ${batchId}
+      and (row.action is distinct from decision.action
+        or row.skip_reason is distinct from decision."skipReason"
+        or (decision.action <> 'skip' and row.target_id is distinct from decision."targetId"))
+  `);
 }
 
 async function saveImportRows(db: AppDatabase, rows: readonly ImportRow[]): Promise<void> {

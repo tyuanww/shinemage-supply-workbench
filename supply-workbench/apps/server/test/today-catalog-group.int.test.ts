@@ -11,10 +11,10 @@ it('按批次分组后仍排除作废行，并且两个批次的数量不混', a
   await migrate(handle.exec);
   await seed(handle.exec);
   await handle.exec(twoBatchSql());
-  const catalog = await todayQueries({
+  const { catalog } = await todayQueries({
     db: handle.db,
     timeZone: 'Asia/Shanghai',
-  }).loadCatalog(localDate('2026-11-17'));
+  }).load({ today: localDate('2026-11-17'), scope: { kind: 'all', actorId: BUYER }, includeReview: false });
   const left = catalog.sources.find((source) => source.id === 'grp-batch-a');
   const right = catalog.sources.find((source) => source.id === 'grp-batch-b');
   const leftView = catalog.batches.find((batch) => batch.id === 'grp-batch-a');

@@ -1,3 +1,4 @@
+import { readSnapshot } from '../read-snapshot.js';
 import { and, asc, eq } from 'drizzle-orm';
 import type { AliasListQuery } from '@sw/application';
 import { NotFoundError, ValidationFailedError } from '@sw/application/errors';
@@ -38,7 +39,7 @@ export function masterDataQueries({ db, clock, timeZone }: { readonly db: AppDat
     loadPartyKpi: (query) => supplierKpi({ db, timeZone, today: clock.today(), partyId: query.partyId }),
     listItems: async (query) => pageOf((await db.select().from(items)).filter((row) => query.q === undefined || row.displayName.includes(query.q)).map(itemView), query),
     getItem: (itemId) => itemDetail(db, itemId),
-    listUnlinked: (query) => listUnlinkedPage(db, { ...query, ...pageBounds(query) }),
+    listUnlinked: (query) => readSnapshot(db, (read) => listUnlinkedPage(read, { ...query, ...pageBounds(query) })),
     readFactoryReviewMatch: (query) => readFactoryReviewMatch(db, query),
     listDemand: async (query) => pageOf([], query),
     listCustomerSupplied: async (query) => pageOf([], query),

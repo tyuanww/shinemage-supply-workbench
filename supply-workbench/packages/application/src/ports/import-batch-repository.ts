@@ -1,9 +1,15 @@
-import type { ImportBatch, ImportRow, LocalDate, OrderLine } from '@sw/domain';
+import type { ImportBatch, ImportRow, LocalDate, OrderLine, OrderLineId } from '@sw/domain';
 
 export type PoMasterPresenceRow = Pick<OrderLine, 'latestImportPresence' | 'missingInLatestImport'> & {
   readonly id: string;
   readonly source: { readonly factoryPartyId: string | null } | null;
 };
+
+export type ImportRowDecision = { readonly rowId: string } & (
+  | { readonly action: 'skip'; readonly skipReason: string }
+  | { readonly action: 'create'; readonly targetId: null }
+  | { readonly action: 'update'; readonly targetId: OrderLineId }
+);
 
 export interface ImportBatchRepository {
   /** 找不到就抛 NotFoundError。 */
@@ -14,6 +20,7 @@ export interface ImportBatchRepository {
   save(entity: ImportBatch): Promise<void>;
   /** 按 revision 条件更新。返回 false 表示版本已被其他请求推进。旧内存适配器可省略。 */
   saveConditional?(entity: ImportBatch, expectedRevision: number): Promise<boolean>;
+  lockRevision(id: string, revision: number): Promise<boolean>;
   /** 全部批次。没有就返回空数组。 */
   list(): Promise<readonly ImportBatch[]>;
   /** 当前成品快照指向的已应用总表行。旧适配器可省略。 */
@@ -30,6 +37,7 @@ export interface ImportBatchRepository {
   listFactorySnapshotPredecessors?(batch: ImportBatch): Promise<readonly ImportBatch[]>;
   /** 这一批的行。没有就返回空数组。 */
   listRows(batchId: string): Promise<readonly ImportRow[]>;
+  applyRowDecisions(batchId: string, decisions: readonly ImportRowDecision[]): Promise<void>;
   /** 插入或按 id 覆盖一行。 */
   saveRow(row: ImportRow): Promise<void>;
   saveRows(rows: readonly ImportRow[]): Promise<void>;

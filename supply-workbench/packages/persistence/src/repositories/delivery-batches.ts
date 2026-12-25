@@ -299,9 +299,7 @@ export async function fulfillmentRecordsByLines(db: AppDatabase, lineIds: readon
   const heads = await db.select().from(deliveryBatches).where(inArray(deliveryBatches.orderLineId, [...lineIds]));
   if (heads.length === 0) return { batches: [], shipments: [], receipts: [] };
   const batchIds = heads.map((head) => head.id);
-  const [sent, received] = await Promise.all([
-    db.select().from(shipments).where(inArray(shipments.batchId, batchIds)),
-    db.select().from(receipts).where(inArray(receipts.batchId, batchIds)),
-  ]);
+  const sent = await db.select().from(shipments).where(inArray(shipments.batchId, batchIds));
+  const received = await db.select().from(receipts).where(inArray(receipts.batchId, batchIds));
   return { batches: heads.map(toBatch), shipments: sent.map(toShipment), receipts: received.map(toReceipt) };
 }

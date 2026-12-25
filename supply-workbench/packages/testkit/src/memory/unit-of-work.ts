@@ -97,11 +97,24 @@ function importRepository(box: MemoryBox): UnitOfWorkStores['imports'] {
       box.current.imports.set(entity.id, { ...entity, revision: expectedRevision + 1 });
       return true;
     },
+    async lockRevision(id, revision) {
+      const current = box.current.imports.get(id);
+      return current !== undefined && (current.revision ?? 0) === revision;
+    },
     async list() {
       return [...box.current.imports.values()];
     },
     async listRows(batchId) {
       return [...box.current.importRows.values()].filter((row) => row.importBatchId === batchId);
+    },
+    async applyRowDecisions(batchId, decisions) {
+      for (const decision of decisions) {
+        const row = box.current.importRows.get(decision.rowId);
+        if (row?.importBatchId !== batchId) continue;
+        box.current.importRows.set(row.id, decision.action === 'skip'
+          ? { ...row, action: decision.action, skipReason: decision.skipReason }
+          : { ...row, action: decision.action, targetId: decision.targetId, skipReason: null });
+      }
     },
     saveRow: (row) => saveRows([row]),
     saveRows,
@@ -181,6 +194,7 @@ function purchaseOrderRepository(box: MemoryBox): PurchaseOrderRepository {
   const repo = idRepository(() => box.current.purchaseOrders, '采购单');
   return {
     ...repo,
+    lockForTransit: async () => {},
     async listByPoNorm(poNorm: string) {
       return [...box.current.purchaseOrders.values()].filter((row) => row.poNorm === poNorm);
     },

@@ -1,3 +1,4 @@
+import { withProcurementFixture } from './procurement-fixture.js';
 import { makeCommitImport } from '../application/commit-import-fixture.js';
 
 import { expect, it } from 'vitest';
@@ -16,10 +17,10 @@ import { orderLineRepository } from '../../packages/persistence/src/repositories
 import { partyRepository } from '../../packages/persistence/src/repositories/parties.js';
 import { purchaseOrderRepository } from '../../packages/persistence/src/repositories/purchase-orders.js';
 import { aFactoryStockRow, anOrderLine, aParty, aPurchaseOrder } from '../../packages/testkit/src/index.js';
-import { blockedOnPostgres, clock, gate, url, wait, withFixture, writes, type Sample } from './factory-demand-generation-fixture.js';
+import { blockedOnPostgres, clock, gate, url, wait, writes, type Sample } from './factory-demand-generation-fixture.js';
 
 it.skipIf(url === undefined)('PO总表按反序更新工厂列时和自动重联都能提交', async () => {
-  await withFixture(async ({ main, competing, sample, applicationName }) => {
+  await withProcurementFixture('allowOtherImports', async ({ main, competing, sample, applicationName }) => {
     const seeded = await seedFinished(main.db, sample);
     const report = entityId(`${sample.id}-po-relink-report`);
     await factoryReportRepository(main.db).save(aFactoryStockRow({
@@ -51,6 +52,7 @@ it.skipIf(url === undefined)('PO总表按反序更新工厂列时和自动重联
         delete from order_lines where id in ('${seeded.a}', '${seeded.b}');
         delete from party_aliases where first_seen_import_batch_id = '${imported}';
         delete from import_rows where import_batch_id = '${imported}';
+        delete from procurement_import_files where import_batch_id = '${imported}';
         delete from import_batches where id = '${imported}';`);
     }
   });
