@@ -26,7 +26,7 @@ export function placeholderStores(): UnitOfWorkStores {
       find: p01,
       getWithRecords: p01,
       lockWithRecords: p01,
-      listByOrderLine: p01,
+      listByOrderLine: p01, listByOrderLines: p01,
       listByOriginRef: p01, lockDemandGeneration: p01, lockShipmentAdoption: p01,
       findAdoptedShipment: p01,
       findBatchIdOf: p01,

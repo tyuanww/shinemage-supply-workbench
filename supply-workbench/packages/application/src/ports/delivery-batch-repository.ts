@@ -29,6 +29,7 @@ export interface DeliveryBatchRepository {
   lockWithRecords(id: string): Promise<BatchWithRecords>;
   /** 这个订单行的全部批次，含已取消。没有就返回空数组。 */
   listByOrderLine(orderLineId: string): Promise<readonly DeliveryBatch[]>;
+  listByOrderLines(orderLineIds: readonly string[]): Promise<readonly DeliveryBatch[]>;
   /** 从这一个需求槽生成过的批次，含已取消。没有就返回空数组。 */
   listByOriginRef(ref: { readonly rowId: string; readonly slotIndex: number }): Promise<readonly DeliveryBatch[]>;
   /** 事务结束前持有锁。先锁全部来源行，再锁全部规范物料单号，之后才能匹配和锁定订单行。null 共用无单号物料单的锁。 */

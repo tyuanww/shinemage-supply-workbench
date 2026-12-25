@@ -27,6 +27,7 @@ export function deliveryBatchRepository(db: AppDatabase): DeliveryBatchRepositor
     getWithRecords: async (id) => recordsOf(db, await requireBatch(db, id)),
     lockWithRecords: async (id) => recordsOf(db, await lockBatch(db, id)),
     listByOrderLine: (orderLineId) => listByLine(db, orderLineId),
+    listByOrderLines: (orderLineIds) => listByLines(db, orderLineIds),
     listByOriginRef: (ref) => listBySlot(db, ref),
     lockDemandGeneration: (scope) => lockDemandGeneration(db, scope),
     async lockShipmentAdoption(rowId) {
@@ -140,6 +141,11 @@ async function removeBatch(db: AppDatabase, id: string): Promise<void> {
 
 async function listByLine(db: AppDatabase, orderLineId: string): Promise<readonly DeliveryBatch[]> {
   return (await db.select().from(deliveryBatches).where(eq(deliveryBatches.orderLineId, orderLineId))).map(toBatch);
+}
+
+async function listByLines(db: AppDatabase, orderLineIds: readonly string[]): Promise<readonly DeliveryBatch[]> {
+  if (orderLineIds.length === 0) return [];
+  return (await db.select().from(deliveryBatches).where(inArray(deliveryBatches.orderLineId, orderLineIds))).map(toBatch);
 }
 
 async function listBySlot(db: AppDatabase, ref: { readonly rowId: string; readonly slotIndex: number }): Promise<readonly DeliveryBatch[]> {

@@ -1,5 +1,5 @@
 import { NotFoundError } from '@sw/application/errors';
-import type { DeliveryNote } from '@sw/domain';
+import type { DeliveryBatch, DeliveryNote } from '@sw/domain';
 import type { BatchWithRecords, DeliveryBatchRepository } from '../../../application/src/ports/delivery-batch-repository.js';
 import type { MemoryBox } from './box.js';
 import { idRepository } from './repository.js';
@@ -10,7 +10,8 @@ export function batchRepository(box: MemoryBox): DeliveryBatchRepository {
     ...repo,
     getWithRecords: (id) => batchWithRecords(box, id),
     lockWithRecords: (id) => batchWithRecords(box, id),
-    listByOrderLine: async (orderLineId) => batchesOnLine(box, orderLineId),
+    listByOrderLine: async (orderLineId) => batchesOnLines(box, [orderLineId]),
+    listByOrderLines: async (orderLineIds) => batchesOnLines(box, orderLineIds),
     listByOriginRef: async (ref) => batchesFromSlot(box, ref),
     lockDemandGeneration: async () => {},
     lockShipmentAdoption: async () => {},
@@ -28,8 +29,14 @@ export function batchRepository(box: MemoryBox): DeliveryBatchRepository {
   };
 }
 
-function batchesOnLine(box: MemoryBox, orderLineId: string) {
-  return [...box.current.batches.values()].filter((row) => row.orderLineId === orderLineId);
+function batchesOnLines(box: MemoryBox, orderLineIds: readonly string[]) {
+  if (orderLineIds.length === 0) return [];
+  const ids = new Set(orderLineIds);
+  const matching: DeliveryBatch[] = [];
+  for (const batch of box.current.batches.values()) {
+    if (ids.has(batch.orderLineId)) matching.push(batch);
+  }
+  return matching;
 }
 
 function batchesFromSlot(
