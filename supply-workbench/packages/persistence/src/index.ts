@@ -23,7 +23,7 @@ export { productQueries } from './queries/product-archive/index.js';
 export { productVersionRepository } from './repositories/product-archive-versions.js';
 export { productArchiveOwnerRepository } from './repositories/product-archive-owners.js';
 export { searchQueries } from './queries/search/index.js';
-export { reportingQueries } from './queries/reporting/index.js';
+export { reportingQueries, weeklyReportSnapshot } from './queries/reporting/index.js';
 export { settingsRepository } from './repositories/settings.js';
 export { orderLineRepository } from './repositories/order-lines.js';
 export { deliveryBatchRepository } from './repositories/delivery-batches.js';

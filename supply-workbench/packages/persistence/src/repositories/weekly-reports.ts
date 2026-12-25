@@ -1,4 +1,5 @@
-import { and, count, desc, eq, isNull, sql } from 'drizzle-orm';
+import { readSnapshot } from '../queries/read-snapshot.js';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { NotFoundError } from '@sw/application/errors';
 import { localDate, type WeeklyReport } from '@sw/domain';
 import type { WeeklyReportRepository, WeeklyReportSummary } from '../../../application/src/ports/weekly-report-repository.js';
@@ -51,14 +52,12 @@ const summaryColumns = {
 };
 
 async function listReports(db: AppDatabase, page: Parameters<WeeklyReportRepository['list']>[0]) {
-  const [rows, [total]] = await Promise.all([
-    db.select(summaryColumns).from(weeklyReports)
+  return readSnapshot(db, async (tx) => {
+    const rows = await tx.select(summaryColumns).from(weeklyReports)
       .orderBy(desc(weeklyReports.generatedAt), desc(weeklyReports.id))
-      .limit(page.pageSize).offset((page.page - 1) * page.pageSize),
-    db.select({ value: count() }).from(weeklyReports),
-  ]);
-  if (total === undefined) throw new Error('周报计数没有结果');
-  return { items: rows.map(toSummary), total: total.value };
+      .limit(page.pageSize).offset((page.page - 1) * page.pageSize);
+    return { items: rows.map(toSummary), total: await tx.$count(weeklyReports) };
+  });
 }
 
 export async function hasWeeklyReportFile(db: AppDatabase, fileId: string): Promise<boolean> {

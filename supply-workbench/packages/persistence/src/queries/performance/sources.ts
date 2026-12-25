@@ -23,16 +23,14 @@ export async function loadSources(db: AppDatabase, scope: Scope) {
   const { view } = scope;
   const hasSupplierMetrics = view === 'suppliers' || view === 'metrics';
   const hasBuyerLoad = view === 'buyers' || view === 'metrics';
-  const [batchRows, buyerSources, supplierRows, records, changeRows, exceptionRows, partyRows, userRows] = await Promise.all([
-    loadBatches(db, scope),
-    hasBuyerLoad ? loadBuyerSources(db, scope) : { lineRows: [], buyerRows: [], followRows: [] },
-    hasSupplierMetrics ? loadSupplierIds(db, scope) : [],
-    view === 'buyers' ? { receipts: [], shipments: [], notes: [] } : loadRecords(db, scope),
-    hasSupplierMetrics ? loadChanges(db, scope) : [],
-    loadExceptions(db, scope),
-    view === 'buyers' ? [] : db.select({ id: parties.id, displayName: parties.displayName }).from(parties),
-    view === 'suppliers' ? [] : db.select({ id: users.id, name: users.name }).from(users),
-  ]);
+  const batchRows = await loadBatches(db, scope);
+  const buyerSources = hasBuyerLoad ? await loadBuyerSources(db, scope) : { lineRows: [], buyerRows: [], followRows: [] };
+  const supplierRows = hasSupplierMetrics ? await loadSupplierIds(db, scope) : [];
+  const records = view === 'buyers' ? { receipts: [], shipments: [], notes: [] } : await loadRecords(db, scope);
+  const changeRows = hasSupplierMetrics ? await loadChanges(db, scope) : [];
+  const exceptionRows = await loadExceptions(db, scope);
+  const partyRows = view === 'buyers' ? [] : await db.select({ id: parties.id, displayName: parties.displayName }).from(parties);
+  const userRows = view === 'suppliers' ? [] : await db.select({ id: users.id, name: users.name }).from(users);
   return { batchRows, supplierRows, records, changeRows, exceptionRows, partyRows, userRows, ...buyerSources };
 }
 
@@ -57,12 +55,10 @@ function loadSupplierIds(db: AppDatabase, scope: Scope) {
 
 async function loadBuyerSources(db: AppDatabase, scope: Scope) {
   const lane = laneWhere(scope.lane) ?? inArray(orderLines.lane, LANES);
-  const [lineRows, buyerRows, followRows] = await Promise.all([
-    db.select({ id: orderLines.id, lane: orderLines.lane, stage: orderLines.stage, buyerUserId: orderLines.buyerUserId })
-      .from(orderLines).where(and(lane, inArray(orderLines.stage, followLineStages))),
-    loadBuyerIds(db, lane),
-    loadFollowUps(db, scope),
-  ]);
+  const lineRows = await db.select({ id: orderLines.id, lane: orderLines.lane, stage: orderLines.stage, buyerUserId: orderLines.buyerUserId })
+    .from(orderLines).where(and(lane, inArray(orderLines.stage, followLineStages)));
+  const buyerRows = await loadBuyerIds(db, lane);
+  const followRows = await loadFollowUps(db, scope);
   return { lineRows, buyerRows, followRows };
 }
 
@@ -148,20 +144,18 @@ function loadFollowUps(db: AppDatabase, scope: Scope) {
 async function loadRecords(db: AppDatabase, scope: Scope) {
   const lane = laneWhere(scope.lane);
   const returnedInPeriod = noteReturnedInPeriod(db, scope);
-  const [receiptRows, shipmentRows, noteRows] = await Promise.all([
-    db.select(receiptColumns).from(receipts)
-      .innerJoin(deliveryBatches, eq(deliveryBatches.id, receipts.batchId))
-      .innerJoin(orderLines, eq(orderLines.id, deliveryBatches.orderLineId))
-      .where(and(lane, isNull(receipts.voidedAt), eq(deliveryBatches.status, 'received'), dueInWindow(scope))),
-    db.select(shipmentColumns).from(shipments)
-      .innerJoin(deliveryBatches, eq(deliveryBatches.id, shipments.batchId))
-      .innerJoin(orderLines, eq(orderLines.id, deliveryBatches.orderLineId))
-      .where(and(lane, isNull(shipments.voidedAt), returnedInPeriod)),
-    db.select(noteColumns).from(deliveryNotes)
-      .innerJoin(deliveryBatches, eq(deliveryBatches.id, deliveryNotes.batchId))
-      .innerJoin(orderLines, eq(orderLines.id, deliveryBatches.orderLineId))
-      .where(and(lane, isNull(deliveryNotes.voidedAt), isNotNull(deliveryNotes.returnedOn), returnedInPeriod)),
-  ]);
+  const receiptRows = await db.select(receiptColumns).from(receipts)
+    .innerJoin(deliveryBatches, eq(deliveryBatches.id, receipts.batchId))
+    .innerJoin(orderLines, eq(orderLines.id, deliveryBatches.orderLineId))
+    .where(and(lane, isNull(receipts.voidedAt), eq(deliveryBatches.status, 'received'), dueInWindow(scope)));
+  const shipmentRows = await db.select(shipmentColumns).from(shipments)
+    .innerJoin(deliveryBatches, eq(deliveryBatches.id, shipments.batchId))
+    .innerJoin(orderLines, eq(orderLines.id, deliveryBatches.orderLineId))
+    .where(and(lane, isNull(shipments.voidedAt), returnedInPeriod));
+  const noteRows = await db.select(noteColumns).from(deliveryNotes)
+    .innerJoin(deliveryBatches, eq(deliveryBatches.id, deliveryNotes.batchId))
+    .innerJoin(orderLines, eq(orderLines.id, deliveryBatches.orderLineId))
+    .where(and(lane, isNull(deliveryNotes.voidedAt), isNotNull(deliveryNotes.returnedOn), returnedInPeriod));
   return { receipts: receiptRows, shipments: shipmentRows, notes: noteRows };
 }
 

@@ -11,9 +11,17 @@ import { readStuck } from './stuck.js';
 
 type Clock = { today(): LocalDate };
 
-export function performanceQueries({ db, clock, timeZone }: { readonly db: AppDatabase; readonly clock: Clock; readonly timeZone: string }): PerformanceReadModel & StuckReadModel {
+type PerformanceContext = { readonly db: AppDatabase; readonly clock: Clock; readonly timeZone: string };
+
+export function performanceInSnapshot({ db, clock, timeZone }: PerformanceContext): PerformanceReadModel {
   return {
     load: (query, view) => loadFacts(db, { clock, timeZone, lane: query.lane, from: query.from, to: query.to, view }),
+  };
+}
+
+export function performanceQueries({ db, clock, timeZone }: PerformanceContext): PerformanceReadModel & StuckReadModel {
+  return {
+    load: (query, view) => readSnapshot(db, (tx) => performanceInSnapshot({ db: tx, clock, timeZone }).load(query, view)),
     withStuckSnapshot: (scope, read) => readSnapshot(db, (tx) => readStuck({ db: tx, scope, today: clock.today(), timeZone }, read)),
   };
 }

@@ -15,8 +15,7 @@ import { browserRenderers, feishuPublisher, renderWeeklyPrintHtml, renderXlsx } 
 import {
   auditRepository, directorBrands,
   createUnitOfWork,
-  freshnessQueries,
-  performanceQueries,
+  weeklyReportSnapshot,
   managementMeetingRepository,
   type LoadManagementMeetingDevelopment,
   placeholderStores,
@@ -49,16 +48,13 @@ export function composeReporting(input: {
   const clock = input.clock ?? systemClock(input.timeZone);
   const ids = systemIds();
   const reports = reportingQueries(input.db);
-  const uow = createUnitOfWork(input.db, (tx) => stores({
-    db: requireDatabase(tx), timeZone: input.timeZone,
+  const context = {
+    timeZone: input.timeZone,
     ...(input.loadDevelopment === undefined ? {} : { loadDevelopment: input.loadDevelopment }),
-  }));
+  };
+  const uow = createUnitOfWork(input.db, (tx) => stores({ ...context, db: requireDatabase(tx) }));
   const generate = makeGenerateWeeklyReport({
-    uow,
-    clock,
-    ids,
-    performance: performanceQueries({ db: input.db, clock, timeZone: input.timeZone }),
-    freshness: freshnessQueries(input.db),
+    uow, clock, ids, readSnapshot: weeklyReportSnapshot({ ...context, db: input.db, clock }),
   });
   return {
     ...apiOf({ input, clock, reports, generate, feishu: input.feishu }),
