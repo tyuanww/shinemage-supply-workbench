@@ -128,6 +128,11 @@ snapshot "$target_db" "$sandbox/restore-repeat.tsv"
 diff -u "$sandbox/restore-after.tsv" "$sandbox/restore-repeat.tsv"
 printf 'Migration rerun preserved all rows and migration timestamps\n'
 
+psql_db "$target_db" -f tools/recovery/product-history.sql > "$sandbox/versions.tsv"
+cat "$sandbox/versions.tsv"
+printf '1\tbaseline\t合成原版\tinner\t%s\n2\tmanual\t合成修订版\touter\t%s\n' "$note" "$note" \
+  | diff -u - "$sandbox/versions.tsv"
+
 verify_files "$target_db" "$restored_uploads"
 node --experimental-strip-types --import ./tools/reconcile/register.mts tools/recovery/fixtures.mts read "$restored_uploads"
 
