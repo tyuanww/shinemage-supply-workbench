@@ -1,4 +1,5 @@
-import { and, asc, count, eq, inArray, or, sql } from 'drizzle-orm';
+import { readSnapshot } from '../read-snapshot.js';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import { NotFoundError } from '@sw/application/errors';
 import { attributeWorkItemEvents, eventInstant, eventUserIds, type AttributableWorkItemEvent } from '../../../../application/src/shared/work-item-event-attribution.js';
 import { storeFilter } from '../store-progress/scope.js';
@@ -28,7 +29,7 @@ export function planQueries(db: AppDatabase): PlanQueries {
     deliveryTasks: (batchIds) => deliveryTasks(db, batchIds),
     incomingDependencies: (workItemIds) => incomingDependencies(db, workItemIds),
     projectItems: (query) => projectItems(db, query),
-    listItems: (query) => listItems(db, query),
+    listItems: (query) => readSnapshot(db, (read) => listItems(read, query)),
     getItem: (query) => getItem(db, query),
   };
 }
@@ -61,16 +62,13 @@ async function listItems(db: AppDatabase, query: WorkItemListQuery): Promise<Wor
   const page = query.page ?? DEFAULT_PAGE;
   const pageSize = Math.min(query.pageSize ?? DEFAULT_PAGE_SIZE, PAGE_MAX);
   const where = listWhere(query);
-  const [rows, [total]] = await Promise.all([
-    selectWorkItems(db, {
-      where,
-      orderBy: [asc(workItems.plannedStart), asc(workItems.title), asc(workItems.id)],
-      pagination: { limit: pageSize, offset: (page - 1) * pageSize },
-    }),
-    db.select({ value: count() }).from(workItems).where(where),
-  ]);
-  if (total === undefined) throw new Error('计划工作项计数没有结果');
-  return { items: rows.map(toWorkItemView), page: { page, pageSize, total: total.value } };
+  const rows = await selectWorkItems(db, {
+    where,
+    orderBy: [asc(workItems.plannedStart), asc(workItems.title), asc(workItems.id)],
+    pagination: { limit: pageSize, offset: (page - 1) * pageSize },
+  });
+  const total = await db.$count(workItems, where);
+  return { items: rows.map(toWorkItemView), page: { page, pageSize, total } };
 }
 
 async function getItem(db: AppDatabase, query: { readonly workItemId: string; readonly eventLimit: number }): Promise<WorkItemDetailView> {

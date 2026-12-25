@@ -1,3 +1,4 @@
+import { readSnapshot } from '../read-snapshot.js';
 import { bomBaseline, storedBomBaseline } from '../../../../application/src/imports/bom-baseline.js';
 import type { BomPreviewGroup } from '../../../../application/src/ports/bom-preview.js';
 import { NotFoundError } from '@sw/application/errors';
@@ -18,7 +19,6 @@ import { bomLineRepository } from '../../repositories/products.js';
 const DEFAULT_PAGE = 1;
 const DEFAULT_PAGE_SIZE = 50;
 type ReadDatabase = Pick<AppDatabase, 'select' | 'selectDistinctOn'>;
-const snapshot = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const;
 type BatchReferenceKeys = Pick<typeof importBatches.$inferSelect, 'createdBy' | 'factoryPartyId' | 'fileId'>;
 const { fileMeta, ...batchFields } = getTableColumns(importBatches);
 const historyColumns = {
@@ -38,7 +38,7 @@ const historyColumns = {
 export function importQueries(db: AppDatabase): ImportQueries {
   return {
     getBatch: async (input) => {
-      const { batch, summary } = await db.transaction((read) => batchSummary(read, input.importBatchId), snapshot);
+      const { batch, summary } = await readSnapshot(db, (read) => batchSummary(read, input.importBatchId));
       if (batch.bomGroups === null) return summary;
       const isStale = batch.status === 'parsed' && await hasChangedBom(db, { groups: batch.bomGroups, expected: storedBomBaseline(batch.fileMeta) });
       return { ...summary, bomPreview: { groups: batch.bomGroups, stale: isStale } };
@@ -55,13 +55,12 @@ export function importQueries(db: AppDatabase): ImportQueries {
       const page = query.page ?? DEFAULT_PAGE;
       const pageSize = query.pageSize ?? DEFAULT_PAGE_SIZE;
       const where = rowFilter(query);
-      const [rows, [total]] = await Promise.all([
-        db.select().from(importRows).where(where).orderBy(asc(importRows.rowNo), asc(importRows.id))
-          .limit(pageSize).offset((page - 1) * pageSize),
-        db.select({ value: count() }).from(importRows).where(where),
-      ]);
-      if (total === undefined) throw new Error('导入明细计数没有结果');
-      return { items: rows.map(rowView), page: { page, pageSize, total: total.value } };
+      return readSnapshot(db, async (read) => {
+        const rows = await read.select().from(importRows).where(where).orderBy(asc(importRows.rowNo), asc(importRows.id))
+          .limit(pageSize).offset((page - 1) * pageSize);
+        const total = await read.$count(importRows, where);
+        return { items: rows.map(rowView), page: { page, pageSize, total } };
+      });
     },
   };
 }
@@ -70,14 +69,14 @@ async function listBatches(db: AppDatabase, query: ImportListQuery) {
   const page = query.page ?? DEFAULT_PAGE;
   const pageSize = query.pageSize ?? DEFAULT_PAGE_SIZE;
   const where = batchFilter(query);
-  return db.transaction(async (read) => {
+  return readSnapshot(db, async (read) => {
     const rows = await read.select(historyColumns).from(importBatches).where(where)
       .orderBy(desc(importBatches.createdAt), desc(importBatches.id))
       .limit(pageSize).offset((page - 1) * pageSize);
     const names = await lookup(read, { batches: rows });
     const items = rows.map((batch) => toListItem({ batch, names }));
     return { items, page: { page, pageSize, total: await totalOf(read, where) } };
-  }, snapshot);
+  });
 }
 
 async function batchSummary(db: ReadDatabase, id: string) {

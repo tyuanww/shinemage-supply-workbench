@@ -1,6 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
-import { drizzle as drizzlePg } from 'drizzle-orm/node-postgres';
-import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
+import { drizzle as drizzlePg, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { drizzle as drizzlePglite, type PgliteDatabase } from 'drizzle-orm/pglite';
 import pg from 'pg';
 import * as schema from './schema/index.js';
 
@@ -9,7 +9,7 @@ export type SqlExec = (statement: string) => Promise<unknown>;
 type PgliteDb = ReturnType<typeof drizzlePglite<typeof schema>>;
 type PgDb = ReturnType<typeof drizzlePg<typeof schema>>;
 
-export type AppDatabase = PgliteDb | PgDb;
+export type AppDatabase = PgliteDatabase<typeof schema> | NodePgDatabase<typeof schema>;
 
 export type SqlSession = {
   readonly exec: SqlExec;
@@ -18,7 +18,7 @@ export type SqlSession = {
 
 export type AppHandle = {
   readonly driver: 'pg' | 'pglite';
-  readonly db: AppDatabase;
+  readonly db: PgliteDb | PgDb;
   readonly exec: SqlExec;
   session(): Promise<SqlSession>;
   close(): Promise<void>;

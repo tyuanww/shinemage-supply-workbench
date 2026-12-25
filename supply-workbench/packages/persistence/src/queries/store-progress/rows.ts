@@ -21,7 +21,8 @@ type MaterialRow = {
 export async function storeProgressOf(db: AppDatabase, finishedIds: readonly string[]): Promise<ReadonlyMap<string, StoreProgressLine>> {
   if (finishedIds.length === 0) return new Map();
   const ids = sql.join(finishedIds.map((id) => sql`${id}`), sql`, `);
-  const [sources, materials] = await Promise.all([finishedRows(db, ids), materialRows(db, ids)]);
+  const sources = await finishedRows(db, ids);
+  const materials = await materialRows(db, ids);
   const byLine = new Map<string, { store: Store; otherBrand?: string; sources: Source[]; materials: StoreProgressMaterial[] }>();
   for (const { finishedId, store, otherBrand, ...source } of sources.rows) {
     const row = byLine.get(finishedId) ?? { store, ...(otherBrand === null ? {} : { otherBrand }), sources: [], materials: [] };

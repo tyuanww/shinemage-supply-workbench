@@ -1,3 +1,4 @@
+import { readSnapshot } from '../read-snapshot.js';
 import { eq } from 'drizzle-orm';
 import { NotFoundError } from '@sw/application/errors';
 import type { LatestNoteQueries } from '../../../../application/src/ports/latest-note-queries.js';
@@ -22,8 +23,10 @@ export function followUpQueries({ db, clock, timeZone }: { readonly db: AppDatab
 } {
   const read = { db, clock, timeZone };
   return {
-    list: (query) => listLines(read, query),
-    summary: (query) => summarizeLines(read, query),
+    list: (query) => readSnapshot(db, (session) => listLines({ ...read, db: session }, query)),
+    summary: (query) => query.factoryPartyId === undefined && query.inTransitFactory === undefined
+      ? summarizeLines(read, query)
+      : readSnapshot(db, (session) => summarizeLines({ ...read, db: session }, query)),
     getDetail: (lineId, store) => lineDetail(read, { lineId, store }),
     getBatch: (batchId) => batchView(read, batchId),
     batchIdOf: (kind, recordId) => batchIdOf({ db, kind, recordId }),

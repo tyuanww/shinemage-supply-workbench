@@ -36,10 +36,8 @@ export async function listLines(read: Read, query: LinesQuery): Promise<OrderLin
   const page = query.page ?? 1;
   assertPage(page, query.pageSize);
   const listWhere = isDailyDelivery ? and(where, inArray(orderLines.stage, DELIVERY_STAGES)) : where;
-  const [total, deliveryOaOptions] = await Promise.all([
-    countLines(read.db, listWhere),
-    isDailyDelivery && page === 1 ? storeDeliveryOaOptions(read.db, where) : undefined,
-  ]);
+  const total = await countLines(read.db, listWhere);
+  const deliveryOaOptions = isDailyDelivery && page === 1 ? await storeDeliveryOaOptions(read.db, where) : undefined;
   const lines = await selectLines(read.db, { where: listWhere, sorts, page: { limit: query.pageSize, offset: (page - 1) * query.pageSize } });
   return {
     items: await rowsOf(read, { lines, ...scope }),
@@ -62,26 +60,25 @@ export async function summarizeLines(read: Read, query: LinesQuery): Promise<Lin
   const today = read.clock.today();
   const activeIds = query.factoryPartyId === undefined ? new Set<string>() : await activeFactoryBatchIds(read.db);
   const where = await whereForRead({ db: read.db, query, today, activeIds });
-  const [total, stages, counts] = await Promise.all([countLines(read.db, where), stageCounts(read.db, where), summaryCounts({ db: read.db, where, today })]);
-  return { total, ...counts, stages };
-}
-
-async function stageCounts(db: AppDatabase, where: SQL | undefined): Promise<readonly { readonly stage: LineSummary['stages'][number]['stage']; readonly count: number }[]> {
-  const rows = await db.select({ stage: orderLines.stage, count: sql<number>`count(*)::int` }).from(orderLines).innerJoin(purchaseOrders, eq(orderLines.purchaseOrderId, purchaseOrders.id)).where(where).groupBy(orderLines.stage);
-  return rows.flatMap((row) => { const stage = LINE_STAGES.find((item) => item === row.stage); return stage === undefined ? [] : [{ stage, count: Number(row.count) }]; });
-}
-
-async function summaryCounts(input: { readonly db: AppDatabase; readonly where: SQL | undefined; readonly today: LocalDate }): Promise<Pick<LineSummary, 'overdue' | 'dueToday' | 'missingDate'>> {
-  const { db, where, today } = input;
   const active = sql`${orderLines.stage} not in ('done', 'cancelled')`;
-  const rows = await db.select({
-    overdue: sql<number>`count(*) filter (where ${orderLines.nextDueDate} is not null and ${orderLines.nextDueDate} < ${today} and ${active})::int`,
+  const rows = await read.db.select({
+    stage: orderLines.stage,
+    count: sql<number>`count(*)::int`,
+    overdue: sql<number>`count(*) filter (where ${orderLines.nextDueDate} < ${today} and ${active})::int`,
     dueToday: sql<number>`count(*) filter (where ${orderLines.nextDueDate} = ${today} and ${active})::int`,
-    missingDate: sql<number>`count(*) filter (where ${orderLines.stage} = 'awaiting_date')::int`,
-  }).from(orderLines).innerJoin(purchaseOrders, eq(orderLines.purchaseOrderId, purchaseOrders.id)).where(where);
-  const row = rows[0];
-  if (row === undefined) throw new Error('订单行汇总失败');
-  return { overdue: countOf(row.overdue), dueToday: countOf(row.dueToday), missingDate: countOf(row.missingDate) };
+  }).from(orderLines).innerJoin(purchaseOrders, eq(orderLines.purchaseOrderId, purchaseOrders.id)).where(where).groupBy(orderLines.stage);
+  const totals = { total: 0, overdue: 0, dueToday: 0, missingDate: 0 };
+  const stages = [];
+  for (const row of rows) {
+    const count = countOf(row.count);
+    totals.total += count;
+    totals.overdue += countOf(row.overdue);
+    totals.dueToday += countOf(row.dueToday);
+    if (row.stage === 'awaiting_date') totals.missingDate = count;
+    const stage = LINE_STAGES.find((item) => item === row.stage);
+    if (stage !== undefined) stages.push({ stage, count });
+  }
+  return { ...totals, stages };
 }
 
 async function unpaged({ read, where, sorts, scope }: { readonly read: Read; readonly where: SQL | undefined; readonly sorts: readonly Sort[]; readonly scope: RowScope }): Promise<OrderLineList> {
@@ -90,10 +87,8 @@ async function unpaged({ read, where, sorts, scope }: { readonly read: Read; rea
 }
 
 async function rowsOf(read: Read, { lines, store, activeIds, includeDeliveryRequirements, includeRiskInboxEligibility }: RowScope & { readonly lines: readonly Line[] }): Promise<OrderLineRow[]> {
-  const [world, progress] = await Promise.all([
-    loadRelations(read.db, { lines, activeFactoryBatchIds: activeIds }),
-    store === undefined ? undefined : storeProgressOf(read.db, lines.filter((line) => line.lane === 'finished').map((line) => line.id)),
-  ]);
+  const world = await loadRelations(read.db, { lines, activeFactoryBatchIds: activeIds });
+  const progress = store === undefined ? undefined : await storeProgressOf(read.db, lines.filter((line) => line.lane === 'finished').map((line) => line.id));
   const requirements = includeDeliveryRequirements ? deliveryRequirementsByLine(world.batches) : undefined;
   return lines.map((line) => {
     const row = toRow({ line, world, clock: read.clock, timeZone: read.timeZone, includeRiskInboxEligibility });

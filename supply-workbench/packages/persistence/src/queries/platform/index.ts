@@ -1,5 +1,6 @@
+import { readSnapshot } from '../read-snapshot.js';
 import { TEMPLATE_IDS, TEMPLATE_ID_LABELS, type TemplateId } from '@sw/domain';
-import { and, count, desc, eq, gte, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
 import type { AuditQueries } from '../../../../application/src/ports/audit-queries.js';
 import type { FreshnessQueries } from '../../../../application/src/ports/freshness-queries.js';
 import type { AuditEntryView, FreshnessResponse, FreshnessSource } from '../../../../application/src/platform/views.js';
@@ -18,9 +19,12 @@ export function auditQueries(db: AppDatabase): AuditQueries {
       const page = query.page ?? DEFAULT_PAGE;
       const pageSize = query.pageSize ?? DEFAULT_PAGE_SIZE;
       const where = filters(query);
-      const rows = await db.select().from(auditLog).where(where).orderBy(desc(auditLog.at)).limit(pageSize).offset((page - 1) * pageSize);
-      const totalRow = (await db.select({ total: count() }).from(auditLog).where(where))[0];
-      return { items: rows.map(toEntry), page: { page, pageSize, total: totalRow === undefined ? 0 : totalRow.total } };
+      return readSnapshot(db, async (read) => {
+        const rows = await read.select().from(auditLog).where(where).orderBy(desc(auditLog.at), desc(auditLog.id))
+          .limit(pageSize).offset((page - 1) * pageSize);
+        const total = await read.$count(auditLog, where);
+        return { items: rows.map(toEntry), page: { page, pageSize, total } };
+      });
     },
   };
 }

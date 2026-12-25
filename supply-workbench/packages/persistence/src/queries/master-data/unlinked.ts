@@ -34,12 +34,10 @@ export async function listUnlinkedPage(db: AppDatabase, query: ReportFilter & { 
   const keys = unionAll(
     report('in_transit'), report('shipment'), report('stock'), report('schedule'), report('demand'), report('packaging_combo'),
   ).as('unlinked');
-  const [rows, [total]] = await Promise.all([
-    db.select().from(keys)
-      .orderBy(sql`${keys.sheetName} collate "C"`, keys.rowNo, keys.kind, sql`${keys.id} collate "C"`)
-      .limit(query.pageSize).offset((query.page - 1) * query.pageSize),
-    db.select({ value: count() }).from(keys),
-  ]);
+  const rows = await db.select().from(keys)
+    .orderBy(sql`${keys.sheetName} collate "C"`, keys.rowNo, keys.kind, sql`${keys.id} collate "C"`)
+    .limit(query.pageSize).offset((query.page - 1) * query.pageSize);
+  const [total] = await db.select({ value: count() }).from(keys);
   if (total === undefined) throw new Error('未关联上报计数没有结果');
   return { items: await hydrateUnlinked(db, { keys: rows, activeIds }), page: { page: query.page, pageSize: query.pageSize, total: total.value } };
 }
@@ -83,14 +81,12 @@ async function loadPage(input: { readonly db: AppDatabase; readonly keys: readon
   const scheduleIds = idsOf(keys, 'schedule');
   const demandIds = idsOf(keys, 'demand');
   const comboIds = idsOf(keys, 'packaging_combo');
-  const [transit, shipment, stock, schedule, demand, combo] = await Promise.all([
-    transitIds.length === 0 ? Promise.resolve([]) : db.select().from(factoryInTransitRows).where(scopedByIds({ table: factoryInTransitRows, ids: transitIds, activeIds })),
-    shipmentIds.length === 0 ? Promise.resolve([]) : db.select().from(factoryShipmentRows).where(scopedByIds({ table: factoryShipmentRows, ids: shipmentIds, activeIds })),
-    stockIds.length === 0 ? Promise.resolve([]) : db.select().from(factoryStockRows).where(scopedByIds({ table: factoryStockRows, ids: stockIds, activeIds })),
-    scheduleIds.length === 0 ? Promise.resolve([]) : db.select().from(factoryScheduleCells).where(scopedByIds({ table: factoryScheduleCells, ids: scheduleIds, activeIds })),
-    demandIds.length === 0 ? Promise.resolve([]) : db.select().from(factoryMaterialDemandRows).where(scopedByIds({ table: factoryMaterialDemandRows, ids: demandIds, activeIds })),
-    comboIds.length === 0 ? Promise.resolve([]) : db.select().from(factoryPackagingComboRows).where(scopedByIds({ table: factoryPackagingComboRows, ids: comboIds, activeIds })),
-  ]);
+  const transit = transitIds.length === 0 ? [] : await db.select().from(factoryInTransitRows).where(scopedByIds({ table: factoryInTransitRows, ids: transitIds, activeIds }));
+  const shipment = shipmentIds.length === 0 ? [] : await db.select().from(factoryShipmentRows).where(scopedByIds({ table: factoryShipmentRows, ids: shipmentIds, activeIds }));
+  const stock = stockIds.length === 0 ? [] : await db.select().from(factoryStockRows).where(scopedByIds({ table: factoryStockRows, ids: stockIds, activeIds }));
+  const schedule = scheduleIds.length === 0 ? [] : await db.select().from(factoryScheduleCells).where(scopedByIds({ table: factoryScheduleCells, ids: scheduleIds, activeIds }));
+  const demand = demandIds.length === 0 ? [] : await db.select().from(factoryMaterialDemandRows).where(scopedByIds({ table: factoryMaterialDemandRows, ids: demandIds, activeIds }));
+  const combo = comboIds.length === 0 ? [] : await db.select().from(factoryPackagingComboRows).where(scopedByIds({ table: factoryPackagingComboRows, ids: comboIds, activeIds }));
   return { transit, shipment, stock, schedule, demand, combo };
 }
 

@@ -1,3 +1,4 @@
+import { readSnapshot } from '../read-snapshot.js';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { productContactDisplay } from '@sw/application';
 import { NotFoundError } from '@sw/application/errors';
@@ -16,15 +17,14 @@ import { productStockSources, stockDetailSources } from './stock-sources.js';
 type Clock = { today(): LocalDate; now(): string };
 type ReadDatabase = Pick<AppDatabase, 'select' | 'selectDistinct'>;
 type TimedProductRead = Parameters<ProductQueries['loadOverview']>[0] & { readonly db: ReadDatabase; readonly clock: Clock };
-const SNAPSHOT = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const;
 
 export function productQueries(db: AppDatabase, clock: Clock): ProductQueries {
   return {
     listSources: (query) => listSources({ db, clock, query }),
-    loadOverview: (input) => db.transaction((tx) => loadOverview({ db: tx, clock, ...input }), SNAPSHOT),
-    loadPurchases: (input) => db.transaction((tx) => loadPurchases(tx, input), SNAPSHOT),
-    loadStock: (input) => db.transaction((tx) => loadStock({ db: tx, clock, ...input }), SNAPSHOT),
-    loadMaterials: (input) => db.transaction((tx) => loadMaterials(tx, input), SNAPSHOT),
+    loadOverview: (input) => readSnapshot(db, (tx) => loadOverview({ db: tx, clock, ...input })),
+    loadPurchases: (input) => readSnapshot(db, (tx) => loadPurchases(tx, input)),
+    loadStock: (input) => readSnapshot(db, (tx) => loadStock({ db: tx, clock, ...input })),
+    loadMaterials: (input) => readSnapshot(db, (tx) => loadMaterials(tx, input)),
   };
 }
 
@@ -36,14 +36,14 @@ async function listSources({ db, clock, query }: { readonly db: AppDatabase; rea
   const where = and(match, line);
   const page = query.page ?? 1;
   const pageSize = query.pageSize ?? 50;
-  const { items, total, images, owners } = await db.transaction(async (tx) => {
+  const { items, total, images, owners } = await readSnapshot(db, async (tx) => {
     const total = await tx.$count(products, where);
     const items = await tx.select().from(products).where(where).orderBy(...rank).limit(pageSize).offset((page - 1) * pageSize);
     const ids = items.map((row) => row.id);
     const images = await pageImages(tx, ids);
     const owners = query.owners ? await pageOwners(tx, ids) : undefined;
     return { items, total, images, owners };
-  }, SNAPSHOT);
+  });
   const sources = items.map((row) => {
     const productImages = images.filter((image) => image.productId === row.id);
     const thumbnail = coverFile(productImages, query.cover);

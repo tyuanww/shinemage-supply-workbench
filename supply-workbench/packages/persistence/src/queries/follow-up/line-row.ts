@@ -43,15 +43,13 @@ async function fetchRelations(db: AppDatabase, { lines, activeFactoryBatchIds }:
   const orderIds = lines.map((row) => row.purchaseOrderId);
   const snapshotIds = lines.flatMap((row) => row.currentSnapshotId === null ? [] : [row.currentSnapshotId]);
   const buyerIds = lines.flatMap((row) => row.buyerUserId === null ? [] : [row.buyerUserId]);
-  const [orders, batches, exceptionRows, snapshots, shipmentRows, userRows, factoryLinkRows] = await Promise.all([
-    db.select().from(purchaseOrders).where(inArray(purchaseOrders.id, orderIds)),
-    db.select().from(deliveryBatches).where(inArray(deliveryBatches.orderLineId, lineIds)),
-    db.select().from(exceptions).where(inArray(exceptions.orderLineId, lineIds)),
-    snapshotIds.length === 0 ? Promise.resolve([]) : db.select().from(orderLineSnapshots).where(inArray(orderLineSnapshots.id, snapshotIds)),
-    db.select().from(factoryShipmentRows).where(inArray(factoryShipmentRows.linkedOrderLineId, lineIds)),
-    buyerIds.length === 0 ? Promise.resolve([]) : db.select().from(users).where(inArray(users.id, buyerIds)),
-    effectiveFactoryLinks({ db, activeFactoryBatchIds, lineIds }),
-  ]);
+  const orders = await db.select().from(purchaseOrders).where(inArray(purchaseOrders.id, orderIds));
+  const batches = await db.select().from(deliveryBatches).where(inArray(deliveryBatches.orderLineId, lineIds));
+  const exceptionRows = await db.select().from(exceptions).where(inArray(exceptions.orderLineId, lineIds));
+  const snapshots = snapshotIds.length === 0 ? [] : await db.select().from(orderLineSnapshots).where(inArray(orderLineSnapshots.id, snapshotIds));
+  const shipmentRows = await db.select().from(factoryShipmentRows).where(inArray(factoryShipmentRows.linkedOrderLineId, lineIds));
+  const userRows = buyerIds.length === 0 ? [] : await db.select().from(users).where(inArray(users.id, buyerIds));
+  const factoryLinkRows = await effectiveFactoryLinks({ db, activeFactoryBatchIds, lineIds });
   const batchIds = batches.map((row) => row.id);
   const receiptRows = batchIds.length === 0 ? [] : await db.select().from(receipts).where(inArray(receipts.batchId, batchIds));
   const partyRows = await partiesOf({ db, lines, orders, factoryLinks: factoryLinkRows });

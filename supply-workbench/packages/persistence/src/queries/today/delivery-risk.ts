@@ -1,3 +1,4 @@
+import { readSnapshot } from '../read-snapshot.js';
 import type { DeliveryRiskBatch, DeliveryRiskPage, DeliveryRiskRead, DeliveryRiskReason } from '@sw/application';
 import { BATCH_STATUSES, isOpenBatch, localDate } from '@sw/domain';
 import { and, asc, count, eq, inArray, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
@@ -10,7 +11,11 @@ import { storeFilter } from '../store-progress/scope.js';
 const PAGE_SIZE = 20;
 const openStatuses = BATCH_STATUSES.filter(isOpenBatch);
 
-export async function listDeliveryRisks(db: AppDatabase, input: DeliveryRiskRead): Promise<DeliveryRiskPage> {
+export function listDeliveryRisks(db: AppDatabase, input: DeliveryRiskRead): Promise<DeliveryRiskPage> {
+  return readSnapshot(db, (read) => riskPage(read, input));
+}
+
+async function riskPage(db: AppDatabase, input: DeliveryRiskRead): Promise<DeliveryRiskPage> {
   const overdue = lt(deliveryBatches.dateBuyerConfirmed, input.asOf);
   const late = lt(deliveryBatches.dateFactoryRequired, deliveryBatches.dateBuyerConfirmed);
   const where = and(
@@ -53,10 +58,8 @@ type Row = {
 async function projectPage(db: AppDatabase, rows: readonly Row[]): Promise<readonly DeliveryRiskBatch[]> {
   if (rows.length === 0) return [];
   const ids = rows.map(({ batch }) => batch.id);
-  const [sent, received] = await Promise.all([
-    db.select().from(shipments).where(inArray(shipments.batchId, ids)),
-    db.select().from(receipts).where(inArray(receipts.batchId, ids)),
-  ]);
+  const sent = await db.select().from(shipments).where(inArray(shipments.batchId, ids));
+  const received = await db.select().from(receipts).where(inArray(receipts.batchId, ids));
   return rows.flatMap(({ batch, po, name, buyer, overdue, late }) => {
     if (batch.dateBuyerConfirmed === null) return [];
     const confirmed = localDate(batch.dateBuyerConfirmed);
