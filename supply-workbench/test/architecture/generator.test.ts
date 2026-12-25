@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -46,10 +46,33 @@ it('new:feature 可以生成并删除回滚', () => {
   try {
     expect(runIn(dir, 'new-feature.ts', 'probe-apply-page').status).toBe(0);
     expect(existsSync(path.join(dir, 'apps/web/src/pages/probe-apply-page/ProbeApplyPage.tsx'))).toBe(true);
-    expect(readFileSync(manifest, 'utf8')).toContain("path: '/probe-apply-page'");
+    const registered = readFileSync(manifest, 'utf8');
+    expect(registered).toContain("path: '/probe-apply-page'");
+    expect(registered).toContain("deferredPage(() => import('../pages/probe-apply-page/ProbeApplyPage.js')");
+    expect(runIn(dir, 'new-feature.ts', 'probe-apply').status).not.toBe(0);
     expect(runIn(dir, 'new-feature.ts', 'probe-apply-page', '--remove').status).toBe(0);
     expect(existsSync(path.join(dir, 'apps/web/src/pages/probe-apply-page'))).toBe(false);
     expect(readFileSync(manifest, 'utf8')).toBe(before);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it('页面清单无法注册时，预览和生成均失败，已有目录不受影响', () => {
+  const dir = sandbox(['scripts/new-feature.ts', 'apps/web/src/app/page-manifest.tsx']);
+  const manifest = path.join(dir, 'apps/web/src/app/page-manifest.tsx');
+  const target = path.join(dir, 'apps/web/src/pages/probe-apply-page');
+  try {
+    writeFileSync(manifest, 'export const pages = [];');
+    for (const flags of [['--dry-run'], []]) {
+      const result = runIn(dir, 'new-feature.ts', 'probe-apply-page', ...flags);
+      expect(result.stderr).toContain('PAGE_MANIFEST');
+      expect(existsSync(target)).toBe(false);
+    }
+    mkdirSync(target, { recursive: true });
+    expect(runIn(dir, 'new-feature.ts', 'probe-apply-page', '--remove').status).not.toBe(0);
+    expect(existsSync(target)).toBe(true);
+    expect(readFileSync(manifest, 'utf8')).toBe('export const pages = [];');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -19,6 +19,8 @@ const component = componentOf(id);
 const pagePath = `/${id}`;
 const file = `${PAGE_DIR(id)}/${component}.tsx`;
 const manifest = read(MANIFEST);
+const declaration = `const ${component} = deferredPage(() => import('../pages/${id}/${component}.js').then((page) => page.${component}));`;
+const entry = `  { path: '${pagePath}', nav: null, element: <${component} /> },`;
 
 if (isRemove) {
   removeFeature(id);
@@ -26,6 +28,8 @@ if (isRemove) {
   process.exit(0);
 }
 if (manifest.includes(`path: '${pagePath}'`) || existsSync(path.join(ROOT, PAGE_DIR(id)))) fail(`页面 ${id} 已经存在`);
+if (manifest.includes(`const ${component} =`)) fail(`页面组件 ${component} 已经存在`);
+const updated = withManifest(manifest);
 
 const source = `import { Typography } from 'antd';
 
@@ -46,31 +50,27 @@ if (isDryRun) {
 
 mkdirSync(path.join(ROOT, PAGE_DIR(id)), { recursive: true });
 writeFileSync(path.join(ROOT, file), source);
-writeFileSync(path.join(ROOT, MANIFEST), withManifest({ text: manifest, id, component, pagePath }));
+writeFileSync(path.join(ROOT, MANIFEST), updated);
 console.log(`WROTE ${file}`);
 console.log(`WROTE ${MANIFEST}`);
 
 function removeFeature(featureId: string): void {
   const target = path.join(ROOT, PAGE_DIR(featureId));
   if (!existsSync(target)) fail(`页面 ${featureId} 不存在`);
-  const name = componentOf(featureId);
-  const url = `/${featureId}`;
+  const legacy = `import { ${component} } from '../pages/${featureId}/${component}.js';`;
+  const registration = manifest.includes(declaration) ? declaration : legacy;
+  if (!manifest.includes(`\n${registration}`) || !manifest.includes(`\n${entry}`)) fail('找不到生成的页面注册项');
+  const text = manifest.replace(`\n${registration}`, '').replace(`\n${entry}`, '');
   rmSync(target, { recursive: true, force: true });
-  const text = read(MANIFEST)
-    .replace(`\nimport { ${name} } from '../pages/${featureId}/${name}.js';`, '')
-    .replace(`\n  { path: '${url}', nav: null, element: <${name} /> },`, '');
   writeFileSync(path.join(ROOT, MANIFEST), text);
 }
 
-function withManifest(input: { readonly text: string; readonly id: string; readonly component: string; readonly pagePath: string }): string {
-  const anchor = "import { TodayPage } from '../pages/today/TodayPage.js';";
-  if (!input.text.includes(anchor)) fail('找不到页面 import 锚点');
-  const withImport = input.text.replace(anchor, `${anchor}\nimport { ${input.component} } from '../pages/${input.id}/${input.component}.js';`);
-  const start = withImport.indexOf('export const PAGE_MANIFEST: readonly PageManifestEntry[] = [');
+function withManifest(text: string): string {
+  const start = text.indexOf('export const PAGE_MANIFEST: readonly PageManifestEntry[] = [');
   if (start < 0) fail('找不到 PAGE_MANIFEST');
-  const end = withImport.indexOf('\n];', start);
+  const end = text.indexOf('\n];', start);
   if (end < 0) fail('找不到 PAGE_MANIFEST 数组结尾');
-  return `${withImport.slice(0, end)}\n  { path: '${input.pagePath}', nav: null, element: <${input.component} /> },${withImport.slice(end)}`;
+  return `${text.slice(0, start)}${declaration}\n${text.slice(start, end)}\n${entry}${text.slice(end)}`;
 }
 
 function componentOf(featureId: string): string {
