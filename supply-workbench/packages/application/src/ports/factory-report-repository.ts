@@ -35,7 +35,6 @@ export interface FactoryReportRepository {
   }): Promise<void>;
   /** 插入或按 id 覆盖。事务由 UnitOfWork.run 负责。 */
   save(entity: FactoryReportRow): Promise<void>;
-  /** 在快照来源锁内写入待发布批次的完整报告。 */
   insertSnapshotRows?(rows: readonly FactoryReportRow[]): Promise<void>;
   /** 在来源和原行锁内校验读取时的关联，再写入人工决定。 */
   linkForReview(input: {

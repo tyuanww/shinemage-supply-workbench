@@ -4,7 +4,7 @@ import { composeReporting } from '../../apps/server/src/composition/reporting.js
 import { localDate } from '../../packages/domain/src/index.js';
 import { createDb, migrate } from '../../packages/persistence/src/index.js';
 import { anActor, FixedClock } from '../../packages/testkit/src/index.js';
-import { interleave } from './read-interleave.js';
+import { commitAfterFirstSelect } from './read-interleave.js';
 
 const url = process.env.SW_PG_URL;
 const weekStart = localDate('2099-03-02');
@@ -41,7 +41,7 @@ it.skipIf(!url)('并发取消批次与更新来源时，本周冻结数据和来
       ids.push(reportId);
       return api.get({ reportId }, actor);
     };
-    const changed = interleave(reader.db, {
+    const changed = commitAfterFirstSelect(reader.db, {
       table: 'delivery_batches',
       write: () => writer.exec(`
         update delivery_batches set status = 'cancelled' where id = '${key}';

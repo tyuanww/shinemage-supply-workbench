@@ -64,7 +64,6 @@ snapshot "$source_db" "$sandbox/source.tsv"
 verify_files "$source_db" "$source_uploads"
 printf 'Legacy source populated through 0035 with no replay registry entries\n'
 
-# Only the complete expired set has the manifest and age required by backup.sh.
 old_stamp=20000101T010000Z
 recent_stamp=20000102T010000Z
 partial_stamp=20000103T010000Z
@@ -135,9 +134,8 @@ node --experimental-strip-types --import ./tools/reconcile/register.mts tools/re
 note_path="$restored_uploads/${note:0:2}/$note"
 mv -- "$note_path" "$sandbox/restored-note"
 expect_invalid_file missing "$note"
-# Change one byte and preserve length, so the reported failure must detect content.
 cp -- "$sandbox/restored-note" "$note_path"
-printf '\0' | dd of="$note_path" bs=1 count=1 conv=notrunc 2>/dev/null
+printf '\0' | dd of="$note_path" bs=1 count=1 conv=notrunc
 expect_invalid_file hash_mismatch "$note"
 mv -- "$sandbox/restored-note" "$note_path"
 verify_files "$target_db" "$restored_uploads"

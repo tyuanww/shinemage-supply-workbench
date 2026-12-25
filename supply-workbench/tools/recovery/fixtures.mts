@@ -8,7 +8,6 @@ import { MIGRATIONS, migrate } from '../../packages/persistence/src/migrate.js';
 
 const LEGACY = '0035_product_version_workbook_receipt';
 const workbook = await readFile(new URL('../../fixtures/synthetic/po-master-procurement.xlsx', import.meta.url));
-// A 16 × 12 synthetic grayscale note image.
 const note = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAABAAAAAMCAAAAABOjGJdAAAAGUlEQVR4nGNgwAD/UQBWARTlNFNBUAANAAAY5meZa65F+wAAAABJRU5ErkJggg==',
   'base64',

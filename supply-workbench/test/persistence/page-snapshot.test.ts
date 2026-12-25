@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { interleave } from './read-interleave.js';
+import { commitAfterFirstSelect } from './read-interleave.js';
 import { expect, it } from 'vitest';
 import { localDate } from '../../packages/domain/src/index.js';
 import {
@@ -86,7 +86,7 @@ it.skipIf(!url).each([...scenarios, appended])('PostgreSQL 分页中途发生 $n
     await migrate(writer);
     await writer.exec(scenario.seed.replaceAll('KEY', key));
     const read = () => scenario.read(reader.db, key);
-    const during = interleave(reader.db, {
+    const during = commitAfterFirstSelect(reader.db, {
       table: scenario.table, write: () => writer.exec(scenario.change.replaceAll('KEY', key)),
     });
     const page = await read();

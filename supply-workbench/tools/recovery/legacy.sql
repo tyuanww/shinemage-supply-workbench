@@ -14,7 +14,6 @@ VALUES
   (:'note', '2026-11-21T00:00:00Z', '2026-11-21T00:00:00Z', :'note', 'recovery-note.png', :note_size,
    'image/png', :'note', 'recovery-buyer');
 
--- Two historical publications using the same original, both before replay registration.
 INSERT INTO import_batches (id, created_at, updated_at, file_id, template, status, file_meta, stats, decisions, created_by, committed_by, committed_at)
 SELECT id, published_at, published_at, :'workbook', 'po-master-v1', 'committed',
   jsonb_build_object('bytes', :workbook_size), '{}', '{}', 'recovery-buyer', 'recovery-buyer', published_at
