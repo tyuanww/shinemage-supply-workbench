@@ -11,11 +11,14 @@ export class FinishedOrderAppeared extends StateConflictError {
 }
 
 export class PoMasterWrites {
+  private readonly tx: CommitContext['tx'];
   private orders: PurchaseOrder[] = [];
   private lines: OrderLine[] = [];
   private changes: ImportedOrderLineChange[] = [];
 
-  constructor(private readonly tx: CommitContext['tx']) {}
+  constructor(tx: CommitContext['tx']) {
+    this.tx = tx;
+  }
 
   addOrder(order: PurchaseOrder) {
     this.orders.push(order);

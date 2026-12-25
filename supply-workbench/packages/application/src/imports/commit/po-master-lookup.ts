@@ -74,15 +74,17 @@ async function readByPo(tx: CommitContext['tx'], candidatesByPo: FinishedImportC
 }
 
 class PoMasterIndex implements PoMasterLookup {
+  private readonly tx: CommitContext['tx'];
   private readonly numbered: Map<string, EntityId | null>;
   private readonly blanks = new Map<string | null, EntityId>();
   private readonly scopesByOrder = new Map<EntityId, Set<string | null>>();
   private readonly linesByScope = new Map<string | null, Map<string, OrderLine | 'ambiguous'>>();
 
-  constructor(private readonly tx: CommitContext['tx'], { candidates, numbered }: {
+  constructor(tx: CommitContext['tx'], { candidates, numbered }: {
     readonly candidates: readonly FinishedImportCandidate[];
     readonly numbered: Map<string, EntityId | null>;
   }) {
+    this.tx = tx;
     this.numbered = numbered;
     for (const { poNorm, line } of candidates) this.rememberCandidate(poNorm, line);
   }
