@@ -32,4 +32,5 @@ export interface ImportBatchRepository {
   listRows(batchId: string): Promise<readonly ImportRow[]>;
   /** 插入或按 id 覆盖一行。 */
   saveRow(row: ImportRow): Promise<void>;
+  saveRows(rows: readonly ImportRow[]): Promise<void>;
 }

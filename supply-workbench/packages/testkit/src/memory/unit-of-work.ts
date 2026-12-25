@@ -83,6 +83,9 @@ async function runTurn<T>(box: MemoryBox, fn: (stores: UnitOfWorkStores) => Prom
 
 function importRepository(box: MemoryBox): UnitOfWorkStores['imports'] {
   const repo = idRepository(() => box.current.imports, '导入批次');
+  async function saveRows(rows: readonly import('@sw/domain').ImportRow[]) {
+    for (const row of rows) box.current.importRows.set(row.id, row);
+  }
   return {
     ...repo,
     async save(entity: import('@sw/domain').ImportBatch) {
@@ -100,9 +103,8 @@ function importRepository(box: MemoryBox): UnitOfWorkStores['imports'] {
     async listRows(batchId) {
       return [...box.current.importRows.values()].filter((row) => row.importBatchId === batchId);
     },
-    async saveRow(row) {
-      box.current.importRows.set(row.id, row);
-    },
+    saveRow: (row) => saveRows([row]),
+    saveRows,
   };
 }
 

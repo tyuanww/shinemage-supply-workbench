@@ -1,6 +1,5 @@
 import type { SaveImportDecisions, SaveImportDecisionsDeps } from '../boundary.js';
-import { canTransitionImport } from '@sw/domain';
-import { parseOrderLineId } from '@sw/domain';
+import { canTransitionImport, parseOrderLineId, type ImportRow } from '@sw/domain';
 import type { ImportDecisions } from '../views.js';
 import { auditOf } from '../../shared/audit.js';
 import { authorize } from '../../shared/authorize.js';
@@ -27,21 +26,23 @@ export const makeSaveImportDecisions =
       const rows = await tx.imports.listRows(before.id);
       const resolutions = new Map(decisions.conflictResolutions.map((resolution) => [resolution.rowId, entityIdOf(resolution.targetOrderLineId)]));
       const skips = new Map(decisions.rowSkips.map((skip) => [skip.rowId, skip.reason]));
+      const decidedRows: ImportRow[] = [];
       for (const row of rows) {
         const reason = skips.get(row.id);
         if (reason !== undefined) {
-          await tx.imports.saveRow({ ...row, action: 'skip', skipReason: reason });
+          decidedRows.push({ ...row, action: 'skip', skipReason: reason });
           continue;
         }
         const targetOrderLineId = resolutions.get(row.id);
         if (targetOrderLineId === undefined) continue;
-        await tx.imports.saveRow({
+        decidedRows.push({
           ...row,
           action: targetOrderLineId === null ? 'create' : 'update',
           targetId: targetOrderLineId,
           skipReason: null,
         });
       }
+      await tx.imports.saveRows(decidedRows);
       await tx.audit.record(auditOf({ action: 'import.decide', subject: after, ctx: { actor, at, before, after, entity: '导入批次' } }));
     });
     return { importBatchId: input.importBatchId };
