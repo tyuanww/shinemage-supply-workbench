@@ -6,8 +6,6 @@ import type { AppDatabase } from '../../client.js';
 import { deliveryBatches, exceptions, orderLines, purchaseOrders } from '../../schema/orders.js';
 import { parties } from '../../schema/platform.js';
 
-export type CatalogDatabase = Pick<AppDatabase, 'select' | 'selectDistinctOn'>;
-
 type CatalogFilters = {
   readonly line?: SQL | undefined;
   readonly batch?: SQL | undefined;
@@ -17,7 +15,7 @@ type CatalogFilters = {
   readonly openExceptions: () => PromiseLike<readonly TodoExceptionSource[]>;
 };
 
-function exceptionRows(db: CatalogDatabase, scope: TodayCatalogScope) {
+function exceptionRows(db: AppDatabase, scope: TodayCatalogScope) {
   const open = eq(exceptions.status, 'open');
   const openedBy = scope.kind === 'all' ? undefined : eq(exceptions.openedBy, scope.actorId);
   const lineOwner = scope.kind === 'inbox' ? mineOrUnassigned(scope.actorId) : undefined;
@@ -28,7 +26,7 @@ function exceptionRows(db: CatalogDatabase, scope: TodayCatalogScope) {
     .where(and(open, openedBy, lineOwner));
 }
 
-export function catalogFilters(db: CatalogDatabase, scope: TodayCatalogScope): CatalogFilters {
+export function catalogFilters(db: AppDatabase, scope: TodayCatalogScope): CatalogFilters {
   const openExceptions = () => scope.kind === 'personal' ? Promise.resolve([]) : exceptionRows(db, scope);
   if (scope.kind === 'all') return { forBatch: () => undefined, openExceptions };
   const owner = scope.kind === 'personal' ? eq(orderLines.buyerUserId, scope.actorId) : mineOrUnassigned(scope.actorId);

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import {batchFulfillment, localDate, entityId} from '../../packages/domain/src/index.js';
 import { makeGetToday } from '../../packages/application/src/today/index.js';
-import type { TodayReadModel } from '../../packages/application/src/ports/today-read-model.js';
+import type { TodayReadModel, TodaySnapshot } from '../../packages/application/src/ports/today-read-model.js';
 import type { TodayCatalog, TodoBatchSource, TodoBatchView, TodoLineView } from '../../packages/application/src/today/views.js';
 import { aUser, createMemory, FixedClock } from '../../packages/testkit/src/index.js';
 
@@ -74,13 +74,13 @@ function batchView(patch: Partial<TodoBatchView> = {}): TodoBatchView {
   };
 }
 
-function readModel(patch: Partial<TodayReadModel> = {}): TodayReadModel {
+function readModel(patch: Partial<TodaySnapshot> = {}): TodayReadModel {
   return {
-    loadCatalog: async () => catalog(),
-    loadPendingBatch: async () => [],
-    loadReviewCounts: async () => ({ aliases: 1, codes: 0, links: 0, multiName: 0 }),
-    loadUncommittedImports: async () => [],
-    ...patch,
+    load: async () => ({
+      catalog: catalog(), candidates: undefined,
+      reviewCounts: { aliases: 1, codes: 0, links: 0, multiName: 0 }, uncommittedImports: [],
+      ...patch,
+    }),
   };
 }
 
@@ -102,7 +102,7 @@ it('个人工作台在分页前只数本人逾期未发，提醒跨业务日且�
     source({ id: 'today', dateBuyerConfirmed: today, overdueDays: 0 }), source({ id: 'closed', status: 'closed' }),
     source({ id: 'unknown', fulfillment: { ...facts, unshippedQty: null } }), source({ id: 'fulfilled', fulfillment: { ...facts, unshippedQty: 0 } })];
   const getToday = makeGetToday({ timeZone, clock, settings: memory.stores.settings,
-    today: readModel({ loadCatalog: async () => catalog({ sources, lines: [lineView()], batches: [batchView(), batchView({ id: 'later' })] }) }) });
+    today: readModel({ catalog: catalog({ sources, lines: [lineView()], batches: [batchView(), batchView({ id: 'later' })] }) }) });
   const buyer = aUser({ id: entityId('buyer-1'), roles: ['buyer'] });
   const first = await getToday.personal({ scope: 'pending', page: 1, pageSize: 1 }, buyer);
   expect(first).toMatchObject({ counts: { pending: 2, scheduled: 1 }, total: 2, page: 1, asOf: today });
@@ -121,7 +121,7 @@ it('个人工作台在分页前只数本人逾期未发，提醒跨业务日且�
 
 it('review_pending 只给审核人', async () => {
   const memory = createMemory();
-  const getToday = makeGetToday({ timeZone, today: readModel({ loadCatalog: async () => catalog({ sources: [] }) }), settings: memory.stores.settings, clock: new FixedClock('2026-10-12T00:00:00.000Z') });
+  const getToday = makeGetToday({ timeZone, today: readModel({ catalog: catalog({ sources: [] }) }), settings: memory.stores.settings, clock: new FixedClock('2026-10-12T00:00:00.000Z') });
   const reviewer = await getToday({ scope: 'all' }, aUser({ roles: ['reviewer'] }));
   const buyer = await getToday({ scope: 'all' }, aUser({ roles: ['buyer'] }));
   expect(reviewer.items.map((item) => item.id)).toEqual(['review']);
@@ -132,7 +132,7 @@ it('review_pending 只给审核人', async () => {
 it('UTC 前一天 16:30 时，asOf 已经是上海的今天', async () => {
   const memory = createMemory();
   const clock = new FixedClock('2026-10-11T16:30:00.000Z', 'Asia/Shanghai');
-  const getToday = makeGetToday({ timeZone, today: readModel({ loadCatalog: async () => catalog({ sources: [] }), loadReviewCounts: async () => ({ aliases: 0, codes: 0, links: 0, multiName: 0 }) }), settings: memory.stores.settings, clock });
+  const getToday = makeGetToday({ timeZone, today: readModel({ catalog: catalog({ sources: [] }), reviewCounts: { aliases: 0, codes: 0, links: 0, multiName: 0 } }), settings: memory.stores.settings, clock });
   const result = await getToday({ scope: 'all' }, aUser({ roles: ['buyer'] }));
   expect(clock.now().slice(0, 10)).toBe('2026-10-11');
   expect(result.asOf).toBe('2026-10-12');
@@ -143,7 +143,7 @@ it('目录里有订单行时，待办带出品名和表单要用的批次', asyn
   const getToday = makeGetToday({
     timeZone,
     today: readModel({
-      loadCatalog: async () => catalog({
+      catalog: catalog({
         sources: [source()],
         lines: [lineView({ nameRaw: '面膜' })],
         batches: [batchView()],
@@ -172,7 +172,7 @@ it('订单行不在目录里时，getToday 仍返回，line 是 null', async () 
   const getToday = makeGetToday({
     timeZone,
     today: readModel({
-      loadCatalog: async () => catalog({
+      catalog: catalog({
         sources: [source({ orderLineId: 'missing-line' })],
         lines: [],
         batches: [batchView()],
@@ -192,7 +192,7 @@ it('异常可以指向未列入来源、但仍在批次目录里的批次', asyn
   const getToday = makeGetToday({
     timeZone,
     today: readModel({
-      loadCatalog: async () => catalog({
+      catalog: catalog({
         sources: [],
         lines: [lineView({ nameRaw: '面膜' })],
         batches: [batchView({ id: 'closed-1', status: 'closed' })],

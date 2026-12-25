@@ -223,6 +223,11 @@ const inboxFixture = `
 `;
 
 const foreignOrders = `
+  INSERT INTO party_aliases (id, created_at, updated_at, raw_name, norm_name, status, seen_count)
+  SELECT 'queue-' || n, now(), now(), '别名' || n, '别名' || n, 'pending', 1 FROM generate_series(1, 5000) AS n;
+  INSERT INTO import_batches (id, created_at, updated_at, file_id, template, file_meta, created_by, status, stats, decisions, committed_at)
+  SELECT 'old-' || n, now(), now(), 'file-' || n, 'po-master-v1', '{}', '${BUYER}', 'committed', '{}', '{}', now()
+  FROM generate_series(1, 5000) AS n;
   INSERT INTO parties (id, created_at, updated_at, display_name, is_supplier, is_factory, is_own_warehouse)
   SELECT 'unrelated-party-' || n, now(), now(), '他人的供应方 ' || n, true, true, false FROM generate_series(1, 5000) AS n;
   INSERT INTO purchase_orders (id, created_at, updated_at, po_raw, po_format, related_po_raws, lane, supplier_party_id)

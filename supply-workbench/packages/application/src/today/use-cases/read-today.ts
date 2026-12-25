@@ -1,5 +1,4 @@
 import { can, normalizeUnit } from '@sw/domain';
-import type { TodayCatalogScope } from '../../ports/today-read-model.js';
 import type { Actor } from '../../shared/actor.js';
 import { firstBatchReadiness, isOpenForFirstBatch } from '../../shared/first-batch.js';
 import type { GetTodayDeps } from '../boundary.js';
@@ -17,14 +16,13 @@ export async function load({ deps, input, actor, mode }: {
   const asOf = deps.clock.today();
   const settings = await deps.settings.get();
   const scope = mode === undefined ? input.scope : 'mine';
-  const catalogScope: TodayCatalogScope = scope === 'all' ? { kind: 'all' } : { kind: mode ?? 'mine', actorId: actor.id };
   const pendingScope: TodayQuery['scope'] = scope === 'all' && can(actor, 'dashboard.read') ? 'all' : 'mine';
-  const [catalog, reviewCounts, uncommittedImports, candidates] = await Promise.all([
-    deps.today.loadCatalog(asOf, catalogScope),
-    deps.today.loadReviewCounts(),
-    deps.today.loadUncommittedImports(actor.id),
-    input.includePending === true ? deps.today.loadPendingBatch(pendingScope === 'mine' ? actor.id : null) : undefined,
-  ]);
+  const { catalog, reviewCounts, uncommittedImports, candidates } = await deps.today.load({
+    today: asOf,
+    scope: { kind: mode ?? scope, actorId: actor.id },
+    includeReview: mode !== 'personal' && can(actor, 'master.review'),
+    ...(input.includePending === true ? { pendingBuyerId: pendingScope === 'mine' ? actor.id : null } : {}),
+  });
   const available = mode === 'inbox' ? catalog.sources.filter((batch) => !batch.isLineCancelled) : catalog.sources;
   const sources = available.map((batch) => visibleReminder({ batch, actor, scope: pendingScope }));
   const { exceptions } = catalog;

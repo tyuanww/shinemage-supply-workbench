@@ -10,20 +10,21 @@ import { parties, partyAliases, itemCodes, codeLinks } from '../../schema/platfo
 import { deliveryBatches, deliveryNotes, followUps, orderLines, orderLineSnapshots, purchaseOrders, receipts, shipments } from '../../schema/orders.js';
 import { importBatches } from '../../schema/archive.js';
 import { batchFulfillmentOf, batchNoteStatus } from '../batch-delivery.js';
-import { catalogFilters, type CatalogDatabase } from './catalog-scope.js';
+import { readSnapshot } from '../read-snapshot.js';
+import { catalogFilters } from './catalog-scope.js';
 
 export function todayQueries({ db, timeZone }: { readonly db: AppDatabase; readonly timeZone: string }): TodayReadModel {
   return {
-    loadCatalog: (asOf, scope) => scope.kind === 'all' ? loadCatalog(db, { today: asOf, scope }) : db.transaction(
-      (read) => loadCatalog(read, { today: asOf, scope }), { isolationLevel: 'repeatable read', accessMode: 'read only' },
-    ),
-    loadPendingBatch: (buyerId) => loadPendingBatch(db, buyerId),
-    loadReviewCounts: () => loadReviewCounts(db),
-    loadUncommittedImports: (actorId) => loadUncommittedImports({ db, actorId, timeZone }),
+    load: (input) => readSnapshot(db, async (tx) => ({
+      catalog: await loadCatalog(tx, input),
+      candidates: input.pendingBuyerId === undefined ? undefined : await loadPendingBatch(tx, input.pendingBuyerId),
+      reviewCounts: input.includeReview ? await loadReviewCounts(tx) : { aliases: 0, codes: 0, links: 0, multiName: 0 },
+      uncommittedImports: input.scope.kind === 'personal' ? [] : await loadUncommittedImports({ db: tx, actorId: input.scope.actorId, timeZone }),
+    })),
   };
 }
 
-async function loadCatalog(db: CatalogDatabase, { today, scope }: { readonly today: LocalDate; readonly scope: TodayCatalogScope }): Promise<TodayCatalog> {
+async function loadCatalog(db: AppDatabase, { today, scope }: { readonly today: LocalDate; readonly scope: TodayCatalogScope }): Promise<TodayCatalog> {
   const [heads, lines, orders, shipped, received, notes, names, followUpRows, promiseRows, reminders, openExceptions] = await catalogRows(db, scope);
   const lineOf = new Map(lines.map((row) => [row.id, row]));
   const orderOf = new Map(orders.map((row) => [row.id, row]));
@@ -47,29 +48,22 @@ async function loadCatalog(db: CatalogDatabase, { today, scope }: { readonly tod
   };
 }
 
-function catalogRows(db: CatalogDatabase, scope: TodayCatalogScope) {
+async function catalogRows(db: AppDatabase, scope: TodayCatalogScope) {
   const { line, batch, order, party, forBatch, openExceptions } = catalogFilters(db, scope);
   const followUpBatch = forBatch(followUps.batchId);
-  let previous: Promise<unknown> = Promise.resolve();
-  function select<T>(query: () => PromiseLike<T>): Promise<T> {
-    if (scope.kind === 'all') return Promise.resolve(query());
-    const next = previous.then(query);
-    previous = next;
-    return next;
-  }
-  return Promise.all([
-    select(() => db.select().from(deliveryBatches).where(batch)),
-    select(() => db.select().from(orderLines).where(line)),
-    select(() => db.select().from(purchaseOrders).where(order)),
-    select(() => db.select().from(shipments).where(forBatch(shipments.batchId))),
-    select(() => db.select().from(receipts).where(forBatch(receipts.batchId))),
-    select(() => db.select().from(deliveryNotes).where(forBatch(deliveryNotes.batchId))),
-    select(() => db.select({ id: parties.id, displayName: parties.displayName }).from(parties).where(party)),
-    select(() => latestFollowUps(db, { batch: followUpBatch, promisesOnly: false })),
-    select(() => latestFollowUps(db, { batch: followUpBatch, promisesOnly: true })),
-    select(() => latestReminders(db, followUpBatch)),
-    select(openExceptions),
-  ]);
+  return [
+    await db.select().from(deliveryBatches).where(batch),
+    await db.select().from(orderLines).where(line),
+    await db.select().from(purchaseOrders).where(order),
+    await db.select().from(shipments).where(forBatch(shipments.batchId)),
+    await db.select().from(receipts).where(forBatch(receipts.batchId)),
+    await db.select().from(deliveryNotes).where(forBatch(deliveryNotes.batchId)),
+    await db.select({ id: parties.id, displayName: parties.displayName }).from(parties).where(party),
+    await latestFollowUps(db, { batch: followUpBatch, promisesOnly: false }),
+    await latestFollowUps(db, { batch: followUpBatch, promisesOnly: true }),
+    await latestReminders(db, followUpBatch),
+    await openExceptions(),
+  ] as const;
 }
 
 async function loadPendingBatch(db: AppDatabase, buyerId: string | null): Promise<readonly PendingBatchSource[]> {
@@ -101,7 +95,7 @@ async function loadPendingBatch(db: AppDatabase, buyerId: string | null): Promis
   });
 }
 
-async function latestFollowUps(db: CatalogDatabase, { batch, promisesOnly }: { readonly batch: SQL | undefined; readonly promisesOnly: boolean }): Promise<ReadonlyMap<string, NonNullable<TodoBatchView['latestFollowUp']>>> {
+async function latestFollowUps(db: AppDatabase, { batch, promisesOnly }: { readonly batch: SQL | undefined; readonly promisesOnly: boolean }): Promise<ReadonlyMap<string, NonNullable<TodoBatchView['latestFollowUp']>>> {
   const rows = await db.selectDistinctOn([followUps.batchId], { batchId: followUps.batchId, id: followUps.id, text: followUps.text, createdAt: followUps.createdAt })
     .from(followUps)
     .where(and(batch, isNotNull(followUps.batchId), promisesOnly ? eq(followUps.kind, 'promise') : ne(followUps.kind, 'promise')))
@@ -109,7 +103,7 @@ async function latestFollowUps(db: CatalogDatabase, { batch, promisesOnly }: { r
   return new Map(rows.flatMap(({ batchId, createdAt, ...row }) => batchId === null ? [] : [[batchId, { ...row, createdAt: instant(createdAt) }]]));
 }
 
-async function latestReminders(db: CatalogDatabase, batch: SQL | undefined): Promise<ReadonlyMap<string, string>> {
+async function latestReminders(db: AppDatabase, batch: SQL | undefined): Promise<ReadonlyMap<string, string>> {
   const rows = await db.selectDistinctOn([followUps.batchId], { batchId: followUps.batchId, reminder: followUps.reminder })
     .from(followUps)
     .where(and(batch, isNotNull(followUps.batchId), isNotNull(followUps.reminder)))
@@ -283,15 +277,14 @@ function oneStatus(value: string): TodoBatchSource['status'] {
 }
 
 async function loadReviewCounts(db: AppDatabase) {
-  const [aliases, codes, links] = await Promise.all([
-    db.select().from(partyAliases).where(eq(partyAliases.status, 'pending')),
-    db.select().from(itemCodes).where(eq(itemCodes.status, 'pending')),
-    db.select().from(codeLinks).where(eq(codeLinks.status, 'pending')),
-  ]);
-  return { aliases: aliases.length, codes: codes.length, links: links.length, multiName: 0 };
+  const aliases = await db.$count(partyAliases, eq(partyAliases.status, 'pending'));
+  const codes = await db.$count(itemCodes, eq(itemCodes.status, 'pending'));
+  const links = await db.$count(codeLinks, eq(codeLinks.status, 'pending'));
+  return { aliases, codes, links, multiName: 0 };
 }
 
 async function loadUncommittedImports({ db, actorId, timeZone }: { readonly db: AppDatabase; readonly actorId: string; readonly timeZone: string }): Promise<readonly UncommittedImport[]> {
-  const rows = await db.select().from(importBatches).where(eq(importBatches.createdBy, actorId));
-  return rows.flatMap((row) => row.status === 'parsed' ? [{ id: row.id, createdBy: row.createdBy, createdAt: `${businessDay(instant(row.createdAt), timeZone)}T12:00:00.000Z` }] : []);
+  const rows = await db.select({ id: importBatches.id, createdAt: importBatches.createdAt }).from(importBatches)
+    .where(and(eq(importBatches.createdBy, actorId), eq(importBatches.status, 'parsed')));
+  return rows.map((row) => ({ id: row.id, createdBy: actorId, createdAt: `${businessDay(instant(row.createdAt), timeZone)}T12:00:00.000Z` }));
 }
