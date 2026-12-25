@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { TodayChaseResponseSchema, TodayPageResponseSchema, TodayResponseSchema } from '@sw/contracts';
 import { FixedClock } from '../../../packages/testkit/src/index.js';
 import { loginAs } from './helpers/server.js';
@@ -102,6 +102,61 @@ it('本人已约按下次时间和业务日排列，未分派和审核另有入�
   }
 });
 
+it('新增五千条他人订单及关联记录，个人入口的数据库回传行数不增长', async () => {
+  const scenario = await fixture();
+  try {
+    const { get, exec, handle } = scenario;
+    const client = handle.db.$client;
+    if (!('exec' in client)) throw new Error('按 PGlite 的回传行数验证');
+    const query = vi.spyOn(client, 'query');
+    const transaction = client.transaction.bind(client);
+    const transactionQueries: (typeof query)[] = [];
+    vi.spyOn(client, 'transaction').mockImplementation((run) => transaction((tx) => {
+      transactionQueries.push(vi.spyOn(tx, 'query'));
+      return run(tx);
+    }));
+    const urls = [
+      '/api/v1/today?scope=mine',
+      '/api/v1/today?scope=mine&includePending=true&page=1&pageSize=50',
+      '/api/v1/today?inbox=today&scope=all&calendar=today&calendarFollowUps=true',
+      '/api/v1/today?inbox=scheduled&calendar=2099-01-11',
+      '/api/v1/today?inbox=unassigned',
+      '/api/v1/today/personal?page=1&pageSize=50',
+      '/api/v1/today/chase?inbox=today',
+    ];
+    const read = async (url: string) => {
+      query.mockClear();
+      transactionQueries.length = 0;
+      const body = await get(url);
+      const results = await Promise.all([query, ...transactionQueries].flatMap((spy) => spy.mock.results.map(({ value }) => value)));
+      return { body, transferredRows: results.reduce((total, result) => total + result.rows.length, 0) };
+    };
+
+    const before = [];
+    for (const url of urls) before.push(await read(url));
+    const legacy = TodayResponseSchema.parse(before[0]?.body);
+    expect(legacy.items).toContainEqual(expect.objectContaining({
+      id: 'exception:inbox-foreign',
+      line: expect.objectContaining({ id: 'inbox-line-6', poRaw: 'INBOX-6' }),
+      batch: expect.objectContaining({ id: 'inbox-6', latestFollowUp: { id: 'follow-inbox-6', text: '合成提醒', createdAt: expect.any(String) } }),
+    }));
+    expect(legacy.items.some(({ id }) => id === 'batch:inbox-6')).toBe(false);
+
+    await exec(foreignOrders);
+    const after = [];
+    for (const url of urls) after.push(await read(url));
+    expect(after.map(({ body }) => body)).toEqual(before.map(({ body }) => body));
+    expect(after.map(({ transferredRows }) => transferredRows)).toEqual(before.map(({ transferredRows }) => transferredRows));
+    expect(before.every(({ transferredRows }) => transferredRows > 0)).toBe(true);
+
+    const global = TodayPageResponseSchema.parse(await get('/api/v1/today?scope=all&page=1&reasons=overdue&focusId=batch:unrelated-batch-1'));
+    expect(global.paging.total).toBeGreaterThanOrEqual(5000);
+    expect(global.items).toContainEqual(expect.objectContaining({ id: 'batch:unrelated-batch-1' }));
+  } finally {
+    await scenario.close();
+  }
+});
+
 async function fixture() {
   const clock = new FixedClock(TODAY);
   const opened = await open(clock);
@@ -165,4 +220,37 @@ const inboxFixture = `
          ('inbox-foreign', now(), now(), 'inbox-line-6', 'inbox-6', 'quality', '合成其他人异常', 'open', '${BUYER}');
   INSERT INTO party_aliases (id, created_at, updated_at, raw_name, norm_name, status, seen_count)
   VALUES ('inbox-review', now(), now(), '合成别名', '合成别名', 'pending', 1);
+`;
+
+const foreignOrders = `
+  INSERT INTO parties (id, created_at, updated_at, display_name, is_supplier, is_factory, is_own_warehouse)
+  SELECT 'unrelated-party-' || n, now(), now(), '他人的供应方 ' || n, true, true, false FROM generate_series(1, 5000) AS n;
+  INSERT INTO purchase_orders (id, created_at, updated_at, po_raw, po_format, related_po_raws, lane, supplier_party_id)
+  SELECT 'unrelated-po-' || n, now(), now(), 'OTHER-' || n, 'OTHER', array[]::text[], 'finished',
+         'unrelated-party-' || n FROM generate_series(1, 5000) AS n;
+  INSERT INTO order_lines (id, created_at, updated_at, purchase_order_id, lane, name_raw, qty_ordered, unit,
+    buyer_user_id, receiver_party_id, origin, missing_in_latest_import, latest_import_presence, stage, stage_changed_at)
+  SELECT 'unrelated-line-' || n, now(), now(), 'unrelated-po-' || n, 'finished', '他人的订单 ' || n, 100, '件',
+         '${OTHER_BUYER}', '${WAREHOUSE}', 'manual', false, 'not_applicable', 'awaiting_shipment', now() FROM generate_series(1, 5000) AS n;
+  INSERT INTO delivery_batches (id, created_at, updated_at, order_line_id, seq, planned_qty, planned_unit, receiver_party_id,
+    date_buyer_confirmed, first_confirmed_date, status, status_changed_at, origin)
+  SELECT 'unrelated-batch-' || n, now(), now(), 'unrelated-line-' || n, 1, 100, '件', '${WAREHOUSE}',
+         DATE '2099-01-01', DATE '2099-01-01', 'confirmed', now(), 'manual' FROM generate_series(1, 5000) AS n;
+  INSERT INTO shipments (id, created_at, updated_at, batch_id, qty, shipped_on, fulfillment, source, created_by)
+  SELECT 'unrelated-ship-' || n, now(), now(), 'unrelated-batch-' || n, 40, DATE '2099-01-08',
+         '{"kind":"verified","unit":"件","evidence":"合成发货凭据","reviewReason":null}'::jsonb, 'manual', '${OTHER_BUYER}'
+  FROM generate_series(1, 5000) AS n;
+  INSERT INTO receipts (id, created_at, updated_at, batch_id, qty, received_on, fulfillment, category, source, created_by)
+  SELECT 'unrelated-receipt-' || n, now(), now(), 'unrelated-batch-' || n, 10, DATE '2099-01-09',
+         '{"kind":"received","unit":"件","evidence":"合成收货凭据","disposition":"normal","reviewReason":null}'::jsonb, 'normal', 'manual', '${OTHER_BUYER}'
+  FROM generate_series(1, 5000) AS n;
+  INSERT INTO delivery_notes (id, created_at, updated_at, batch_id, status, returned_on, created_by)
+  SELECT 'unrelated-note-' || n, now(), now(), 'unrelated-batch-' || n, 'returned', DATE '2099-01-09', '${OTHER_BUYER}'
+  FROM generate_series(1, 5000) AS n;
+  INSERT INTO follow_ups (id, created_at, updated_at, order_line_id, batch_id, kind, text, reminder, created_by)
+  SELECT 'unrelated-follow-' || n, now(), now(), 'unrelated-line-' || n, 'unrelated-batch-' || n, 'message',
+         '他人的跟进预约', '{"nextAt":"2099-01-11T02:00:00.000Z"}'::jsonb, '${OTHER_BUYER}' FROM generate_series(1, 5000) AS n;
+  INSERT INTO exceptions (id, created_at, updated_at, order_line_id, batch_id, type, note, status, opened_by)
+  SELECT 'unrelated-exception-' || n, now(), now(), 'unrelated-line-' || n, 'unrelated-batch-' || n,
+         'quality', '他人的异常', 'open', '${OTHER_BUYER}' FROM generate_series(1, 5000) AS n;
 `;

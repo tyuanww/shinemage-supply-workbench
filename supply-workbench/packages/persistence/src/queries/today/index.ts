@@ -1,39 +1,30 @@
-import { and, desc, eq, isNotNull, ne, notExists } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, ne, notExists, type SQL } from 'drizzle-orm';
 import { BATCH_STATUSES, LANES, LINE_STAGES, PO_FORMATS, businessDay, compareDates, countsInRecordedQuantity, isOpenBatch, localDate, overdueDays, type LocalDate } from '@sw/domain';
-import type { PendingBatchSource, TodayCatalog, TodoBatchSource, TodoBatchView, TodoExceptionSource, TodoLineView } from '../../../../application/src/today/views.js';
-import type { TodayReadModel, UncommittedImport } from '../../../../application/src/ports/today-read-model.js';
+import type { PendingBatchSource, TodayCatalog, TodoBatchSource, TodoBatchView, TodoLineView } from '../../../../application/src/today/views.js';
+import type { TodayCatalogScope, TodayReadModel, UncommittedImport } from '../../../../application/src/ports/today-read-model.js';
 import type { AppDatabase } from '../../client.js';
 import { numberOrNull } from '../../mappers/number.js';
 import { reportedOrderStatus } from '../../mappers/reported-order-status.js';
 import { instant } from '../../mappers/time.js';
 import { parties, partyAliases, itemCodes, codeLinks } from '../../schema/platform.js';
-import { deliveryBatches, deliveryNotes, exceptions, followUps, orderLines, orderLineSnapshots, purchaseOrders, receipts, shipments } from '../../schema/orders.js';
+import { deliveryBatches, deliveryNotes, followUps, orderLines, orderLineSnapshots, purchaseOrders, receipts, shipments } from '../../schema/orders.js';
 import { importBatches } from '../../schema/archive.js';
 import { batchFulfillmentOf, batchNoteStatus } from '../batch-delivery.js';
+import { catalogFilters, type CatalogDatabase } from './catalog-scope.js';
 
 export function todayQueries({ db, timeZone }: { readonly db: AppDatabase; readonly timeZone: string }): TodayReadModel {
   return {
-    loadCatalog: (asOf) => loadCatalog(db, asOf),
+    loadCatalog: (asOf, scope) => scope.kind === 'all' ? loadCatalog(db, { today: asOf, scope }) : db.transaction(
+      (read) => loadCatalog(read, { today: asOf, scope }), { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    ),
     loadPendingBatch: (buyerId) => loadPendingBatch(db, buyerId),
-    loadOpenExceptions: () => loadOpenExceptions(db),
     loadReviewCounts: () => loadReviewCounts(db),
     loadUncommittedImports: (actorId) => loadUncommittedImports({ db, actorId, timeZone }),
   };
 }
 
-async function loadCatalog(db: AppDatabase, today: LocalDate): Promise<TodayCatalog> {
-  const [heads, lines, orders, shipped, received, notes, names, followUpRows, promiseRows, reminders] = await Promise.all([
-    db.select().from(deliveryBatches),
-    db.select().from(orderLines),
-    db.select().from(purchaseOrders),
-    db.select().from(shipments),
-    db.select().from(receipts),
-    db.select().from(deliveryNotes),
-    db.select({ id: parties.id, displayName: parties.displayName }).from(parties),
-    latestFollowUps(db, false),
-    latestFollowUps(db, true),
-    latestReminders(db),
-  ]);
+async function loadCatalog(db: CatalogDatabase, { today, scope }: { readonly today: LocalDate; readonly scope: TodayCatalogScope }): Promise<TodayCatalog> {
+  const [heads, lines, orders, shipped, received, notes, names, followUpRows, promiseRows, reminders, openExceptions] = await catalogRows(db, scope);
   const lineOf = new Map(lines.map((row) => [row.id, row]));
   const orderOf = new Map(orders.map((row) => [row.id, row]));
   const child = {
@@ -48,11 +39,37 @@ async function loadCatalog(db: AppDatabase, today: LocalDate): Promise<TodayCata
     latestPromise: promiseRows.get(head.id),
   }));
   return {
+    exceptions: openExceptions,
     sources: viewRows.flatMap((batch) => batchSource({ ...batch, lineOf, orderOf, child, today, nextFollowUpAt: reminders.get(batch.head.id) })),
     lines: lines.flatMap((line) => lineView({ line, order: orderOf.get(line.purchaseOrderId) })),
     batches: viewRows.flatMap((batch) => batchView({ ...batch, child })),
     parties: names,
   };
+}
+
+function catalogRows(db: CatalogDatabase, scope: TodayCatalogScope) {
+  const { line, batch, order, party, forBatch, openExceptions } = catalogFilters(db, scope);
+  const followUpBatch = forBatch(followUps.batchId);
+  let previous: Promise<unknown> = Promise.resolve();
+  function select<T>(query: () => PromiseLike<T>): Promise<T> {
+    if (scope.kind === 'all') return Promise.resolve(query());
+    const next = previous.then(query);
+    previous = next;
+    return next;
+  }
+  return Promise.all([
+    select(() => db.select().from(deliveryBatches).where(batch)),
+    select(() => db.select().from(orderLines).where(line)),
+    select(() => db.select().from(purchaseOrders).where(order)),
+    select(() => db.select().from(shipments).where(forBatch(shipments.batchId))),
+    select(() => db.select().from(receipts).where(forBatch(receipts.batchId))),
+    select(() => db.select().from(deliveryNotes).where(forBatch(deliveryNotes.batchId))),
+    select(() => db.select({ id: parties.id, displayName: parties.displayName }).from(parties).where(party)),
+    select(() => latestFollowUps(db, { batch: followUpBatch, promisesOnly: false })),
+    select(() => latestFollowUps(db, { batch: followUpBatch, promisesOnly: true })),
+    select(() => latestReminders(db, followUpBatch)),
+    select(openExceptions),
+  ]);
 }
 
 async function loadPendingBatch(db: AppDatabase, buyerId: string | null): Promise<readonly PendingBatchSource[]> {
@@ -84,18 +101,18 @@ async function loadPendingBatch(db: AppDatabase, buyerId: string | null): Promis
   });
 }
 
-async function latestFollowUps(db: AppDatabase, promisesOnly: boolean): Promise<ReadonlyMap<string, NonNullable<TodoBatchView['latestFollowUp']>>> {
+async function latestFollowUps(db: CatalogDatabase, { batch, promisesOnly }: { readonly batch: SQL | undefined; readonly promisesOnly: boolean }): Promise<ReadonlyMap<string, NonNullable<TodoBatchView['latestFollowUp']>>> {
   const rows = await db.selectDistinctOn([followUps.batchId], { batchId: followUps.batchId, id: followUps.id, text: followUps.text, createdAt: followUps.createdAt })
     .from(followUps)
-    .where(and(isNotNull(followUps.batchId), promisesOnly ? eq(followUps.kind, 'promise') : ne(followUps.kind, 'promise')))
+    .where(and(batch, isNotNull(followUps.batchId), promisesOnly ? eq(followUps.kind, 'promise') : ne(followUps.kind, 'promise')))
     .orderBy(followUps.batchId, desc(followUps.createdAt), desc(followUps.id));
   return new Map(rows.flatMap(({ batchId, createdAt, ...row }) => batchId === null ? [] : [[batchId, { ...row, createdAt: instant(createdAt) }]]));
 }
 
-async function latestReminders(db: AppDatabase): Promise<ReadonlyMap<string, string>> {
+async function latestReminders(db: CatalogDatabase, batch: SQL | undefined): Promise<ReadonlyMap<string, string>> {
   const rows = await db.selectDistinctOn([followUps.batchId], { batchId: followUps.batchId, reminder: followUps.reminder })
     .from(followUps)
-    .where(and(isNotNull(followUps.batchId), isNotNull(followUps.reminder)))
+    .where(and(batch, isNotNull(followUps.batchId), isNotNull(followUps.reminder)))
     .orderBy(followUps.batchId, desc(followUps.createdAt), desc(followUps.id));
   return new Map(rows.flatMap(({ batchId, reminder }) => batchId === null || reminder?.nextAt == null ? [] : [[batchId, reminder.nextAt]]));
 }
@@ -263,13 +280,6 @@ function dayOrNull(value: string | null): LocalDate | null {
 function oneStatus(value: string): TodoBatchSource['status'] {
   if (value === 'awaiting_date' || value === 'confirmed' || value === 'shipped' || value === 'partially_received' || value === 'received' || value === 'closed' || value === 'cancelled') return value;
   throw new Error(`未知批次状态 ${value}`);
-}
-
-async function loadOpenExceptions(db: AppDatabase): Promise<readonly TodoExceptionSource[]> {
-  return db.select({
-    id: exceptions.id, orderLineId: exceptions.orderLineId, batchId: exceptions.batchId,
-    type: exceptions.type, note: exceptions.note, openedBy: exceptions.openedBy, lineOwnerUserId: orderLines.buyerUserId,
-  }).from(exceptions).leftJoin(orderLines, eq(exceptions.orderLineId, orderLines.id)).where(eq(exceptions.status, 'open'));
 }
 
 async function loadReviewCounts(db: AppDatabase) {

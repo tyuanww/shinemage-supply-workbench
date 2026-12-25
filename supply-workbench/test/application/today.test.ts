@@ -33,6 +33,7 @@ function source(patch: Partial<TodoBatchSource> = {}): TodoBatchSource {
 
 function catalog(patch: Partial<TodayCatalog> = {}): TodayCatalog {
   return {
+    exceptions: [],
     sources: [source(), source({ id: 'free', orderLineId: 'line-2', ownerUserId: null })],
     lines: [],
     batches: [],
@@ -77,7 +78,6 @@ function readModel(patch: Partial<TodayReadModel> = {}): TodayReadModel {
   return {
     loadCatalog: async () => catalog(),
     loadPendingBatch: async () => [],
-    loadOpenExceptions: async () => [],
     loadReviewCounts: async () => ({ aliases: 1, codes: 0, links: 0, multiName: 0 }),
     loadUncommittedImports: async () => [],
     ...patch,
@@ -196,8 +196,8 @@ it('异常可以指向未列入来源、但仍在批次目录里的批次', asyn
         sources: [],
         lines: [lineView({ nameRaw: '面膜' })],
         batches: [batchView({ id: 'closed-1', status: 'closed' })],
+        exceptions: [{ id: 'ex-1', orderLineId: 'line-1', batchId: 'closed-1', type: 'delay', note: '晚了', openedBy: 'buyer-1' }],
       }),
-      loadOpenExceptions: async () => [{ id: 'ex-1', orderLineId: 'line-1', batchId: 'closed-1', type: 'delay', note: '晚了', openedBy: 'buyer-1' }],
     }),
     settings: memory.stores.settings,
     clock: new FixedClock('2026-10-12T00:00:00.000Z'),

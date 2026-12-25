@@ -16,16 +16,16 @@ export function makeGetToday(deps: GetTodayDeps): GetToday {
   };
   return Object.assign(get, {
     page: async (input: TodayPageQuery, actor: Actor): Promise<TodayPageResponse> => {
-      const read = await load({ deps, input, actor, isInbox: input.inbox !== undefined });
+      const read = await load({ deps, input, actor, ...(input.inbox === undefined ? {} : { mode: 'inbox' }) });
       return pageOf({ read, input, timeZone: deps.timeZone });
     },
     personal: async (input: PersonalTodayQuery, actor: Actor): Promise<PersonalTodayResponse> => {
-      const read = await load({ deps, input: { scope: 'mine' }, actor });
+      const read = await load({ deps, input: { scope: 'mine' }, actor, mode: 'personal' });
       return personalPage({ read, input, timeZone: deps.timeZone });
     },
     chase: async (input: TodayChaseQuery, actor: Actor): Promise<readonly TodayChaseRow[]> => {
       if (input.inbox !== undefined && input.inbox !== 'today') return [];
-      const read = await load({ deps, input: { scope: 'mine' }, actor, isInbox: input.inbox !== undefined });
+      const read = await load({ deps, input: { scope: 'mine' }, actor, ...(input.inbox === undefined ? {} : { mode: 'inbox' }) });
       const items = input.inbox === undefined ? read.projected : inboxCandidates(readInboxes(read), { ...input, inbox: input.inbox });
       const candidates = input.itemId === undefined ? items : items.filter((item) => item.id === input.itemId);
       const { matched } = matchPage({ items: candidates, input, read, timeZone: deps.timeZone });

@@ -1,4 +1,5 @@
 import { can, normalizeUnit } from '@sw/domain';
+import type { TodayCatalogScope } from '../../ports/today-read-model.js';
 import type { Actor } from '../../shared/actor.js';
 import { firstBatchReadiness, isOpenForFirstBatch } from '../../shared/first-batch.js';
 import type { GetTodayDeps } from '../boundary.js';
@@ -6,31 +7,36 @@ import { filterTodosForUser, projectTodos } from '../policies/index.js';
 import { arrivalMemos } from '../policies/arrival-memos.js';
 import type { PendingBatchRow, PendingBatchSource, TodayQuery, TodoBatchSource } from '../views.js';
 
-export async function load({ deps, input, actor, isInbox = false }: { readonly deps: GetTodayDeps; readonly input: TodayQuery; readonly actor: Actor; readonly isInbox?: boolean }) {
+export async function load({ deps, input, actor, mode }: {
+  readonly deps: GetTodayDeps;
+  readonly input: TodayQuery;
+  readonly actor: Actor;
+  readonly mode?: 'inbox' | 'personal';
+}) {
   const now = deps.clock.now();
   const asOf = deps.clock.today();
   const settings = await deps.settings.get();
-  const scope = isInbox ? 'mine' : input.scope;
+  const scope = mode === undefined ? input.scope : 'mine';
+  const catalogScope: TodayCatalogScope = scope === 'all' ? { kind: 'all' } : { kind: mode ?? 'mine', actorId: actor.id };
   const pendingScope: TodayQuery['scope'] = scope === 'all' && can(actor, 'dashboard.read') ? 'all' : 'mine';
-  const [catalog, exceptions, reviewCounts, uncommittedImports, candidates] = await Promise.all([
-    deps.today.loadCatalog(asOf),
-    deps.today.loadOpenExceptions(),
+  const [catalog, reviewCounts, uncommittedImports, candidates] = await Promise.all([
+    deps.today.loadCatalog(asOf, catalogScope),
     deps.today.loadReviewCounts(),
     deps.today.loadUncommittedImports(actor.id),
     input.includePending === true ? deps.today.loadPendingBatch(pendingScope === 'mine' ? actor.id : null) : undefined,
   ]);
-  const available = isInbox ? catalog.sources.filter((batch) => !batch.isLineCancelled) : catalog.sources;
+  const available = mode === 'inbox' ? catalog.sources.filter((batch) => !batch.isLineCancelled) : catalog.sources;
   const sources = available.map((batch) => visibleReminder({ batch, actor, scope: pendingScope }));
-  const visibleExceptions = isInbox ? exceptions.filter((row) => row.lineOwnerUserId == null || row.lineOwnerUserId === actor.id) : exceptions;
+  const { exceptions } = catalog;
   const projected = filterTodosForUser({
-    todos: projectTodos({ input: { batches: sources, exceptions: visibleExceptions, reviewCounts, uncommittedImports }, today: asOf, now, settings }),
+    todos: projectTodos({ input: { batches: sources, exceptions, reviewCounts, uncommittedImports }, today: asOf, now, settings }),
     actor, scope,
   });
   const lines = indexById(catalog.lines);
   const batches = indexById(catalog.batches);
   const names = new Map(catalog.parties.map((party) => [party.id, party.displayName]));
   const pending = candidates === undefined ? undefined : pendingBatch({ candidates, actor, scope: pendingScope, warehouseId: settings.ownWarehousePartyId });
-  return { asOf, now, settings, catalog, sources, exceptions: visibleExceptions, pending, projected, lines, batches, names, actor, scope };
+  return { asOf, now, settings, catalog, sources, exceptions, pending, projected, lines, batches, names, actor, scope };
 }
 
 function visibleReminder({ batch, actor, scope }: { readonly batch: TodoBatchSource; readonly actor: Actor; readonly scope: TodayQuery['scope'] }): TodoBatchSource {
