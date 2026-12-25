@@ -49,8 +49,8 @@ async function prove(fixture: PgFixture, writeEvidence: boolean): Promise<void> 
     const commit = makeCommitImport({ uow: fixture.uow, clock: new FixedClock(AT) });
     const actor = aUser({ id: entityId('buyer-1'), roles: ['buyer'], name: '采购' });
     await saveBatch(fixture, { id: 'batch-a1', file: 'sha-a1', party: 'factory-a', fingerprints: ['fp-1001', 'fp-1002'] });
-    await saveCell(fixture, { id: 'row-b', batchId: 'batch-a1', day: '2026-10-02', qty: 2, fingerprint: 'fp-1002' });
-    await saveCell(fixture, { id: 'row-a', batchId: 'batch-a1', day: '2026-10-01', qty: 1, fingerprint: 'fp-1001' });
+    await saveCell(fixture, { id: 'row-b', batchId: 'batch-a1', day: '2026-10-01', qty: 1, fingerprint: 'fp-1001' });
+    await saveCell(fixture, { id: 'row-a', batchId: 'batch-a1', day: '2026-10-02', qty: 2, fingerprint: 'fp-1002' });
     const readOrder = (await fixture.uow.run((tx) => tx.imports.listRows(entityId('batch-a1')))).map((row) => dayOf(row.parsed));
     expect(readOrder).toEqual(['2026-10-02', '2026-10-01']);
     await commit({ importBatchId: 'batch-a1' }, actor);
@@ -58,8 +58,8 @@ async function prove(fixture: PgFixture, writeEvidence: boolean): Promise<void> 
     await fixture.handle.exec(`update factory_schedule_cells set linked_order_line_id = 'line-2', link_status = 'manual', link_reason = null where fingerprint = 'fp-1002'`);
 
     await saveBatch(fixture, { id: 'batch-a2', file: 'sha-a2', party: 'factory-a', fingerprints: ['fp-1001', 'fp-1002'] });
-    await saveCell(fixture, { id: 'row-d', batchId: 'batch-a2', day: '2026-10-02', qty: 2, fingerprint: 'fp-1002', action: 'unchanged' });
-    await saveCell(fixture, { id: 'row-c', batchId: 'batch-a2', day: '2026-10-01', qty: 1, fingerprint: 'fp-1001', action: 'unchanged' });
+    await saveCell(fixture, { id: 'row-d', batchId: 'batch-a2', day: '2026-10-01', qty: 1, fingerprint: 'fp-1001', action: 'unchanged' });
+    await saveCell(fixture, { id: 'row-c', batchId: 'batch-a2', day: '2026-10-02', qty: 2, fingerprint: 'fp-1002', action: 'unchanged' });
     const secondRead = (await fixture.uow.run((tx) => tx.imports.listRows(entityId('batch-a2')))).map((row) => dayOf(row.parsed));
     expect(secondRead).toEqual(['2026-10-02', '2026-10-01']);
     await commit({ importBatchId: 'batch-a2' }, actor);

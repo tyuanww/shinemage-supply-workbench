@@ -16,7 +16,7 @@ afterAll(async () => {
   await handle.close();
 });
 
-it('批写保存全部导入行，重复 ID 以最后一行为准并覆盖旧值', async () => {
+it('逆序批写后按行号读取全部导入行，重复 ID 以最后一行为准并覆盖旧值', async () => {
   const repo = importBatchRepository(handle.db);
   const batchId = entityId('large-preview');
   const original = row(batchId, 1);
@@ -37,11 +37,14 @@ it('批写保存全部导入行，重复 ID 以最后一行为准并覆盖旧值
   await repo.saveRows([
     original,
     { ...original, action: 'update', targetId: orderLineId('intermediate-target') },
-    ...rows,
+    ...[...rows].reverse(),
     last,
   ]);
   await repo.saveRows([]);
-  expect([...await repo.listRows(batchId)].sort((a, b) => a.rowNo - b.rowNo)).toEqual(rows);
+  await handle.exec('analyze import_rows');
+  const saved = await repo.listRows(batchId);
+  expect(saved[0]).toEqual(rows[0]);
+  expect(saved).toEqual(rows);
   expect(await repo.listRows(last.importBatchId)).toEqual([last]);
 });
 
@@ -70,12 +73,12 @@ it('保存多页冲突决定遇到审计写入失败时，批次版本和行决�
   await handle.exec("alter table audit_log add constraint deny_import_decide check (action <> 'import.decide')");
   await expect(save(input, actor)).rejects.toMatchObject({ cause: { constraint: 'deny_import_decide' } });
   expect(await repo.get(batch.id)).toEqual(batch);
-  expect([...await repo.listRows(batch.id)].sort((a, b) => a.rowNo - b.rowNo)).toEqual(rows);
+  expect(await repo.listRows(batch.id)).toEqual(rows);
 
   await handle.exec('alter table audit_log drop constraint deny_import_decide');
   await expect(save(input, actor)).resolves.toEqual({ importBatchId: batch.id });
   expect(await repo.get(batch.id)).toMatchObject({ revision: 2, decisions: input.decisions });
-  expect([...await repo.listRows(batch.id)].sort((a, b) => a.rowNo - b.rowNo)).toEqual(rows.map((item) => ({ ...item, action: 'skip', skipReason: '人工跳过' })));
+  expect(await repo.listRows(batch.id)).toEqual(rows.map((item) => ({ ...item, action: 'skip', skipReason: '人工跳过' })));
   expect(await auditRepository(handle.db).hasEntry?.({ actorUserId: actor.id, action: 'import.decide', entity: '导入批次', entityId: batch.id })).toBe(true);
 });
 
