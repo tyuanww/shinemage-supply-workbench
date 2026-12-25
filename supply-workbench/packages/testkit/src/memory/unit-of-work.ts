@@ -1,5 +1,5 @@
 import { NotFoundError, StateConflictError } from '@sw/application/errors';
-import { normalizeText, projectLatestImportPresence, type BomLine, type Lane, type ProductContact, type ProductContactRole } from '@sw/domain';
+import { normalizeText, projectLatestImportPresence, type BomLine, type Lane, type OrderLineSnapshot, type ProductContact, type ProductContactRole } from '@sw/domain';
 import type { BomLineRepository } from '../../../application/src/ports/bom-line-repository.js';
 import type { UnitOfWork, UnitOfWorkStores } from '../../../application/src/ports/unit-of-work.js';
 import type { ImportedOrderLinePatch, OrderLineRepository } from '../../../application/src/ports/order-line-repository.js';
@@ -132,9 +132,12 @@ function orderLineRepository(box: MemoryBox) {
     async listByCodeNorm(codeNorm: string) {
       return [...box.current.orderLines.values()].filter((row) => sameCode(row.itemCodeRaw, codeNorm) || sameCode(row.barcodeRaw, codeNorm));
     },
-    async saveSnapshot(snapshot: { readonly id: string; readonly orderLineId: string; readonly data: unknown }) {
-      const status = statusOf(snapshot.data);
-      if (status !== null) box.current.reportedStatuses.set(snapshot.orderLineId, status);
+    async saveSnapshots(snapshots: readonly OrderLineSnapshot[]) {
+      for (const snapshot of snapshots) {
+        const status = statusOf(snapshot.data);
+        if (status === null) box.current.reportedStatuses.delete(snapshot.orderLineId);
+        else box.current.reportedStatuses.set(snapshot.orderLineId, status);
+      }
     },
     async reportedStatus(lineId: string) {
       return box.current.reportedStatuses.get(lineId) ?? null;

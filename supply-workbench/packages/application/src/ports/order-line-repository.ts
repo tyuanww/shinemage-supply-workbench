@@ -26,7 +26,7 @@ export interface OrderLineRepository {
   /** 品号或条码原文规范化后等于 codeNorm。没有就空数组。 */
   listByCodeNorm(codeNorm: string): Promise<readonly OrderLine[]>;
   /** 写入或覆盖当前快照。 */
-  saveSnapshot(snapshot: OrderLineSnapshot): Promise<void>;
+  saveSnapshots(snapshots: readonly OrderLineSnapshot[]): Promise<void>;
   /** 当前快照里的总表状态。没有快照或没有状态就是 null。 */
   reportedStatus(lineId: string): Promise<string | null>;
 }

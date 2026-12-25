@@ -10,8 +10,7 @@ import { entityId, entityIdOrNull } from '../mappers/id.js';
 import { importIssueFrom } from '../mappers/issues.js';
 import { instant, instantOrNull } from '../mappers/time.js';
 import { isAppliedImportBatch } from '../queries/imports/applied-source.js';
-
-const IMPORT_ROW_CHUNK = 500;
+import { importWriteChunks } from './import-write-chunks.js';
 
 export function importBatchRepository(db: AppDatabase): ImportBatchRepository {
   return {
@@ -49,11 +48,8 @@ export function importBatchRepository(db: AppDatabase): ImportBatchRepository {
 }
 
 async function saveImportRows(db: AppDatabase, rows: readonly ImportRow[]): Promise<void> {
-  const byId = new Map<string, ImportRow>();
-  for (const row of rows) byId.set(row.id, row);
-  const uniqueRows = [...byId.values()];
-  for (let index = 0; index < uniqueRows.length; index += IMPORT_ROW_CHUNK) {
-    await db.insert(importRows).values(uniqueRows.slice(index, index + IMPORT_ROW_CHUNK)).onConflictDoUpdate({
+  for (const chunk of importWriteChunks(rows)) {
+    await db.insert(importRows).values(chunk).onConflictDoUpdate({
       target: importRows.id,
       set: {
         importBatchId: sql`excluded.import_batch_id`,
