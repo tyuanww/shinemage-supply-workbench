@@ -6,16 +6,17 @@ import type { ProcurementPreview } from '../../../../application/src/ports/procu
 import type { AppDatabase } from '../../client.js';
 import { importBatches, importRows } from '../../schema/archive.js';
 import { itemCodes, parties, partyAliases, storedFiles, users } from '../../schema/platform.js';
-import { and, asc, count, desc, eq, getTableColumns, sql } from 'drizzle-orm';
+import { and, asc, count, countDistinct, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
 import { pendingProcurementAliasCount, procurementSubmission } from './procurement.js';
 import { factoryReceipt } from './factory-receipt.js';
-import { supplierNormNames, toSummary } from './summary.js';
+import { codeNorms, supplierNormNames, toSummary } from './summary.js';
 import { rowFilter, rowView } from './rows.js';
 import { bomLineRepository } from '../../repositories/products.js';
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_PAGE_SIZE = 50;
 type ReadDatabase = Pick<AppDatabase, 'select'>;
+type BatchReferenceKeys = Pick<typeof importBatches.$inferSelect, 'createdBy' | 'factoryPartyId' | 'fileId'>;
 const { fileMeta, ...batchFields } = getTableColumns(importBatches);
 const batchColumns = {
   ...batchFields,
@@ -44,8 +45,9 @@ export function importQueries(db: AppDatabase): ImportQueries {
       const pageSize = query.pageSize ?? DEFAULT_PAGE_SIZE;
       const where = batchFilter(query);
       const rows = await db.select(batchColumns).from(importBatches).where(where).orderBy(desc(importBatches.createdAt)).limit(pageSize).offset((page - 1) * pageSize);
-      const names = await lookup(db);
-      return { items: rows.map((row) => toSummary({ batch: row, rows: [], names, pendingAliases: 0 })).map(listItem), page: { page, pageSize, total: await totalOf(db, where) } };
+      const names = await lookup(db, { batches: rows });
+      const items = rows.map((batch) => listItem(toSummary({ batch, rows: [], names, pendingAliases: 0, pendingCodes: 0 })));
+      return { items, page: { page, pageSize, total: await totalOf(db, where) } };
     },
     async listRows(query) {
       const page = query.page ?? DEFAULT_PAGE;
@@ -65,9 +67,10 @@ export function importQueries(db: AppDatabase): ImportQueries {
 async function batchSummary(db: ReadDatabase, id: string) {
   const batch = await oneBatch(db, id);
   const rows = await db.select().from(importRows).where(eq(importRows.importBatchId, batch.id));
-  const names = await lookup(db);
+  const names = await lookup(db, { batches: [batch], committedBy: batch.committedBy });
   const pendingAliases = await pendingAliasCount(db, supplierNormNames(rows));
-  const summary = toSummary({ batch, rows, names, pendingAliases, hasProcurementPreview: batch.hasProcurementPreview });
+  const pendingCodes = await pendingCodeCount(db, codeNorms(rows));
+  const summary = toSummary({ batch, rows, names, pendingAliases, pendingCodes, hasProcurementPreview: batch.hasProcurementPreview });
   if (summary.status === 'committed' && summary.template === 'factory-progress-v1') {
     return { batch, summary: { ...summary, factoryReceipt: await factoryReceipt(db, id) } };
   }
@@ -92,13 +95,33 @@ async function hasChangedBom(db: AppDatabase, { groups, expected }: { readonly g
   return await bomBaseline(current) !== expected;
 }
 
-async function lookup(db: ReadDatabase) {
+async function lookup(db: ReadDatabase, { batches, committedBy }: {
+  readonly batches: readonly BatchReferenceKeys[];
+  readonly committedBy?: string | null;
+}) {
+  const userIds = referenceKeys([...batches.map((batch) => batch.createdBy), committedBy]);
+  const partyIds = referenceKeys(batches.map((batch) => batch.factoryPartyId));
+  const fileHashes = referenceKeys(batches.map((batch) => batch.fileId));
   return {
-    userRows: await db.select().from(users),
-    partyRows: await db.select().from(parties),
-    fileRows: await db.select().from(storedFiles),
-    codeRows: await db.select().from(itemCodes),
+    userRows: userIds.length === 0 ? [] : await db.select({ id: users.id, name: users.name })
+      .from(users).where(inArray(users.id, userIds)),
+    partyRows: partyIds.length === 0 ? [] : await db.select({ id: parties.id, displayName: parties.displayName })
+      .from(parties).where(inArray(parties.id, partyIds)),
+    fileRows: fileHashes.length === 0 ? [] : await db.select({ sha256: storedFiles.sha256, originalName: storedFiles.originalName, size: storedFiles.size })
+      .from(storedFiles).where(inArray(storedFiles.sha256, fileHashes)),
   };
+}
+
+function referenceKeys(values: readonly (string | null | undefined)[]): string[] {
+  return [...new Set(values.filter((value) => value !== null && value !== undefined))];
+}
+
+async function pendingCodeCount(db: ReadDatabase, codes: readonly string[]): Promise<number> {
+  if (codes.length === 0) return 0;
+  const [known] = await db.select({ value: countDistinct(itemCodes.codeNorm) }).from(itemCodes)
+    .where(sql`${itemCodes.codeNorm} = any(array(select jsonb_array_elements_text(${JSON.stringify(codes)}::jsonb)))`);
+  if (known === undefined) throw new Error('已识别编码计数没有结果');
+  return codes.length - known.value;
 }
 
 async function pendingAliasCount(db: ReadDatabase, names: readonly string[]): Promise<number> {

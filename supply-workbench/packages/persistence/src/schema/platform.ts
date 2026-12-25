@@ -72,7 +72,10 @@ export const itemCodes = pgTable(
     itemId: text('item_id'),
     status: text('status').notNull(),
   },
-  (table) => [uniqueIndex('item_codes_type_norm').on(table.codeType, table.codeNorm)],
+  (table) => [
+    uniqueIndex('item_codes_type_norm').on(table.codeType, table.codeNorm),
+    index('item_codes_norm').on(table.codeNorm),
+  ],
 );
 
 export const itemNames = pgTable('item_names', {
@@ -123,15 +126,19 @@ export const commandIdempotency = pgTable(
   (table) => [uniqueIndex('command_idempotency_scope').on(table.actorId, table.route, table.resourceId, table.idempotencyKey)],
 );
 
-export const storedFiles = pgTable('stored_files', {
-  ...meta(),
-  sha256: text('sha256').notNull(),
-  originalName: text('original_name').notNull(),
-  size: integer('size').notNull(),
-  mime: text('mime').notNull(),
-  storedPath: text('stored_path').notNull(),
-  uploadedBy: text('uploaded_by').notNull(),
-});
+export const storedFiles = pgTable(
+  'stored_files',
+  {
+    ...meta(),
+    sha256: text('sha256').notNull(),
+    originalName: text('original_name').notNull(),
+    size: integer('size').notNull(),
+    mime: text('mime').notNull(),
+    storedPath: text('stored_path').notNull(),
+    uploadedBy: text('uploaded_by').notNull(),
+  },
+  (table) => [index('stored_files_sha256').on(table.sha256)],
+);
 
 export const auditLog = pgTable(
   'audit_log',
