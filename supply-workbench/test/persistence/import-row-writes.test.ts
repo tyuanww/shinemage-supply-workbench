@@ -61,7 +61,7 @@ it('保存多页冲突决定遇到审计写入失败时，批次版本和行决�
     expectedRevision: 1,
     decisions: { issueDecisions: {}, rowSkips: rows.map(({ id }) => ({ rowId: id, reason: '人工跳过' })), conflictResolutions: [] },
   };
-  await handle.exec("alter table audit_log add constraint deny_import_decide check (action <> 'import.decide')");
+  await handle.exec("alter table audit_log add constraint deny_import_decide check (entity_id <> 'decision-preview' or action <> 'import.decide')");
   await expect(save(input, actor)).rejects.toMatchObject({ cause: { constraint: 'deny_import_decide' } });
   expect(await repo.get(batch.id)).toEqual(batch);
   expect(await repo.listRows(batch.id)).toEqual(rows);
