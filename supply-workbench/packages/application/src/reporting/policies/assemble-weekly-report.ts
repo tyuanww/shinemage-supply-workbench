@@ -1,24 +1,19 @@
 import {
   BATCH_STATUSES,
   addDays,
-  averageDelay,
-  buyerLoads,
   currentlyOverdue,
   diffDays,
   dueBatches,
   isOpenBatch,
   businessDay,
-  noteReturnDays,
   onTimeRate,
   stuckDistribution,
-  weeklyOnTime,
   type KpiInput,
-  type KpiMeasure,
   type LocalDate,
 } from '@sw/domain';
 import type { PerformanceFacts } from '../../ports/performance-read-model.js';
 import type { FreshnessSource } from '../../platform/index.js';
-import { scopedSupplierIds, supplierEvents, supplierEventFigures, type BuyerLoadRow, type SupplierKpiRow, type SupplierWeek } from '../../performance/index.js';
+import { buyerLoadRows, supplierSummary } from '../../performance/index.js';
 import type { WeekDelta, WeeklyReportData } from '../views.js';
 
 const WEEK_DAYS = 7;
@@ -34,15 +29,17 @@ export type WeeklyAssemblyInput = {
 };
 
 export function assembleWeeklyReport(input: WeeklyAssemblyInput): WeeklyReportData {
-  const week = scoped(input.facts, input.weekStart);
+  const week = { ...input.facts.kpi, from: input.weekStart, to: weekEnd(input.weekStart) };
+  const facts = { ...input.facts, kpi: week };
+  const suppliers = supplierSummary(facts);
   const overview = overviewOf(week, input);
   return {
     overview,
     risks: risksOf(week, input.facts.batchLabels),
     stuck: distributionOf(week),
-    suppliers: supplierRows(week, input.facts.partyNames),
-    supplierUnassigned: supplierEvents(week, { partyId: null }),
-    buyers: buyerRows(week, input.facts),
+    suppliers: suppliers.rows,
+    supplierUnassigned: suppliers.unassigned,
+    buyers: buyerLoadRows(facts),
     exceptions: { opened: overview.exceptionsOpened, closed: overview.exceptionsClosed },
     dueNextWeek: dueNext(week, input.facts.batchLabels),
     notes: { sources: input.sources, basedOnWorkbenchRecords: true },
@@ -55,10 +52,6 @@ export function weekEnd(start: LocalDate): LocalDate {
 
 export function previousWeek(start: LocalDate): LocalDate {
   return addDays(start, -WEEK_DAYS);
-}
-
-function scoped(facts: PerformanceFacts, start: LocalDate): KpiInput {
-  return { ...facts.kpi, from: start, to: weekEnd(start) };
 }
 
 function overviewOf(input: KpiInput, { previous }: Pick<WeeklyAssemblyInput, 'previous'>): WeeklyReportData['overview'] {
@@ -99,20 +92,19 @@ function inWeek(at: string, period: Pick<KpiInput, 'from' | 'to' | 'timeZone'>):
 }
 
 function risksOf(input: KpiInput, labels: PerformanceFacts['batchLabels']): WeeklyReportData['risks'] {
-  return input.batches.flatMap((batch) => riskOf({ batch, today: input.today, labels })).sort(byOverdue).slice(0, RISK_LIMIT);
+  return input.batches
+    .flatMap((batch) => riskOf({ batch, today: input.today, labels }))
+    .sort((left, right) => right.overdueDays - left.overdueDays)
+    .slice(0, RISK_LIMIT);
 }
 
-function riskOf({ batch, today, labels }: { readonly batch: KpiInput['batches'][number]; readonly today: LocalDate; readonly labels: PerformanceFacts['batchLabels'] }): WeeklyReportData['risks'] {
-  if (!isOpenBatch(batch.status) || batch.dateBuyerConfirmed === null || diffDays(today, batch.dateBuyerConfirmed) <= 0) return [];
+function riskOf({ batch, today, labels }: { readonly batch: KpiInput['batches'][number]; readonly today: LocalDate; readonly labels: PerformanceFacts['batchLabels'] }) {
+  if (!isOpenBatch(batch.status) || batch.dateBuyerConfirmed === null) return [];
+  const overdueDays = diffDays(today, batch.dateBuyerConfirmed);
+  if (overdueDays <= 0) return [];
   const label = labels[batch.id];
   if (label === undefined || label.orderLineId === null) return [];
-  return [{ batchId: batch.id, orderLineId: label.orderLineId, overdueDays: diffDays(today, batch.dateBuyerConfirmed), nameRaw: label.nameRaw }];
-}
-
-function byOverdue(left: WeeklyReportData['risks'][number], right: WeeklyReportData['risks'][number]): number {
-  if (left.overdueDays === null) return 1;
-  if (right.overdueDays === null) return -1;
-  return right.overdueDays - left.overdueDays;
+  return [{ batchId: batch.id, orderLineId: label.orderLineId, overdueDays, nameRaw: label.nameRaw }];
 }
 
 function dueNext(input: KpiInput, labels: PerformanceFacts['batchLabels']): WeeklyReportData['dueNextWeek'] {
@@ -140,44 +132,4 @@ function bucketsOf(row: Record<string, number>): WeeklyReportData['stuck'][numbe
 function count(row: Record<string, number>, key: string): number {
   const value = row[key];
   return value === undefined ? 0 : value;
-}
-
-function supplierRows(input: KpiInput, names: Readonly<Record<string, string>>): SupplierKpiRow[] {
-  return scopedSupplierIds(input).map((partyId) => supplierRow({ input, partyId, displayName: names[partyId] ?? null }));
-}
-
-function supplierRow(row: { readonly input: KpiInput; readonly partyId: string; readonly displayName: string | null }): SupplierKpiRow {
-  const scoped = { ...row.input, batches: row.input.batches.filter((batch) => batch.supplierPartyId === row.partyId) };
-  return {
-    partyId: row.partyId,
-    displayName: row.displayName,
-    dueBatches: figure(dueBatches(scoped)),
-    onTime: figure(onTimeRate(scoped)),
-    averageDelayDays: figure(averageDelay(scoped)),
-    overdueNow: figure(currentlyOverdue(scoped)),
-    noteReturnDays: figure(noteReturnDays(scoped)),
-    ...supplierEventFigures(row.input, { partyId: row.partyId }),
-    weekly: weeklyOnTime(scoped).map(weekPoint),
-  };
-}
-
-function buyerRows(input: KpiInput, facts: PerformanceFacts): BuyerLoadRow[] {
-  return buyerLoads(input, facts.followUps).map((load) => ({
-    buyer: { id: load.buyerUserId, name: facts.buyerNames[load.buyerUserId] ?? null },
-    openLines: load.openLines,
-    openBatches: load.openBatches,
-    overdue: load.overdue,
-    dueToday: load.dueToday,
-    missingDate: load.missingDate,
-    openExceptions: load.openExceptions,
-    followUpsInPeriod: load.followUps,
-  }));
-}
-
-function weekPoint(point: { readonly weekStart: LocalDate; readonly rate: KpiMeasure }): SupplierWeek {
-  return { weekStart: point.weekStart, rate: point.rate.value, n: point.rate.n };
-}
-
-function figure(measure: KpiMeasure): SupplierKpiRow['dueBatches'] {
-  return { numerator: measure.numerator, denominator: measure.denominator, n: measure.n };
 }

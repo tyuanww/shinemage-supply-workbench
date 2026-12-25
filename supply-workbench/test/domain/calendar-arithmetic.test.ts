@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { addDays, businessDay, diffDays, localDate, weekStart } from '../../packages/domain/src/index.js';
+import { addDays, businessDay, compareDates, diffDays, localDate, weekStart } from '../../packages/domain/src/index.js';
 
 it.each([
   { from: '0001-01-01', days: 1, to: '0001-01-02' },
@@ -12,6 +12,7 @@ it.each([
   const end = localDate(to);
   expect(addDays(start, days)).toBe(end);
   expect(addDays(end, -days)).toBe(start);
+  expect(compareDates(end, start)).toBe(1);
   expect(diffDays(end, start)).toBe(days);
   expect(diffDays(start, end)).toBe(-days);
 });

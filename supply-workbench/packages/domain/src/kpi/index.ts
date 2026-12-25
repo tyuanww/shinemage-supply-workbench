@@ -115,13 +115,37 @@ export function stuckDistribution({ batches, today, timeZone }: Pick<KpiInput, '
 }
 
 export function buyerLoads(input: KpiInput, followUps: readonly KpiFollowUp[] = []): BuyerLoad[] {
-  const ids = new Set([
-    ...input.batches.flatMap((batch) => (batch.buyerUserId === null ? [] : [batch.buyerUserId])),
-    ...input.lines.flatMap((line) => (line.buyerUserId === null ? [] : [line.buyerUserId])),
-    ...input.exceptions.flatMap((item) => (item.buyerUserId === undefined || item.buyerUserId === null ? [] : [item.buyerUserId])),
-  ]);
-  for (const item of followUps) ids.add(item.buyerUserId);
-  return [...ids].sort().map((buyerUserId) => loadOf({ buyerUserId, input, followUps }));
+  const owners = new Set<EntityId>();
+  const batches = byBuyer(input.batches, owners);
+  const lines = byBuyer(input.lines, owners);
+  const exceptions = byBuyer(input.exceptions, owners);
+  const contacts = byBuyer(followUps, owners);
+  return [...owners].sort().map((buyerUserId) => {
+    const open = (batches.get(buyerUserId) ?? []).filter((batch) => isOpenBatch(batch.status));
+    return {
+      buyerUserId,
+      openLines: (lines.get(buyerUserId) ?? []).filter((line) => isInFollowStage(line.stage)).length,
+      openBatches: open.length,
+      overdue: open.filter((batch) => isCurrentlyOverdue(batch, input.today)).length,
+      dueToday: open.filter((batch) => batch.dateBuyerConfirmed === input.today).length,
+      missingDate: open.filter((batch) => batch.status === 'awaiting_date').length,
+      openExceptions: (exceptions.get(buyerUserId) ?? []).filter((item) => item.status === 'open').length,
+      followUps: (contacts.get(buyerUserId) ?? []).filter((item) => inRange(item.on, input)).length,
+    };
+  });
+}
+
+function byBuyer<T extends { readonly buyerUserId?: EntityId | null }>(rows: readonly T[], owners: Set<EntityId>) {
+  const groups = new Map<EntityId, T[]>();
+  for (const row of rows) {
+    const id = row.buyerUserId;
+    if (id === null || id === undefined) continue;
+    owners.add(id);
+    const group = groups.get(id);
+    if (group === undefined) groups.set(id, [row]);
+    else group.push(row);
+  }
+  return groups;
 }
 
 export const KPI_COPY = {
@@ -136,21 +160,6 @@ export const KPI_COPY = {
   k8: { name: '采购负荷', definition: '每个负责人：在跟订单行、开放批次、逾期、今日应到、缺确认日期、开放异常、期间内跟进次数。没有在跟订单行就是 0。未分配异常单列，不复制给负责人' },
   k9: { name: '卡点分布', definition: '开放批次按状态和卡住天数分桶：0–3、4–7、8–14、15 天以上' },
 } as const;
-
-function loadOf({ buyerUserId, input, followUps }: { readonly buyerUserId: EntityId; readonly input: KpiInput; readonly followUps: readonly KpiFollowUp[] }): BuyerLoad {
-  const own = input.batches.filter((batch) => batch.buyerUserId === buyerUserId);
-  const open = own.filter((batch) => isOpenBatch(batch.status));
-  return {
-    buyerUserId,
-    openLines: input.lines.filter((line) => line.buyerUserId === buyerUserId && isInFollowStage(line.stage)).length,
-    openBatches: open.length,
-    overdue: own.filter((batch) => isCurrentlyOverdue(batch, input.today)).length,
-    dueToday: open.filter((batch) => batch.dateBuyerConfirmed === input.today).length,
-    missingDate: open.filter((batch) => batch.status === 'awaiting_date').length,
-    openExceptions: input.exceptions.filter((item) => item.status === 'open' && item.buyerUserId === buyerUserId).length,
-    followUps: followUps.filter((item) => item.buyerUserId === buyerUserId && inRange(item.on, input)).length,
-  };
-}
 
 function bump(current: number | undefined): number {
   return current === undefined ? 1 : current + 1;

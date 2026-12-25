@@ -1,5 +1,5 @@
 import type { BatchFulfillment, BatchStatus, Lane, LocalDate, StuckBucket, StuckCard, StuckCause, WaitingOnKind } from '@sw/domain';
-import type { KpiFigure } from '../master-data/index.js';
+import type { KpiFigures } from '../shared/kpi-figures.js';
 
 /** 姓名可以没有。没有就留 null，不用 id 冒充姓名。 */
 export type NamedPerson = {
@@ -55,16 +55,9 @@ export type SupplierWeek = {
   readonly n: number;
 };
 
-export type SupplierKpiRow = {
+export type SupplierKpiRow = KpiFigures & {
   readonly partyId: string;
   readonly displayName: string | null;
-  readonly dueBatches: KpiFigure;
-  readonly onTime: KpiFigure;
-  readonly averageDelayDays: KpiFigure;
-  readonly overdueNow: KpiFigure;
-  readonly dateChanges: KpiFigure;
-  readonly noteReturnDays: KpiFigure;
-  readonly openExceptions: KpiFigure;
   readonly weekly: readonly SupplierWeek[];
 };
 

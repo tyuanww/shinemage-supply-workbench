@@ -245,3 +245,33 @@ it('完整周报能按原样读回并通过契约，缺字段的旧对象读不�
 function previousMonday(start: ReturnType<typeof localDate>) {
   return addDays(start, -7);
 }
+
+it('周报按当前确认日的逾期天数排序，同周下钻只返回指定供应商的已结论批次', async () => {
+  const other = { ...batch('other', '2026-10-02'), supplierPartyId: entityId('other') };
+  const received: KpiBatch = {
+    ...batch('received', '2026-10-13'),
+    status: 'received',
+    receipts: [{ receivedOn: monday, voidedAt: null }],
+  };
+  const loaded = facts([batch('late', '2026-10-10'), other, received, batch('pending', '2026-10-13')]);
+  const input = {
+    ...loaded,
+    partyNames: { supplier: '' },
+    buyerNames: { 'buyer-1': '' },
+    batchLabels: {
+      ...loaded.batchLabels,
+      other: { seq: 1, poRaw: 'PO2', nameRaw: null, orderLineId: 'line-2' },
+      received: { seq: 2, poRaw: '', nameRaw: '', orderLineId: 'line-3' },
+    },
+  };
+  const report = assembleWeeklyReport({ weekStart: monday, facts: input, previous: null, sources: [] });
+  expect(report.suppliers.map((row) => [row.partyId, row.displayName])).toEqual([['other', null], ['supplier', '']]);
+  expect(report.buyers[0]?.buyer.name).toBe('');
+  expect(report.risks.map(({ batchId, overdueDays }) => [batchId, overdueDays])).toEqual([['other', 10], ['late', 2]]);
+  const suppliers = makeGetSupplierPerformance({ performance: { load: async () => input } });
+  const detail = await suppliers({ from: monday, to: addDays(monday, 6), partyId: 'supplier' }, anActor('manager'));
+  expect(detail).toEqual({ rows: [], detail: [{
+    batchId: 'received', orderLineId: 'line-3', poRaw: '', nameRaw: '',
+    firstConfirmedDate: '2026-10-13', lastReceivedOn: monday, onTime: true,
+  }] });
+});
