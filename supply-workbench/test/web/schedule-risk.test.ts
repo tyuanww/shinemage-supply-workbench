@@ -1,11 +1,15 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, beforeAll, expect, it } from 'vitest';
 import { entityId, localDate, type Role } from '../../packages/domain/src/index.js';
 import { AppRoutes } from '../../apps/web/src/app/routes.js';
 import { lineDetailBack } from '../../apps/web/src/pages/lines/detail/desk-navigation.js';
 import { scheduleReturnPath, scheduleRiskEntry } from '../../apps/web/src/features/progress/index.js';
 import { emptyReads } from '../../apps/web/src/shared/api/reads.js';
 import { act, button, calls, click, element, fulfill, installFetch, installMatchMedia, memoryRouter, mount, resetDom, useHostSearch, waitFor } from './party-preview-dom.js';
+
+beforeAll(async () => {
+  await import('../../apps/web/src/pages/progress/ProgressPage.js');
+});
 
 const task = {
   id: 'procurement-schedule:materials:line-1', title: '样本 · 齐料阻塞', status: 'blocked',

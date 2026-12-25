@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { createRequire } from 'node:module';
+import { text } from 'node:stream/consumers';
+import type { ReadableStream } from 'node:stream/web';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { entityId, type Role } from '../../packages/domain/src/index.js';
@@ -114,18 +116,18 @@ it('未登录未知地址仍进入登录，不显示页面不存在', async () =
   expect(document.body.textContent ?? '').not.toContain('页面不存在');
 });
 
-it('合法页面和没有权限的页面都不改成页面不存在', () => {
+it('合法页面和没有权限的页面都不改成页面不存在', async () => {
   stubFetch();
-  const lines = markup('/lines', ['buyer']);
+  const lines = await markup('/lines', ['buyer']);
   expect(lines).not.toContain('页面不存在');
   expect(lines).toContain('订单查询');
-  const denied = markup('/dashboard', ['buyer']);
+  const denied = await markup('/dashboard', ['buyer']);
   expect(denied).toContain('这个角色看不到这页。');
   expect(denied).not.toContain('页面不存在');
-  const printDenied = markup('/reports/r1/print', ['buyer']);
+  const printDenied = await markup('/reports/r1/print', ['buyer']);
   expect(printDenied).toContain('这个角色看不到这页。');
   expect(printDenied).not.toContain('页面不存在');
-  const home = markup('/', ['buyer']);
+  const home = await markup('/', ['buyer']);
   expect(home).not.toContain('页面不存在');
 });
 
@@ -161,11 +163,11 @@ function go(navigate: unknown, pathname: string): void {
   Reflect.apply(navigate, undefined, [pathname]);
 }
 
-function markup(pathname: string, roles: readonly Role[]): string {
+async function markup(pathname: string, roles: readonly Role[]): Promise<string> {
   const page = node(AppRoutes, { user: { id: entityId('user-1'), name: '用户', roles } });
-  const html = server().renderToStaticMarkup(node(router().MemoryRouter, { initialEntries: [pathname], children: page }));
-  if (typeof html !== 'string') throw new Error('没有渲染成字符串');
-  return html;
+  const stream = await server().renderToReadableStream(node(router().MemoryRouter, { initialEntries: [pathname], children: page }));
+  await stream.allReady;
+  return text(stream);
 }
 
 function clickButton(label: string): void {
@@ -232,7 +234,7 @@ function client(): { createRoot: (container: Element) => Root } {
   return value;
 }
 
-function server(): { renderToStaticMarkup: (target: ReactNode) => unknown } {
+function server(): { renderToReadableStream: (target: ReactNode) => Promise<ReadableStream & { allReady: Promise<void> }> } {
   const value: unknown = requireWeb('react-dom/server');
   if (!isServer(value)) throw new Error('react-dom/server 模块不齐');
   return value;
@@ -258,8 +260,8 @@ function isClient(value: unknown): value is { createRoot: (container: Element) =
   return isRecord(value) && typeof value.createRoot === 'function';
 }
 
-function isServer(value: unknown): value is { renderToStaticMarkup: (target: ReactNode) => unknown } {
-  return isRecord(value) && typeof value.renderToStaticMarkup === 'function';
+function isServer(value: unknown): value is { renderToReadableStream: (target: ReactNode) => Promise<ReadableStream & { allReady: Promise<void> }> } {
+  return isRecord(value) && typeof value.renderToReadableStream === 'function';
 }
 
 function isRouter(value: unknown): value is RouterApi {

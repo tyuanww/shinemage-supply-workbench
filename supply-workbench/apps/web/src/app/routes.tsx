@@ -6,27 +6,13 @@ import type { SessionUser } from '@sw/contracts';
 import { ActorRoles } from '../shared/actor.js';
 import { ForbiddenPage, MissingPage, ReviewQueueProvider, routeAccess, shellView, useShellLoad, type ShellView } from '../features/shell/index.js';
 import { Shell } from './Shell.js';
-import { LoginPage } from '../pages/login/LoginPage.js';
-import { followUpLoginResume } from '../features/follow-up/index.js';
-
+import { SignedOutRoutes } from './signed-out-routes.js';
+import { RouteContent } from './route-content.js';
+import { followUpLoginResume } from '../features/follow-up/line-list/follow-up-login.js';
 
 export function AppRoutes({ user }: { readonly user: SessionUser | undefined }) {
   if (user === undefined) return <SignedOutRoutes />;
   return <SignedInRoutes user={user} />;
-}
-
-function SignedOutRoutes() {
-  return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="*" element={<SignInRequired />} />
-    </Routes>
-  );
-}
-
-function SignInRequired() {
-  const { pathname, search, hash } = useLocation();
-  return <Navigate to="/login" replace state={{ returnTo: pathname + search + hash }} />;
 }
 
 function SignedInRoutes({ user }: { readonly user: SessionUser }) {
@@ -58,7 +44,7 @@ function FollowUpLoginReturn({ storageKey, to }: { readonly storageKey: string; 
 
 function pageRoute(entry: PageManifestEntry, roles: SessionUser['roles']) {
   const access = routeAccess({ roles, gate: entry.gate ?? 'always' });
-  return <Route key={entry.path} path={entry.path} element={access === 'open' ? entry.element : <ForbiddenPage />} />;
+  return <Route key={entry.path} path={entry.path} element={access === 'open' ? <RouteContent>{entry.element}</RouteContent> : <ForbiddenPage />} />;
 }
 
 function Workbench({ user }: { readonly user: SessionUser }) {

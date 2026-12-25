@@ -2,7 +2,7 @@
 import { afterEach, expect, it } from 'vitest';
 import { AppRoutes } from '../../apps/web/src/app/routes.js';
 import { entityId } from '../../packages/domain/src/values/ids.js';
-import { act, element, fulfill, installFetch, installMatchMedia, memoryRouter, mount, resetDom, textOf, waitFor } from './party-preview-dom.js';
+import { act, calls, element, fulfill, installFetch, installMatchMedia, memoryRouter, mount, resetDom, textOf, waitFor } from './party-preview-dom.js';
 import { partyBody } from './party-preview-fixture.js';
 
 afterEach(resetDom);
@@ -16,7 +16,9 @@ it('主体详情可同页检查别名与指标，并打开筛选后的跟进台'
   const view = mount(memoryRouter(element(AppRoutes, { user }), `/parties/${partyId}`));
 
   try {
-    fulfill({ urlPart: `/api/v1/parties/${partyId}`, status: 200, body: partyBody(partyId, partyName) });
+    const endpoint = `/api/v1/parties/${partyId}`;
+    await waitFor(() => calls.some(({ url }) => url === endpoint));
+    fulfill({ urlPart: endpoint, status: 200, body: partyBody(partyId, partyName) });
     await waitFor(() => textOf('h1') === `主体 ${partyName}`);
 
     expect(orderLink('查看供应商订单')).toEqual({ lane: 'all', supplierPartyId: partyId });

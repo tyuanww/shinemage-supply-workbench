@@ -9,7 +9,7 @@ function mineOrUnassigned(actorId: string) {
   return or(eq(orderLines.buyerUserId, actorId), isNull(orderLines.buyerUserId));
 }
 
-function byId(column: AnyPgColumn, values: readonly (string | null)[]): SQL {
+export function byId(column: AnyPgColumn, values: readonly (string | null)[]): SQL {
   const ids = [...new Set(values.filter((id) => id !== null))];
   return sql`${column} = any(${sql.param(ids)}::text[])`;
 }
@@ -26,33 +26,40 @@ async function exceptionRows(db: AppDatabase, scope: TodayCatalogScope) {
     .where(and(open, openedBy, lineOwner));
 }
 
-interface CatalogRows {
+export interface CatalogRows {
   readonly lines: (typeof orderLines.$inferSelect)[];
   readonly heads: (typeof deliveryBatches.$inferSelect)[];
   readonly orders: (typeof purchaseOrders.$inferSelect)[];
   readonly names: Pick<typeof parties.$inferSelect, 'id' | 'displayName'>[];
   readonly openExceptions: Awaited<ReturnType<typeof exceptionRows>>;
-  readonly forBatch: (column: AnyPgColumn) => SQL | undefined;
 }
 
 export async function catalogScope(db: AppDatabase, scope: TodayCatalogScope): Promise<CatalogRows> {
   const isAll = scope.kind === 'all';
   const openExceptions = await exceptionRows(db, scope);
   const owner = scope.kind === 'personal' ? eq(orderLines.buyerUserId, scope.actorId) : mineOrUnassigned(scope.actorId);
-  const lines = await db.select().from(orderLines).where(isAll ? undefined : or(
-    owner, byId(orderLines.id, openExceptions.map((row) => row.orderLineId)),
-  ));
-  const heads = await db.select().from(deliveryBatches).where(isAll ? undefined : or(
-    byId(deliveryBatches.orderLineId, lines.filter((row) => row.buyerUserId === scope.actorId || row.buyerUserId === null).map((row) => row.id)),
-    byId(deliveryBatches.id, openExceptions.map((row) => row.batchId)),
-  ));
+  const scopedLines = await db.select().from(orderLines).where(isAll ? undefined : owner);
+  const exceptionLineIds = isAll ? [] : missingIds(scopedLines, openExceptions.map((row) => row.orderLineId));
+  const lines = exceptionLineIds.length === 0 ? scopedLines : scopedLines.concat(
+    await db.select().from(orderLines).where(byId(orderLines.id, exceptionLineIds)),
+  );
+  const scopedHeads = await db.select().from(deliveryBatches)
+    .where(isAll ? undefined : byId(deliveryBatches.orderLineId, scopedLines.map((row) => row.id)));
+  const exceptionBatchIds = isAll ? [] : missingIds(scopedHeads, openExceptions.map((row) => row.batchId));
+  const heads = exceptionBatchIds.length === 0 ? scopedHeads : scopedHeads.concat(
+    await db.select().from(deliveryBatches).where(byId(deliveryBatches.id, exceptionBatchIds)),
+  );
   const orders = await db.select().from(purchaseOrders)
     .where(isAll ? undefined : byId(purchaseOrders.id, lines.map((row) => row.purchaseOrderId)));
   const names = await db.select({ id: parties.id, displayName: parties.displayName }).from(parties)
     .where(isAll ? undefined : byId(parties.id, [
       ...heads.map((head) => head.receiverPartyId), ...orders.map((order) => order.supplierPartyId),
     ]));
-  const batchIds = isAll ? undefined : sql.param(heads.map((row) => row.id));
-  const forBatch = (column: AnyPgColumn) => batchIds === undefined ? undefined : sql`${column} = any(${batchIds}::text[])`;
-  return { lines, heads, orders, names, openExceptions, forBatch };
+  return { lines, heads, orders, names, openExceptions };
+}
+
+function missingIds(rows: readonly { readonly id: string }[], references: readonly (string | null)[]): string[] {
+  if (references.length === 0) return [];
+  const present = new Set(rows.map(({ id }) => id));
+  return references.filter((id): id is string => id !== null && !present.has(id));
 }

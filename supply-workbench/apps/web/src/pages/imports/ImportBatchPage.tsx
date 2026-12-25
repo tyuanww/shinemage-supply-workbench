@@ -5,7 +5,6 @@ import { ImportBatchSummarySchema, type ImportBatchSummary } from '@sw/contracts
 import { type FactoryReportRevision } from '@sw/domain';
 import { apiErrorMessage, apiSend } from '../../shared/api/client.js';
 import { useCanWrite } from '../../shared/actor.js';
-import { detailReturnState } from '../../shared/hooks/detail-return-focus.js';
 import { writeUrlState } from '../../shared/hooks/url-state.js';
 import { decisionsWithDateDecision, issueGroupText } from '../../features/imports/index.js';
 import { surfaceStyle, WorkbenchPage } from '../../shared/ui/page.js';
@@ -24,7 +23,7 @@ import { OwnerMapPreview } from './OwnerMapPreview.js';
 import { BomImportPreview, bomCommitFailureText, canCommitBom } from './BomImportPreview.js';
 import { useImportBatch } from './use-import-batch.js';
 import { ImportWorkflow } from './import-workflow.js';
-import { importBatchOrigin, importPreviewKeys } from './import-source.js';
+import { importBatchOrigin, importCenterReturn, importPreviewKeys } from './import-source.js';
 import { OWNER_MAP_IMPORT_VIEW, ownerMapReturn } from './owner-map-return.js';
 import { CONFIRMED_ARRIVAL_IMPORT_VIEW, confirmedArrivalReturn } from './dedicated-import.js';
 import './import-batch.css';
@@ -72,16 +71,6 @@ function batchReturn(location: Location, view: string | null) {
   if (view === OWNER_MAP_IMPORT_VIEW) return ownerMapReturn(origin);
   if (view === CONFIRMED_ARRIVAL_IMPORT_VIEW) return confirmedArrivalReturn(origin);
   return importCenterReturn(location);
-}
-
-export function importCenterReturn({ pathname, search, state }: { readonly pathname: string; readonly search: string; readonly state: unknown }) {
-  const origin = importBatchOrigin(state);
-  const returnFocus = detailReturnState(origin, pathname);
-  const productOrigin = typeof origin === 'object' && origin !== null && 'productOrigin' in origin ? origin.productOrigin : undefined;
-  return {
-    to: { pathname: '/imports', search: writeUrlState(search, importPreviewKeys) },
-    state: productOrigin === undefined ? returnFocus : { ...returnFocus, productOrigin },
-  };
 }
 
 type ImportBatchReadyProps = {

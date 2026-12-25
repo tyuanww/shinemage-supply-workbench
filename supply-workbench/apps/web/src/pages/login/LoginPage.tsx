@@ -2,14 +2,18 @@ import { useEffect, useState } from 'react';
 import { Alert, Button, Card, Flex, Form, Input, Result, Skeleton, Typography } from 'antd';
 import { AuthModeSchema, SessionUserSchema, type DevLoginRequest } from '@sw/contracts';
 import { useLocation } from 'react-router';
-import { followUpFeishuReturn } from '../../features/follow-up/index.js';
 import { apiGet, apiSend } from '../../shared/api/client.js';
 import { AcceptanceLabel } from '../../shared/ui/acceptance-label.js';
 import { usePageTitle } from '../../shared/ui/page.js';
 import { space } from '../../theme/tokens.js';
 import './login-page.css';
 
-export function LoginPage() {
+type FeishuReturn = (returnTo: string, token: string) => {
+  readonly returnTo: string;
+  readonly stored?: { readonly key: string; readonly value: string };
+};
+
+export function LoginPage({ feishuReturn }: { readonly feishuReturn: FeishuReturn }) {
   const returnTo = loginDestination(useLocation().state);
   usePageTitle('登录');
   const [mode, setMode] = useState<'loading' | 'dev' | 'feishu' | 'error'>('loading');
@@ -28,17 +32,17 @@ export function LoginPage() {
           {mode === 'loading' ? <Skeleton active paragraph={{ rows: 4 }} /> : null}
           {mode === 'error' ? <Result status="error" title="无法读取登录配置" subTitle="请联系管理员检查服务配置。" /> : null}
           {mode === 'dev' ? <AccessCodeLoginForm returnTo={returnTo} /> : null}
-          {mode === 'feishu' ? <FeishuLogin returnTo={returnTo} /> : null}
+          {mode === 'feishu' ? <FeishuLogin returnTo={returnTo} feishuReturn={feishuReturn} /> : null}
         </Flex>
       </Card>
     </main>
   );
 }
 
-function FeishuLogin({ returnTo }: { readonly returnTo: string }) {
+function FeishuLogin({ returnTo, feishuReturn }: { readonly returnTo: string; readonly feishuReturn: FeishuReturn }) {
   const [token] = useState(() => window.crypto.randomUUID());
   const [hasStorageError, setStorageError] = useState(false);
-  const { returnTo: destination, stored } = followUpFeishuReturn(returnTo, token);
+  const { returnTo: destination, stored } = feishuReturn(returnTo, token);
   const href = feishuStartHref(destination);
   const login = stored === undefined
     ? <Button type="primary" href={href} block>使用飞书登录</Button>

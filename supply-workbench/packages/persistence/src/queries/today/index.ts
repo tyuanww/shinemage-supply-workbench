@@ -1,4 +1,5 @@
-import { and, desc, eq, isNotNull, isNull, ne, notExists, type SQL } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, notExists, sql, type SQL } from 'drizzle-orm';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { BATCH_STATUSES, LANES, LINE_STAGES, PO_FORMATS, businessDay, compareDates, countsInRecordedQuantity, isOpenBatch, localDate, overdueDays, type LocalDate } from '@sw/domain';
 import type { PendingBatchSource, TodayCatalog, TodoBatchSource, TodoBatchView, TodoLineView } from '../../../../application/src/today/views.js';
 import type { TodayCatalogScope, TodayReadModel, UncommittedImport } from '../../../../application/src/ports/today-read-model.js';
@@ -11,25 +12,37 @@ import { deliveryBatches, deliveryNotes, followUps, orderLines, orderLineSnapsho
 import { importBatches } from '../../schema/archive.js';
 import { batchFulfillmentOf, batchNoteStatus } from '../batch-delivery.js';
 import { readSnapshot } from '../read-snapshot.js';
-import { catalogScope } from './catalog-scope.js';
+import { byId, catalogScope, type CatalogRows } from './catalog-scope.js';
 
 export function todayQueries({ db, timeZone }: { readonly db: AppDatabase; readonly timeZone: string }): TodayReadModel {
   return {
-    load: (input) => readSnapshot(db, async (tx) => ({
-      catalog: await loadCatalog(tx, input),
-      candidates: input.pendingBuyerId === undefined ? undefined : await loadPendingBatch(tx, input.pendingBuyerId),
-      reviewCounts: input.includeReview ? await loadReviewCounts(tx) : { aliases: 0, codes: 0, links: 0, multiName: 0 },
-      uncommittedImports: input.scope.kind === 'personal' ? [] : await loadUncommittedImports({ db: tx, actorId: input.scope.actorId, timeZone }),
-    })),
+    load: (input) => readSnapshot(db, async (tx) => {
+      const { scope, pendingBuyerId } = input;
+      const rows = await catalogScope(tx, scope);
+      const catalog = await loadCatalog(tx, { today: input.today, scope, rows });
+      const unbatchedIds = pendingBuyerId === scope.actorId ? unbatchedLineIds(rows, pendingBuyerId) : undefined;
+      return {
+        catalog,
+        candidates: pendingBuyerId === undefined ? undefined : await loadPendingBatch(tx, { buyerId: pendingBuyerId, unbatchedIds }),
+        reviewCounts: input.includeReview ? await loadReviewCounts(tx) : { aliases: 0, codes: 0, links: 0, multiName: 0 },
+        uncommittedImports: scope.kind === 'personal' ? [] : await loadUncommittedImports({ db: tx, actorId: scope.actorId, timeZone }),
+      };
+    }),
   };
 }
 
-async function loadCatalog(db: AppDatabase, { today, scope }: { readonly today: LocalDate; readonly scope: TodayCatalogScope }): Promise<TodayCatalog> {
-  const { lines, heads, orders, names, openExceptions, forBatch } = await catalogScope(db, scope);
-  const followUpBatch = forBatch(followUps.batchId);
-  const followUpRows = await latestFollowUps(db, { batch: followUpBatch, promisesOnly: false });
-  const promiseRows = await latestFollowUps(db, { batch: followUpBatch, promisesOnly: true });
-  const reminders = await latestReminders(db, followUpBatch);
+async function loadCatalog(db: AppDatabase, { today, scope, rows }: {
+  readonly today: LocalDate;
+  readonly scope: TodayCatalogScope;
+  readonly rows: CatalogRows;
+}): Promise<TodayCatalog> {
+  const { lines, heads, orders, names, openExceptions } = rows;
+  const batchIds = scope.kind === 'all' ? undefined : sql.param(heads.map(({ id }) => id));
+  const forBatch = (column: AnyPgColumn) => batchIds === undefined ? undefined : sql`${column} = any(${batchIds}::text[])`;
+  const { messages, promises } = await latestFollowUps(db, forBatch(followUps.batchId));
+  const reminders = await latestReminders(db, batchIds === undefined
+    ? undefined
+    : sql`${followUps.batchId} in (select unnest(${batchIds}::text[]))`);
   const lineOf = new Map(lines.map((row) => [row.id, row]));
   const orderOf = new Map(orders.map((row) => [row.id, row]));
   const child = {
@@ -40,8 +53,8 @@ async function loadCatalog(db: AppDatabase, { today, scope }: { readonly today: 
   const viewRows = heads.map((head) => ({
     head,
     fulfillment: fulfillmentOf(head, child),
-    latestFollowUp: followUpRows.get(head.id),
-    latestPromise: promiseRows.get(head.id),
+    latestFollowUp: messages.get(head.id),
+    latestPromise: promises.get(head.id),
   }));
   return {
     exceptions: openExceptions,
@@ -52,7 +65,16 @@ async function loadCatalog(db: AppDatabase, { today, scope }: { readonly today: 
   };
 }
 
-async function loadPendingBatch(db: AppDatabase, buyerId: string | null): Promise<readonly PendingBatchSource[]> {
+function unbatchedLineIds({ lines, heads }: CatalogRows, buyerId: string): string[] {
+  const batched = new Set(heads.map(({ orderLineId }) => orderLineId));
+  return lines.filter((line) => line.buyerUserId === buyerId && !batched.has(line.id)).map(({ id }) => id);
+}
+
+async function loadPendingBatch(db: AppDatabase, { buyerId, unbatchedIds }: {
+  readonly buyerId: string | null;
+  readonly unbatchedIds: readonly string[] | undefined;
+}): Promise<readonly PendingBatchSource[]> {
+  if (unbatchedIds?.length === 0) return [];
   const hasBatch = db.select({ id: deliveryBatches.id }).from(deliveryBatches).where(eq(deliveryBatches.orderLineId, orderLines.id));
   const rows = await db.select({
     orderLineId: orderLines.id,
@@ -70,7 +92,9 @@ async function loadPendingBatch(db: AppDatabase, buyerId: string | null): Promis
     .leftJoin(purchaseOrders, eq(purchaseOrders.id, orderLines.purchaseOrderId))
     .leftJoin(orderLineSnapshots, eq(orderLineSnapshots.id, orderLines.currentSnapshotId))
     .leftJoin(parties, eq(parties.id, orderLines.receiverPartyId))
-    .where(and(isNotNull(orderLines.buyerUserId), buyerId === null ? undefined : eq(orderLines.buyerUserId, buyerId), notExists(hasBatch)))
+    .where(unbatchedIds === undefined
+      ? and(isNotNull(orderLines.buyerUserId), buyerId === null ? undefined : eq(orderLines.buyerUserId, buyerId), notExists(hasBatch))
+      : byId(orderLines.id, unbatchedIds))
     .orderBy(purchaseOrders.poRaw, orderLines.nameRaw, orderLines.id);
   return rows.flatMap(({ buyerUserId, stage: stageRaw, qtyOrdered, receiverIsOwnWarehouse, ...row }) => {
     const stage = known(LINE_STAGES, stageRaw);
@@ -81,12 +105,20 @@ async function loadPendingBatch(db: AppDatabase, buyerId: string | null): Promis
   });
 }
 
-async function latestFollowUps(db: AppDatabase, { batch, promisesOnly }: { readonly batch: SQL | undefined; readonly promisesOnly: boolean }): Promise<ReadonlyMap<string, NonNullable<TodoBatchView['latestFollowUp']>>> {
-  const rows = await db.selectDistinctOn([followUps.batchId], { batchId: followUps.batchId, id: followUps.id, text: followUps.text, createdAt: followUps.createdAt })
-    .from(followUps)
-    .where(and(batch, isNotNull(followUps.batchId), promisesOnly ? eq(followUps.kind, 'promise') : ne(followUps.kind, 'promise')))
-    .orderBy(followUps.batchId, desc(followUps.createdAt), desc(followUps.id));
-  return new Map(rows.flatMap(({ batchId, createdAt, ...row }) => batchId === null ? [] : [[batchId, { ...row, createdAt: instant(createdAt) }]]));
+async function latestFollowUps(db: AppDatabase, batch: SQL | undefined) {
+  const isPromise = sql<boolean>`${followUps.kind} = 'promise'`;
+  const rows = await db.selectDistinctOn([followUps.batchId, isPromise], {
+    batchId: followUps.batchId, isPromise, id: followUps.id, text: followUps.text, createdAt: followUps.createdAt,
+  }).from(followUps)
+    .where(and(batch, isNotNull(followUps.batchId)))
+    .orderBy(followUps.batchId, isPromise, desc(followUps.createdAt), desc(followUps.id));
+  const messages = new Map<string, NonNullable<TodoBatchView['latestFollowUp']>>();
+  const promises = new Map<string, NonNullable<TodoBatchView['latestPromise']>>();
+  for (const { batchId, isPromise, createdAt, ...row } of rows) {
+    if (batchId === null) continue;
+    (isPromise ? promises : messages).set(batchId, { ...row, createdAt: instant(createdAt) });
+  }
+  return { messages, promises };
 }
 
 async function latestReminders(db: AppDatabase, batch: SQL | undefined): Promise<ReadonlyMap<string, string>> {

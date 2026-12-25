@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { measurePostgres } from './metrics.js';
 import { composeToday } from '../../apps/server/src/composition/today.js';
 import { buildHttpApp, type HttpApp } from '../../apps/server/src/http/app.js';
 import { registerTodayRoutes } from '../../apps/server/src/http/today/routes.js';
@@ -13,7 +14,9 @@ import { FixedClock } from '../../packages/testkit/src/index.js';
 import { actor, commitWith, preview, previewRow } from '../../test/persistence/bulk-import-fixture.js';
 
 const buyer = '0199f0a0-0000-7000-8000-000000000002';
-const other = '0199f0a0-0000-7000-8000-000000000003';
+const otherBuyer = '0199f0a0-0000-7000-8000-000000000003';
+const mediumOrders = 5000;
+const largeOrders = 50000;
 const clock = new FixedClock('2099-01-10T04:00:00.000Z');
 const urls = [
   '/api/v1/today?scope=mine&includePending=true&pageSize=50&page=1&reasons=unshipped',
@@ -21,6 +24,7 @@ const urls = [
 ] as const;
 const workers = 12;
 const requests = 120;
+const ownOrders = 500;
 const socket = process.env.PGHOST;
 assert.ok(socket && /^\/tmp\/sw-scale\.[A-Za-z0-9]{8}$/.test(socket), 'Run pnpm verify:scale');
 const handle = await createDb({ driver: 'pg', url: `postgresql://scale@localhost/scale?host=${encodeURIComponent(socket)}` });
@@ -30,6 +34,7 @@ function postgres(db: AppHandle['db']) {
   return db.$client;
 }
 const pool = postgres(handle.db);
+const measure = measurePostgres(pool);
 
 try {
   const check = await pool.query(`select inet_server_addr() is null and current_setting('listen_addresses') = ''
@@ -45,24 +50,6 @@ try {
   await handle.close();
 }
 
-async function measure(label: string, work: () => Promise<void>) {
-  await handle.exec('select pg_stat_statements_reset()');
-  const start = performance.now();
-  await work();
-  const ms = Math.round(performance.now() - start);
-  const result = await pool.query<{ calls: number; version_checks: number; rows: number; exec_ms: number; temp_blocks: number; shared_blocks: number }>(`
-    select (sum(calls) filter (where query !~* '^select record_product_archive_version'))::int as calls,
-      coalesce(sum(calls) filter (where query ~* '^select record_product_archive_version'), 0)::int as version_checks,
-      sum(rows)::int as rows, round(sum(total_exec_time))::int as exec_ms,
-      sum(shared_blks_hit + shared_blks_read)::int as shared_blocks, sum(temp_blks_written)::int as temp_blocks
-    from pg_stat_statements where dbid = (select oid from pg_database where datname = current_database())
-      and query !~* '^select pg_stat_statements_reset' and toplevel`);
-  const stats = result.rows[0];
-  assert.ok(stats && stats.calls > 0 && stats.rows > 0);
-  console.log(JSON.stringify({ label, ms, ...stats }));
-  return stats;
-}
-
 async function checkToday() {
   const timeZone = 'Asia/Shanghai';
   const api = composeToday({ db: handle.db, timeZone, clock });
@@ -76,21 +63,31 @@ async function checkToday() {
     const raw = login.headers['set-cookie'];
     const cookie = (Array.isArray(raw) ? raw[0] : raw)?.split(';')[0];
     assert.ok(cookie);
-    await orders(buyer, 500);
+    await orders(buyer, { first: 1, last: ownOrders });
     const read = (url: string) => request(app, { url, cookie });
     const expected = await Promise.all(urls.map(read));
     const today = TodayPageResponseSchema.parse(JSON.parse(expected[0] ?? ''));
     const personal = PersonalTodayResponseSchema.parse(JSON.parse(expected[1] ?? ''));
-    assert.deepEqual([today.paging.total, personal.total, today.items.length, personal.items.length], [500, 500, 50, 50]);
-    const run = () => load(read, expected);
-    const small = await measure('today-500', run);
-    await orders(other, 5000);
-    const large = await measure('today-500+5000', run);
-    assert.equal(large.calls, small.calls);
-    assert.equal(large.rows, small.rows);
+    assert.deepEqual([today.paging.total, personal.total, today.items.length, personal.items.length], [ownOrders, ownOrders, 50, 50]);
+    await checkGrowth(() => load(read, expected));
   } finally {
     await app.close();
   }
+}
+
+async function checkGrowth(run: () => Promise<void>) {
+  const small = await measure('today-' + ownOrders, run);
+  await orders(otherBuyer, { first: 1, last: mediumOrders });
+  const medium = await measure(small.label + '+' + mediumOrders, run);
+  await orders(otherBuyer, { first: mediumOrders + 1, last: largeOrders });
+  const large = await measure(small.label + '+' + largeOrders, run);
+  for (const { calls, rows } of [medium, large]) {
+    assert.equal(calls, small.calls);
+    assert.equal(rows, small.rows);
+  }
+  assert.ok(large.seq_rows <= 4 * (ownOrders + largeOrders) * requests, 'too many sequentially scanned rows');
+  assert.ok(large.shared_blocks <= 12 * ownOrders * requests, 'too many shared block accesses');
+  assert.ok(large.calls <= 14 * requests, 'too many SQL calls per request');
 }
 
 async function request(app: HttpApp, { url, cookie }: { url: string; cookie: string }) {
@@ -130,25 +127,29 @@ async function load(read: (url: string) => Promise<string>, expected: readonly s
   console.log(JSON.stringify({ workers, requests, rps, p50: percentile(0.5), p95: percentile(0.95), p99: percentile(0.99), peakRss, peakHeap, waiting }));
 }
 
-async function orders(owner: string, count: number) {
+async function orders(owner: string, { first, last }: { first: number; last: number }) {
   await handle.exec(`
     insert into purchase_orders(id,created_at,updated_at,po_raw,po_format,related_po_raws,lane)
-    select '${owner}-'||n,now(),now(),'PO-'||n,'OTHER','{}','finished' from generate_series(1,${count}) n;
+    select '${owner}-'||n,now(),now(),'PO-'||n,'OTHER','{}','finished' from generate_series(${first},${last}) n;
     insert into order_lines(id,created_at,updated_at,purchase_order_id,lane,name_raw,qty_ordered,unit,buyer_user_id,
       receiver_party_id,origin,missing_in_latest_import,latest_import_presence,stage,stage_changed_at)
     select '${owner}-'||n,now(),now(),'${owner}-'||n,'finished','合成订单 '||n,100,'件','${owner}',
-      '0199f0a0-0000-7000-8000-000000000010','manual',false,'not_applicable','awaiting_shipment',now() from generate_series(1,${count}) n;
-    insert into delivery_batches(id,created_at,updated_at,order_line_id,seq,planned_qty,planned_unit,receiver_party_id,
-      date_buyer_confirmed,first_confirmed_date,status,status_changed_at,origin)
-    select '${owner}-'||n,now(),now(),'${owner}-'||n,1,100,'件','0199f0a0-0000-7000-8000-000000000010',
-      '2099-01-01','2099-01-01','confirmed',now(),'manual' from generate_series(1,${count}) n;
-    insert into follow_ups(id,created_at,updated_at,order_line_id,batch_id,kind,text,created_by)
-    select 'follow-'||id,now(),now(),order_line_id,id,'message','合成跟进','${owner}'
-    from delivery_batches where id like '${owner}-%';
+      '0199f0a0-0000-7000-8000-000000000010','manual',false,'not_applicable','awaiting_shipment',now() from generate_series(${first},${last}) n;
+    with added as (
+      insert into delivery_batches(id,created_at,updated_at,order_line_id,seq,planned_qty,planned_unit,receiver_party_id,
+        date_buyer_confirmed,first_confirmed_date,status,status_changed_at,origin)
+      select '${owner}-'||n,now(),now(),'${owner}-'||n,1,100,'件','0199f0a0-0000-7000-8000-000000000010',
+        '2099-01-01','2099-01-01','confirmed',now(),'manual' from generate_series(${first},${last}) n
+      returning id, order_line_id
+    ), followed as (
+      insert into follow_ups(id,created_at,updated_at,order_line_id,batch_id,kind,text,created_by)
+      select 'follow-'||id,now(),now(),order_line_id,id,'message','合成跟进','${owner}' from added
+    )
     insert into exceptions(id,created_at,updated_at,order_line_id,batch_id,type,note,status,opened_by)
-    select 'issue-'||id,now(),now(),order_line_id,id,'quality','合成异常','open','${owner}'
-    from delivery_batches where id like '${owner}-%';
+    select 'issue-'||id,now(),now(),order_line_id,id,'quality','合成异常','open','${owner}' from added;
     analyze`);
+  const inserted = await pool.query('select count(*)::int as total from order_lines where buyer_user_id = $1', [owner]);
+  assert.equal(inserted.rows[0]?.total, last);
 }
 
 async function checkDecisions() {
@@ -189,7 +190,9 @@ async function checkConfirmation() {
       parsed: isFactory ? { fingerprint: 'shipment-' + rowNo, qty: cell('12') } : product(rowNo, scenario),
     })));
     const stats = await measure(scenario, async () => { await commit(batch); });
-    assert.ok(stats.version_checks <= indices.length * 3);
+    assert.equal(stats.snapshots, isFactory ? 0 : indices.length, scenario + ' snapshot count');
+    assert.equal(stats.version_checks, 0, scenario + ' scalar version checks');
+    assert.equal(stats.version_batches, isFactory ? 0 : 1, scenario + ' version batch count');
     assert.ok(stats.calls <= 32, scenario);
     assert.equal((await imports.get(batch.id)).status, 'committed');
     const sql = isFactory ? 'select count(*)::int as n from factory_shipment_rows'
@@ -199,11 +202,28 @@ async function checkConfirmation() {
       const rows = await imports.listRows(batch.id);
       assert.equal(rows.length, indices.length);
       assert.ok(rows.every((row) => row.action === scenario));
-      const versions = await pool.query(`select count(*)::int as n from product_archive_versions
-        where version = $1 and source = 'import' and snapshot->>'skuName' like $2`, [scenario === 'create' ? 1 : 2, scenario + '-%']);
-      assert.equal(versions.rows[0]?.n, indices.length);
+      await checkVersions(scenario === 'create' ? 1 : 2, indices.length);
     }
   }
+}
+
+async function checkVersions(expectedVersions: number, products: number) {
+  const result = await pool.query(`
+    with history as (
+      select v.*, p.barcode_raw,
+        (case v.version when 1 then 'create-' when 2 then 'update-' end) || split_part(p.barcode_raw, '-', 2) as expected
+      from product_archive_versions v join products p on p.id = v.product_id
+      where p.barcode_raw like 'bulk-%'
+    )
+    select version, count(*)::int as total, count(distinct transaction_id)::int as transactions,
+      count(*) filter (where source = 'import' and actor_id = $1
+        and snapshot->>'barcodeRaw' = barcode_raw and snapshot->>'skuName' = expected
+        and jsonb_array_length(snapshot->'images') = 1 and snapshot#>>'{images,0,slot}' = 'inner'
+        and snapshot#>>'{images,0,fileId}' = expected)::int as matching
+    from history group by version order by version`, [actor.id]);
+  assert.deepEqual(result.rows, Array.from({ length: expectedVersions }, (_, i) => ({
+    version: i + 1, total: products, transactions: 1, matching: products,
+  })));
 }
 
 function cell(value: string | null) {

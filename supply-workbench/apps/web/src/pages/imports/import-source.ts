@@ -63,6 +63,16 @@ export function importBatchOrigin(state: unknown): unknown {
   return origin === undefined ? state : origin.importBatchOrigin;
 }
 
+export function importCenterReturn({ pathname, search, state }: { readonly pathname: string; readonly search: string; readonly state: unknown }) {
+  const origin = importBatchOrigin(state);
+  const returnFocus = detailReturnState(origin, pathname);
+  const productOrigin = typeof origin === 'object' && origin !== null && 'productOrigin' in origin ? origin.productOrigin : undefined;
+  return {
+    to: { pathname: '/imports', search: writeUrlState(search, importPreviewKeys) },
+    state: productOrigin === undefined ? returnFocus : { ...returnFocus, productOrigin },
+  };
+}
+
 export function readImportBatchOriginState(state: unknown): { readonly importBatchOrigin: unknown } | undefined {
   if (typeof state !== 'object' || state === null || !('importBatchOrigin' in state)) return undefined;
   return { importBatchOrigin: state.importBatchOrigin };

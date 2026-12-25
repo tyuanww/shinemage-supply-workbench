@@ -3,7 +3,7 @@ import { afterEach, expect, it } from 'vitest';
 import type { DataSourcesResponse } from '../../packages/contracts/src/index.js';
 import { entityId, localDate, type Role } from '../../packages/domain/src/index.js';
 import { AppRoutes } from '../../apps/web/src/app/routes.js';
-import { act, calls, click, element, fulfill, installFetch, memoryRouter, mount, resetDom } from './party-preview-dom.js';
+import { act, calls, click, element, fulfill, installFetch, memoryRouter, mount, resetDom, waitFor } from './party-preview-dom.js';
 
 const endpoint = '/api/v1/settings/data-sources';
 const legacy = '/settings?section=sources&source=factory-progress-v1';
@@ -37,7 +37,10 @@ it('管理员书签打开代工厂数据源，发布批次往返保留来源和�
 
   published.focus();
   click(published);
-  const back = document.querySelector(`a[href="${history}"]`);
+  const backLink = () => [...document.querySelectorAll(`main a[href="${history}"]`)]
+    .find((link) => link.textContent === '返回数据接入');
+  await waitFor(() => backLink() !== undefined);
+  const back = backLink();
   if (!(back instanceof HTMLAnchorElement)) throw new Error('发布批次没有返回数据接入链接');
   click(back);
   await showSources(publication);
@@ -47,8 +50,10 @@ it('管理员书签打开代工厂数据源，发布批次往返保留来源和�
 
 it('数据接入只在管理员打开来源概览后请求数据源', async () => {
   open('/imports', 'admin');
+  const sourceLink = 'a[href="/imports?view=history&dataSource=overview"]';
+  await waitFor(() => document.querySelector(sourceLink) !== null);
   expect(calls.some(({ url }) => url === endpoint)).toBe(false);
-  const lookup = document.querySelector('a[href="/imports?view=history&dataSource=overview"]');
+  const lookup = document.querySelector(sourceLink);
   if (!(lookup instanceof HTMLAnchorElement)) throw new Error('历史没有按来源查看入口');
   expect(lookup.textContent).toBe('按来源查看');
   click(lookup);
@@ -56,11 +61,13 @@ it('数据接入只在管理员打开来源概览后请求数据源', async () =
   expect(sources().querySelector('a[aria-current="page"]')?.textContent).toBe('采购订单总表');
 });
 
-it.each([legacy, history])('采购直开 %s 时仍无法读取管理员数据源', (address) => {
+it.each([legacy, history])('采购直开 %s 时仍无法读取管理员数据源', async (address) => {
   open(address, 'buyer');
+  const expected = address === legacy ? '这个角色看不到这页。' : '导入批次历史';
+  await waitFor(() => (document.body.textContent ?? '').includes(expected));
   expect(calls.some(({ url }) => url === endpoint)).toBe(false);
   expect(document.querySelector('[aria-label="Excel 数据源"]')).toBeNull();
-  expect(document.body.textContent ?? '').toContain(address === legacy ? '这个角色看不到这页。' : '导入批次历史');
+  expect(document.body.textContent ?? '').toContain(expected);
 });
 
 async function showSources(latest: typeof publication & { readonly reportDay?: ReturnType<typeof localDate> }) {
@@ -68,6 +75,7 @@ async function showSources(latest: typeof publication & { readonly reportDay?: R
     { template: 'po-master-v1', lastPublication: null },
     { template: 'factory-progress-v1', lastPublication: latest },
   ] };
+  await waitFor(() => calls.some(({ url, signal }) => url === endpoint && signal?.aborted !== true));
   await act(() => { fulfill({ urlPart: endpoint, status: 200, body }); });
 }
 

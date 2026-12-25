@@ -7,7 +7,7 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
 fi
 preload=''
 case "$1" in
-  scale) preload='-c shared_preload_libraries=pg_stat_statements' ;;
+  scale) preload='-c shared_preload_libraries=pg_stat_statements -c track_functions=all' ;;
   recovery) ;;
   *) exit 2 ;;
 esac

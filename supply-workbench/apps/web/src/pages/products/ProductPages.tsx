@@ -27,7 +27,7 @@ import { readProductEdit, resolveProductDetailDrawers, writeProductEdit, writeWo
 import { ProductJourney, productNavigationState } from './product-journey.js';
 import { productSection } from './product-section.js';
 
-export { productCatalogReturn } from './product-catalog-url.js';
+import './dossier-review.css';
 
 const detailCard = { ...surfaceStyle(), padding: space[3], minWidth: 0 };
 

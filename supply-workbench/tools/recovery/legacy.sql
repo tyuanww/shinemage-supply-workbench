@@ -48,6 +48,12 @@ INSERT INTO delivery_notes (id, created_at, updated_at, batch_id, status, return
 VALUES ('recovery-note', '2026-11-21T00:00:00Z', '2026-11-21T00:00:00Z', 'recovery-batch',
   'returned', '2026-11-21', :'note', 'recovery-buyer');
 
+INSERT INTO products (id, created_at, updated_at, barcode_raw, barcode_base, sku_name, field_sources)
+VALUES ('recovery-product', '2026-11-20T00:00:00Z', '2026-11-20T00:00:00Z', '9900000000001', '9900000000001', '合成原版', '{}');
+
+INSERT INTO product_images (id, product_id, slot, file_id, "order", source)
+VALUES ('recovery-image', 'recovery-product', 'inner', :'note', 1, 'manual');
+
 INSERT INTO audit_log (id, actor_user_id, action, entity, entity_id, after, at)
 VALUES ('recovery-audit', 'recovery-buyer', 'create', 'delivery_batch', 'recovery-batch',
   '{"dateBuyerConfirmed":"2026-11-30"}', '2026-11-21T00:00:00Z');

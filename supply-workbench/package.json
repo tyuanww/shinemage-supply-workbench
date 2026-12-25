@@ -19,6 +19,7 @@
     "verify:pg": "node --experimental-strip-types scripts/verify-pg.ts",
     "db:migrate": "node --experimental-strip-types scripts/db-lifecycle.ts migrate",
     "verify:e2e": "sh e2e/isolated.sh",
+    "verify:web-start": "sh e2e/isolated.sh --web-start",
     "verify:governance": "node --experimental-strip-types scripts/verify-governance.ts",
     "new:template": "node --experimental-strip-types scripts/new-template.ts",
     "new:capability": "node --experimental-strip-types scripts/new-capability.ts",
