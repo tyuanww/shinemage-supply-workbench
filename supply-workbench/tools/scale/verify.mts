@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { measurePostgres } from './metrics.js';
 import { composeToday } from '../../apps/server/src/composition/today.js';
 import { buildHttpApp, type HttpApp } from '../../apps/server/src/http/app.js';
 import { registerTodayRoutes } from '../../apps/server/src/http/today/routes.js';
@@ -13,7 +14,10 @@ import { FixedClock } from '../../packages/testkit/src/index.js';
 import { actor, commitWith, preview, previewRow } from '../../test/persistence/bulk-import-fixture.js';
 
 const buyer = '0199f0a0-0000-7000-8000-000000000002';
-const other = '0199f0a0-0000-7000-8000-000000000003';
+const unrelatedOrders = [
+  { owner: '0199f0a0-0000-7000-8000-000000000003', count: 5000 },
+  { owner: '0199f0a0-0000-7000-8000-000000000004', count: 45000 },
+];
 const clock = new FixedClock('2099-01-10T04:00:00.000Z');
 const urls = [
   '/api/v1/today?scope=mine&includePending=true&pageSize=50&page=1&reasons=unshipped',
@@ -30,6 +34,7 @@ function postgres(db: AppHandle['db']) {
   return db.$client;
 }
 const pool = postgres(handle.db);
+const measure = measurePostgres(pool);
 
 try {
   const check = await pool.query(`select inet_server_addr() is null and current_setting('listen_addresses') = ''
@@ -43,24 +48,6 @@ try {
   await checkConfirmation();
 } finally {
   await handle.close();
-}
-
-async function measure(label: string, work: () => Promise<void>) {
-  await handle.exec('select pg_stat_statements_reset()');
-  const start = performance.now();
-  await work();
-  const ms = Math.round(performance.now() - start);
-  const result = await pool.query<{ calls: number; version_checks: number; rows: number; exec_ms: number; temp_blocks: number; shared_blocks: number }>(`
-    select (sum(calls) filter (where query !~* '^select record_product_archive_version'))::int as calls,
-      coalesce(sum(calls) filter (where query ~* '^select record_product_archive_version'), 0)::int as version_checks,
-      sum(rows)::int as rows, round(sum(total_exec_time))::int as exec_ms,
-      sum(shared_blks_hit + shared_blks_read)::int as shared_blocks, sum(temp_blks_written)::int as temp_blocks
-    from pg_stat_statements where dbid = (select oid from pg_database where datname = current_database())
-      and query !~* '^select pg_stat_statements_reset' and toplevel`);
-  const stats = result.rows[0];
-  assert.ok(stats && stats.calls > 0 && stats.rows > 0);
-  console.log(JSON.stringify({ label, ms, ...stats }));
-  return stats;
 }
 
 async function checkToday() {
@@ -84,10 +71,14 @@ async function checkToday() {
     assert.deepEqual([today.paging.total, personal.total, today.items.length, personal.items.length], [500, 500, 50, 50]);
     const run = () => load(read, expected);
     const small = await measure('today-500', run);
-    await orders(other, 5000);
-    const large = await measure('today-500+5000', run);
-    assert.equal(large.calls, small.calls);
-    assert.equal(large.rows, small.rows);
+    let total = 0;
+    for (const { owner, count } of unrelatedOrders) {
+      await orders(owner, count);
+      total += count;
+      const large = await measure('today-500+' + total, run);
+      assert.equal(large.calls, small.calls);
+      assert.equal(large.rows, small.rows);
+    }
   } finally {
     await app.close();
   }
@@ -189,6 +180,7 @@ async function checkConfirmation() {
       parsed: isFactory ? { fingerprint: 'shipment-' + rowNo, qty: cell('12') } : product(rowNo, scenario),
     })));
     const stats = await measure(scenario, async () => { await commit(batch); });
+    assert.equal(stats.snapshots, isFactory ? 0 : indices.length);
     assert.ok(stats.version_checks <= indices.length * 3);
     assert.ok(stats.calls <= 32, scenario);
     assert.equal((await imports.get(batch.id)).status, 'committed');
@@ -199,11 +191,28 @@ async function checkConfirmation() {
       const rows = await imports.listRows(batch.id);
       assert.equal(rows.length, indices.length);
       assert.ok(rows.every((row) => row.action === scenario));
-      const versions = await pool.query(`select count(*)::int as n from product_archive_versions
-        where version = $1 and source = 'import' and snapshot->>'skuName' like $2`, [scenario === 'create' ? 1 : 2, scenario + '-%']);
-      assert.equal(versions.rows[0]?.n, indices.length);
+      await checkVersions(scenario === 'create' ? 1 : 2, indices.length);
     }
   }
+}
+
+async function checkVersions(expectedVersions: number, products: number) {
+  const result = await pool.query(`
+    with history as (
+      select v.*, p.barcode_raw,
+        (case v.version when 1 then 'create-' when 2 then 'update-' end) || substr(p.barcode_raw, 6) as expected
+      from product_archive_versions v join products p on p.id = v.product_id
+      where p.barcode_raw like 'bulk-%'
+    )
+    select version, count(*)::int as total, count(distinct transaction_id)::int as transactions,
+      count(*) filter (where source = 'import' and actor_id = $1
+        and snapshot->>'barcodeRaw' = barcode_raw and snapshot->>'skuName' = expected
+        and jsonb_array_length(snapshot->'images') = 1 and snapshot#>>'{images,0,slot}' = 'inner'
+        and snapshot#>>'{images,0,fileId}' = expected)::int as matching
+    from history group by version order by version`, [actor.id]);
+  assert.deepEqual(result.rows, Array.from({ length: expectedVersions }, (_, i) => ({
+    version: i + 1, total: products, transactions: 1, matching: products,
+  })));
 }
 
 function cell(value: string | null) {
