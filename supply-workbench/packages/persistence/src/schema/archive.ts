@@ -35,6 +35,7 @@ export const importBatches = pgTable(
   (table) => [
     check('import_batches_coverage_check', sql`${table.coverage} in ('full_snapshot', 'partial')`),
     index('import_batches_source_key').on(table.sourceKey),
+    index('import_batches_created_id').on(table.createdAt, table.id),
   ],
 );
 
@@ -52,7 +53,10 @@ export const importRows = pgTable(
     targetId: text('target_id'),
     skipReason: text('skip_reason'),
   },
-  (table) => [index('import_rows_batch_action').on(table.importBatchId, table.action)],
+  (table) => [
+    index('import_rows_batch_action').on(table.importBatchId, table.action),
+    index('import_rows_batch_position').on(table.importBatchId, table.rowNo, table.id),
+  ],
 );
 
 export const products = pgTable(

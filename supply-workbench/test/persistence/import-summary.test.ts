@@ -11,6 +11,7 @@ beforeAll(async () => {
   handle = await createDb({ driver: 'pglite' });
   await migrate(handle.exec);
   await seedBatchReferences();
+  await seedHistory();
   await handle.db.insert(importBatches).values([mainBatch, 'no-rows', 'no-suppliers'].map((id) => ({
     id, createdAt: at, updatedAt: at, fileId: id, fileMeta: { bytes: 1 }, template: 'po-master-v1',
     status: 'parsed', stats: {}, decisions: {}, createdBy: 'buyer',
@@ -125,7 +126,69 @@ it('历史仅查当前页的引用，不加载编码或其他页的用户、工�
   expect(empty.map(({ sql }) => sql).join(' ')).not.toMatch(/from "(users|parties|item_codes|stored_files)"/);
 });
 
-type Statement = { sql: string; params: unknown[] | undefined; rows: number };
+it('同一时刻创建的批次按 ID 倒序跨页，时间不同仍以新批次优先', async () => {
+  const { listBatches } = importQueries(handle.db);
+  const ids: string[] = [];
+  for (const page of [1, 2, 3]) {
+    const result = await listBatches({ template: 'owner-map-v1', page, pageSize: 2 });
+    expect(result.page.total).toBe(5);
+    ids.push(...result.items.map((row) => row.id));
+  }
+  expect(ids).toEqual(['new', 'tie-c', 'tie-b', 'tie-a', 'old']);
+});
+
+it('同一摘要先取最早上传的文件，时间相同时取最小 ID，列表与详情一致', async () => {
+  const queries = importQueries(handle.db);
+  const history = await captureStatements(async () => {
+    const { items } = await queries.listBatches({ template: 'owner-map-v1' });
+    expect(items.map((item) => item.originalName)).toEqual(Array(5).fill('最早.xlsx'));
+  });
+  expect(readCounts(history, 'stored_files')).toEqual([1]);
+  for (const statement of history) {
+    expect(statement.fields).not.toContain('decisions');
+    expect(statement.fields).not.toContain('stats');
+  }
+  const detail = await queries.getBatch({ importBatchId: 'tie-b' });
+  expect(detail.file).toEqual({ originalName: '最早.xlsx', sha256: 'same-hash', size: 16 });
+});
+
+it('摘要读取限制单次返回行数，不传输完整的原始行和解析对象', async () => {
+  const queries = importQueries(handle.db);
+  const statements = await captureStatements(async () => {
+    const summary = await queries.getBatch({ importBatchId: 'tie-a' });
+    expect(summary.stats).toMatchObject({ rows: 2051, byAction: { create: 2051 }, pendingCodes: 1 });
+  });
+  const pages = statements.filter(({ sql }) => sql.includes('from "import_rows"'));
+  expect(pages.length).toBeGreaterThan(0);
+  for (const page of pages) {
+    expect(page.rows).toBeLessThanOrEqual(1024);
+    expect(page.fields).not.toContain('raw');
+    expect(page.fields).not.toContain('parsed');
+  }
+});
+
+async function seedHistory() {
+  const batch = { updatedAt: at, fileId: 'same-hash', fileMeta: {}, template: 'owner-map-v1', status: 'parsed', stats: {}, decisions: {}, createdBy: 'buyer' };
+  const earlier = '2026-10-11T00:00:00.000Z';
+  await handle.db.insert(importBatches).values([
+    { ...batch, id: 'old', createdAt: earlier },
+    ...['tie-a', 'tie-c', 'tie-b'].map((id) => ({ ...batch, id, createdAt: at })),
+    { ...batch, id: 'new', createdAt: '2026-10-13T00:00:00.000Z' },
+  ]);
+  const file = { updatedAt: at, sha256: 'same-hash', mime: 'application/octet-stream', storedPath: 'file', uploadedBy: 'buyer' };
+  await handle.db.insert(storedFiles).values([
+    { ...file, id: 'a-later', createdAt: at, originalName: '后传.xlsx', size: 33 },
+    { ...file, id: 'c-early', createdAt: earlier, originalName: '同一时刻.xlsx', size: 25 },
+    { ...file, id: 'b-early', createdAt: earlier, originalName: '最早.xlsx', size: 16 },
+  ]);
+  await handle.exec(`
+    insert into import_rows (id, import_batch_id, sheet_name, row_no, raw, parsed, issues, action)
+    select 'history-' || n, 'tie-a', '明细', n, '{"unused":"raw"}', '{"barcodeRaw":{"value":"same-code"}}', '[]', 'create'
+    from generate_series(1, 2051) n
+  `);
+}
+
+type Statement = { fields: string[]; sql: string; params: unknown[] | undefined; rows: number };
 
 function readCounts(statements: readonly Statement[], table: string) {
   return statements.filter(({ sql }) => sql.includes(`from "${table}"`)).map(({ rows }) => rows);
@@ -192,7 +255,7 @@ async function captureStatements(run: () => Promise<unknown>) {
     for (const [index, [sql, params]] of spy.mock.calls.entries()) {
       const result = spy.mock.settledResults[index];
       if (result?.type !== 'fulfilled') throw new Error('未取得查询结果');
-      statements.push({ sql, params, rows: result.value.rows.length });
+      statements.push({ sql, params, rows: result.value.rows.length, fields: result.value.fields.map((field) => field.name) });
     }
   }
   const transact = client.transaction.bind(client);

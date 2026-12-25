@@ -1,12 +1,9 @@
-import { factoryReportDayOf, factoryRevisionOf, importCoverageOf, ISSUE_CODES, IMPORT_ACTIONS, ISSUE_CATALOG, TEMPLATE_IDS, IMPORT_STATUSES, normalizeText, type ImportAction, type IssueCode, type IssueSeverity } from '@sw/domain';
-import type { ImportBatchSummary, ImportDecisions } from '../../../../application/src/imports/views.js';
+import { factoryReportDayOf, factoryRevisionOf, importCoverageOf, TEMPLATE_IDS, IMPORT_STATUSES } from '@sw/domain';
+import type { ImportBatchListItem, ImportBatchSummary, ImportDecisions } from '../../../../application/src/imports/views.js';
 import { instant, instantOrNull } from '../../mappers/time.js';
-import { toIssueRecord } from '../../mappers/issues.js';
-import type { importBatches, importRows } from '../../schema/archive.js';
+import type { importBatches } from '../../schema/archive.js';
 import type { parties, storedFiles, users } from '../../schema/platform.js';
-import { issuesOf } from './rows.js';
-
-const SAMPLE_LIMIT = 5;
+import type { RowSummary } from './summary-rows.js';
 
 type Lookup = {
   readonly userRows: readonly Pick<typeof users.$inferSelect, 'id' | 'name'>[];
@@ -14,26 +11,25 @@ type Lookup = {
   readonly fileRows: readonly Pick<typeof storedFiles.$inferSelect, 'sha256' | 'originalName' | 'size'>[];
 };
 
+type Batch = typeof importBatches.$inferSelect;
+type BatchHeader = Pick<Batch, 'id' | 'template' | 'factoryPartyId' | 'status' | 'coverage'>;
+type BatchListFields = BatchHeader & Pick<Batch, 'fileId' | 'fileMeta' | 'createdBy' | 'createdAt' | 'committedAt' | 'sourceKey'>;
+
 type SummaryInput = {
-  readonly batch: typeof importBatches.$inferSelect;
-  readonly rows: readonly (typeof importRows.$inferSelect)[];
+  readonly batch: Batch;
   readonly names: Lookup;
+  readonly rows: RowSummary;
   readonly pendingAliases: number;
   readonly pendingCodes: number;
   readonly hasProcurementPreview?: boolean;
 };
 
 export function toSummary({ batch, rows, names, pendingAliases, pendingCodes, hasProcurementPreview }: SummaryInput): ImportBatchSummary {
-  const issues = rows.flatMap((row) => issuesOf(row.issues).map((issue) => ({ ...issue, sheet: row.sheetName, rowNo: row.rowNo })));
   const candidateKeyVersion = candidateKeyVersionOf(batch.fileMeta);
   const procurementReplayOf = textOf(batch.fileMeta, 'procurementReplayOf');
   const source = sourceOf(batch);
   return {
-    id: batch.id,
-    template: oneOf({ values: TEMPLATE_IDS, value: batch.template, label: '模板' }),
-    factoryParty: partyOf(names.partyRows, batch.factoryPartyId),
-    status: oneOf({ values: IMPORT_STATUSES, value: batch.status, label: '导入状态' }),
-    coverage: importCoverageOf(batch.coverage),
+    ...batchHeader(batch, names),
     ...(source === undefined ? {} : { source }),
     ...(candidateKeyVersion === null ? {} : { candidateKeyVersion }),
     revision: batch.revision === undefined ? 0 : batch.revision,
@@ -42,17 +38,17 @@ export function toSummary({ batch, rows, names, pendingAliases, pendingCodes, ha
     ...(hasProcurementPreview === true ? { hasProcurementPreview } : {}),
     ...(procurementReplayOf === null ? {} : { procurementReplayOf }),
     stats: {
-      rows: rows.length,
-      byAction: byAction(rows),
-      byIssue: byIssue(issues),
+      rows: rows.rows,
+      byAction: rows.byAction,
+      byIssue: rows.byIssue,
       pendingAliases,
       pendingCodes,
       pendingLinks: pendingLinks(batch.template, batch.fileMeta),
     },
-    issueGroups: groupsOf(issues),
+    issueGroups: rows.issueGroups,
     ignoredSheets: stringsOf(batch.fileMeta, 'ignoredSheets'),
     decisions: decisionsOf(batch.decisions),
-    unresolvedConflicts: rows.filter((row) => row.action === 'conflict').length,
+    unresolvedConflicts: rows.byAction.conflict,
     createdBy: userOf(names.userRows, batch.createdBy),
     createdAt: instant(batch.createdAt),
     committedBy: batch.committedBy === null ? null : userOf(names.userRows, batch.committedBy),
@@ -61,7 +57,31 @@ export function toSummary({ batch, rows, names, pendingAliases, pendingCodes, ha
   };
 }
 
-function sourceOf(batch: typeof importBatches.$inferSelect): ImportBatchSummary['source'] {
+export function toListItem({ batch, names }: { readonly batch: BatchListFields; readonly names: Lookup }): ImportBatchListItem {
+  const header = batchHeader(batch, names);
+  const file = fileOf(batch, names.fileRows);
+  pendingLinks(batch.template, batch.fileMeta);
+  return {
+    ...header,
+    originalName: file.originalName,
+    createdBy: userOf(names.userRows, batch.createdBy),
+    createdAt: instant(batch.createdAt),
+    committedAt: instantOrNull(batch.committedAt),
+    ...(batch.sourceKey === null ? {} : { sourceKey: batch.sourceKey }),
+  };
+}
+
+function batchHeader(batch: BatchHeader, names: Lookup) {
+  return {
+    id: batch.id,
+    template: oneOf({ values: TEMPLATE_IDS, value: batch.template, label: '模板' }),
+    factoryParty: partyOf(names.partyRows, batch.factoryPartyId),
+    status: oneOf({ values: IMPORT_STATUSES, value: batch.status, label: '导入状态' }),
+    coverage: importCoverageOf(batch.coverage),
+  };
+}
+
+function sourceOf(batch: Batch): ImportBatchSummary['source'] {
   if (batch.sourceKey === null) return undefined;
   const reportDay = factoryReportDayOf(batch.fileMeta);
   const meta = isRecord(batch.fileMeta) ? batch.fileMeta : {};
@@ -75,7 +95,7 @@ function sourceOf(batch: typeof importBatches.$inferSelect): ImportBatchSummary[
     ...(replayOf === null ? {} : { replayOf }), ...(revisionApproval === null ? {} : { revisionApproval }) };
 }
 
-function fileOf(batch: typeof importBatches.$inferSelect, files: Lookup['fileRows']) {
+function fileOf(batch: Pick<Batch, 'id' | 'fileId' | 'fileMeta'>, files: Lookup['fileRows']) {
   const stored = files.find((file) => file.sha256 === batch.fileId);
   const size = stored?.size ?? bytesOf(batch.fileMeta);
   if (size === undefined) throw new Error(`导入批次 ${batch.id} 没有文件大小`);
@@ -98,44 +118,6 @@ function sheetsOf(value: unknown): { readonly name: string; readonly hidden: boo
 function sheetOf(value: unknown): { readonly name: string; readonly hidden: boolean }[] {
   if (!isRecord(value) || typeof value.name !== 'string' || typeof value.hidden !== 'boolean') return [];
   return [{ name: value.name, hidden: value.hidden }];
-}
-
-function byAction(rows: readonly { readonly action: string }[]): Record<ImportAction, number> {
-  const counts: Record<ImportAction, number> = { create: 0, update: 0, unchanged: 0, conflict: 0, skip: 0 };
-  for (const row of rows) {
-    if (isAction(row.action)) counts[row.action] += 1;
-  }
-  return counts;
-}
-
-function byIssue(issues: readonly { readonly code: IssueCode }[]): Record<IssueCode, number> {
-  const counts: Partial<Record<IssueCode, number>> = {};
-  for (const code of ISSUE_CODES) counts[code] = countOf(issues, code);
-  return completeIssues(counts);
-}
-
-function countOf(issues: readonly { readonly code: IssueCode }[], code: IssueCode): number {
-  return issues.filter((issue) => issue.code === code).length;
-}
-
-function groupsOf(issues: readonly { readonly code: IssueCode; readonly sheet: string; readonly rowNo: number; readonly column: string | null; readonly raw: string | null }[]): ImportBatchSummary['issueGroups'] {
-  const grouped = new Map<IssueCode, typeof issues>();
-  for (const issue of issues) grouped.set(issue.code, [...(grouped.get(issue.code) ?? []), issue]);
-  return [...grouped].map(([code, samples]) => ({
-    code,
-    severity: severityOf(code),
-    count: samples.length,
-    samples: samples.slice(0, SAMPLE_LIMIT).map((sample) => ({ sheet: sample.sheet, rowNo: sample.rowNo, column: sample.column, raw: sample.raw })),
-    availableDecisions: code === 'DATE_NO_YEAR' ? ['fill_file_year', 'keep_null'] : [],
-  }));
-}
-
-export function supplierNormNames(rows: readonly { readonly parsed: unknown }[]): string[] {
-  return [...new Set(rows.flatMap((row) => texts(row.parsed, 'supplierRaw')).map(normalizeText))];
-}
-
-export function codeNorms(rows: readonly { readonly parsed: unknown }[]): string[] {
-  return [...new Set(rows.flatMap((row) => [...texts(row.parsed, 'itemCodeRaw'), ...texts(row.parsed, 'barcodeRaw')]).map(normalizeText))];
 }
 
 function pendingLinks(template: string, value: unknown): number {
@@ -182,13 +164,6 @@ function userOf(rows: Lookup['userRows'], id: string) {
   return { id, name: user?.name ?? id };
 }
 
-function texts(value: unknown, key: string): string[] {
-  if (!isRecord(value)) return [];
-  const cell = value[key];
-  if (!isRecord(cell) || typeof cell.value !== 'string' || cell.value === '') return [];
-  return [cell.value];
-}
-
 function bytesOf(value: unknown): number | undefined {
   if (!isRecord(value) || typeof value.bytes !== 'number') return undefined;
   return value.bytes;
@@ -202,19 +177,6 @@ function stringsOf(value: unknown, key: string): string[] {
 function textOf(value: unknown, key: string): string | null {
   if (!isRecord(value) || typeof value[key] !== 'string') return null;
   return value[key];
-}
-
-function completeIssues(counts: Partial<Record<IssueCode, number>>): Record<IssueCode, number> {
-  return toIssueRecord(counts);
-}
-
-function severityOf(code: IssueCode): IssueSeverity {
-  for (const item of ISSUE_CATALOG) if (item.code === code) return item.severity;
-  throw new Error(`问题码没有级别: ${code}`);
-}
-
-function isAction(value: string): value is ImportAction {
-  return IMPORT_ACTIONS.some((action) => action === value);
 }
 
 function oneOf<T extends string>({ values, value, label }: { readonly values: readonly T[]; readonly value: string; readonly label: string }): T {

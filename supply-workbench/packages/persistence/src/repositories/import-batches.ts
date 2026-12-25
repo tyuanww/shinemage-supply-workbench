@@ -40,7 +40,9 @@ export function importBatchRepository(db: AppDatabase): ImportBatchRepository {
     findFactoryPeriodHead: (batch, day) => findFactoryPeriodHead(db, { batch, day }),
     listFactorySnapshotPredecessors: (batch) => factorySnapshotPredecessors(db, batch),
     async listRows(batchId) {
-      return (await db.select().from(importRows).where(eq(importRows.importBatchId, batchId))).map(toRow);
+      const rows = await db.select().from(importRows).where(eq(importRows.importBatchId, batchId))
+        .orderBy(asc(importRows.rowNo), asc(importRows.id));
+      return rows.map(toRow);
     },
     saveRow: (row) => saveImportRows(db, [row]),
     saveRows: (rows) => saveImportRows(db, rows),
