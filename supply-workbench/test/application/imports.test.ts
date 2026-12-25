@@ -109,8 +109,8 @@ it('提交中途出错时内存库没有任何变化', async () => {
           ...tx,
           orderLines: {
             ...tx.orderLines,
-            insertImported: async (line) => {
-              await tx.orderLines.insertImported(line);
+            insertImportedMany: async (lines) => {
+              await tx.orderLines.insertImportedMany(lines);
               throw new Error('注入');
             },
           },

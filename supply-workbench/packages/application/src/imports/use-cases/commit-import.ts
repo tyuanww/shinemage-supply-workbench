@@ -9,6 +9,7 @@ import { ImportHasConflictsError, StateConflictError } from '../../shared/errors
 import { retryOrderLineLock } from '../../shared/locked-order-lines.js';
 import { revisionOf, saveImportRevision } from './revision.js';
 import { refreshLockedLineProjections } from '../../shared/line-projection.js';
+import { FinishedOrderAppeared } from '../commit/po-master-writes.js';
 import { FactorySnapshotReplayChanged, prepareFactorySnapshot, retireFactorySnapshot } from './factory-snapshots.js';
 import { refreshLatestImportPresence } from './po-presence.js';
 
@@ -22,7 +23,7 @@ export const makeCommitImport =
     try {
       await commit();
     } catch (error) {
-      if (!(error instanceof FactorySnapshotReplayChanged)) throw error;
+      if (!(error instanceof FactorySnapshotReplayChanged || error instanceof FinishedOrderAppeared)) throw error;
       await commit();
     }
     return { importBatchId: input.importBatchId };

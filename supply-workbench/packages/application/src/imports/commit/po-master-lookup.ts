@@ -7,6 +7,7 @@ import type { CommitContext } from './context.js';
 
 export interface PoMasterLookup {
   findLine(poNorm: string | null, keys: readonly string[]): OrderLine | undefined;
+  needsBlankLookup(payload: PoMasterPayload): boolean;
   orderId(payload: PoMasterPayload): Promise<EntityId | undefined>;
   rememberOrder(payload: PoMasterPayload, id: EntityId): void;
   rememberLine(line: OrderLine, poNorm?: string | null): void;
@@ -22,7 +23,25 @@ export async function loadPoMasterLookup(ctx: CommitContext, input: LookupInput)
   const candidates = ctx.tx.procurement === undefined
     ? await readByPo(ctx.tx, keys)
     : await ctx.tx.procurement.finishedImportCandidates(keys);
-  return new PoMasterIndex(ctx.tx, candidates);
+  const numbered = await loadNumberedOrders(ctx, input.readPayload);
+  return new PoMasterIndex(ctx.tx, { candidates, numbered });
+}
+
+async function loadNumberedOrders(ctx: CommitContext, readPayload: LookupInput['readPayload']) {
+  const numbered = new Map<string, EntityId | null>();
+  const repo = ctx.tx.procurement;
+  if (repo === undefined) return numbered;
+  for (const row of ctx.rows) {
+    if (row.action !== 'create') continue;
+    const poNorm = readPayload(row)?.po.value?.poNorm;
+    if (poNorm) numbered.set(poNorm, null);
+  }
+  if (numbered.size === 0) return numbered;
+  for (const { poNorm, id } of await repo.finishedOrdersByNumber([...numbered.keys()])) {
+    if (numbered.get(poNorm) === null) numbered.set(poNorm, id);
+    else numbered.delete(poNorm);
+  }
+  return numbered;
 }
 
 function candidateKeysByPo(rows: readonly ImportRow[], { keys, readPayload }: LookupInput): FinishedImportCandidateKeys {
@@ -55,12 +74,16 @@ async function readByPo(tx: CommitContext['tx'], candidatesByPo: FinishedImportC
 }
 
 class PoMasterIndex implements PoMasterLookup {
-  private readonly numbered = new Map<string, EntityId>();
+  private readonly numbered: Map<string, EntityId | null>;
   private readonly blanks = new Map<string | null, EntityId>();
   private readonly scopesByOrder = new Map<EntityId, Set<string | null>>();
   private readonly linesByScope = new Map<string | null, Map<string, OrderLine | 'ambiguous'>>();
 
-  constructor(private readonly tx: CommitContext['tx'], candidates: readonly FinishedImportCandidate[]) {
+  constructor(private readonly tx: CommitContext['tx'], { candidates, numbered }: {
+    readonly candidates: readonly FinishedImportCandidate[];
+    readonly numbered: Map<string, EntityId | null>;
+  }) {
+    this.numbered = numbered;
     for (const { poNorm, line } of candidates) this.rememberCandidate(poNorm, line);
   }
 
@@ -78,11 +101,15 @@ class PoMasterIndex implements PoMasterLookup {
     return found;
   }
 
+  needsBlankLookup(payload: PoMasterPayload): boolean {
+    return !payload.po.value?.poNorm && !this.blanks.has(payload.supplierRaw.value);
+  }
+
   async orderId(payload: PoMasterPayload): Promise<EntityId | undefined> {
     const poNorm = payload.po.value?.poNorm;
     const supplierRaw = payload.supplierRaw.value;
     const cached = poNorm ? this.numbered.get(poNorm) : this.blanks.get(supplierRaw);
-    if (cached !== undefined) return cached;
+    if (cached !== undefined) return cached ?? undefined;
     const found = poNorm
       ? (await this.tx.purchaseOrders.listByPoNorm(poNorm)).find((order) => order.lane === 'finished')?.id
       : await this.orderWithoutNumber(supplierRaw);

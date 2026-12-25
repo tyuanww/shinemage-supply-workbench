@@ -1,14 +1,37 @@
-import { and, eq, isNull, or, sql } from 'drizzle-orm';
-import type { EntityId } from '@sw/domain';
-import type { FinishedImportCandidate, FinishedImportCandidateKeys } from '../../../application/src/ports/procurement-repository.js';
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { StateConflictError } from '@sw/application/errors';
+import type { EntityId, PurchaseOrder } from '@sw/domain';
+import type { FinishedImportCandidate, FinishedImportCandidateKeys, FinishedOrderRef } from '../../../application/src/ports/procurement-repository.js';
 import type { AppDatabase } from '../client.js';
 import { entityId } from '../mappers/id.js';
 import { orderLines, purchaseOrders } from '../schema/orders.js';
+import { importInsertChunks } from './import-write-chunks.js';
 import { orderLineOfRow } from './order-lines.js';
 
 const chunkSize = 2_000;
 const finishedOrder = eq(purchaseOrders.lane, 'finished');
 const withoutNumber = and(isNull(purchaseOrders.poRaw), eq(purchaseOrders.poFormat, 'NONE'));
+
+export async function finishedOrdersByNumber(db: AppDatabase, poNumbers: readonly string[]): Promise<FinishedOrderRef[]> {
+  const numbers = [...new Set(poNumbers.filter((number) => number !== ''))];
+  const orders: FinishedOrderRef[] = [];
+  for (let index = 0; index < numbers.length; index += chunkSize) {
+    const rows = await db.select({ id: purchaseOrders.id, poNorm: purchaseOrders.poNorm }).from(purchaseOrders)
+      .where(and(finishedOrder, inArray(purchaseOrders.poNorm, numbers.slice(index, index + chunkSize))));
+    for (const { id, poNorm } of rows) {
+      if (poNorm !== null) orders.push({ id: entityId(id), poNorm });
+    }
+  }
+  return orders;
+}
+
+export async function insertFinishedOrders(db: AppDatabase, orders: readonly PurchaseOrder[]): Promise<void> {
+  for (const chunk of importInsertChunks(orders)) {
+    const inserted = await db.insert(purchaseOrders).values(chunk.map((order) => ({ ...order, relatedPoRaws: [...order.relatedPoRaws] })))
+      .onConflictDoNothing();
+    if (inserted.rowCount !== chunk.length) throw new StateConflictError('candidate_key');
+  }
+}
 
 export async function finishedOrderWithoutNumber(db: AppDatabase, supplierRaw: string | null): Promise<EntityId | undefined> {
   const supplier = supplierRaw === null ? isNull(purchaseOrders.supplierRaw) : eq(purchaseOrders.supplierRaw, supplierRaw);

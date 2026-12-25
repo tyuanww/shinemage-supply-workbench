@@ -5,7 +5,7 @@ import { commitPoMaster } from '../../packages/application/src/imports/commit/po
 import type { PoMasterPayload } from '../../packages/application/src/ports/parsed-rows.js';
 import { StateConflictError } from '../../packages/application/src/shared/errors.js';
 import { entityId, type ImportRow, type PurchaseOrder } from '../../packages/domain/src/index.js';
-import { createDb, migrate } from '../../packages/persistence/src/index.js';
+import { createDb, importBatchRepository, migrate } from '../../packages/persistence/src/index.js';
 import { orderLineRepository } from '../../packages/persistence/src/repositories/order-lines.js';
 import { procurementRepository } from '../../packages/persistence/src/repositories/procurement.js';
 import { purchaseOrderRepository } from '../../packages/persistence/src/repositories/purchase-orders.js';
@@ -35,9 +35,9 @@ it.each([otherNumber, null])('确认创建第二行时复用期间手工新增�
     { ...importRow(1), parsed: payload(poNumber, '宜侬') },
     { ...importRow(2), parsed: payload(poNorm, supplier) },
   ];
-  const insertImported = stores.orderLines.insertImported;
-  vi.spyOn(stores.orderLines, 'insertImported').mockImplementationOnce(async (line) => {
-    await insertImported(line);
+  const insertImportedMany = stores.orderLines.insertImportedMany;
+  vi.spyOn(stores.orderLines, 'insertImportedMany').mockImplementationOnce(async (lines) => {
+    await insertImportedMany(lines);
     await stores.purchaseOrders.save(manualOrder);
     await stores.orderLines.save(manualLine);
   });
@@ -181,3 +181,81 @@ function payload(poNorm: string | null, supplier: string | null): PoMasterPayloa
     factoryStockReported: empty, shippedQtyReported: empty, qtyDiffReported: empty, statusReported: empty,
   };
 }
+
+it('确认按组复用有单号的成品采购单，仅新建缺少的单头并批写订单行', async () => {
+  const { stores } = createMemory();
+  const purchaseOrders = purchaseOrderRepository(handle.db);
+  const orderLines = orderLineRepository(handle.db);
+  const procurement = procurementRepository(handle.db);
+  const existing = aPurchaseOrder({ poRaw: 'PO202610129999', poNorm: 'PO202610129999', supplierRaw: '人工原值' });
+  await purchaseOrders.save(existing);
+  const rows = Array.from({ length: 501 }, (_, index) => {
+    const number = index === 0 ? existing.poNorm : 'PO20261013' + String(Math.floor((index - 1) / 2)).padStart(4, '0');
+    return { ...importRow(4000 + index), parsed: payload(number, '供应商' + index) };
+  });
+  const scalarLookup = vi.spyOn(purchaseOrders, 'listByPoNorm');
+  const scalarSave = vi.spyOn(purchaseOrders, 'save');
+  const numbers = vi.spyOn(procurement, 'finishedOrdersByNumber');
+  const headers = vi.spyOn(procurement, 'insertFinishedOrders');
+  const lines = vi.spyOn(orderLines, 'insertImportedMany');
+  const imports = importBatchRepository(handle.db);
+  const ctx = context({ ...stores, purchaseOrders, orderLines, procurement, imports }, rows);
+  await imports.save(ctx.batch);
+  const result = await commitPoMaster(ctx);
+  expect(result.affectedLineIds).toHaveLength(501);
+  expect(await orderLines.get('import-row-4000:line')).toMatchObject({ purchaseOrderId: existing.id });
+  expect(await purchaseOrders.get(existing.id)).toMatchObject({ supplierRaw: '人工原值' });
+  const last = await purchaseOrders.get('import-row-4499:po');
+  expect(last.supplierRaw).toBe('供应商499');
+  expect((await orderLines.listByPurchaseOrder(last.id)).map(({ id }) => id).sort()).toEqual(['import-row-4499:line', 'import-row-4500:line']);
+  expect(scalarLookup).not.toHaveBeenCalled();
+  expect(scalarSave).not.toHaveBeenCalled();
+  expect(numbers.mock.calls.map(([keys]) => keys.length)).toEqual([251, 250]);
+  expect(headers.mock.calls.map(([orders]) => orders.length)).toEqual([250]);
+  expect(lines.mock.calls.map(([rows]) => rows.length)).toEqual([501]);
+});
+
+it('无单号的同供应商新增和已有订单更新交错时，分别批写且复用同一张无号单', async () => {
+  const { stores } = createMemory();
+  const orderLines = orderLineRepository(handle.db);
+  const purchaseOrders = purchaseOrderRepository(handle.db);
+  const procurement = procurementRepository(handle.db);
+  const imports = importBatchRepository(handle.db);
+  const order = aPurchaseOrder({ poNorm: 'PO20261101000001', poRaw: 'PO20261101000001' });
+  await purchaseOrders.save(order);
+  const rows: ImportRow[] = [];
+  for (const index of [6001, 6003, 6005]) {
+    const existing = anOrderLine({ purchaseOrderId: order.id, candidateKey: sheetName + ':' + index });
+    await orderLines.save(existing);
+    rows.push({ ...importRow(index), action: 'update', parsed: payload(order.poNorm, '更新') });
+    rows.push({ ...importRow(index + 1), parsed: payload(null, '同一无号供应商') });
+  }
+  const ctx = context({ ...stores, orderLines, purchaseOrders, procurement, imports }, rows);
+  const batch = { ...ctx.batch, id: entityId('mixed-blank'), fileId: entityId('mixed-blank-file') };
+  await imports.save(batch);
+  const create = vi.spyOn(orderLines, 'insertImportedMany');
+  const update = vi.spyOn(orderLines, 'updateImportedMany');
+  await commitPoMaster({ ...ctx, batch, rows: rows.map((row) => ({ ...row, importBatchId: batch.id })) });
+  expect(create.mock.calls.map(([lines]) => lines.length)).toEqual([3]);
+  expect(update.mock.calls.map(([changes]) => changes.length)).toEqual([3]);
+  const blank = await purchaseOrders.get('import-row-6002:po');
+  expect(blank).toMatchObject({ poNorm: null, supplierRaw: '同一无号供应商' });
+  expect(await orderLines.listByPurchaseOrder(blank.id)).toHaveLength(3);
+});
+
+it('历史同号多张成品单时沿用单号查询的原有顺序', async () => {
+  const { stores } = createMemory();
+  const purchaseOrders = purchaseOrderRepository(handle.db);
+  const procurement = procurementRepository(handle.db);
+  const number = 'PO20261101999999';
+  await purchaseOrders.save(aPurchaseOrder({ poNorm: number, poRaw: number }));
+  await purchaseOrders.save(aPurchaseOrder({ poNorm: number, poRaw: number }));
+  const candidates = await purchaseOrders.listByPoNorm(number);
+  expect(candidates).toHaveLength(2);
+  const parsed = payload(number, '历史供应商');
+  const row = { ...importRow(7000), parsed };
+  const lookup = await loadPoMasterLookup(context({ ...stores, purchaseOrders, procurement }, [row]), {
+    keys: new Map([[row.id, 'new-candidate']]), readPayload: () => parsed,
+  });
+  expect(await lookup.orderId(parsed)).toBe(candidates[0]?.id);
+});

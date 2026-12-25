@@ -24,7 +24,7 @@ const baseRow: Readonly<Record<string, string>> = {
 };
 
 it('PO 总表带采购负责人和工厂列，提交后写负责人归属和工厂关联', async () => {
-  const fixture = await createPgFixture();
+  const fixture = await createPgFixture({ procurement: true });
   try {
     await seed(fixture);
     await commitWith(fixture, { fields: { 采购负责人: '采购甲', 工厂: '宜侬' } });
@@ -42,7 +42,7 @@ it('PO 总表带采购负责人和工厂列，提交后写负责人归属和工�
 });
 
 it('未知负责人进 pending，不写假负责人；未知工厂写未关联原因', async () => {
-  const fixture = await createPgFixture();
+  const fixture = await createPgFixture({ procurement: true });
   try {
     await seed(fixture);
     await commitWith(fixture, { fields: { 采购负责人: '查无此人', 工厂: '不存在的工厂' } });
@@ -58,7 +58,7 @@ it('未知负责人进 pending，不写假负责人；未知工厂写未关联�
 });
 
 it('负责人重名时进 pending，不替用户选人', async () => {
-  const fixture = await createPgFixture();
+  const fixture = await createPgFixture({ procurement: true });
   try {
     await seed(fixture, [
       aUser({ id: entityId('user-dup-1'), name: '重名采购', roles: ['buyer'] }),
@@ -74,7 +74,7 @@ it('负责人重名时进 pending，不替用户选人', async () => {
 });
 
 it('没有可选列时提交行为不变，不写负责人和工厂关联', async () => {
-  const fixture = await createPgFixture();
+  const fixture = await createPgFixture({ procurement: true });
   try {
     await seed(fixture);
     await commitWith(fixture, { fields: {} });
@@ -87,7 +87,7 @@ it('没有可选列时提交行为不变，不写负责人和工厂关联', asyn
 });
 
 it('同一次总表更新写入新数量和负责人，保留显式指定的订单行', async () => {
-  const fixture = await createPgFixture();
+  const fixture = await createPgFixture({ procurement: true });
   try {
     await seed(fixture);
     await commitWith(fixture, { fields: {} });
@@ -102,7 +102,7 @@ it('同一次总表更新写入新数量和负责人，保留显式指定的订�
 });
 
 it('更新 PO 总表保留人工取消工厂关联的决定', async () => {
-  const fixture = await createPgFixture();
+  const fixture = await createPgFixture({ procurement: true });
   try {
     await seed(fixture);
     await commitWith(fixture, { fields: { 工厂: '宜侬' } });
@@ -149,7 +149,7 @@ function batchOf(id: string): ImportBatch {
     id: entityId(id),
     createdAt: at,
     updatedAt: at,
-    fileId: entityId('file-1'),
+    fileId: entityId('file-' + id),
     template: 'po-master-v1',
     factoryPartyId: null,
     status: 'parsed',

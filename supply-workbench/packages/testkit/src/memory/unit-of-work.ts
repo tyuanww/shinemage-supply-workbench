@@ -115,13 +115,13 @@ function orderLineRepository(box: MemoryBox) {
     lock: repo.get,
     lockForImport: (ids: readonly string[]) => Promise.all([...new Set(ids)].map(repo.get)),
     save: (entity: import('@sw/domain').OrderLine) => saveUniqueLine({ box, repo, entity }),
-    insertImported: (entity: import('@sw/domain').OrderLine) => saveUniqueLine({ box, repo, entity, isInsert: true }),
+    async insertImportedMany(lines: readonly import('@sw/domain').OrderLine[]) {
+      for (const entity of lines) await saveUniqueLine({ box, repo, entity, isInsert: true });
+    },
     async updateImportedMany(changes: readonly ImportedOrderLineChange[]) {
       for (const change of changes) await patchImportedLine(repo, change);
     },
-    async listAll() {
-      return [...box.current.orderLines.values()];
-    },
+    listAll: async () => [...box.current.orderLines.values()],
     async saveConditional(entity: import('@sw/domain').OrderLine, expectedUpdatedAt: string) {
       const current = box.current.orderLines.get(entity.id);
       if (current === undefined || current.updatedAt !== expectedUpdatedAt) return false;
