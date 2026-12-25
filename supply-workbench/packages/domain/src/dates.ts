@@ -1,16 +1,18 @@
 import { daysInMonth } from './values/calendar.js';
 import { localDate, type LocalDate } from './values/local-date.js';
 
-// 公历推算 unavoidable 用到月长和星期。数字规则和 calendar.ts 一样，不在这里另禁。
-/* eslint-disable no-magic-numbers */
-
+const ISO_DATE_LENGTH = 10;
+const YEAR_WIDTH = 4;
 const PAD = 2;
 const DAYS_PER_WEEK = 7;
 const EPOCH_MONDAY = localDate('2024-01-01');
 
-const MIN_SERIAL = 1;
-const MAX_YEAR = 9999;
+const MILLISECONDS_PER_DAY = 86_400_000;
+const MIN_EPOCH_DAY = Date.parse('0001-01-01') / MILLISECONDS_PER_DAY;
+const MAX_EPOCH_DAY = Date.parse('9999-12-31') / MILLISECONDS_PER_DAY;
 const MONTHS_IN_YEAR = 12;
+
+let lastFormatter: { readonly timeZone: string; readonly formatter: Intl.DateTimeFormat } | undefined;
 
 export function businessDay(instant: string, timeZone: string): LocalDate {
   const parsed = Date.parse(instant);
@@ -24,11 +26,15 @@ export function businessDay(instant: string, timeZone: string): LocalDate {
 
 export function addDays(date: LocalDate, days: number): LocalDate {
   if (!Number.isInteger(days)) throw new Error('天数必须是整数');
-  return fromSerial(toSerial(date) + days);
+  const result = toEpochDay(date) + days;
+  if (result < MIN_EPOCH_DAY || result > MAX_EPOCH_DAY) {
+    throw new Error('业务日超出范围');
+  }
+  return localDate(new Date(result * MILLISECONDS_PER_DAY).toISOString().slice(0, ISO_DATE_LENGTH));
 }
 
 export function diffDays(later: LocalDate, earlier: LocalDate): number {
-  return toSerial(later) - toSerial(earlier);
+  return toEpochDay(later) - toEpochDay(earlier);
 }
 
 export function compareDates(left: LocalDate, right: LocalDate): -1 | 0 | 1 {
@@ -50,18 +56,24 @@ export function recentMonth(today: LocalDate): { readonly from: LocalDate; reado
   const previousYear = month === 1 ? year - 1 : year;
   const previousMonth = month === 1 ? MONTHS_IN_YEAR : month - 1;
   const previousDay = Math.min(Number(dayText), daysInMonth(previousYear, previousMonth));
-  const from = localDate(`${pad(previousYear, 4)}-${pad(previousMonth, PAD)}-${pad(previousDay, PAD)}`);
+  const from = localDate(`${pad(previousYear, YEAR_WIDTH)}-${pad(previousMonth, PAD)}-${pad(previousDay, PAD)}`);
   return { from, to: today };
 }
 
 function zonedParts(instant: number, timeZone: string): Intl.DateTimeFormatPart[] {
   try {
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).formatToParts(new Date(instant));
+    if (lastFormatter === undefined || lastFormatter.timeZone !== timeZone) {
+      lastFormatter = {
+        timeZone,
+        formatter: new Intl.DateTimeFormat('en-CA', {
+          timeZone,
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }),
+      };
+    }
+    return lastFormatter.formatter.formatToParts(new Date(instant));
   } catch (error) {
     if (error instanceof RangeError) throw new Error('业务日无法从时区算出', { cause: error });
     throw error;
@@ -73,38 +85,9 @@ function part(parts: Intl.DateTimeFormatPart[], type: Intl.DateTimeFormatPartTyp
   return found;
 }
 
-function toSerial(date: LocalDate): number {
-  const [yearText, monthText, dayText] = date.split('-');
-  const year = Number(yearText);
-  const month = Number(monthText);
-  const day = Number(dayText);
-  if (year < 1) throw new Error('业务日超出范围');
-  let serial = day;
-  for (let cursor = 1; cursor < month; cursor += 1) serial += daysInMonth(year, cursor);
-  for (let cursor = 1; cursor < year; cursor += 1) serial += daysInYear(cursor);
-  return serial;
-}
-
-function fromSerial(serial: number): LocalDate {
-  if (!Number.isSafeInteger(serial) || serial < MIN_SERIAL) throw new Error('业务日超出范围');
-  let year = 1;
-  let remaining = serial;
-  while (remaining > daysInYear(year)) {
-    if (year >= MAX_YEAR) throw new Error('业务日超出范围');
-    remaining -= daysInYear(year);
-    year += 1;
-  }
-  let month = 1;
-  while (remaining > daysInMonth(year, month)) {
-    if (month >= MONTHS_IN_YEAR) throw new Error('业务日超出范围');
-    remaining -= daysInMonth(year, month);
-    month += 1;
-  }
-  return localDate(`${pad(year, 4)}-${pad(month, PAD)}-${pad(remaining, PAD)}`);
-}
-
-function daysInYear(year: number): number {
-  return daysInMonth(year, 2) === 29 ? 366 : 365;
+function toEpochDay(date: LocalDate): number {
+  if (date.startsWith('0000-')) throw new Error('业务日超出范围');
+  return Date.parse(date) / MILLISECONDS_PER_DAY;
 }
 
 function pad(value: number, width: number): string {
