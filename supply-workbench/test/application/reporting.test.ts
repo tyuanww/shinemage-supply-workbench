@@ -35,6 +35,8 @@ function batch(id: string, date: string): KpiBatch {
 
 function facts(batches: readonly KpiBatch[]): PerformanceFacts {
   return {
+    supplierIds: [],
+    buyerIds: [],
     kpi: { timeZone, today: localDate('2026-10-12'), from: monday, to: addDays(monday, 6), batches, lines: [], dateChanges: [], exceptions: [] },
     followUps: [],
     partyNames: { supplier: '宜侬' },
@@ -47,6 +49,19 @@ function facts(batches: readonly KpiBatch[]): PerformanceFacts {
     bomMissingOrderLineIds: new Set<string>(),
   };
 }
+
+it('周报保留只有历史记录的供应商和采购员，不为零值行虚构批次', () => {
+  const input = {
+    ...facts([]),
+    supplierIds: [entityId('inactive-supplier')],
+    buyerIds: [entityId('inactive-buyer')],
+  };
+  const report = assembleWeeklyReport({ weekStart: monday, facts: input, previous: null, sources: [] });
+  expect(report.suppliers).toMatchObject([{ partyId: 'inactive-supplier', dueBatches: { numerator: 0 }, onTime: { denominator: 0 } }]);
+  expect(report.buyers).toMatchObject([{ buyer: { id: 'inactive-buyer' }, openBatches: 0, openLines: 0 }]);
+  expect(report.risks).toEqual([]);
+  expect(report.dueNextWeek).toEqual([]);
+});
 
 it('周报把已知和未归属的供应商事件分别冻结', () => {
   const known = batch('known', '2026-10-13');

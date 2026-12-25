@@ -13,7 +13,7 @@ it('指标保留跨周的应到与回单，卡点只加载开放批次的活动�
     await seedHistory(handle);
     const queries = performanceQueries({ db: handle.db, clock: { today: () => today }, timeZone: 'Asia/Shanghai' });
     const metrics = await queries.load(period, 'metrics');
-    expect(metrics.kpi.batches.find(({ id }) => id === 'old')?.receipts).toEqual([]);
+    expect(metrics.kpi.batches.map(({ id }) => id).sort()).toEqual(['open', 'previous-week']);
     expect(weeklyOnTime(metrics.kpi).find(({ weekStart }) => weekStart === '2026-10-12')?.rate).toMatchObject({ n: 1, value: 1 });
     expect(noteReturnDays(metrics.kpi)).toMatchObject({ n: 1, value: 6 });
     expect(metrics.followUps).toEqual(expect.arrayContaining([
@@ -33,7 +33,7 @@ it('指标保留跨周的应到与回单，卡点只加载开放批次的活动�
 
     const buyers = await queries.load(period, 'buyers');
     expect(buyers.followUps).toEqual(metrics.followUps);
-    expect(buyers.kpi.batches.map(({ id }) => id).sort()).toEqual(['old', 'open', 'previous-week']);
+    expect(buyers.kpi.batches.map(({ id }) => id)).toEqual(['open']);
     expect(buyers.kpi.batches.flatMap((batch) => [...batch.receipts, ...batch.shipments])).toEqual([]);
     expect(buyers.kpi.dateChanges).toEqual([]);
 

@@ -21,8 +21,8 @@ function supplierGroup(groups: Map<EntityId, SupplierFacts>, id: EntityId): Supp
   return facts;
 }
 
-function groupSuppliers(input: KpiInput) {
-  const groups = new Map<EntityId, SupplierFacts>();
+function groupSuppliers(input: KpiInput, supplierIds: readonly EntityId[]) {
+  const groups = new Map(supplierIds.map((id) => [id, emptyFacts()] as const));
   const unassigned = emptyFacts();
   for (const batch of input.batches) {
     if (batch.supplierPartyId !== null) supplierGroup(groups, batch.supplierPartyId).batches.push(batch);
@@ -41,11 +41,11 @@ function groupSuppliers(input: KpiInput) {
   return { groups, unassigned };
 }
 
-export function supplierSummary({ kpi, partyNames }: Pick<PerformanceFacts, 'kpi' | 'partyNames'>): {
+export function supplierSummary({ kpi, supplierIds, partyNames }: Pick<PerformanceFacts, 'kpi' | 'supplierIds' | 'partyNames'>): {
   readonly rows: readonly SupplierKpiRow[];
   readonly unassigned: SupplierEvents;
 } {
-  const { groups, unassigned } = groupSuppliers(kpi);
+  const { groups, unassigned } = groupSuppliers(kpi, supplierIds);
   const unmatched = { ...kpi, ...unassigned };
   const partyIds = [...groups.keys()].sort();
   return {

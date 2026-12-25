@@ -114,8 +114,10 @@ export function stuckDistribution({ batches, today, timeZone }: Pick<KpiInput, '
   return table;
 }
 
-export function buyerLoads(input: KpiInput, followUps: readonly KpiFollowUp[] = []): BuyerLoad[] {
-  const owners = new Set<EntityId>();
+type BuyerLoadInput = KpiInput & { readonly buyerIds?: readonly EntityId[] };
+
+export function buyerLoads(input: BuyerLoadInput, followUps: readonly KpiFollowUp[] = []): BuyerLoad[] {
+  const owners = new Set(input.buyerIds);
   const batches = byBuyer(input.batches, owners);
   const lines = byBuyer(input.lines, owners);
   const exceptions = byBuyer(input.exceptions, owners);
