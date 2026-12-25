@@ -194,6 +194,7 @@ function purchaseOrderRepository(box: MemoryBox): PurchaseOrderRepository {
   const repo = idRepository(() => box.current.purchaseOrders, '采购单');
   return {
     ...repo,
+    lockForTransit: async () => {},
     async listByPoNorm(poNorm: string) {
       return [...box.current.purchaseOrders.values()].filter((row) => row.poNorm === poNorm);
     },

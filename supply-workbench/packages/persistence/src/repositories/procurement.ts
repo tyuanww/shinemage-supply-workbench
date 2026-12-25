@@ -8,6 +8,7 @@ import { purchaseOrderOfRow } from './purchase-orders.js';
 import { importBatches } from '../schema/archive.js';
 import type { AppDatabase } from '../client.js';
 import { procurementFinishedLines, procurementImportFiles, procurementObservations } from '../schema/procurement.js';
+import { lockAgainstPoCommit, lockPoCommit } from './procurement-lock.js';
 
 export function procurementRepository(db: AppDatabase): ProcurementRepository {
   return {
@@ -16,9 +17,8 @@ export function procurementRepository(db: AppDatabase): ProcurementRepository {
         .from(importBatches).where(eq(importBatches.id, importBatchId)))[0];
       return result?.preview ?? null;
     },
-    async lockCommit() {
-      await db.execute(sql`select pg_advisory_xact_lock(hashtext('supply'), hashtext('po-master-commit'))`);
-    },
+    lockCommit: () => lockPoCommit(db),
+    lockReview: () => lockAgainstPoCommit(db),
     async originalBatchId(fileId) {
       const row = (await db.select().from(procurementImportFiles).where(eq(procurementImportFiles.fileId, fileId)))[0];
       return row?.importBatchId ?? null;

@@ -18,6 +18,7 @@ import { itemRepository } from '../../packages/persistence/src/repositories/item
 import { aliasRepository, partyRepository } from '../../packages/persistence/src/repositories/parties.js';
 import { ownerAssignmentRepository } from '../../packages/persistence/src/repositories/owner-assignments.js';
 import { orderLineRepository } from '../../packages/persistence/src/repositories/order-lines.js';
+import { procurementRepository } from '../../packages/persistence/src/repositories/procurement.js';
 import { purchaseOrderRepository } from '../../packages/persistence/src/repositories/purchase-orders.js';
 import { settingsRepository } from '../../packages/persistence/src/repositories/settings.js';
 import { userRepository } from '../../packages/persistence/src/repositories/users.js';
@@ -83,6 +84,7 @@ export function writes(db: AppDatabase, hooks: Hooks = {}) {
       },
       parties: partyRepository(tx),
       aliases: aliasRepository(tx),
+      procurement: procurementRepository(tx),
       orderLines: orderLinesWithHooks(tx, hooks),
       ownerAssignments: ownerAssignmentRepository(tx),
       exceptions: exceptionRepository(tx),

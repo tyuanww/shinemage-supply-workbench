@@ -15,7 +15,7 @@ export const makeBulkCreateItems =
     authorize(actor, 'master.review');
     const at = deps.clock.now();
     return deps.uow.run(async (tx) => {
-      await tx.procurement?.lockCommit();
+      await tx.procurement?.lockReview();
       const locked = await tx.itemCodes.lockMany(input.codeIds);
       const byId = new Map<string, ItemCode>(locked.map((code) => [code.id, code]));
       const items: ItemBackfill[] = [];

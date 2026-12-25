@@ -7,6 +7,7 @@ export interface PurchaseOrderRepository {
   find(id: string): Promise<PurchaseOrder | undefined>;
   /** 插入或按 id 覆盖。事务由 UnitOfWork.run 负责。 */
   save(entity: PurchaseOrder): Promise<void>;
+  lockForTransit(poNorm: string | null): Promise<void>;
   /** 规范化单号相同的采购单。没有就返回空数组。 */
   listByPoNorm(poNorm: string): Promise<readonly PurchaseOrder[]>;
   /** 这一条线的无单号采购单。没有就返回空数组。 */

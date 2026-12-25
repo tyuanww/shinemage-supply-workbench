@@ -22,7 +22,9 @@ export async function findPurchaseOrders(
   tx: UnitOfWorkStores,
   input: { readonly poRaw: string | null; readonly lane: Lane },
 ): Promise<{ readonly orders: readonly PurchaseOrder[] } | { readonly reason: string }> {
-  const found = await existingOrders({ tx, key: purchaseOrderKey(input.poRaw), lane: input.lane });
+  const key = purchaseOrderKey(input.poRaw);
+  if (input.lane === 'finished') await tx.purchaseOrders.lockForTransit(key.poNorm);
+  const found = await existingOrders({ tx, key, lane: input.lane });
   if (found.length > 1) return { reason: '采购单不唯一' };
   return { orders: found };
 }

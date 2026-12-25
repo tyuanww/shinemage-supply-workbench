@@ -36,6 +36,11 @@ export function aliasRepository(db: AppDatabase): PartyAliasRepository {
       if (found === undefined) throw new NotFoundError('别名', id);
       return found;
     },
+    async lock(id) {
+      const [row] = await db.select().from(partyAliases).where(eq(partyAliases.id, id)).for('update');
+      if (row === undefined) throw new NotFoundError('别名', id);
+      return aliasOfRow(row);
+    },
     find: (id) => findAlias(db, id),
     async listByNormNames(normNames) {
       const aliases: PartyAlias[] = [];
