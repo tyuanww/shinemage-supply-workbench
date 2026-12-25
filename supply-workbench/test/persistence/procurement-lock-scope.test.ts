@@ -4,11 +4,11 @@ import { makeCreateLineFromInTransit } from '../../packages/application/src/foll
 import { makeRejectAlias } from '../../packages/application/src/master-data/index.js';
 import { entityId } from '../../packages/domain/src/index.js';
 import {
-  aliasRepository, factoryReportRepository, orderLineRepository, procurementRepository,
-  purchaseOrderRepository, seed, type AppDatabase,
+  aliasRepository, orderLineRepository, procurementRepository,
+  purchaseOrderRepository, seed,
 } from '../../packages/persistence/src/index.js';
-import { aFactoryStockRow } from '../../packages/testkit/src/index.js';
-import { blockedOnPostgres, clock, gate, settled, url, wait, withFixture, writes, type Sample } from './factory-demand-generation-fixture.js';
+import { transit } from './transit-fixture.js';
+import { blockedOnPostgres, clock, gate, settled, url, wait, withFixture, writes } from './factory-demand-generation-fixture.js';
 
 it.skipIf(!url).each(['同单号', '不同单号'] as const)('两条在途记录并发转单时按成品单号复用采购单（%s）', async (scenario) => {
   await withFixture(async ({ main, competing, sample, applicationName }) => {
@@ -43,16 +43,6 @@ it.skipIf(!url).each(['同单号', '不同单号'] as const)('两条在途记录
     expect(await purchaseOrderRepository(main.db).listByPoNorm(sample.poRaw)).toHaveLength(1);
   });
 }, 15000);
-
-async function transit(db: AppDatabase, { sample, index, number }: { sample: Sample; index: number; number: string }) {
-  const id = entityId(`${sample.id}-transit-${index}`);
-  await factoryReportRepository(db).save(aFactoryStockRow({
-    id, importBatchId: sample.importId, factoryPartyId: sample.factoryId, fingerprint: id,
-    sheetName: '在途订单汇总', rowNo: index, kind: 'in_transit',
-    inTransit: { poRaw: number, poNorm: number, itemCodeRaw: sample.code, nameRaw: '合成在途', barcodeRaw: null, qtyRequired: 10 },
-  }));
-  return id;
-}
 
 it.skipIf(!url).each(['同一别名', '不同别名', '采购总表'] as const)('审核锁只阻塞同一别名和总表提交（%s）', async (scenario) => {
   await withFixture(async ({ main, competing, sample, applicationName }) => {
