@@ -3,6 +3,7 @@ import {
   isBatchNoteMissing,
   isCurrentlyOverdue,
   needsBatchFulfillmentReview,
+  STUCK_CAUSES,
   stuckBucket,
   stuckCountsByStage,
   type StuckCause,
@@ -16,17 +17,6 @@ import type { StuckDashboard, StuckItem, StuckQuery } from '../views.js';
 
 const PAGE_SIZE = 50;
 
-const matchesCause = {
-  missing_owner: (batch) => batch.buyerUserId === null,
-  missing_factory: (batch) => !batch.factoryLinked,
-  supplier_pending: (batch) => batch.supplierAliasPending,
-  missing_date: (batch) => batch.dateBuyerConfirmed === null,
-  exception_open: (batch) => batch.exceptionOpen,
-  aged_15: (batch) => stuckBucket(batch.daysInStage) === '15+',
-  bom_missing: (batch) => batch.bomMissing,
-  factory_demand_unlinked: (batch) => batch.factoryUnlinked,
-} satisfies Record<StuckCause, (batch: StuckCandidate) => boolean>;
-
 export const makeGetStuckBatches =
   ({ performance }: GetStuckBatchesDeps): GetStuckBatches =>
   async (input, actor) => {
@@ -36,17 +26,14 @@ export const makeGetStuckBatches =
 
 async function dashboardOf(snapshot: StuckSnapshot, query: StuckQuery): Promise<StuckDashboard> {
   const { batches, today } = snapshot;
-  const { kpis, scoped } = selectBatches(snapshot, query);
-  const matched = query.cause === undefined ? scoped : scoped.filter(matchesCause[query.cause]);
-  const total = matched.length;
+  const { kpis, causeCounts, byAge, total } = summarize(snapshot, query);
   const page = Math.min(query.page ?? 1, Math.max(1, Math.ceil(total / PAGE_SIZE)));
-  const offset = (page - 1) * PAGE_SIZE;
-  const selected = matched.sort(byDays).slice(offset, offset + PAGE_SIZE);
+  const selected = selectPage(byAge, (page - 1) * PAGE_SIZE);
   return {
     asOf: today,
     kpis,
     distribution: stuckRows(stuckCountsByStage(batches, (batch) => batch.daysInStage)),
-    causeCounts: causeCountsOf(scoped),
+    causeCounts,
     total,
     page,
     pageSize: PAGE_SIZE,
@@ -54,38 +41,68 @@ async function dashboardOf(snapshot: StuckSnapshot, query: StuckQuery): Promise<
   };
 }
 
-function selectBatches({ batches, today }: StuckSnapshot, query: StuckQuery) {
+function summarize({ batches, today }: StuckSnapshot, query: StuckQuery) {
   const kpis = { openBatches: batches.length, overdue: 0, awaitingDate: 0, shippedNotReceived: 0 };
-  const scoped: StuckCandidate[] = [];
+  const causeCounts: Record<StuckCause, number> = {
+    missing_owner: 0, missing_factory: 0, supplier_pending: 0, missing_date: 0,
+    exception_open: 0, aged_15: 0, bom_missing: 0, factory_demand_unlinked: 0,
+  };
+  const byAge = new Map<number, StuckCandidate[]>();
+  let total = 0;
   for (const batch of batches) {
     const isOverdue = isCurrentlyOverdue(batch, today);
-    if (isOverdue) kpis.overdue++;
-    if (batch.status === 'awaiting_date') kpis.awaitingDate++;
-    if (batch.inTransit) kpis.shippedNotReceived++;
-    if (query.card === 'overdue' && !isOverdue) continue;
-    if (query.card === 'in_transit' && !batch.inTransit) continue;
-    if (matchesStage(batch, query)) scoped.push(batch);
+    kpis.overdue += Number(isOverdue);
+    kpis.awaitingDate += Number(batch.status === 'awaiting_date');
+    kpis.shippedNotReceived += Number(batch.inTransit);
+    if (!matchesScope(query, { batch, isOverdue })) continue;
+
+    const causes = causesOf(batch);
+    for (const cause of STUCK_CAUSES) {
+      if (causes[cause]) causeCounts[cause]++;
+    }
+    if (query.cause !== undefined && !causes[query.cause]) continue;
+
+    total++;
+    const group = byAge.get(batch.daysInStage);
+    if (group === undefined) byAge.set(batch.daysInStage, [batch]);
+    else group.push(batch);
   }
-  return { kpis, scoped };
+  return { kpis, causeCounts, byAge, total };
 }
 
-function matchesStage(batch: StuckCandidate, query: StuckQuery): boolean {
+function matchesScope(query: StuckQuery, { batch, isOverdue }: { readonly batch: StuckCandidate; readonly isOverdue: boolean }) {
+  if (query.card === 'overdue' && !isOverdue) return false;
+  if (query.card === 'in_transit' && !batch.inTransit) return false;
   return (query.stage === undefined || batch.status === query.stage)
     && (query.bucket === undefined || stuckBucket(batch.daysInStage) === query.bucket);
 }
 
-function causeCountsOf(batches: readonly StuckCandidate[]): StuckDashboard['causeCounts'] {
-  const count = (cause: StuckCause) => batches.reduce((total, batch) => total + Number(matchesCause[cause](batch)), 0);
+function causesOf(batch: StuckCandidate): Record<StuckCause, boolean> {
   return {
-    missing_owner: count('missing_owner'),
-    missing_factory: count('missing_factory'),
-    supplier_pending: count('supplier_pending'),
-    missing_date: count('missing_date'),
-    exception_open: count('exception_open'),
-    aged_15: count('aged_15'),
-    bom_missing: count('bom_missing'),
-    factory_demand_unlinked: count('factory_demand_unlinked'),
+    missing_owner: batch.buyerUserId === null,
+    missing_factory: !batch.factoryLinked,
+    supplier_pending: batch.supplierAliasPending,
+    missing_date: batch.dateBuyerConfirmed === null,
+    exception_open: batch.exceptionOpen,
+    aged_15: stuckBucket(batch.daysInStage) === '15+',
+    bom_missing: batch.bomMissing,
+    factory_demand_unlinked: batch.factoryUnlinked,
   };
+}
+
+function selectPage(byAge: ReadonlyMap<number, StuckCandidate[]>, offset: number) {
+  const selected: StuckCandidate[] = [];
+  for (const [, group] of [...byAge].sort(([left], [right]) => right - left)) {
+    if (offset >= group.length) {
+      offset -= group.length;
+      continue;
+    }
+    const end = offset + PAGE_SIZE - selected.length;
+    selected.push(...group.sort(byBatchId).slice(offset, end));
+    if (selected.length === PAGE_SIZE) break;
+    offset = 0;
+  }
+  return selected;
 }
 
 async function pageItems(snapshot: StuckSnapshot, selected: readonly StuckCandidate[]): Promise<StuckItem[]> {
@@ -133,8 +150,4 @@ function waitingOf(batch: StuckCandidate, detail: StuckDetail): StuckItem['waiti
     return { kind: 'receiver', partyId: detail.receiverPartyId, displayName: detail.receiverName?.trim() || null, reason: 'receiver_arrival' };
   }
   return internal;
-}
-
-function byDays(left: StuckCandidate, right: StuckCandidate): number {
-  return right.daysInStage - left.daysInStage || byBatchId(left, right);
 }

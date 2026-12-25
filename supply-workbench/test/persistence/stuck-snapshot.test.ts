@@ -60,6 +60,50 @@ it('同订单行多批多异常不重复计数，按供应商和业务日筛选�
   }
 });
 
+it('同一请求内保留跨午夜和同龄批次的口径，下一请求按新业务日计算', async () => {
+  const handle = await createDb({ driver: 'pglite' });
+  try {
+    await migrate(handle.exec);
+    await seed(handle, 'scope');
+    await handle.exec(`
+      update purchase_orders set supplier_raw = ' 待审核供应商 ' where id = 'scope';
+      update purchase_orders set supplier_party_id = 'scope', lane = 'material' where id = 'scope-other';
+      update order_lines set buyer_user_id = 'buyer', barcode_raw = ' ＳＫＵ１ ' where id = 'scope';
+      update order_lines set lane = 'material' where id = 'scope-other';
+      delete from line_factory_links where id = 'scope-no-factory';
+      insert into party_aliases (id, created_at, updated_at, raw_name, norm_name, status, seen_count)
+      values ('alias', '${at}', '${at}', '待审核供应商', '待审核供应商', 'pending', 1);
+      insert into products (id, created_at, updated_at, barcode_raw, barcode_base, sku_name, field_sources)
+      values ('product', '${at}', '${at}', 'SKU1', 'SKU1', '无 BOM 商品', '{}');
+      insert into delivery_batches (id, created_at, updated_at, order_line_id, seq, planned_qty, planned_unit, receiver_party_id, status, status_changed_at, origin)
+      values ('scope-0', '${at}', '${at}', 'scope', 3, 5, '件', 'warehouse', 'awaiting_date', '${at}', 'manual');
+    `);
+    let asOf = today;
+    const performance = performanceQueries({ db: handle.db, clock: { today: () => asOf }, timeZone: 'Asia/Shanghai' });
+    const get = makeGetStuckBatches({ performance });
+    const query = { ...period, supplierPartyId: 'scope', lane: 'finished' } as const;
+    const result = await get(query, manager);
+    expect(result.kpis).toMatchObject({ openBatches: 3, awaitingDate: 1, overdue: 1 });
+    expect(result.causeCounts).toMatchObject({ supplier_pending: 3, bom_missing: 3, aged_15: 2 });
+    expect(result.items).toMatchObject([
+      { batchId: 'scope-0', stage: 'awaiting_date', daysInStage: 15, dateBuyerConfirmed: null, buyer: { id: 'buyer' } },
+      { batchId: 'scope-1', stage: 'confirmed', daysInStage: 15, dateBuyerConfirmed: '2026-12-07', factoryLinked: true },
+      { batchId: 'scope-2', stage: 'confirmed', daysInStage: 14, dateBuyerConfirmed: '2026-12-08', exceptionOpen: true },
+    ]);
+    expect((await get({ ...query, lane: 'material' }, manager)).items).toMatchObject([{
+      batchId: 'scope-3', buyer: null, factoryLinked: false, factoryUnlinked: false,
+      exceptionOpen: false, supplierAliasPending: false, bomMissing: false,
+    }]);
+
+    asOf = localDate('2026-12-09');
+    const refreshed = await get(query, manager);
+    expect(refreshed).toMatchObject({ asOf, kpis: { overdue: 2 }, causeCounts: { aged_15: 3 } });
+    expect(refreshed.items.map(({ daysInStage }) => daysInStage)).toEqual([16, 16, 15]);
+  } finally {
+    await handle.close();
+  }
+});
+
 const url = process.env.SW_PG_URL;
 it.skipIf(url === undefined)('PostgreSQL 两次读取间订单行被更新，本页仍看到原值，下一次请求才读到新值', async () => {
   if (url === undefined) throw new Error('测试库未配置');
