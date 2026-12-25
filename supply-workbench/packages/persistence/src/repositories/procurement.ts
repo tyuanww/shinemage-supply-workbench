@@ -2,6 +2,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { ProcurementRepository } from '../../../application/src/ports/procurement-repository.js';
 import type { ProcurementPreview } from '../../../application/src/ports/procurement-preview.js';
 import { orderLines, purchaseOrders } from '../schema/orders.js';
+import { finishedImportCandidates, finishedOrderWithoutNumber } from './procurement-finished-import.js';
 import { orderLineOfRow } from './order-lines.js';
 import { purchaseOrderOfRow } from './purchase-orders.js';
 import { importBatches } from '../schema/archive.js';
@@ -25,6 +26,8 @@ export function procurementRepository(db: AppDatabase): ProcurementRepository {
     async recordFile(input) {
       await db.insert(procurementImportFiles).values(input);
     },
+    finishedImportCandidates: (keys) => finishedImportCandidates(db, keys),
+    finishedOrderWithoutNumber: (supplierRaw) => finishedOrderWithoutNumber(db, supplierRaw),
     materialsByPoNumbers: (poNumbers) => materialsByPoNumbers(db, poNumbers),
     async blockedIdentities() {
       const rows = await db.selectDistinct({ key: procurementObservations.identityKey }).from(procurementObservations)

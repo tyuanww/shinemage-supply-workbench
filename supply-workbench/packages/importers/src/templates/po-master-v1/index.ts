@@ -10,7 +10,7 @@ import { parsePoMaster } from './parse.js';
 
 export { pendingIdentities } from './identities.js';
 export { fillNoYear, importYear } from './year.js';
-export { candidateKeys } from './keys.js';
+export { poPreviewKeys as candidateKeys } from '../../../../application/src/imports/po-master-identity.js';
 
 export const template: ImportTemplate<PoMasterParsed> = {
   ...plainIdentity,

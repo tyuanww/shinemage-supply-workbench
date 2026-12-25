@@ -1,4 +1,4 @@
-import type { ImportBatch, ImportRow } from '@sw/domain';
+import type { ImportBatch, ImportRow, OrderLine } from '@sw/domain';
 import type { CommitImport, CommitImportDeps } from '../boundary.js';
 import type { CommitContext } from '../commit/context.js';
 import type { CommitImportStores } from '../stores.js';
@@ -8,7 +8,7 @@ import { authorize } from '../../shared/authorize.js';
 import { ImportHasConflictsError, StateConflictError } from '../../shared/errors.js';
 import { retryOrderLineLock } from '../../shared/locked-order-lines.js';
 import { revisionOf, saveImportRevision } from './revision.js';
-import { refreshLineProjection } from '../../shared/line-projection.js';
+import { refreshLockedLineProjections } from '../../shared/line-projection.js';
 import { FactorySnapshotReplayChanged, prepareFactorySnapshot, retireFactorySnapshot } from './factory-snapshots.js';
 import { refreshLatestImportPresence } from './po-presence.js';
 
@@ -116,9 +116,9 @@ async function applyImport({ tx, batch, rows, at, actor, executors, activeFactor
   if (batch.template === 'po-master-v1' && result.presentLineIds.length > 0) {
     await refreshLatestImportPresence({ batch, imports: tx.imports, orderLines: tx.orderLines, present: new Set(result.presentLineIds), at });
   }
-  if (result.affectedLineIds.length > 0) {
-    const ids = [...new Set(result.affectedLineIds)].sort();
-    for (const id of ids) await tx.orderLines.lock(id, { noWait: true });
-    await refreshLineProjection(tx, ids);
+  const lockedLines: OrderLine[] = [];
+  for (const id of [...new Set(result.affectedLineIds)].sort()) {
+    lockedLines.push(await tx.orderLines.lock(id, { noWait: true }));
   }
+  await refreshLockedLineProjections(tx, lockedLines);
 }

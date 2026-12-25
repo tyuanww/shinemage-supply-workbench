@@ -1,5 +1,5 @@
 import { NotFoundError, StateConflictError } from '@sw/application/errors';
-import { normalizeText, projectLatestImportPresence, type BomLine, type Lane, type ProductContact, type ProductContactRole } from '@sw/domain';
+import { normalizeText, projectLatestImportPresence, type BomLine, type Lane, type OrderLineSnapshot, type ProductContact, type ProductContactRole } from '@sw/domain';
 import type { BomLineRepository } from '../../../application/src/ports/bom-line-repository.js';
 import type { UnitOfWork, UnitOfWorkStores } from '../../../application/src/ports/unit-of-work.js';
 import type { ImportedOrderLinePatch, OrderLineRepository } from '../../../application/src/ports/order-line-repository.js';
@@ -83,6 +83,9 @@ async function runTurn<T>(box: MemoryBox, fn: (stores: UnitOfWorkStores) => Prom
 
 function importRepository(box: MemoryBox): UnitOfWorkStores['imports'] {
   const repo = idRepository(() => box.current.imports, '导入批次');
+  async function saveRows(rows: readonly import('@sw/domain').ImportRow[]) {
+    for (const row of rows) box.current.importRows.set(row.id, row);
+  }
   return {
     ...repo,
     async save(entity: import('@sw/domain').ImportBatch) {
@@ -100,9 +103,8 @@ function importRepository(box: MemoryBox): UnitOfWorkStores['imports'] {
     async listRows(batchId) {
       return [...box.current.importRows.values()].filter((row) => row.importBatchId === batchId);
     },
-    async saveRow(row) {
-      box.current.importRows.set(row.id, row);
-    },
+    saveRow: (row) => saveRows([row]),
+    saveRows,
   };
 }
 
@@ -130,9 +132,12 @@ function orderLineRepository(box: MemoryBox) {
     async listByCodeNorm(codeNorm: string) {
       return [...box.current.orderLines.values()].filter((row) => sameCode(row.itemCodeRaw, codeNorm) || sameCode(row.barcodeRaw, codeNorm));
     },
-    async saveSnapshot(snapshot: { readonly id: string; readonly orderLineId: string; readonly data: unknown }) {
-      const status = statusOf(snapshot.data);
-      if (status !== null) box.current.reportedStatuses.set(snapshot.orderLineId, status);
+    async saveSnapshots(snapshots: readonly OrderLineSnapshot[]) {
+      for (const snapshot of snapshots) {
+        const status = statusOf(snapshot.data);
+        if (status === null) box.current.reportedStatuses.delete(snapshot.orderLineId);
+        else box.current.reportedStatuses.set(snapshot.orderLineId, status);
+      }
     },
     async reportedStatus(lineId: string) {
       return box.current.reportedStatuses.get(lineId) ?? null;

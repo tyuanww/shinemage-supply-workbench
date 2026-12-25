@@ -10,6 +10,7 @@ import { entityId, entityIdOrNull } from '../mappers/id.js';
 import { importIssueFrom } from '../mappers/issues.js';
 import { instant, instantOrNull } from '../mappers/time.js';
 import { isAppliedImportBatch } from '../queries/imports/applied-source.js';
+import { importWriteChunks } from './import-write-chunks.js';
 
 export function importBatchRepository(db: AppDatabase): ImportBatchRepository {
   return {
@@ -41,10 +42,28 @@ export function importBatchRepository(db: AppDatabase): ImportBatchRepository {
     async listRows(batchId) {
       return (await db.select().from(importRows).where(eq(importRows.importBatchId, batchId))).map(toRow);
     },
-    async saveRow(row) {
-      await db.insert(importRows).values(row).onConflictDoUpdate({ target: importRows.id, set: row });
-    },
+    saveRow: (row) => saveImportRows(db, [row]),
+    saveRows: (rows) => saveImportRows(db, rows),
   };
+}
+
+async function saveImportRows(db: AppDatabase, rows: readonly ImportRow[]): Promise<void> {
+  for (const chunk of importWriteChunks(rows)) {
+    await db.insert(importRows).values(chunk).onConflictDoUpdate({
+      target: importRows.id,
+      set: {
+        importBatchId: sql`excluded.import_batch_id`,
+        sheetName: sql`excluded.sheet_name`,
+        rowNo: sql`excluded.row_no`,
+        raw: sql`excluded.raw`,
+        parsed: sql`excluded.parsed`,
+        issues: sql`excluded.issues`,
+        action: sql`excluded.action`,
+        targetId: sql`excluded.target_id`,
+        skipReason: sql`excluded.skip_reason`,
+      },
+    });
+  }
 }
 
 async function poMasterPresence(db: AppDatabase): Promise<readonly PoMasterPresenceRow[]> {
@@ -108,9 +127,9 @@ async function factorySnapshotPredecessors(db: AppDatabase, batch: ImportBatch):
   return rows.map(toBatch);
 }
 
-async function currentPoMasterRows(db: AppDatabase, keys?: readonly string[]) {
-  if (keys?.length === 0) return [];
-  const target = keys === undefined ? undefined : sql`${orderLines.candidateKey} in (
+async function currentPoMasterRows(db: AppDatabase, keys: readonly string[]) {
+  if (keys.length === 0) return [];
+  const target = sql`${orderLines.candidateKey} in (
     select jsonb_array_elements_text(${JSON.stringify(keys)}::jsonb)
   )`;
   const rows = await db.select({ candidateKey: orderLines.candidateKey, parsed: importRows.parsed }).from(orderLines)

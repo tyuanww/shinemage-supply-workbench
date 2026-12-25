@@ -1,7 +1,7 @@
-import { entityId, orderLineId, type EntityId, type ImportAction, type ImportRow, type OrderLine, type OrderLineId, type PurchaseOrder } from '@sw/domain';
+import { entityId, orderLineId, type EntityId, type ImportAction, type ImportRow, type OrderLine, type OrderLineId, type OrderLineSnapshot, type PurchaseOrder } from '@sw/domain';
 import type { PoMasterPayload } from '../../ports/parsed-rows.js';
 import type { CommitContext, CommitResult } from './context.js';
-import { StateConflictError } from '../../shared/errors.js';
+import { loadPoMasterLookup, type PoMasterLookup } from './po-master-lookup.js';
 import { isDateCell, isNumberCell, isPoCell, isTextCell } from './parsed-cells.js';
 import { applyPoFactories, applyPoRowOwner, poFactoryRelation, type PoFactoryRelation } from './po-master-v1-relations.js';
 import { loadPoMasterComparison, verifyPoMasterComparison } from '../po-master-comparison.js';
@@ -21,149 +21,149 @@ export async function commitPoMaster(ctx: CommitContext): Promise<CommitResult> 
   return result;
 }
 
-async function commitFinishedRows({ ctx, suppliers, isProcurementWorkbook }: {
+type PoWorkbook = {
   readonly ctx: CommitContext;
   readonly suppliers: PoMasterSuppliers;
   readonly isProcurementWorkbook: boolean;
-}) {
+};
+
+async function preparePoRows({ ctx, isProcurementWorkbook }: PoWorkbook) {
   const keys = poMasterKeys(ctx, safePoPayload);
-  const affectedLineIds: string[] = [];
+  const lookup = await loadPoMasterLookup(ctx, { keys, readPayload: safePoPayload });
+  const comparison = await loadPoMasterComparison(ctx, { candidateKeys: keys, isProcurementWorkbook });
+  return { keys, lookup, comparison, explicitCreates: explicitCreateIds(ctx.batch) };
+}
+
+async function commitFinishedRows(workbook: PoWorkbook) {
+  const { ctx, suppliers, isProcurementWorkbook } = workbook;
+  const { keys, lookup, comparison, explicitCreates } = await preparePoRows(workbook);
+  const sources: ImportRow[] = [];
+  const snapshots: OrderLineSnapshot[] = [];
   const presentLineIds: string[] = [];
   const factoryRelations: PoFactoryRelation[] = [];
   const finishedBySource = new Map<string, string>();
-  const comparison = await loadPoMasterComparison(ctx, { candidateKeys: keys, isProcurementWorkbook });
   for (const row of ctx.rows) {
-    const payload = safePoPayload(row);
-    if (!isProcurementWorkbook && payload !== null) suppliers.observe(payload.supplierRaw.value);
+    const payload = commitPayload(row);
+    const key = keys.get(row.id);
+    if (!isProcurementWorkbook) observeSupplier(suppliers, payload);
     if (row.action === 'skip') {
-      const lineId = await skippedLineId({ ctx, row, key: keys.get(row.id) });
+      const lineId = skippedLineId({ lookup, row, key, payload });
       if (lineId !== null) presentLineIds.push(lineId);
       continue;
     }
-    const lineId = await writePoRow({ ctx, row, key: keys.get(row.id), isProcurementWorkbook, suppliers, comparison });
-    if (lineId === null) continue;
+    if (payload === null || key === undefined) continue;
+    const written = await writePoRow({ ...workbook, row, key, payload, comparison, lookup, hasExplicitCreate: explicitCreates.has(row.id) });
+    if (written === null) continue;
+    const { lineId, snapshotId, action } = written;
+    sources.push({ ...row, action, targetId: lineId });
+    snapshots.push({ id: snapshotId, orderLineId: lineId, importBatchId: ctx.batch.id, importRowId: row.id, data: { statusReported: payload.statusReported } });
     finishedBySource.set(procurementSourceKey(row), lineId);
-    affectedLineIds.push(lineId);
     presentLineIds.push(lineId);
-    if (payload === null) continue;
     if (isProcurementWorkbook) suppliers.observe(payload.supplierRaw.value);
     await applyPoRowOwner({ ctx, lineId, payload });
     const factory = poFactoryRelation({ lineId, payload });
     if (factory !== null) factoryRelations.push(factory);
   }
+  await ctx.tx.orderLines.saveSnapshots(snapshots);
+  await ctx.tx.imports.saveRows(sources);
   await applyPoFactories(ctx, factoryRelations);
-  return { affectedLineIds, presentLineIds, finishedBySource };
+  return { affectedLineIds: snapshots.map((snapshot) => snapshot.orderLineId), presentLineIds, finishedBySource };
 }
 
-async function skippedLineId(input: { readonly ctx: CommitContext; readonly row: ImportRow; readonly key: string | undefined }): Promise<string | null> {
-  if (input.row.targetId !== null) return input.row.targetId;
-  const payload = safePoPayload(input.row);
-  if (payload === null || input.key === undefined) return null;
-  const existing = await existingLine({ ctx: input.ctx, row: input.row, key: input.key, poNorm: payload.po.value?.poNorm ?? null, isNewConflict: false });
-  return existing?.id ?? null;
+function observeSupplier(suppliers: PoMasterSuppliers, payload: PoMasterPayload | null) {
+  if (payload !== null) suppliers.observe(payload.supplierRaw.value);
 }
 
-async function writePoRow({ ctx, row, key, isProcurementWorkbook, suppliers, comparison }: {
-  readonly ctx: CommitContext;
+function commitPayload(row: ImportRow) {
+  return row.action === 'skip' ? safePoPayload(row) : poPayload(row);
+}
+
+function skippedLineId({ lookup, row, key, payload }: {
+  readonly lookup: PoMasterLookup;
   readonly row: ImportRow;
   readonly key: string | undefined;
-  readonly isProcurementWorkbook: boolean;
-  readonly suppliers: PoMasterSuppliers;
-  readonly comparison: Awaited<ReturnType<typeof loadPoMasterComparison>>;
-}): Promise<string | null> {
-  const payload = poPayload(row);
+  readonly payload: PoMasterPayload | null;
+}): string | null {
+  if (row.targetId !== null) return row.targetId;
   if (payload === null || key === undefined) return null;
-  const hasExplicitCreate = isNewConflict(ctx.batch, row.id);
-  const existing = await existingLine({ ctx, row, key, poNorm: payload.po.value?.poNorm ?? null, isNewConflict: hasExplicitCreate });
+  return lookup.findLine(payload.po.value?.poNorm ?? null, [key, poMasterLegacyKey(row)])?.id ?? null;
+}
+
+type WrittenPoRow = {
+  readonly lineId: OrderLineId;
+  readonly snapshotId: EntityId;
+  readonly action: ImportAction;
+};
+
+type PoRow = PoWorkbook & {
+  readonly lookup: PoMasterLookup;
+  readonly row: ImportRow;
+  readonly payload: PoMasterPayload;
+  readonly key: string;
+};
+
+async function writePoRow(input: PoRow & {
+  readonly hasExplicitCreate: boolean;
+  readonly comparison: Awaited<ReturnType<typeof loadPoMasterComparison>>;
+}): Promise<WrittenPoRow | null> {
+  const { row, payload, comparison, hasExplicitCreate } = input;
+  const existing = await existingLine(input);
   if (row.targetId !== null && existing === undefined) throw new Error(`冲突目标订单行不存在 ${row.targetId}`);
   if (!hasExplicitCreate) await verifyPoMasterComparison({ comparison, existing, payload, row });
-  const compared = comparedRow({ ctx, row, payload, existing, isProcurementWorkbook });
-  if (compared !== undefined) return compared;
-  return createPoRow({ ctx, row, payload, key, suppliers });
+  return applyPoRow(input, existing);
 }
 
-function comparedRow(input: { readonly ctx: CommitContext; readonly row: ImportRow; readonly payload: PoMasterPayload; readonly existing: OrderLine | undefined; readonly isProcurementWorkbook: boolean }): Promise<string | null> | undefined {
-  if (input.row.action === 'conflict') return Promise.resolve(null);
-  if (input.row.action === 'unchanged' && input.existing === undefined) return Promise.resolve(null);
-  if (input.existing !== undefined && (input.row.action !== 'create' || input.isProcurementWorkbook)) {
-    const row = input.row.action === 'create' ? { ...input.row, action: 'update' as const } : input.row;
-    return applyComparedRow({ ctx: input.ctx, row, payload: input.payload, existing: input.existing });
+function applyPoRow(input: PoRow, existing: OrderLine | undefined): Promise<WrittenPoRow> | null {
+  const { row } = input;
+  if (row.action === 'conflict' || (row.action === 'unchanged' && existing === undefined)) return null;
+  if (existing !== undefined && (row.action !== 'create' || input.isProcurementWorkbook)) {
+    const action = row.action === 'create' ? 'update' : row.action;
+    return applyComparedRow({ ...input, action, existing });
   }
-  return undefined;
+  return createPoRow(input);
 }
 
-async function createPoRow(input: { readonly ctx: CommitContext; readonly row: ImportRow; readonly payload: PoMasterPayload; readonly key: string; readonly suppliers: PoMasterSuppliers }): Promise<string> {
+async function createPoRow(input: PoRow): Promise<WrittenPoRow> {
   const lineId = orderLineId(`${input.row.id}:line`);
-  const purchaseOrderId = await purchaseOrderIdOf({ ctx: input.ctx, payload: input.payload, rowId: input.row.id, suppliers: input.suppliers });
-  const line = orderLine({ id: lineId, purchaseOrderId, payload: input.payload, key: input.key, at: input.ctx.at });
+  const purchaseOrderId = await purchaseOrderIdOf(input);
   const snapshotId = entityId(`${lineId}:snap`);
-  await input.ctx.tx.orderLines.insertImported({ ...line, currentSnapshotId: snapshotId });
-  await rememberStatus({ ctx: input.ctx, lineId, snapshotId, row: input.row, payload: input.payload });
-  await input.ctx.tx.imports.saveRow({ ...input.row, action: 'create' satisfies ImportAction, targetId: lineId });
-  return lineId;
+  const line = orderLine({ id: lineId, purchaseOrderId, payload: input.payload, key: input.key, at: input.ctx.at, snapshotId });
+  await input.ctx.tx.orderLines.insertImported(line);
+  input.lookup.rememberLine(line, input.payload.po.value?.poNorm ?? null);
+  return { lineId, snapshotId, action: 'create' };
 }
 
-async function applyComparedRow(input: { readonly ctx: CommitContext; readonly row: ImportRow; readonly payload: PoMasterPayload; readonly existing: OrderLine }): Promise<string> {
-  const snapshotId = input.existing.currentSnapshotId ?? entityId(`${input.existing.id}:snap`);
-  if (input.row.action === 'update' || input.existing.currentSnapshotId === null) {
-    await input.ctx.tx.orderLines.updateImported(input.existing.id, {
-      updatedAt: input.ctx.at,
-      ...(input.existing.currentSnapshotId === null ? { currentSnapshotId: snapshotId } : {}),
-      ...(input.row.action === 'update' ? {
-        barcodeRaw: input.payload.barcodeRaw.value, nameRaw: input.payload.nameRaw.value, qtyOrdered: input.payload.qtyOrdered.value,
-      } : {}),
-    });
+async function applyComparedRow({ ctx, lookup, action, payload, existing }: PoRow & { readonly action: ImportAction; readonly existing: OrderLine }): Promise<WrittenPoRow> {
+  const snapshotId = existing.currentSnapshotId ?? entityId(`${existing.id}:snap`);
+  if (action === 'update' || existing.currentSnapshotId === null) {
+    const patch = {
+      updatedAt: ctx.at,
+      ...(existing.currentSnapshotId === null ? { currentSnapshotId: snapshotId } : {}),
+      ...(action === 'update' ? { barcodeRaw: payload.barcodeRaw.value, nameRaw: payload.nameRaw.value, qtyOrdered: payload.qtyOrdered.value } : {}),
+    };
+    await ctx.tx.orderLines.updateImported(existing.id, patch);
+    lookup.rememberLine({ ...existing, ...patch });
   }
-  await rememberStatus({ ...input, lineId: input.existing.id, snapshotId });
-  await input.ctx.tx.imports.saveRow({ ...input.row, targetId: input.existing.id });
-  return input.existing.id;
+  return { lineId: existing.id, snapshotId, action };
 }
 
-async function existingLine(input: { readonly ctx: CommitContext; readonly row: ImportRow; readonly key: string; readonly poNorm: string | null; readonly isNewConflict: boolean }): Promise<OrderLine | undefined> {
-  if (input.row.action === 'create' && input.isNewConflict) return undefined;
-  if (input.row.targetId !== null) {
-    const line = await input.ctx.tx.orderLines.find(input.row.targetId);
+async function existingLine({ ctx, row, payload, key, lookup, hasExplicitCreate }: PoRow & { readonly hasExplicitCreate: boolean }): Promise<OrderLine | undefined> {
+  if (row.action === 'create' && hasExplicitCreate) return undefined;
+  if (row.targetId !== null) {
+    const line = await ctx.tx.orderLines.find(row.targetId);
     return line?.lane === 'finished' ? line : undefined;
   }
-  return findLine({ ctx: input.ctx, keys: [input.key, poMasterLegacyKey(input.row)], poNorm: input.poNorm });
+  return lookup.findLine(payload.po.value?.poNorm ?? null, [key, poMasterLegacyKey(row)]);
 }
 
-function isNewConflict(batch: CommitContext['batch'], rowId: string): boolean {
-  const decisions = recordOf(batch.decisions);
-  if (decisions === undefined || !Array.isArray(decisions.conflictResolutions)) return false;
-  return decisions.conflictResolutions.some((resolution) => {
-    const item = recordOf(resolution);
-    return item?.rowId === rowId && item.targetOrderLineId === null;
-  });
-}
-
-function recordOf(value: unknown): Record<string, unknown> | undefined {
-  return isRecord(value) ? value : undefined;
-}
-
-async function rememberStatus(input: { readonly ctx: CommitContext; readonly lineId: OrderLineId; readonly snapshotId: EntityId; readonly row: ImportRow; readonly payload: PoMasterPayload }): Promise<void> {
-  await input.ctx.tx.orderLines.saveSnapshot({
-    id: input.snapshotId,
-    orderLineId: input.lineId,
-    importBatchId: input.ctx.batch.id,
-    importRowId: input.row.id,
-    data: { statusReported: input.payload.statusReported },
-  });
-}
-
-async function findLine({ ctx, keys, poNorm }: { readonly ctx: CommitContext; readonly keys: readonly string[]; readonly poNorm: string | null }): Promise<OrderLine | undefined> {
-  const orders = poNorm === null || poNorm === ''
-    ? await ctx.tx.purchaseOrders.listNoNumber('finished')
-    : (await ctx.tx.purchaseOrders.listByPoNorm(poNorm)).filter((order) => order.lane === 'finished');
-  let found: OrderLine | undefined;
-  for (const order of orders) {
-    for (const line of await ctx.tx.orderLines.listByPurchaseOrder(order.id)) {
-      if (line.candidateKey === null || !keys.includes(line.candidateKey)) continue;
-      if (found !== undefined) throw new StateConflictError('po_master_preview');
-      found = line;
-    }
+function explicitCreateIds(batch: CommitContext['batch']): ReadonlySet<string> {
+  const ids = new Set<string>();
+  const decisions = batch.decisions;
+  if (!isRecord(decisions) || !Array.isArray(decisions.conflictResolutions)) return ids;
+  for (const item of decisions.conflictResolutions) {
+    if (isRecord(item) && typeof item.rowId === 'string' && item.targetOrderLineId === null) ids.add(item.rowId);
   }
-  return found;
+  return ids;
 }
 
 function poPayload(row: ImportRow): PoMasterPayload | null {
@@ -209,23 +209,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-async function purchaseOrderIdOf({ ctx, payload, rowId, suppliers }: { readonly ctx: CommitContext; readonly payload: PoMasterPayload; readonly rowId: string; readonly suppliers: PoMasterSuppliers }): Promise<EntityId> {
-  const existing = await findPurchaseOrder(ctx, payload);
+async function purchaseOrderIdOf({ ctx, payload, row, suppliers, lookup }: PoRow): Promise<EntityId> {
+  const existing = await lookup.orderId(payload);
   if (existing !== undefined) return existing;
-  const id = entityId(`${rowId}:po`);
+  const id = entityId(`${row.id}:po`);
   const supplierPartyId = await suppliers.approvedPartyId(payload.supplierRaw.value);
-  await ctx.tx.purchaseOrders.save(purchaseOrder({ id, payload, supplierPartyId, at: ctx.at }));
+  const order = purchaseOrder({ id, payload, supplierPartyId, at: ctx.at });
+  await ctx.tx.purchaseOrders.save(order);
+  lookup.rememberOrder(payload, id);
   return id;
-}
-
-async function findPurchaseOrder(ctx: CommitContext, payload: PoMasterPayload): Promise<EntityId | undefined> {
-  const poNorm = payload.po.value?.poNorm ?? null;
-  if (poNorm !== null && poNorm !== '') {
-    return (await ctx.tx.purchaseOrders.listByPoNorm(poNorm)).find((order) => order.lane === 'finished')?.id;
-  }
-  const supplier = payload.supplierRaw.value;
-  const blanks = await ctx.tx.purchaseOrders.listNoNumber('finished');
-  return blanks.find((order) => order.supplierRaw === supplier)?.id;
 }
 
 function purchaseOrder(input: { readonly id: EntityId; readonly payload: PoMasterPayload; readonly supplierPartyId: EntityId | null; readonly at: string }): PurchaseOrder {
@@ -250,7 +242,7 @@ function numberOf(payload: PoMasterPayload): Pick<PurchaseOrder, 'poRaw' | 'poNo
   return { poRaw: po.poRaw, poNorm: po.poNorm, poFormat: po.poFormat, relatedPoRaws };
 }
 
-function orderLine(input: { readonly id: OrderLineId; readonly purchaseOrderId: EntityId; readonly payload: PoMasterPayload; readonly key: string; readonly at: string }): OrderLine {
+function orderLine(input: { readonly snapshotId: EntityId; readonly id: OrderLineId; readonly purchaseOrderId: EntityId; readonly payload: PoMasterPayload; readonly key: string; readonly at: string }): OrderLine {
   return {
     id: input.id,
     createdAt: input.at,
@@ -266,7 +258,7 @@ function orderLine(input: { readonly id: OrderLineId; readonly purchaseOrderId: 
     buyerUserId: null,
     receiverPartyId: null,
     origin: 'import_po_master',
-    currentSnapshotId: null,
+    currentSnapshotId: input.snapshotId,
     candidateKey: input.key,
     missingInLatestImport: false,
     cancelledAt: null,

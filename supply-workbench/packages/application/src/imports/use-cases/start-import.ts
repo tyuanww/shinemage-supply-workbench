@@ -8,7 +8,7 @@ import { auditOf } from '../../shared/audit.js';
 import { authorize } from '../../shared/authorize.js';
 import { ImportFactoryRequiredError, ImportTemplateUnknownError, NotFoundError, ValidationFailedError } from '../../shared/errors.js';
 import { importRowsOf, parseChosen } from './parse-batch.js';
-import { latestPoMaster } from './po-existing.js';
+import { latestPoMaster, previewLookupKeys } from './po-existing.js';
 import { procurementComparisonMetadata } from '../po-master-comparison.js';
 import { sha256Hex } from '../sha256.js';
 import { bomBaseline } from '../bom-baseline.js';
@@ -66,6 +66,13 @@ async function parsedOf(input: {
   readonly book: Awaited<ReturnType<StartImportDeps['workbooks']['read']>>;
   readonly at: string;
 }): Promise<ParsedPreview> {
+  if (input.template.id === 'po-master-v1') {
+    const parsed = input.template.parse(input.book, { uploadedAt: input.at, factoryPartyId: input.input.factoryPartyId ?? null });
+    if (parsed.template !== 'po-master-v1') throw new ImportTemplateUnknownError();
+    const keys = previewLookupKeys(parsed.rows);
+    const poMaster = await input.deps.uow.run((tx) => latestPoMaster(tx, keys));
+    return { parsed: input.template.diff(parsed, { ...input.template.existingFrom([]), poMaster }), factorySnapshot: {} };
+  }
   if (input.template.id === 'bom-v1') {
     const parsed = input.template.parse(input.book, { uploadedAt: input.at, factoryPartyId: null });
     if (parsed.template !== 'bom-v1') throw new ImportTemplateUnknownError();
@@ -115,7 +122,7 @@ async function saveStarted(input: { readonly tx: StartImportStores; readonly dep
   await input.tx.imports.save({ ...batch, fileMeta: { ...batch.fileMeta, verifiedWorkbookSha256: batch.fileId, ...started.procurement, ...factoryValidation, ...started.factorySnapshot, ...reportPeriod, ...bomReviewOf(parsed, started.failure) } });
   const rows = importRowsOf({ batchId: input.batchId, parsed, ids: input.deps.ids });
   const staged = parsed.template === 'owner-map-v1' ? await prepareOwnerMapRows({ tx: input.tx, actor: input.actor, rows }) : rows;
-  for (const row of staged) await input.tx.imports.saveRow(row);
+  await input.tx.imports.saveRows(staged);
   await input.tx.audit.record(auditOf({ action: 'import.start', subject: { id: input.batchId }, ctx: { actor: input.actor, at: started.at, entity: '导入批次' } }));
 }
 
@@ -255,10 +262,9 @@ async function readContext(input: { readonly deps: StartImportDeps; readonly tem
     const sourceKey = importSourceKey({ template: input.template.id, factoryPartyId: input.input.factoryPartyId ?? null });
     const active = await activePreviewBatches({ tx, template: input.template, input: input.input, sourceKey });
     const fingerprints = active.flatMap((batch) => storedFingerprints(batch.fileMeta));
-    const base = input.template.existingFrom(fingerprints);
-    const poMaster = base.poMaster.length > 0 ? base.poMaster : await latestPoMaster(tx);
+    const existing = input.template.existingFrom(fingerprints);
     const factorySnapshot = sourceKey === null ? {} : snapshotContext(active);
-    return { factoryName: await partyName(tx, input.input.factoryPartyId), existing: { ...base, poMaster }, factorySnapshot };
+    return { factoryName: await partyName(tx, input.input.factoryPartyId), existing, factorySnapshot };
   });
 }
 

@@ -1,4 +1,4 @@
-import type { OrderLine, PurchaseOrder } from '@sw/domain';
+import type { EntityId, OrderLine, PurchaseOrder } from '@sw/domain';
 import type { ProcurementFact, ProcurementPreview, ProcurementResolution } from './procurement-preview.js';
 
 export type ProcurementObservation = ProcurementResolution & {
@@ -18,11 +18,20 @@ export type ProcurementMaterials = {
   readonly lines: readonly OrderLine[];
 };
 
+export type FinishedImportCandidateKeys = ReadonlyMap<string | null, ReadonlySet<string>>;
+
+export type FinishedImportCandidate = {
+  readonly poNorm: string | null;
+  readonly line: OrderLine;
+};
+
 export interface ProcurementRepository {
   preview(importBatchId: string): Promise<ProcurementPreview | null>;
   lockCommit(): Promise<void>;
   originalBatchId(fileId: string): Promise<string | null>;
   recordFile(input: { readonly fileId: string; readonly importBatchId: string }): Promise<void>;
+  finishedImportCandidates(keys: FinishedImportCandidateKeys): Promise<readonly FinishedImportCandidate[]>;
+  finishedOrderWithoutNumber(supplierRaw: string | null): Promise<EntityId | undefined>;
   materialsByPoNumbers(poNumbers: readonly string[]): Promise<ProcurementMaterials>;
   blockedIdentities(): Promise<ReadonlySet<string>>;
   recordObservations(rows: readonly ProcurementObservation[]): Promise<void>;

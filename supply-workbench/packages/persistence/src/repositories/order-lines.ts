@@ -8,6 +8,7 @@ import { instant, instantOrNull } from '../mappers/time.js';
 import { reportedOrderStatus } from '../mappers/reported-order-status.js';
 import { orderLineSnapshots, orderLines } from '../schema/orders.js';
 import { deliveryBatchIdOrNull, entityId, entityIdOrNull, orderLineId } from '../mappers/id.js';
+import { importWriteChunks } from './import-write-chunks.js';
 import { postgresErrorCode, violatesUnique } from './unique-violation.js';
 
 export function orderLineRepository(db: AppDatabase): OrderLineRepository {
@@ -22,7 +23,7 @@ export function orderLineRepository(db: AppDatabase): OrderLineRepository {
     listAll: async () => (await db.select().from(orderLines)).map(orderLineOfRow),
     listByPurchaseOrder: (purchaseOrderId) => listLines(db, purchaseOrderId),
     listByCodeNorm: (codeNorm) => listByCode(db, codeNorm),
-    saveSnapshot: (snapshot) => saveSnapshot(db, snapshot),
+    saveSnapshots: (snapshots) => saveSnapshots(db, snapshots),
     reportedStatus: (lineId) => reportedStatus(db, lineId),
   };
 }
@@ -64,8 +65,18 @@ function sameCode(raw: string | null, codeNorm: string): boolean {
   return normalizeText(raw) === codeNorm;
 }
 
-async function saveSnapshot(db: AppDatabase, snapshot: OrderLineSnapshot): Promise<void> {
-  await db.insert(orderLineSnapshots).values(snapshot).onConflictDoUpdate({ target: orderLineSnapshots.id, set: snapshot });
+async function saveSnapshots(db: AppDatabase, snapshots: readonly OrderLineSnapshot[]): Promise<void> {
+  for (const chunk of importWriteChunks(snapshots)) {
+    await db.insert(orderLineSnapshots).values(chunk).onConflictDoUpdate({
+      target: orderLineSnapshots.id,
+      set: {
+        orderLineId: sql`excluded.order_line_id`,
+        importBatchId: sql`excluded.import_batch_id`,
+        importRowId: sql`excluded.import_row_id`,
+        data: sql`excluded.data`,
+      },
+    });
+  }
 }
 
 async function reportedStatus(db: AppDatabase, lineId: string): Promise<string | null> {
