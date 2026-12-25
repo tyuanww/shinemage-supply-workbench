@@ -1,4 +1,4 @@
-import { and, between, eq, inArray, isNotNull, isNull, ne, not, or, sql } from 'drizzle-orm';
+import { and, between, eq, inArray, isNotNull, isNull, ne, not, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { alias, unionAll } from 'drizzle-orm/pg-core';
 import { BATCH_STATUSES, LANES, LINE_STAGES, isInFollowStage, isOpenBatch, weeklyOnTimeWindow, type Lane, type LocalDate } from '@sw/domain';
 import type { PerformanceView } from '../../../../application/src/ports/performance-read-model.js';
@@ -67,16 +67,22 @@ async function loadBuyerSources(db: AppDatabase, scope: Scope) {
   const [lineRows, buyerRows, followRows] = await Promise.all([
     db.select({ id: orderLines.id, lane: orderLines.lane, stage: orderLines.stage, buyerUserId: orderLines.buyerUserId })
       .from(orderLines).where(and(lane, inArray(orderLines.stage, followLineStages))),
-    db.selectDistinct({ id: orderLines.buyerUserId }).from(orderLines).where(and(
-      lane, inArray(orderLines.stage, LINE_STAGES), isNotNull(orderLines.buyerUserId),
-    )),
+    loadBuyerIds(db, lane),
     loadFollowUps(db, scope),
   ]);
   return { lineRows, buyerRows, followRows };
 }
 
+function loadBuyerIds(db: AppDatabase, lane: SQL) {
+  const closedExceptionLines = db.select({ id: exceptions.orderLineId }).from(exceptions).where(eq(exceptions.status, 'closed'));
+  return db.selectDistinct({ id: orderLines.buyerUserId }).from(orderLines).where(and(
+    isNotNull(orderLines.buyerUserId),
+    or(and(lane, inArray(orderLines.stage, LINE_STAGES)), inArray(orderLines.id, closedExceptionLines)),
+  ));
+}
+
 function loadChanges(db: AppDatabase, scope: Scope) {
-  const changeDay = sql`timezone(${sqlTimeZone(scope.timeZone)}, ${batchDateChanges.changedAt})::date`;
+  const changeDay = businessDate(batchDateChanges.changedAt, scope.timeZone);
   return db.select({
     changedAt: batchDateChanges.changedAt,
     lane: orderLines.lane,
@@ -112,7 +118,18 @@ function loadExceptions(db: AppDatabase, scope: Scope) {
     .leftJoin(exceptionBatchLine, and(eq(exceptionBatchLine.id, deliveryBatches.orderLineId),
       scope.lane === undefined ? undefined : eq(exceptionBatchLine.lane, scope.lane)))
     .leftJoin(exceptionBatchOrder, eq(exceptionBatchOrder.id, exceptionBatchLine.purchaseOrderId))
-    .where(scope.view === 'stuck' ? eq(exceptions.status, 'open') : undefined);
+    .where(exceptionScope(scope));
+}
+
+function exceptionScope(scope: Scope) {
+  if (scope.view === 'stuck') return eq(exceptions.status, 'open');
+  const open = ne(exceptions.status, 'closed');
+  if (scope.view !== 'metrics') return open;
+  return or(
+    open,
+    between(businessDate(exceptions.createdAt, scope.timeZone), scope.from, scope.to),
+    between(businessDate(exceptions.closedAt, scope.timeZone), scope.from, scope.to),
+  );
 }
 
 async function loadCauses(db: AppDatabase) {
@@ -125,6 +142,10 @@ async function loadCauses(db: AppDatabase) {
   return { factoryLinkRows, aliasRows, productRows, bomRows };
 }
 
+function businessDate(column: SQLWrapper, timeZone: string) {
+  return sql`timezone(${sqlTimeZone(timeZone)}, ${column})::date`;
+}
+
 function sqlTimeZone(timeZone: string) {
   if (!/^[+-]/.test(timeZone)) return sql`${timeZone}::text`;
   // 固定偏移按 ISO 8601 解释正负号，PostgreSQL 的文本时区使用 POSIX 约定。
@@ -134,7 +155,7 @@ function sqlTimeZone(timeZone: string) {
 
 function loadFollowUps(db: AppDatabase, scope: Scope) {
   if (scope.lane !== undefined) return [];
-  const businessDay = sql`timezone(${sqlTimeZone(scope.timeZone)}, ${followUps.createdAt})::date`;
+  const businessDay = businessDate(followUps.createdAt, scope.timeZone);
   const inPeriod = between(businessDay, scope.from, scope.to);
   const current = db.select({ createdBy: followUps.createdBy, on: sql<string>`(${businessDay})::text`.as('on') })
     .from(followUps).where(inPeriod);

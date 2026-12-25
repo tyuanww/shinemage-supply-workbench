@@ -66,3 +66,34 @@ async function seedArchive(handle: AppHandle) {
     values ('note', now(), now(), 'returned', 'returned', '2026-11-04', 'returned');
   `);
 }
+
+it('看板排除已关闭异常，周报按业务周保留新开或关闭的记录', async () => {
+  const handle = await createDb({ driver: 'pglite' });
+  try {
+    await migrate(handle.exec);
+    await seedArchive(handle);
+    await handle.exec(`
+      insert into exceptions (id, created_at, updated_at, order_line_id, type, note, status, opened_by, closed_at)
+      values ('history', '2024-01-02', now(), 'quiet', 'quality', '历史关闭', 'closed', 'buyer', '2024-01-05'),
+        ('first', '2025-01-01', now(), 'returned', 'quality', '周初关闭', 'closed', 'buyer', '2026-11-01T16:00:00Z'),
+        ('last', '2026-11-08T15:59:59Z', now(), 'changed', 'quality', '周末创建', 'closed', 'buyer', '2026-11-08T16:00:00Z'),
+        ('same-week', '2026-11-03', now(), 'changed', 'quality', '周内创建并关闭', 'closed', 'buyer', '2026-11-07');
+    `);
+    for (const timeZone of ['Asia/Shanghai', '+0800']) {
+      const performance = performanceQueries({ db: handle.db, clock: { today: () => week.to }, timeZone });
+      const facts = await performance.load(week, 'metrics');
+      const report = assembleWeeklyReport({ weekStart: week.from, facts, previous: null, sources: [] });
+      expect(report.exceptions).toEqual({ opened: 3, closed: 2 });
+      const getBuyers = makeGetBuyerLoad({ performance });
+      const { rows } = await getBuyers({ ...week, lane: 'finished' }, actor);
+      expect(rows.find((row) => row.buyer.id === 'quiet')).toMatchObject({ openLines: 0, openExceptions: null });
+      expect(facts.kpi.exceptions).toHaveLength(4);
+      for (const view of ['suppliers', 'buyers'] as const) {
+        const dashboard = await performance.load(week, view);
+        expect(dashboard.kpi.exceptions).toMatchObject([{ status: 'open', buyerUserId: 'changed' }]);
+      }
+    }
+  } finally {
+    await handle.close();
+  }
+});
