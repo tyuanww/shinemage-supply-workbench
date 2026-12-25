@@ -13,11 +13,13 @@ type Comparison = {
 };
 
 export async function procurementComparisonMetadata(parsed: ParsedImport) {
-  if (parsed.template !== 'po-master-v1' || parsed.procurement === undefined) return {};
+  if (parsed.template !== 'po-master-v1') return {};
   const entries = parsed.rows.flatMap((row) => row.comparedPayload === undefined ? [] : [
     digestForRow({ row, payload: row.comparedPayload }),
   ]);
-  return { procurement: parsed.procurement, procurementComparison: Object.fromEntries(await Promise.all(entries)) };
+  if (parsed.procurement === undefined && entries.length === 0) return {};
+  const procurementComparison = Object.fromEntries(await Promise.all(entries));
+  return parsed.procurement === undefined ? { procurementComparison } : { procurement: parsed.procurement, procurementComparison };
 }
 
 async function digestForRow(input: { readonly row: Pick<ImportRow, 'sheetName' | 'rowNo'>; readonly payload: PoMasterPayload }) {
@@ -27,9 +29,9 @@ async function digestForRow(input: { readonly row: Pick<ImportRow, 'sheetName' |
 export async function loadPoMasterComparison(ctx: CommitContext, { candidateKeys, isProcurementWorkbook }: {
   readonly candidateKeys: ReadonlyMap<string, string>; readonly isProcurementWorkbook: boolean;
 }): Promise<Comparison | undefined> {
-  if (!isProcurementWorkbook) return undefined;
   const meta = ctx.batch.fileMeta;
   const expected = isRecord(meta) && isRecord(meta.procurementComparison) ? meta.procurementComparison : undefined;
+  if (!isProcurementWorkbook && expected === undefined) return undefined;
   const keys = ctx.rows.flatMap((row) => {
     if (row.targetId !== null || row.action === 'skip') return [];
     const key = candidateKeys.get(row.id);

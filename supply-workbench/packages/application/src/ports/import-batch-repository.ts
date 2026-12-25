@@ -17,7 +17,7 @@ export interface ImportBatchRepository {
   /** 全部批次。没有就返回空数组。 */
   list(): Promise<readonly ImportBatch[]>;
   /** 当前成品快照指向的已应用总表行。旧适配器可省略。 */
-  listCurrentPoMasterRows?(candidateKeys?: readonly string[]): Promise<readonly { readonly candidateKey: string; readonly parsed: unknown }[]>;
+  listCurrentPoMasterRows?(candidateKeys: readonly string[]): Promise<readonly { readonly candidateKey: string; readonly parsed: unknown }[]>;
   /** 已实际应用的总表批次。旧适配器可省略。 */
   listAppliedPoMasterBatches?(): Promise<readonly ImportBatch[]>;
   /** 采购来源订单行当前的在册状态和最近实际应用的采购总表来源。 */

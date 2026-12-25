@@ -1,13 +1,23 @@
 import type { ImportBatch } from '@sw/domain';
 import type { ImportBatchRepository } from '../../ports/import-batch-repository.js';
-import type { PoMasterPayload } from '../../ports/parsed-rows.js';
+import { poMasterLegacyKey, poPreviewKeys } from '../po-master-identity.js';
+import type { PoMasterParsed, PoMasterPayload } from '../../ports/parsed-rows.js';
 import type { UnitOfWorkStores } from '../../ports/unit-of-work.js';
 
 type PoStores = Pick<UnitOfWorkStores, 'imports' | 'orderLines'>;
 
 type KnownPo = { readonly candidateKey: string; readonly values: PoMasterPayload };
 
-export async function latestPoMaster(tx: PoStores, candidateKeys?: readonly string[]): Promise<readonly KnownPo[]> {
+export function previewLookupKeys(rows: PoMasterParsed['rows']): readonly string[] {
+  const keys = poPreviewKeys(rows);
+  return rows.flatMap((row) => {
+    const key = keys.get(row.rowNo);
+    return key === undefined ? [] : [key, poMasterLegacyKey(row)];
+  });
+}
+
+export async function latestPoMaster(tx: PoStores, candidateKeys: readonly string[]): Promise<readonly KnownPo[]> {
+  if (candidateKeys.length === 0) return [];
   const rows = await tx.imports.listCurrentPoMasterRows?.(candidateKeys);
   if (rows !== undefined) {
     return rows.flatMap(({ candidateKey, parsed }) => {
@@ -19,8 +29,8 @@ export async function latestPoMaster(tx: PoStores, candidateKeys?: readonly stri
   for (const batch of [...await appliedPoMasterBatches(tx.imports)].sort(byCommitOrder)) {
     await rememberBatch({ tx, batch, found });
   }
-  const selected = candidateKeys === undefined ? undefined : new Set(candidateKeys);
-  return [...found].flatMap(([candidateKey, values]) => selected === undefined || selected.has(candidateKey) ? [{ candidateKey, values }] : []);
+  const selected = new Set(candidateKeys);
+  return [...found].flatMap(([candidateKey, values]) => selected.has(candidateKey) ? [{ candidateKey, values }] : []);
 }
 
 export async function appliedPoMasterBatches(repo: ImportBatchRepository): Promise<readonly ImportBatch[]> {

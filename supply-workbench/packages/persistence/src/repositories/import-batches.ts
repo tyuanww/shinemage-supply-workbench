@@ -127,9 +127,9 @@ async function factorySnapshotPredecessors(db: AppDatabase, batch: ImportBatch):
   return rows.map(toBatch);
 }
 
-async function currentPoMasterRows(db: AppDatabase, keys?: readonly string[]) {
-  if (keys?.length === 0) return [];
-  const target = keys === undefined ? undefined : sql`${orderLines.candidateKey} in (
+async function currentPoMasterRows(db: AppDatabase, keys: readonly string[]) {
+  if (keys.length === 0) return [];
+  const target = sql`${orderLines.candidateKey} in (
     select jsonb_array_elements_text(${JSON.stringify(keys)}::jsonb)
   )`;
   const rows = await db.select({ candidateKey: orderLines.candidateKey, parsed: importRows.parsed }).from(orderLines)

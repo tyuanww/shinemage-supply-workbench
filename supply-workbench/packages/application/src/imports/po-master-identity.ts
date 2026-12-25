@@ -1,11 +1,36 @@
 import { poMasterBaseKey, poMasterCandidateKey, type ImportRow } from '@sw/domain';
-import type { PoMasterPayload } from '../ports/parsed-rows.js';
+import type { PoMasterParsed, PoMasterPayload } from '../ports/parsed-rows.js';
 import { StateConflictError } from '../shared/errors.js';
 import { procurementSourceKey } from '../shared/procurement-source.js';
 import type { CommitContext } from './commit/context.js';
 
 export function poMasterLegacyKey(row: Pick<ImportRow, 'sheetName' | 'rowNo'>): string {
   return `${row.sheetName}:${row.rowNo}`;
+}
+
+export function poPreviewKeys(rows: PoMasterParsed['rows']): ReadonlyMap<number, string> {
+  const seen = new Map<string, number>();
+  const keys = new Map<number, string>();
+  for (const row of rows) {
+    if (row.skipReason === null) keys.set(row.rowNo, nextKey(seen, row.payload));
+  }
+  return keys;
+}
+
+export function poPayloadBaseKey(payload: PoMasterPayload): string {
+  return poMasterBaseKey({
+    poNorm: payload.po.value?.poNorm ?? null,
+    barcode: payload.barcodeRaw.value,
+    nameRaw: payload.nameRaw.value,
+  });
+}
+
+function nextKey(seen: Map<string, number>, payload: PoMasterPayload): string {
+  const base = poPayloadBaseKey(payload);
+  const previous = seen.get(base);
+  const occurrence = previous === undefined ? 1 : previous + 1;
+  seen.set(base, occurrence);
+  return poMasterCandidateKey(base, occurrence);
 }
 
 export function poMasterKeys(ctx: CommitContext, readPayload: (row: ImportRow) => PoMasterPayload | null): ReadonlyMap<string, string> {
@@ -34,15 +59,7 @@ function legacyKeys(ctx: CommitContext, readPayload: (row: ImportRow) => PoMaste
     const position = procurementSourceKey(row);
     if (positions.has(position)) throw new StateConflictError('po_master_preview');
     positions.add(position);
-    const base = poMasterBaseKey({
-      poNorm: payload.po.value?.poNorm ?? null,
-      barcode: payload.barcodeRaw.value,
-      nameRaw: payload.nameRaw.value,
-    });
-    const previous = seen.get(base);
-    const next = previous === undefined ? 1 : previous + 1;
-    seen.set(base, next);
-    keys.set(row.id, poMasterCandidateKey(base, next));
+    keys.set(row.id, nextKey(seen, payload));
   }
   return keys;
 }
