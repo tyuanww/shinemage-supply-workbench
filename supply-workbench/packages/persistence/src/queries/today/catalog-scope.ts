@@ -26,7 +26,16 @@ async function exceptionRows(db: AppDatabase, scope: TodayCatalogScope) {
     .where(and(open, openedBy, lineOwner));
 }
 
-export async function catalogScope(db: AppDatabase, scope: TodayCatalogScope) {
+interface CatalogRows {
+  readonly lines: (typeof orderLines.$inferSelect)[];
+  readonly heads: (typeof deliveryBatches.$inferSelect)[];
+  readonly orders: (typeof purchaseOrders.$inferSelect)[];
+  readonly names: Pick<typeof parties.$inferSelect, 'id' | 'displayName'>[];
+  readonly openExceptions: Awaited<ReturnType<typeof exceptionRows>>;
+  readonly forBatch: (column: AnyPgColumn) => SQL | undefined;
+}
+
+export async function catalogScope(db: AppDatabase, scope: TodayCatalogScope): Promise<CatalogRows> {
   const isAll = scope.kind === 'all';
   const openExceptions = await exceptionRows(db, scope);
   const owner = scope.kind === 'personal' ? eq(orderLines.buyerUserId, scope.actorId) : mineOrUnassigned(scope.actorId);
