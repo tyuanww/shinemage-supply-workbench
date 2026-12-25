@@ -71,6 +71,7 @@ async function commitApplied({ tx, batch, rows, at, actor, executors, factory, r
   readonly revision: number;
   readonly expectedRevision: Parameters<CommitImport>[0]['expectedRevision'];
 }): Promise<void> {
+  if (!await tx.imports.lockRevision(batch.id, revisionOf(batch.revision))) throw new StateConflictError('revision');
   const isHistorical = factory?.kind === 'history';
   await applyImport({ tx, batch, rows, at, actor, executors, ...(factory?.kind === 'publish' ? { activeFactory: factory.active } : {}),
     factoryExecution: isHistorical ? { isFactoryHistoryOnly: true } : {} });
