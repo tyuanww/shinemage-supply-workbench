@@ -1,36 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
-umask 077
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
-  echo 'Run bash tools/recovery/drill.sh' >&2
+  echo 'Use pnpm verify:recovery' >&2
   exit 2
 fi
 
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
-
-for tool in node initdb pg_ctl pg_isready createdb psql pg_dump pg_restore sha256sum tar; do
-  command -v "$tool" >/dev/null || { echo "Required command: $tool" >&2; exit 2; }
-done
-
-sandbox=$(mktemp -d /tmp/sw-recovery.XXXXXXXX)
-cleanup() {
-  local status=$?
-  if [[ -f "$sandbox/db/postmaster.pid" ]]; then
-    if ! pg_ctl -D "$sandbox/db" -m fast -w stop; then
-      echo "Failed to stop isolated PostgreSQL in $sandbox" >&2
-      exit 1
-    fi
-  fi
-  rm -rf -- "$sandbox"
-  printf 'Removed isolated workspace %s\n' "$sandbox"
-  exit "$status"
-}
-trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-
-export TMPDIR="$sandbox" HOME="$sandbox"
-export PGHOST="$sandbox" PGPORT=5432 PGUSER=recovery PGCONNECT_TIMEOUT=5
+: "${sandbox:?missing isolated PostgreSQL directory}"
 source_db=recovery_source
 target_db=recovery_restored
 source_uploads="$sandbox/source-uploads"
@@ -69,15 +44,6 @@ fail() {
   exit 1
 }
 
-printf 'Recovery drill %s %s commit=%s\n' "$(uname -s)" "$(uname -m)" "$(git rev-parse HEAD)"
-pg_ctl --version
-node --version
-initdb -D "$sandbox/db" --username="$PGUSER" --auth=trust --encoding=UTF8 >/dev/null
-if ! pg_ctl -D "$sandbox/db" -l "$sandbox/postgres.log" \
-  -o "-c listen_addresses='' -c unix_socket_directories=$PGHOST" -w start; then
-  cat "$sandbox/postgres.log" >&2
-  exit 1
-fi
 createdb --maintenance-db=postgres --template=template0 "$source_db"
 createdb --maintenance-db=postgres --template=template0 "$target_db"
 [[ "$(psql_db "$source_db" -c "SELECT (inet_server_addr() IS NULL AND current_setting('listen_addresses') = '')")" == t ]]
@@ -105,7 +71,18 @@ partial_stamp=20000103T010000Z
 for stamp in "$old_stamp" "$recent_stamp"; do
   touch -- "$backup_dir/sw-$stamp.dump" "$backup_dir/uploads-$stamp.tgz" "$backup_dir/backup-$stamp.sha256"
 done
-touch -t 200001010100 "$backup_dir/backup-$old_stamp.sha256" "$backup_dir/sw-$partial_stamp.dump"
+touch -- "$backup_dir/sw-$partial_stamp.dump"
+node --input-type=module - "$backup_dir/backup-$recent_stamp.sha256" \
+  "$backup_dir/backup-$old_stamp.sha256" "$backup_dir/sw-$partial_stamp.dump" <<'JS'
+import { utimesSync } from 'node:fs';
+
+const [recentManifest, ...olderFiles] = process.argv.slice(2);
+const daysAgo = (days) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+const recent = daysAgo(14.5);
+const old = daysAgo(15.5);
+utimesSync(recentManifest, recent, recent);
+for (const file of olderFiles) utimesSync(file, old, old);
+JS
 PGDATABASE="$source_db" UPLOADS_DIR="$source_uploads" BACKUP_DIR="$backup_dir" bash docker/backup.sh
 
 for artifact in "sw-$old_stamp.dump" "uploads-$old_stamp.tgz" "backup-$old_stamp.sha256"; do
@@ -114,7 +91,7 @@ done
 for artifact in "sw-$recent_stamp.dump" "uploads-$recent_stamp.tgz" "backup-$recent_stamp.sha256" "sw-$partial_stamp.dump"; do
   [[ -f "$backup_dir/$artifact" ]] || fail "Backup outside retention rule was removed: $artifact"
 done
-printf 'Expired manifest set removed. Recent manifest set and unclaimed dump retained\n'
+printf '15.5-day manifest set removed. 14.5-day manifest set and 15.5-day unclaimed dump retained\n'
 
 manifests=("$backup_dir"/backup-*.sha256)
 [[ ${#manifests[@]} == 2 ]] || fail 'Expected the recent fixture and one fresh manifest'
