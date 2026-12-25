@@ -11,9 +11,21 @@ import { effectiveFactoryLinks } from '../factory-links/line-association.js';
 import { activeFactoryBatchIds } from '../factory-links/snapshot-scope.js';
 import { batchStatusOf, byBatchId, dateOrNull, openBatchStatuses } from './batch.js';
 
-type ReadDatabase = Pick<AppDatabase, 'select' | 'selectDistinct' | 'selectDistinctOn'>;
+type ReadDatabase = Pick<AppDatabase, 'execute' | 'select' | 'selectDistinct' | 'selectDistinctOn'>;
 type SnapshotInput = { readonly scope: StuckScope; readonly today: LocalDate; readonly timeZone: string };
+type CandidateRow = {
+  readonly batchId: string;
+  readonly status: string;
+  readonly statusChangedAt: string;
+  readonly dateBuyerConfirmed: string | null;
+  readonly buyerUserId: string | null;
+  readonly supplierRaw: string | null;
+  readonly barcodeRaw: string | null;
+  readonly factoryStatus: string | null;
+  readonly exceptionOpen: boolean;
+};
 
+const MAX_CACHED_STAGE_CHANGES = 1024;
 const supplier = alias(parties, 'stuck_supplier');
 const receiver = alias(parties, 'stuck_receiver');
 const planned = { plannedQty: deliveryBatches.plannedQty, plannedUnit: deliveryBatches.plannedUnit };
@@ -27,14 +39,19 @@ export async function readStuck<T>({ db, scope, today, timeZone }: SnapshotInput
   const pendingAliases = rows.some((row) => row.supplierRaw !== null) ? await pendingSupplierAliases(db) : new Set<string>();
   const missingBom = rows.some((row) => row.barcodeRaw !== null) ? await barcodesWithoutBom(db) : new Set<string>();
   const fulfillment = await fulfillmentWithShipments(db, scope);
+  const daysByStageChange = new Map<string, number>();
   return read({
     today,
     batches: rows.map((row) => {
       const quantity = fulfillment.get(row.batchId)?.inTransitQty;
+      const stageChangedAt = row.statusChangedAt;
+      const cachedDays = daysByStageChange.get(stageChangedAt);
+      const age = cachedDays ?? daysInStage({ today, timeZone, stageChangedAt });
+      if (cachedDays === undefined && daysByStageChange.size < MAX_CACHED_STAGE_CHANGES) daysByStageChange.set(stageChangedAt, age);
       return {
         batchId: row.batchId,
         status: batchStatusOf(row.status),
-        daysInStage: daysInStage({ today, timeZone, stageChangedAt: row.statusChangedAt }),
+        daysInStage: age,
         dateBuyerConfirmed: dateOrNull(row.dateBuyerConfirmed),
         buyerUserId: row.buyerUserId,
         inTransit: typeof quantity === 'number' && quantity > 0,
@@ -49,25 +66,27 @@ export async function readStuck<T>({ db, scope, today, timeZone }: SnapshotInput
   });
 }
 
-function loadCandidates(db: ReadDatabase, { scope, activeFactoryIds }: { readonly scope: StuckScope; readonly activeFactoryIds: ReadonlySet<string> }) {
+async function loadCandidates(db: ReadDatabase, { scope, activeFactoryIds }: { readonly scope: StuckScope; readonly activeFactoryIds: ReadonlySet<string> }) {
   const factory = effectiveFactoryLinks({ db, activeFactoryBatchIds: activeFactoryIds }).as('stuck_factory');
   const openException = db.select({ id: exceptions.id }).from(exceptions)
     .where(and(eq(exceptions.orderLineId, orderLines.id), eq(exceptions.status, 'open')));
-  return db.select({
-    batchId: deliveryBatches.id,
-    status: deliveryBatches.status,
-    statusChangedAt: deliveryBatches.statusChangedAt,
-    dateBuyerConfirmed: deliveryBatches.dateBuyerConfirmed,
-    buyerUserId: orderLines.buyerUserId,
-    supplierRaw: purchaseOrders.supplierRaw,
-    barcodeRaw: orderLines.barcodeRaw,
-    factoryStatus: factory.status,
-    exceptionOpen: sql<boolean>`${exists(openException)}`,
-  }).from(deliveryBatches)
-    .innerJoin(orderLines, eq(orderLines.id, deliveryBatches.orderLineId))
-    .innerJoin(purchaseOrders, eq(purchaseOrders.id, orderLines.purchaseOrderId))
-    .leftJoin(factory, eq(factory.orderLineId, orderLines.id))
-    .where(stuckScope(scope));
+  const { rows } = await db.execute<CandidateRow>(sql`
+    select ${deliveryBatches.id} as "batchId",
+           ${deliveryBatches.status} as "status",
+           ${deliveryBatches.statusChangedAt} as "statusChangedAt",
+           ${deliveryBatches.dateBuyerConfirmed} as "dateBuyerConfirmed",
+           ${orderLines.buyerUserId} as "buyerUserId",
+           ${purchaseOrders.supplierRaw} as "supplierRaw",
+           ${orderLines.barcodeRaw} as "barcodeRaw",
+           ${factory.status} as "factoryStatus",
+           ${exists(openException)} as "exceptionOpen"
+    from ${deliveryBatches}
+    inner join ${orderLines} on ${eq(orderLines.id, deliveryBatches.orderLineId)}
+    inner join ${purchaseOrders} on ${eq(purchaseOrders.id, orderLines.purchaseOrderId)}
+    left join ${factory} on ${eq(factory.orderLineId, orderLines.id)}
+    where ${stuckScope(scope)}
+  `);
+  return rows;
 }
 
 function stuckScope({ lane, supplierPartyId }: StuckScope) {
