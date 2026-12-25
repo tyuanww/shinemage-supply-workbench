@@ -2,7 +2,7 @@ import { NotFoundError, StateConflictError } from '@sw/application/errors';
 import { normalizeText, projectLatestImportPresence, type BomLine, type Lane, type OrderLineSnapshot, type ProductContact, type ProductContactRole } from '@sw/domain';
 import type { BomLineRepository } from '../../../application/src/ports/bom-line-repository.js';
 import type { UnitOfWork, UnitOfWorkStores } from '../../../application/src/ports/unit-of-work.js';
-import type { ImportedOrderLinePatch, OrderLineRepository } from '../../../application/src/ports/order-line-repository.js';
+import type { ImportedOrderLineChange, OrderLineRepository } from '../../../application/src/ports/order-line-repository.js';
 import type { PurchaseOrderRepository } from '../../../application/src/ports/purchase-order-repository.js';
 import type { MemoryBox } from './box.js';
 import { batchRepository } from './delivery-batches.js';
@@ -113,9 +113,12 @@ function orderLineRepository(box: MemoryBox) {
   return {
     ...repo,
     lock: repo.get,
+    lockForImport: (ids: readonly string[]) => Promise.all([...new Set(ids)].map(repo.get)),
     save: (entity: import('@sw/domain').OrderLine) => saveUniqueLine({ box, repo, entity }),
     insertImported: (entity: import('@sw/domain').OrderLine) => saveUniqueLine({ box, repo, entity, isInsert: true }),
-    updateImported: (id: string, patch: ImportedOrderLinePatch) => patchImportedLine({ repo, id, patch }),
+    async updateImportedMany(changes: readonly ImportedOrderLineChange[]) {
+      for (const change of changes) await patchImportedLine(repo, change);
+    },
     async listAll() {
       return [...box.current.orderLines.values()];
     },
@@ -145,14 +148,15 @@ function orderLineRepository(box: MemoryBox) {
   };
 }
 
-async function patchImportedLine({ repo, id, patch }: {
-  readonly repo: Pick<OrderLineRepository, 'get' | 'save'>; readonly id: string; readonly patch: ImportedOrderLinePatch;
-}): Promise<void> {
+async function patchImportedLine(repo: Pick<OrderLineRepository, 'get' | 'save'>, { id, patch }: ImportedOrderLineChange): Promise<void> {
   const current = await repo.get(id);
-  const { latestImportPresence, ...fields } = patch;
-  const updatedAt = current.updatedAt > fields.updatedAt ? current.updatedAt : fields.updatedAt;
+  const {
+    barcodeRaw = current.barcodeRaw, currentSnapshotId = current.currentSnapshotId, latestImportPresence,
+    nameRaw = current.nameRaw, qtyOrdered = current.qtyOrdered, unit = current.unit,
+  } = patch;
+  const updatedAt = current.updatedAt > patch.updatedAt ? current.updatedAt : patch.updatedAt;
   const presence = latestImportPresence === undefined ? {} : projectLatestImportPresence({ latestImportPresence, missingInLatestImport: latestImportPresence === 'missing', origin: current.origin });
-  await repo.save({ ...current, ...fields, ...presence, updatedAt });
+  await repo.save({ ...current, barcodeRaw, currentSnapshotId, nameRaw, qtyOrdered, unit, ...presence, updatedAt });
 }
 
 async function saveUniqueLine(input: {

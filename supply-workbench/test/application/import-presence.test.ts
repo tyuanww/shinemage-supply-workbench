@@ -1,8 +1,9 @@
 import { entityId } from '../../packages/domain/src/index.js';
 import { expect, it } from 'vitest';
+import type { UnitOfWork } from '../../packages/application/src/ports/unit-of-work.js';
 import type { ImportBatch, ImportRow } from '../../packages/domain/src/index.js';
 import { makeCommitImport } from './commit-import-fixture.js';
-import { aUser, createMemory, FixedClock, SequentialIds } from '../../packages/testkit/src/index.js';
+import { anOrderLine, aUser, createMemory, FixedClock, SequentialIds } from '../../packages/testkit/src/index.js';
 
 const at = '2026-10-12T00:00:00.000Z';
 
@@ -32,10 +33,10 @@ function poRow(id: string, batchId: string): ImportRow {
   };
 }
 
-function namedRow(input: { readonly id: string; readonly batchId: string; readonly po: string; readonly name: string }): ImportRow {
+function namedRow(input: { readonly id: string; readonly batchId: string; readonly po: string; readonly name: string; readonly qty?: number }): ImportRow {
   const row = poRow(input.id, input.batchId);
   if (typeof row.parsed !== 'object' || row.parsed === null || Array.isArray(row.parsed)) return row;
-  return { ...row, parsed: { ...row.parsed, po: cell({ poRaw: input.po, poNorm: input.po, poFormat: 'OTHER', relatedPoRaws: [] }), nameRaw: cell(input.name) } };
+  return { ...row, parsed: { ...row.parsed, po: cell({ poRaw: input.po, poNorm: input.po, poFormat: 'OTHER', relatedPoRaws: [] }), nameRaw: cell(input.name), qtyOrdered: cell(input.qty ?? 10) } };
 }
 
 function deps(memory: ReturnType<typeof createMemory>) {
@@ -96,4 +97,52 @@ it('没有一条匹配成品的采购回执可留档，但不会把现有订单�
   expect(await memory.stores.orderLines.find('valid-snapshot-row:line')).toMatchObject({
     latestImportPresence: 'present', missingInLatestImport: false,
   });
+});
+
+it('总表合并独立的更新和缺失标记，在显式指定的冲突目标前写完前面的改动', async () => {
+  const memory = createMemory();
+  const writes: string[][] = [];
+  const observed: (number | null)[] = [];
+  const uow: UnitOfWork = { run: (run) => memory.unitOfWork.run((tx) => run({
+    ...tx,
+    orderLines: {
+      ...tx.orderLines,
+      updateImportedMany(changes) {
+        writes.push(changes.map((change) => change.id));
+        return tx.orderLines.updateImportedMany(changes);
+      },
+      async find(id) {
+        const line = await tx.orderLines.find(id);
+        if (line !== undefined) observed.push(line.qtyOrdered);
+        return line;
+      },
+    },
+  })) };
+  const commit = makeCommitImport({ ...deps(memory), uow });
+  const rows = ['A', 'B', 'C', 'D'].map((po, index) => ({
+    ...namedRow({ id: po, batchId: 'first', po, name: po }), rowNo: index + 2,
+  }));
+  await memory.stores.imports.save(batch('first'));
+  await memory.stores.imports.saveRows(rows);
+  await commit({ importBatchId: 'first' }, buyer());
+  writes.length = 0;
+  await memory.stores.imports.save(batch('next'));
+  for (const [index, po] of ['A', 'B', 'A'].entries()) {
+    const row = namedRow({ id: 'next-' + index, batchId: 'next', po, name: po, qty: 20 + index });
+    await memory.stores.imports.saveRow({ ...row, action: 'update', rowNo: index + 2, targetId: index === 2 ? entityId('A:line') : null });
+  }
+  await commit({ importBatchId: 'next' }, buyer());
+  expect(observed).toEqual([20]);
+  expect(writes).toEqual([['A:line', 'B:line'], ['A:line'], ['C:line', 'D:line']]);
+  expect(await memory.stores.orderLines.get('A:line')).toMatchObject({ qtyOrdered: 22, latestImportPresence: 'present' });
+  expect(await memory.stores.orderLines.get('D:line')).toMatchObject({ qtyOrdered: 10, latestImportPresence: 'missing' });
+});
+
+it('采购来源补丁只更新导入字段，不能清掉负责人或人工取消', async () => {
+  const { orderLines } = createMemory().stores;
+  const line = anOrderLine({ buyerUserId: buyer().id, cancelledAt: at, cancelReason: '保留人工决定', qtyOrdered: 5, unit: '瓶' });
+  await orderLines.save(line);
+  const patch = { updatedAt: at, buyerUserId: null, cancelledAt: null, cancelReason: null, qtyOrdered: null };
+  await orderLines.updateImportedMany([{ id: line.id, patch }]);
+  expect(await orderLines.get(line.id)).toEqual({ ...line, qtyOrdered: null });
 });

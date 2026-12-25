@@ -1,6 +1,6 @@
 import { importPresenceMatches, type ImportBatch, type LatestImportPresence } from '@sw/domain';
 import type { ImportBatchRepository, PoMasterPresenceRow } from '../../ports/import-batch-repository.js';
-import type { OrderLineRepository } from '../../ports/order-line-repository.js';
+import type { ImportedOrderLineChange, OrderLineRepository } from '../../ports/order-line-repository.js';
 import { appliedPoMasterBatches } from './po-existing.js';
 
 export async function refreshLatestImportPresence(input: {
@@ -11,13 +11,15 @@ export async function refreshLatestImportPresence(input: {
   readonly at: string;
 }): Promise<void> {
   const rows = await input.imports.listPoMasterPresence?.() ?? await legacyPresence(input);
+  const changes: ImportedOrderLineChange[] = [];
   for (const line of rows) {
     const isPresent = input.present.has(line.id);
     const isSameSource = isPresent || (line.source !== null && line.source.factoryPartyId === input.batch.factoryPartyId);
     const presence = presenceFor({ coverage: input.batch.coverage ?? 'full_snapshot', isPresent, isSameSource });
     if (importPresenceMatches(line, presence)) continue;
-    await input.orderLines.updateImported(line.id, { latestImportPresence: presence, updatedAt: input.at });
+    changes.push({ id: line.id, patch: { latestImportPresence: presence, updatedAt: input.at } });
   }
+  if (changes.length > 0) await input.orderLines.updateImportedMany(changes);
 }
 
 async function legacyPresence(input: { readonly imports: ImportBatchRepository; readonly orderLines: OrderLineRepository }): Promise<readonly PoMasterPresenceRow[]> {

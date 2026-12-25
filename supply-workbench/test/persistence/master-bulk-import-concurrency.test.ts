@@ -193,9 +193,9 @@ function procurementImport(db: AppDatabase, { paused, high }: { readonly paused:
     return {
       ...placeholderStores(), audit: auditRepository(tx), batches: deliveryBatchRepository(tx), procurement: procurementRepository(tx),
       imports: { ...imports, async listRows(id: string) { return (await imports.listRows(id)).slice().sort((a, b) => a.rowNo - b.rowNo); } },
-      orderLines: { ...lines, async updateImported(id: string, patch: Parameters<typeof lines.updateImported>[1]) {
-        await lines.updateImported(id, patch);
-        if (id === high && !paused.hasEntered()) await paused.hold();
+      orderLines: { ...lines, async updateImportedMany(changes: Parameters<typeof lines.updateImportedMany>[0]) {
+        await lines.updateImportedMany(changes);
+        if (changes.some(({ id }) => id === high) && !paused.hasEntered()) await paused.hold();
       } },
       purchaseOrders: purchaseOrderRepository(tx),
     };

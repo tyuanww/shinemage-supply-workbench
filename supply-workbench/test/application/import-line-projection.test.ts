@@ -34,10 +34,10 @@ it('导入按锁定顺序分组读取批次，修复跨组订单行的阶段和�
     ...tx,
     orderLines: {
       ...tx.orderLines,
-      lock: (id, options) => {
-        expect(options?.noWait).toBe(true);
-        locks.push(id);
-        return tx.orderLines.lock(id, options);
+      lockForImport(ids) {
+        expect(ids).toEqual(lines);
+        locks.push(...ids);
+        return tx.orderLines.lockForImport(ids);
       },
       get: (id) => { repeatedReads += 1; return tx.orderLines.get(id); },
       saveConditional: async (line, updatedAt) => {
@@ -91,10 +91,10 @@ it('导入锁忙时回滚后单独等待忙行，再按序重读最新状态', a
     ...tx,
     orderLines: {
       ...tx.orderLines,
-      lock(id, options) {
-        locks.push(id);
-        if (id === busy.id && !hasWaited) throw new OrderLineLockBusy(id);
-        return tx.orderLines.lock(id, options);
+      lockForImport(ids) {
+        locks.push(...ids);
+        if (ids.includes(busy.id) && !hasWaited) throw new OrderLineLockBusy(busy.id);
+        return tx.orderLines.lockForImport(ids);
       },
     },
   }));
