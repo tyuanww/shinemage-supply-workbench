@@ -18,11 +18,29 @@ export type ProcurementMaterials = {
   readonly lines: readonly OrderLine[];
 };
 
+export type FinishedImportRequest = {
+  readonly poNumbers: readonly string[];
+  readonly blankSuppliers: readonly (string | null)[];
+  readonly candidatesByPo: ReadonlyMap<string | null, ReadonlySet<string>>;
+};
+
+export type FinishedImportPurchases = {
+  readonly numberedOrders: readonly PurchaseOrder[];
+  readonly blankOrders: readonly PurchaseOrder[];
+  readonly candidates: readonly FinishedImportCandidate[];
+};
+
+export type FinishedImportCandidate = {
+  readonly poNorm: string | null;
+  readonly line: OrderLine;
+};
+
 export interface ProcurementRepository {
   preview(importBatchId: string): Promise<ProcurementPreview | null>;
   lockCommit(): Promise<void>;
   originalBatchId(fileId: string): Promise<string | null>;
   recordFile(input: { readonly fileId: string; readonly importBatchId: string }): Promise<void>;
+  finishedForImport(input: FinishedImportRequest): Promise<FinishedImportPurchases>;
   materialsByPoNumbers(poNumbers: readonly string[]): Promise<ProcurementMaterials>;
   blockedIdentities(): Promise<ReadonlySet<string>>;
   recordObservations(rows: readonly ProcurementObservation[]): Promise<void>;
