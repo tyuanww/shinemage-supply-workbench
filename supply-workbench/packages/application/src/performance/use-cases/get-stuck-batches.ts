@@ -15,6 +15,7 @@ import {
   type StuckCause,
 } from '@sw/domain';
 import type { GetStuckBatches, GetStuckBatchesDeps } from '../boundary.js';
+import { byBatchId } from '../../shared/batch-order.js';
 import type { BatchDeliveryFacts, PerformanceFacts } from '../../ports/performance-read-model.js';
 import type { NamedPerson, StuckBuckets, StuckDashboard, StuckItem, StuckQuery } from '../views.js';
 import { loadScoped, scopedBatches } from './scope.js';
@@ -205,7 +206,5 @@ function nameOf(names: Readonly<Record<string, string>>, id: string): string | n
 }
 
 function byDays(left: StuckItem, right: StuckItem): number {
-  if (left.daysInStage !== right.daysInStage) return right.daysInStage - left.daysInStage;
-  if (left.batchId === right.batchId) return 0;
-  return left.batchId < right.batchId ? -1 : 1;
+  return right.daysInStage - left.daysInStage || byBatchId(left, right);
 }

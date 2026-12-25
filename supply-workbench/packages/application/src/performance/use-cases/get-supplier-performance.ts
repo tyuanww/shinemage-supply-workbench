@@ -1,5 +1,6 @@
 import { onTimeBatchResults } from '@sw/domain';
 import type { GetSupplierPerformance, GetSupplierPerformanceDeps } from '../boundary.js';
+import { byBatchId } from '../../shared/batch-order.js';
 import type { PerformanceFacts } from '../../ports/performance-read-model.js';
 import type { SupplierBatchResult } from '../views.js';
 import { byLane, loadScoped, scopedBatches } from './scope.js';
@@ -32,5 +33,6 @@ function detailOf(facts: PerformanceFacts, partyId: string): SupplierBatchResult
       poRaw: label.poRaw, nameRaw: label.nameRaw,
       firstConfirmedDate: batch.firstConfirmedDate, lastReceivedOn, onTime,
     };
-  });
+  }).sort((left, right) =>
+    (left.firstConfirmedDate ?? '').localeCompare(right.firstConfirmedDate ?? '') || byBatchId(left, right));
 }
