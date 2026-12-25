@@ -120,10 +120,10 @@ function pausedWrites(db: AppDatabase, { lineId, paused, timing = 'before' }: {
       imports: { ...tx.imports, listRows: async (id) => [...await tx.imports.listRows(id)].sort((a, b) => a.rowNo - b.rowNo) },
       orderLines: {
         ...tx.orderLines,
-        async updateImported(id, patch) {
-          const shouldPause = id === lineId && !paused.hasEntered();
+        async updateImportedMany(changes) {
+          const shouldPause = changes.some(({ id }) => id === lineId) && !paused.hasEntered();
           if (shouldPause && timing === 'before') await paused.hold();
-          await tx.orderLines.updateImported(id, patch);
+          await tx.orderLines.updateImportedMany(changes);
           if (shouldPause && timing === 'after') await paused.hold();
         },
       },

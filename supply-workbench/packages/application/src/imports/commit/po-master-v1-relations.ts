@@ -10,13 +10,8 @@ import { applyOwnerAssignment, canAssignOwner, ownerAssignmentsOf } from '../../
  * 工厂按主体显示名精确匹配；匹配失败写 unlinked + 原因，读路径能看到未关联原因。
  * 已有手工负责人/手工工厂关联优先，导入不覆盖人工决定。
  */
-export async function applyPoRowOwner(input: {
-  readonly ctx: CommitContext;
-  readonly lineId: string;
-  readonly payload: PoMasterPayload;
-}): Promise<void> {
-  const ownerName = textOf(input.payload.ownerRaw?.value ?? null);
-  if (ownerName !== null) await applyPoOwner({ ctx: input.ctx, lineId: input.lineId, name: ownerName });
+export function poRowOwner(payload: PoMasterPayload): string | null {
+  return textOf(payload.ownerRaw?.value ?? null);
 }
 
 export type PoFactoryRelation = {

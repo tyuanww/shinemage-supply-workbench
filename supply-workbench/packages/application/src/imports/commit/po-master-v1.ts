@@ -1,9 +1,10 @@
 import { entityId, orderLineId, type EntityId, type ImportAction, type ImportRow, type OrderLine, type OrderLineId, type OrderLineSnapshot, type PurchaseOrder } from '@sw/domain';
+import type { ImportedOrderLineChange, OrderLineRepository } from '../../ports/order-line-repository.js';
 import type { PoMasterPayload } from '../../ports/parsed-rows.js';
 import type { CommitContext, CommitResult } from './context.js';
 import { loadPoMasterLookup, type PoMasterLookup } from './po-master-lookup.js';
 import { isDateCell, isNumberCell, isPoCell, isTextCell } from './parsed-cells.js';
-import { applyPoFactories, applyPoRowOwner, poFactoryRelation, type PoFactoryRelation } from './po-master-v1-relations.js';
+import { applyPoFactories, applyPoOwner, poFactoryRelation, poRowOwner, type PoFactoryRelation } from './po-master-v1-relations.js';
 import { loadPoMasterComparison, verifyPoMasterComparison } from '../po-master-comparison.js';
 import { poMasterKeys, poMasterLegacyKey } from '../po-master-identity.js';
 import { procurementSourceKey } from '../../shared/procurement-source.js';
@@ -37,6 +38,7 @@ async function preparePoRows({ ctx, isProcurementWorkbook }: PoWorkbook) {
 async function commitFinishedRows(workbook: PoWorkbook) {
   const { ctx, suppliers, isProcurementWorkbook } = workbook;
   const { keys, lookup, comparison, explicitCreates } = await preparePoRows(workbook);
+  const updates = pendingUpdates(ctx.tx.orderLines);
   const sources: ImportRow[] = [];
   const snapshots: OrderLineSnapshot[] = [];
   const presentLineIds: string[] = [];
@@ -52,7 +54,7 @@ async function commitFinishedRows(workbook: PoWorkbook) {
       continue;
     }
     if (payload === null || key === undefined) continue;
-    const written = await writePoRow({ ...workbook, row, key, payload, comparison, lookup, hasExplicitCreate: explicitCreates.has(row.id) });
+    const written = await writePoRow({ ...workbook, row, key, payload, comparison, lookup, updates, hasExplicitCreate: explicitCreates.has(row.id) });
     if (written === null) continue;
     const { lineId, snapshotId, action } = written;
     sources.push({ ...row, action, targetId: lineId });
@@ -60,10 +62,10 @@ async function commitFinishedRows(workbook: PoWorkbook) {
     finishedBySource.set(procurementSourceKey(row), lineId);
     presentLineIds.push(lineId);
     if (isProcurementWorkbook) suppliers.observe(payload.supplierRaw.value);
-    await applyPoRowOwner({ ctx, lineId, payload });
     const factory = poFactoryRelation({ lineId, payload });
     if (factory !== null) factoryRelations.push(factory);
   }
+  await updates.flush();
   await ctx.tx.orderLines.saveSnapshots(snapshots);
   await ctx.tx.imports.saveRows(sources);
   await applyPoFactories(ctx, factoryRelations);
@@ -95,7 +97,22 @@ type WrittenPoRow = {
   readonly action: ImportAction;
 };
 
+function pendingUpdates(lines: OrderLineRepository) {
+  let changes: ImportedOrderLineChange[] = [];
+  return {
+    add(change: ImportedOrderLineChange) {
+      changes.push(change);
+    },
+    async flush() {
+      if (changes.length === 0) return;
+      await lines.updateImportedMany(changes);
+      changes = [];
+    },
+  };
+}
+
 type PoRow = PoWorkbook & {
+  readonly updates: ReturnType<typeof pendingUpdates>;
   readonly lookup: PoMasterLookup;
   readonly row: ImportRow;
   readonly payload: PoMasterPayload;
@@ -110,10 +127,17 @@ async function writePoRow(input: PoRow & {
   const existing = await existingLine(input);
   if (row.targetId !== null && existing === undefined) throw new Error(`冲突目标订单行不存在 ${row.targetId}`);
   if (!hasExplicitCreate) await verifyPoMasterComparison({ comparison, existing, payload, row });
-  return applyPoRow(input, existing);
+  const written = await applyPoRow(input, existing);
+  if (written === null) return null;
+  const owner = poRowOwner(payload);
+  if (owner !== null) {
+    await input.updates.flush();
+    await applyPoOwner({ ctx: input.ctx, lineId: written.lineId, name: owner });
+  }
+  return written;
 }
 
-function applyPoRow(input: PoRow, existing: OrderLine | undefined): Promise<WrittenPoRow> | null {
+async function applyPoRow(input: PoRow, existing: OrderLine | undefined): Promise<WrittenPoRow | null> {
   const { row } = input;
   if (row.action === 'conflict' || (row.action === 'unchanged' && existing === undefined)) return null;
   if (existing !== undefined && (row.action !== 'create' || input.isProcurementWorkbook)) {
@@ -133,7 +157,7 @@ async function createPoRow(input: PoRow): Promise<WrittenPoRow> {
   return { lineId, snapshotId, action: 'create' };
 }
 
-async function applyComparedRow({ ctx, lookup, action, payload, existing }: PoRow & { readonly action: ImportAction; readonly existing: OrderLine }): Promise<WrittenPoRow> {
+function applyComparedRow({ ctx, lookup, action, payload, existing, updates }: PoRow & { readonly action: ImportAction; readonly existing: OrderLine }): WrittenPoRow {
   const snapshotId = existing.currentSnapshotId ?? entityId(`${existing.id}:snap`);
   if (action === 'update' || existing.currentSnapshotId === null) {
     const patch = {
@@ -141,15 +165,16 @@ async function applyComparedRow({ ctx, lookup, action, payload, existing }: PoRo
       ...(existing.currentSnapshotId === null ? { currentSnapshotId: snapshotId } : {}),
       ...(action === 'update' ? { barcodeRaw: payload.barcodeRaw.value, nameRaw: payload.nameRaw.value, qtyOrdered: payload.qtyOrdered.value } : {}),
     };
-    await ctx.tx.orderLines.updateImported(existing.id, patch);
+    updates.add({ id: existing.id, patch });
     lookup.rememberLine({ ...existing, ...patch });
   }
   return { lineId: existing.id, snapshotId, action };
 }
 
-async function existingLine({ ctx, row, payload, key, lookup, hasExplicitCreate }: PoRow & { readonly hasExplicitCreate: boolean }): Promise<OrderLine | undefined> {
+async function existingLine({ ctx, row, payload, key, lookup, hasExplicitCreate, updates }: PoRow & { readonly hasExplicitCreate: boolean }): Promise<OrderLine | undefined> {
   if (row.action === 'create' && hasExplicitCreate) return undefined;
   if (row.targetId !== null) {
+    await updates.flush();
     const line = await ctx.tx.orderLines.find(row.targetId);
     return line?.lane === 'finished' ? line : undefined;
   }

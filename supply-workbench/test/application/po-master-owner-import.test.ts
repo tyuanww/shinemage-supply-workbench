@@ -86,6 +86,21 @@ it('没有可选列时提交行为不变，不写负责人和工厂关联', asyn
   }
 });
 
+it('同一次总表更新写入新数量和负责人，保留显式指定的订单行', async () => {
+  const fixture = await createPgFixture();
+  try {
+    await seed(fixture);
+    await commitWith(fixture, { fields: {} });
+    const targetId = 'row-2:line';
+    await commitWith(fixture, { fields: { 订单数量: '27', 采购负责人: '采购甲' }, targetId });
+    expect(await fixture.uow.run((tx) => tx.orderLines.get(targetId))).toMatchObject({
+      qtyOrdered: 27, buyerUserId: 'user-buyer-a', latestImportPresence: 'present',
+    });
+  } finally {
+    await fixture.handle.close();
+  }
+});
+
 it('更新 PO 总表保留人工取消工厂关联的决定', async () => {
   const fixture = await createPgFixture();
   try {
@@ -124,7 +139,7 @@ async function commitWith(fixture: PgFixture, { fields, targetId }: {
 }
 
 function bookOf(optional: Readonly<Record<string, string>>) {
-  const headers = [...REQUIRED_COLUMNS, ...Object.keys(optional)];
+  const headers = [...new Set([...REQUIRED_COLUMNS, ...Object.keys(optional)])];
   const text = [headers.join(','), headers.map((header) => (header in optional ? optional[header] : baseRow[header]) ?? '').join(',')].join('\n');
   return readCsv(new TextEncoder().encode(text), 'po-master-optional.csv');
 }

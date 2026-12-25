@@ -241,7 +241,7 @@ async function updateMaterial({ ctx, previous, fact }: { readonly ctx: CommitCon
   if (fact.status === 'completed') return previous;
   const next = { ...previous, ...sourceFields(fact), updatedAt: ctx.at };
   if (next.nameRaw === previous.nameRaw && next.qtyOrdered === previous.qtyOrdered && next.unit === previous.unit) return previous;
-  await ctx.tx.orderLines.updateImported(previous.id, { ...sourceFields(fact), updatedAt: ctx.at });
+  await ctx.tx.orderLines.updateImportedMany([{ id: previous.id, patch: { ...sourceFields(fact), updatedAt: ctx.at } }]);
   return next;
 }
 
