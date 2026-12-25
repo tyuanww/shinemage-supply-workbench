@@ -1,3 +1,4 @@
+import { withProcurementFixture } from './procurement-fixture.js';
 import { expect, it } from 'vitest';
 import { makeAssignLines, makeCancelLine, makeUpdateLine } from '../../packages/application/src/follow-up/index.js';
 import type { PoMasterPayload } from '../../packages/application/src/ports/parsed-rows.js';
@@ -6,10 +7,10 @@ import type { AppDatabase } from '../../packages/persistence/src/client.js';
 import { importBatchRepository, orderLineRepository, userRepository } from '../../packages/persistence/src/index.js';
 import { aUser, FixedClock } from '../../packages/testkit/src/index.js';
 import { makeCommitImport } from '../application/commit-import-fixture.js';
-import { blockedOnPostgres, clock, gate, seedLine, settled, url, wait, withFixture, writes, type Sample } from './factory-demand-generation-fixture.js';
+import { blockedOnPostgres, clock, gate, seedLine, settled, url, wait, writes, type Sample } from './factory-demand-generation-fixture.js';
 
 it.skipIf(url === undefined).each(['source', 'presence'] as const)('导入等待后不覆盖已完成的人工改派和取消（%s）', async (path) => {
-  await withFixture(async ({ main, competing, sample }) => {
+  await withProcurementFixture('allowOtherImports', async ({ main, competing, sample }) => {
     await userRepository(main.db).save(aUser({ id: sample.buyer.id, roles: ['buyer'] }));
     await seedLine({ db: main.db, sample, id: sample.lineId, fields: { origin: 'import_po_master', qtyOrdered: 10 } });
     const lines = orderLineRepository(main.db);
@@ -60,7 +61,7 @@ it.skipIf(url === undefined).each(['source', 'presence'] as const)('导入等待
 }, 15000);
 
 it.skipIf(url === undefined).each(['source', 'presence'] as const)('采购按 B→A 遇到按 A→B 的派单时可整事务重试（%s）', async (path) => {
-  await withFixture(async ({ main, competing, sample, applicationName }) => {
+  await withProcurementFixture('allowOtherImports', async ({ main, competing, sample, applicationName }) => {
     const a = sample.lineId;
     const b = orderLineId(sample.id + '-other');
     await userRepository(main.db).save(aUser({ id: sample.buyer.id, roles: ['buyer'] }));

@@ -1,3 +1,4 @@
+import { withProcurementFixture } from './procurement-fixture.js';
 import { expect, it } from 'vitest';
 import { makeCreateLine, makeCreateLineFromInTransit } from '../../packages/application/src/follow-up/index.js';
 import type { PoMasterPayload } from '../../packages/application/src/ports/parsed-rows.js';
@@ -8,10 +9,10 @@ import {
 } from '../../packages/persistence/src/index.js';
 import { makeCommitImport } from '../application/commit-import-fixture.js';
 import { transit } from './transit-fixture.js';
-import { blockedOnPostgres, clock, gate, settled, url, wait, withFixture, writes } from './factory-demand-generation-fixture.js';
+import { blockedOnPostgres, clock, gate, settled, url, wait, writes } from './factory-demand-generation-fixture.js';
 
 it.skipIf(url === undefined)('采购总表写入期间手工创建同单号时复用手工采购单', async () => {
-  await withFixture(async ({ main, competing, sample }) => {
+  await withProcurementFixture('allowOtherImports', async ({ main, competing, sample }) => {
     const firstNumber = sample.poRaw;
     const secondNumber = `P0${firstNumber.slice(2)}`;
     const batchId = entityId(`${sample.importId}-po-create`);
@@ -138,7 +139,7 @@ async function queryRows(handle: AppHandle, statement: string): Promise<readonly
 }
 
 it.skipIf(!url)('在途转单尚未提交时，总表确认等待并复用同一成品采购单', async () => {
-  await withFixture(async ({ main, competing, sample, applicationName }) => {
+  await withProcurementFixture('allowOtherImports', async ({ main, competing, sample, applicationName }) => {
     await seed(main.exec);
     const rowId = await transit(main.db, { sample, index: 1, number: sample.poRaw });
     const batchId = entityId(sample.id + '-po-transit');

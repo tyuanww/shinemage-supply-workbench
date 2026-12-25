@@ -1,3 +1,4 @@
+import { withProcurementFixture } from './procurement-fixture.js';
 import { expect, it } from 'vitest';
 import { composeMasterData } from '../../apps/server/src/composition/master-data.js';
 import { makeCreateLineFromInTransit } from '../../packages/application/src/follow-up/index.js';
@@ -8,10 +9,10 @@ import {
   purchaseOrderRepository, seed,
 } from '../../packages/persistence/src/index.js';
 import { transit } from './transit-fixture.js';
-import { blockedOnPostgres, clock, gate, settled, url, wait, withFixture, writes } from './factory-demand-generation-fixture.js';
+import { blockedOnPostgres, clock, gate, settled, url, wait, writes } from './factory-demand-generation-fixture.js';
 
 it.skipIf(!url).each(['同单号', '不同单号'] as const)('两条在途记录并发转单时按成品单号复用采购单（%s）', async (scenario) => {
-  await withFixture(async ({ main, competing, sample, applicationName }) => {
+  await withProcurementFixture('excludeOtherImports', async ({ main, competing, sample, applicationName }) => {
     await seed(main.exec);
     const firstId = await transit(main.db, { sample, index: 1, number: sample.poRaw });
     const other = 'ALT-' + sample.id;
@@ -45,7 +46,7 @@ it.skipIf(!url).each(['同单号', '不同单号'] as const)('两条在途记录
 }, 15000);
 
 it.skipIf(!url).each(['同一别名', '不同别名', '采购总表'] as const)('审核锁只阻塞同一别名和总表提交（%s）', async (scenario) => {
-  await withFixture(async ({ main, competing, sample, applicationName }) => {
+  await withProcurementFixture('excludeOtherImports', async ({ main, competing, sample, applicationName }) => {
     const id = sample.id;
     const other = entityId(id + '-alias');
     await main.exec(`insert into party_aliases(id, created_at, updated_at, raw_name, norm_name, status, seen_count)

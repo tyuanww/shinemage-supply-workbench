@@ -1,3 +1,4 @@
+import { withProcurementFixture } from './procurement-fixture.js';
 import { makeCommitImport } from '../application/commit-import-fixture.js';
 
 import { expect, it } from 'vitest';
@@ -10,12 +11,12 @@ import {
   placeholderStores, procurementRepository, purchaseOrderRepository, requireDatabase, type AppDatabase, type AppHandle,
 } from '../../packages/persistence/src/index.js';
 import { anOrderLine, aPurchaseOrder } from '../../packages/testkit/src/index.js';
-import { blockedOnPostgres, clock, gate, settled, url, wait, withFixture, writes, type Sample } from './factory-demand-generation-fixture.js';
+import { blockedOnPostgres, clock, gate, settled, url, wait, writes, type Sample } from './factory-demand-generation-fixture.js';
 
 const at = clock.now();
 
 it.skipIf(url === undefined).each(['换码', '逆序两行'] as const)('采购总表与批量建物料同时进行时按提交顺序使用最新条码（%s）', async (flow) => {
-  await withFixture(async ({ main, competing, sample, applicationName }) => {
+  await withProcurementFixture('allowOtherImports', async ({ main, competing, sample, applicationName }) => {
     const isReverse = flow === '逆序两行';
     const seed = await poSample(main.db, { sample, isReverse });
     const importPaused = gate();
@@ -50,7 +51,7 @@ it.skipIf(url === undefined).each(['换码', '逆序两行'] as const)('采购�
 }, 20000);
 
 it.skipIf(url === undefined)('批量建物料不能使用拿锁之后由工厂导入新增的编码', async () => {
-  await withFixture(async ({ main, competing, sample }) => {
+  await withProcurementFixture('allowOtherImports', async ({ main, competing, sample }) => {
     const batchId = entityId(sample.importId + '-new-codes');
     const codes = ['30001371', '30001372'];
     const fromId = entityId('code:pack_30:' + codes[0]);
@@ -115,7 +116,7 @@ it.skipIf(url === undefined)('批量建物料不能使用拿锁之后由工厂�
 }, 20000);
 
 it.skipIf(url === undefined)('批量回填只读一次候选，锁内重新匹配当前条码并保留输入优先级', async () => {
-  await withFixture(async ({ main, competing, sample }) => {
+  await withProcurementFixture('allowOtherImports', async ({ main, competing, sample }) => {
     const seed = await poSample(main.db, { sample, isReverse: true });
     const seeds = Array.from({ length: 30 }, (_, i) => code(`${sample.id}-extra-${i}`, `${sample.code}-${i}`));
     const codes = itemCodeRepository(main.db);
