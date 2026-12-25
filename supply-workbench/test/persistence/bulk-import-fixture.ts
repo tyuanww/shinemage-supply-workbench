@@ -22,7 +22,10 @@ export function commitWith(db: AppDatabase) {
   return (batch: ImportBatch) => commit({ importBatchId: batch.id, expectedRevision: 1 }, actor);
 }
 
-export function preview(id: string, template: 'factory-progress-v1' | 'product-archive-v1', fileMeta: unknown = {}): ImportBatch {
+export function preview(id: string, { template, fileMeta = {} }: {
+  readonly template: 'factory-progress-v1' | 'product-archive-v1';
+  readonly fileMeta?: unknown;
+}): ImportBatch {
   const factoryPartyId = template === 'factory-progress-v1' ? entityId('bulk-factory') : null;
   return {
     id: entityId(id), createdAt: at, updatedAt: at, fileId: entityId(id), template, factoryPartyId,
@@ -33,7 +36,11 @@ export function preview(id: string, template: 'factory-progress-v1' | 'product-a
   };
 }
 
-export function previewRow(batch: ImportBatch, rowNo: number, sheetName: string, parsed: unknown): ImportRow {
+export function previewRow(batch: ImportBatch, { rowNo, sheetName, parsed }: {
+  readonly rowNo: number;
+  readonly sheetName: string;
+  readonly parsed: unknown;
+}): ImportRow {
   return {
     id: entityId(`${batch.id}:${rowNo}`), importBatchId: batch.id, sheetName, rowNo, raw: {},
     parsed, issues: [], action: 'create', targetId: null, skipReason: null,

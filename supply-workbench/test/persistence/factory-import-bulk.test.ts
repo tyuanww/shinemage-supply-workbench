@@ -18,18 +18,18 @@ it('快照按类型分块写入，换序后仅继承唯一关联，审计失败�
   const imports = importBatchRepository(handle.db);
   const reports = factoryReportRepository(handle.db);
   const commit = commitWith(handle.db);
-  const first = preview('factory-first', 'factory-progress-v1');
-  const shipment = (rowNo: number, key: string) => shipmentRow(first, rowNo, key);
+  const first = preview('factory-first', { template: 'factory-progress-v1' });
+  const shipment = (rowNo: number, key: string) => shipmentRow(first, { rowNo, fingerprint: key });
   await imports.save(first);
   await imports.saveRows([
     ...Array.from({ length: 501 }, (_, i) => shipment(i + 2, `shipment-${i}`)),
     shipment(510, 'duplicate'), shipment(511, 'duplicate'),
-    { ...previewRow(first, 512, '库存数量汇总', { fingerprint: 'stock' }), raw: { qtyOnHand: { value: 28 } } },
-    previewRow(first, 513, '在途订单汇总', { fingerprint: 'transit', qtyRequired: { value: 42 } }),
-    previewRow(first, 514, '物料需求', { fingerprint: 'demand', role: 'material', slots: [{ index: 1, date: '2026-10-20', qty: 7 }] }),
-    previewRow(first, 515, '排产计划', { fingerprint: 'schedule' }),
-    previewRow(first, 516, '包材组合', { fingerprint: 'combo' }),
-    previewRow(first, 517, '客供原料登记表', { fingerprint: 'receipt' }),
+    { ...previewRow(first, { rowNo: 512, sheetName: '库存数量汇总', parsed: { fingerprint: 'stock' } }), raw: { qtyOnHand: { value: 28 } } },
+    previewRow(first, { rowNo: 513, sheetName: '在途订单汇总', parsed: { fingerprint: 'transit', qtyRequired: { value: 42 } } }),
+    previewRow(first, { rowNo: 514, sheetName: '物料需求', parsed: { fingerprint: 'demand', role: 'material', slots: [{ index: 1, date: '2026-10-20', qty: 7 }] } }),
+    previewRow(first, { rowNo: 515, sheetName: '排产计划', parsed: { fingerprint: 'schedule' } }),
+    previewRow(first, { rowNo: 516, sheetName: '包材组合', parsed: { fingerprint: 'combo' } }),
+    previewRow(first, { rowNo: 517, sheetName: '客供原料登记表', parsed: { fingerprint: 'receipt' } }),
   ]);
   await handle.exec(`
     create table factory_insert_counts (size integer not null);
@@ -53,12 +53,12 @@ it('快照按类型分块写入，换序后仅继承唯一关联，审计失败�
     await reports.save({ ...report, linkedOrderLineId: orderLineId(`line-${rowNo}`), linkStatus: 'manual', linkReason: '人工核对' });
   }
 
-  const next = preview('factory-next', 'factory-progress-v1');
+  const next = preview('factory-next', { template: 'factory-progress-v1' });
   await imports.save(next);
   await imports.saveRows([
-    { ...shipmentRow(next, 2, 'duplicate'), action: 'unchanged' },
-    { ...shipmentRow(next, 3, 'shipment-0'), action: 'unchanged' },
-    { ...shipmentRow(next, 4, 'shipment-1'), action: 'skip' },
+    { ...shipmentRow(next, { rowNo: 2, fingerprint: 'duplicate' }), action: 'unchanged' },
+    { ...shipmentRow(next, { rowNo: 3, fingerprint: 'shipment-0' }), action: 'unchanged' },
+    { ...shipmentRow(next, { rowNo: 4, fingerprint: 'shipment-1' }), action: 'skip' },
   ]);
   await handle.exec("alter table audit_log add constraint deny_factory_commit check (entity_id <> 'factory-next')");
   await expect(commit(next)).rejects.toMatchObject({ cause: { constraint: 'deny_factory_commit' } });
@@ -76,8 +76,8 @@ it('快照按类型分块写入，换序后仅继承唯一关联，审计失败�
   expect(await auditRepository(handle.db).hasEntry?.({ actorUserId: actor.id, action: 'import.commit', entity: '导入批次', entityId: next.id })).toBe(true);
 });
 
-function shipmentRow(batch: ImportBatch, rowNo: number, fingerprint: string): ImportRow {
-  return previewRow(batch, rowNo, '成品出货明细', { fingerprint, qty: { raw: '12', value: 12 } });
+function shipmentRow(batch: ImportBatch, { rowNo, fingerprint }: { readonly rowNo: number; readonly fingerprint: string }): ImportRow {
+  return previewRow(batch, { rowNo, sheetName: '成品出货明细', parsed: { fingerprint, qty: { raw: '12', value: 12 } } });
 }
 
 function reportId(batch: ImportBatch, rowNo: number): string {

@@ -157,15 +157,20 @@ async function insertSnapshotRows(db: AppDatabase, rows: readonly FactoryReportR
     else group.push(row);
   }
   for (const [kind, reports] of byKind) {
-    const table = factoryReportTables[kind];
-    for (const chunk of importInsertChunks(reports)) {
-      const insert = db.insert(table).values(chunk.map(snapshotInserts[kind])).onConflictDoNothing();
-      const { rows: inserted } = await db.execute<{ id: string }>(sql`${insert.getSQL()} returning ${table.id}`);
-      const ids = new Set(inserted.map(({ id }) => id));
-      for (const row of chunk) {
-        if (!ids.delete(row.id)) await saveReport(db, row);
-      }
-    }
+    for (const chunk of importInsertChunks(reports)) await insertSnapshotChunk(db, { kind, rows: chunk });
+  }
+}
+
+async function insertSnapshotChunk(db: AppDatabase, { kind, rows }: {
+  readonly kind: FactoryReportKind;
+  readonly rows: readonly FactoryReportRow[];
+}): Promise<void> {
+  const table = factoryReportTables[kind];
+  const insert = db.insert(table).values(rows.map(snapshotInserts[kind])).onConflictDoNothing();
+  const { rows: inserted } = await db.execute<{ id: string }>(sql`${insert.getSQL()} returning ${table.id}`);
+  const ids = new Set(inserted.map(({ id }) => id));
+  for (const row of rows) {
+    if (!ids.delete(row.id)) await saveReport(db, row);
   }
 }
 
