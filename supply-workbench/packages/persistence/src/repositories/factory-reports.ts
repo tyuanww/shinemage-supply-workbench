@@ -16,6 +16,8 @@ import { comboColumns, demandColumns, scheduleColumns, shipmentColumns, stockCol
 import { lockReportsByCode, readReportsByCode } from './factory-relink.js';
 import { lockFactorySnapshotSource, lockReportSources, tryLockFactoryOwnershipForEvidence } from './factory-ownership-lock.js';
 import { effectiveReportOwners, linkForReview, lockReportOwnership, lockSnapshotOrders } from './factory-report-ownership.js';
+import { factoryReportTables } from '../queries/factory-links/report-tables.js';
+import { importInsertChunks } from './import-write-chunks.js';
 
 const CHUNK = 500;
 const demandVersion = sql<string>`${factoryMaterialDemandRows}.xmin::text || ':' || ${factoryMaterialDemandRows}.ctid::text`;
@@ -32,6 +34,7 @@ export function factoryReportRepository(db: AppDatabase): FactoryReportRepositor
     effectiveReportOwners: (rows) => effectiveReportOwners(db, rows),
     lockSnapshotOrders: (input) => lockSnapshotOrders(db, input),
     save: (entity) => saveReport(db, entity),
+    insertSnapshotRows: (rows) => insertSnapshotRows(db, rows),
     linkForReview: (input) => linkForReview(db, input),
     listByCodeNorm: (codeNorm) => readReportsByCode(db, [codeNorm]).then(relinkReportViews),
     lockRelinkRows: (input) => lockReportsByCode(db, input).then(relinkReportViews),
@@ -133,6 +136,36 @@ function canCaptureDemandSource(row: EnvelopeRow, orderLineId: string): boolean 
 export async function insertFactoryShipments(db: AppDatabase, rows: readonly FactoryReportRow[]): Promise<void> {
   for (let index = 0; index < rows.length; index += CHUNK) {
     await db.insert(factoryShipmentRows).values(rows.slice(index, index + CHUNK).map(shipmentInsert)).onConflictDoNothing({ target: [factoryShipmentRows.importBatchId, factoryShipmentRows.fingerprint, factoryShipmentRows.sheetName, factoryShipmentRows.rowNo] });
+  }
+}
+
+const snapshotInserts = {
+  stock: stockInsert,
+  shipment: shipmentInsert,
+  in_transit: transitInsert,
+  demand: demandInsert,
+  schedule: scheduleInsert,
+  packaging_combo: comboInsert,
+  customer_supplied: suppliedInsert,
+} satisfies Record<FactoryReportKind, (entity: FactoryReportRow) => unknown>;
+
+async function insertSnapshotRows(db: AppDatabase, rows: readonly FactoryReportRow[]): Promise<void> {
+  const byKind = new Map<FactoryReportKind, FactoryReportRow[]>();
+  for (const row of rows) {
+    const group = byKind.get(row.kind);
+    if (group === undefined) byKind.set(row.kind, [row]);
+    else group.push(row);
+  }
+  for (const [kind, reports] of byKind) {
+    const table = factoryReportTables[kind];
+    for (const chunk of importInsertChunks(reports)) {
+      const insert = db.insert(table).values(chunk.map(snapshotInserts[kind])).onConflictDoNothing();
+      const { rows: inserted } = await db.execute<{ id: string }>(sql`${insert.getSQL()} returning ${table.id}`);
+      const ids = new Set(inserted.map(({ id }) => id));
+      for (const row of chunk) {
+        if (!ids.delete(row.id)) await saveReport(db, row);
+      }
+    }
   }
 }
 
