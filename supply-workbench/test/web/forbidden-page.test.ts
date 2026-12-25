@@ -1,11 +1,13 @@
 import { createRequire } from 'node:module';
+import { text } from 'node:stream/consumers';
+import type { ReadableStream } from 'node:stream/web';
 import { expect, it } from 'vitest';
 import { entityId, type Role } from '../../packages/domain/src/index.js';
 import { AppRoutes } from '../../apps/web/src/app/routes.js';
 
 const requireWeb = createRequire(new URL('../../apps/web/package.json', import.meta.url));
 
-it('采购打开看板是 403，页面请求没有发出', () => {
+it('采购打开看板是 403，页面请求没有发出', async () => {
   const calls: string[] = [];
   const previous = globalThis.fetch;
   globalThis.fetch = async (input) => {
@@ -13,7 +15,7 @@ it('采购打开看板是 403，页面请求没有发出', () => {
     return new Response('{}', { status: 500 });
   };
   try {
-    const html = render('/dashboard', ['buyer']);
+    const html = await render('/dashboard', ['buyer']);
     expect(html).toContain('这个角色看不到这页。');
     expect(html).not.toContain('管理看板');
     expect(calls.some((url) => url.includes('/api/v1/dashboard'))).toBe(false);
@@ -22,9 +24,9 @@ it('采购打开看板是 403，页面请求没有发出', () => {
   }
 });
 
-it.each(['/dashboard?view=meeting', '/members?view=cards', '/reports', '/reports/r1', '/reports/r1/print', '/REPORTS/r1/print'])('采购和审核人直接打开 %s 时被拒', (path) => {
+it.each(['/dashboard?view=meeting', '/members?view=cards', '/reports', '/reports/r1', '/reports/r1/print', '/REPORTS/r1/print'])('采购和审核人直接打开 %s 时被拒', async (path) => {
   for (const role of ['buyer', 'reviewer'] satisfies Role[]) {
-    const html = render(path, [role]);
+    const html = await render(path, [role]);
     expect(html).toContain('这个角色看不到这页。');
     expect(html).not.toContain('aria-label="管理视图"');
     expect(html).not.toContain('class="report-print"');
@@ -36,8 +38,8 @@ it.each([
   { path: '/dashboard/', title: '协调总览', label: '协调总览' },
   { path: '/dashboard?view=suppliers', title: '供应商表现', label: '供应商表现' },
   { path: '/dashboard?view=buyers', title: '采购负荷', label: '采购负荷' },
-])('$path 用面包屑标出当前管理视图', ({ path, title, label }) => {
-  const html = render(path, ['lead']);
+])('$path 用面包屑标出当前管理视图', async ({ path, title, label }) => {
+  const html = await render(path, ['lead']);
   expect(html).toContain(`>${title}</h1>`);
   expect(html).not.toContain('这个角色看不到这页。');
   const breadcrumb = html.match(/<nav[^>]*aria-label="当前位置"[^>]*>.*?<\/nav>/)?.[0];
@@ -46,18 +48,18 @@ it.each([
   expect(html).not.toContain('aria-label="管理视图"');
 });
 
-it.each(['/dashboard', '/dashboard?view=suppliers', '/dashboard?view=buyers', '/members?view=cards', '/progress/schedule?lens=risk'])('%s 从同一个管理看板导航入口定位', (path) => {
-  const nav = mainNavigation(render(path, ['manager']));
+it.each(['/dashboard', '/dashboard?view=suppliers', '/dashboard?view=buyers', '/members?view=cards', '/progress/schedule?lens=risk'])('%s 从同一个管理看板导航入口定位', async (path) => {
+  const nav = mainNavigation(await render(path, ['manager']));
   expect(nav).toMatch(/<a[^>]*aria-label="管理看板"[^>]*aria-current="page"/);
   expect(nav).not.toMatch(/aria-label="(?:供应商表现|采购负荷|成员|排期任务进度)"/);
 });
 
-it.each(['buyer', 'admin'] satisfies Role[])('%s 从主导航直接进入新品开发，产品档案保留两个视图', (role) => {
-  const root = mainNavigation(render('/home', [role]));
+it.each(['buyer', 'admin'] satisfies Role[])('%s 从主导航直接进入新品开发，产品档案保留两个视图', async (role) => {
+  const root = mainNavigation(await render('/home', [role]));
   expect(root).toMatch(/<button[^>]*aria-label="产品档案"/);
   expect(root).toMatch(/aria-label="采购履约".*aria-label="新品开发"[^>]*href="\/progress\/development".*aria-label="产品档案"/);
   expect(root).not.toContain('href="/products?view=showcase"');
-  const group = mainNavigation(render('/products', [role]));
+  const group = mainNavigation(await render('/products', [role]));
   expect(group).toContain('aria-label="返回主导航"');
   expect([...group.matchAll(/<a[^>]*aria-label="([^"]+)"/g)].map(([, label]) => label)).toEqual(['橱窗', '档案列表']);
 });
@@ -68,8 +70,8 @@ it.each([
   { path: '/products?view=showcase', current: '橱窗', search: 'view=showcase' },
   { path: '/products/id?view=showcase&card=stock', current: '档案列表', search: 'view=table' },
   { path: '/products/id?card=stock', state: { catalogSearch: '?view=showcase&q=abc&page=2' }, current: '橱窗', search: 'q=abc&amp;page=2&amp;view=showcase' },
-])('$path 的产品侧栏标记 $current，详情沿用来源筛选', ({ path, state, current, search }) => {
-  const nav = mainNavigation(render({ path, state }, ['buyer']));
+])('$path 的产品侧栏标记 $current，详情沿用来源筛选', async ({ path, state, current, search }) => {
+  const nav = mainNavigation(await render({ path, state }, ['buyer']));
   const selected = nav.match(/<a[^>]*aria-current="page"[^>]*>/)?.[0];
   expect(selected).toContain(`aria-label="${current}"`);
   expect(selected).toContain(`href="/products?${search}"`);
@@ -96,8 +98,8 @@ it.each([
   ['/parties/id', ['主体详情']],
   ['/settings?entity=orders', ['系统设置', '审计']],
   ['/settings?entity=orders&section=settings', ['系统设置', '阈值']],
-] satisfies [string, string[]][])('%s 的桌面顶栏只显示一条完整路径', (path, labels) => {
-  const html = render(path, ['admin']);
+] satisfies [string, string[]][])('%s 的桌面顶栏只显示一条完整路径', async (path, labels) => {
+  const html = await render(path, ['admin']);
   expect(html.match(/aria-label="当前位置"/g)).toHaveLength(1);
   expect(html.match(/<header\b[^>]*\bshell-header\b[^>]*>/g)).toHaveLength(1);
   const header = html.match(/<header\b[^>]*>(.*?)<\/header>/s)?.[1] ?? '';
@@ -109,8 +111,8 @@ it.each([
 });
 
 it.each(['/master?tab=owner-map', '/settings', '/reports/id', '/lines/id/unknown', '/progress/schedule?lens=risk', '/progress?view=schedule&lens=risk', '/progress?lens=risk',
-  '/progress?view=unknown&lens=risk', '/progress?view=&lens=risk', '/progress/schedule//?lens=risk', '/progress///?view=schedule&lens=risk'])('无权或不存在的页面 %s 不显示业务路径', (path) => {
-  expect(render(path, ['buyer'])).not.toContain('aria-label="当前位置"');
+  '/progress?view=unknown&lens=risk', '/progress?view=&lens=risk', '/progress/schedule//?lens=risk', '/progress///?view=schedule&lens=risk'])('无权或不存在的页面 %s 不显示业务路径', async (path) => {
+  expect(await render(path, ['buyer'])).not.toContain('aria-label="当前位置"');
 });
 
 it.each<{ path: string; role: Role; state?: unknown; current: string; links: readonly (readonly [string, string])[] }>([
@@ -172,16 +174,16 @@ it.each<{ path: string; role: Role; state?: unknown; current: string; links: rea
   { path: '/reports/id', role: 'lead', current: '周报详情', links: [] },
   { path: '/settings?entity=orders', role: 'admin', current: '审计', links: [['系统设置', '/settings']] },
   { path: '/parties/id', role: 'buyer', current: '主体详情', links: [] },
-])('%s 的每级面包屑可点击并保留适用筛选', ({ path, role, state, current, links }) => {
-  const html = render({ path, state }, [role]);
+])('%s 的每级面包屑可点击并保留适用筛选', async ({ path, role, state, current, links }) => {
+  const html = await render({ path, state }, [role]);
   const nav = html.match(/<nav[^>]*aria-label="当前位置"[^>]*>(.*?)<\/nav>/s)?.[1] ?? '';
   const anchors = [...nav.matchAll(/<a[^>]+href="([^"]+)"[^>]*>([^<]+)<\/a>/gs)];
   expect(anchors.map(([, href, label]) => [label, href?.replaceAll('&amp;', '&')])).toEqual([...links, [current, path]]);
   expect(nav.match(/aria-current="page"/g)).toHaveLength(1);
 });
 
-it('导入范围尚未核实时，订单详情不把订单查询指向未筛选的列表', () => {
-  const html = render({
+it('导入范围尚未核实时，订单详情不把订单查询指向未筛选的列表', async () => {
+  const html = await render({
     path: '/lines/id?importBatchId=batch-a',
     state: { lineDeskSearch: 'importBatchId=batch-a&page=2' },
   }, ['buyer']);
@@ -190,16 +192,16 @@ it('导入范围尚未核实时，订单详情不把订单查询指向未筛选�
   expect(breadcrumb).not.toMatch(/<a[^>]*>订单查询<\/a>/);
 });
 
-it('负责人可直接查看和打印历史周报，管理层无设置权限', () => {
-  expect(render('/settings', ['manager'])).toContain('这个角色看不到这页。');
-  expect(render('/reports/r1', ['lead'])).toContain('>周报详情</h1>');
-  const printed = render('/reports/r1/print', ['lead']);
+it('负责人可直接查看和打印历史周报，管理层无设置权限', async () => {
+  expect(await render('/settings', ['manager'])).toContain('这个角色看不到这页。');
+  expect(await render('/reports/r1', ['lead'])).toContain('>周报详情</h1>');
+  const printed = await render('/reports/r1/print', ['lead']);
   expect(printed).toContain('class="report-print"');
   expect(printed).not.toContain('aria-label="管理视图"');
   expect(printed).not.toContain('aria-label="管理看板"');
 });
 
-function render(input: string | { readonly path: string; readonly state: unknown }, roles: readonly Role[]): string {
+async function render(input: string | { readonly path: string; readonly state: unknown }, roles: readonly Role[]): Promise<string> {
   const react = requireWeb('react');
   const server = requireWeb('react-dom/server');
   const router = requireWeb('react-router');
@@ -209,9 +211,9 @@ function render(input: string | { readonly path: string; readonly state: unknown
   });
   const address = typeof input === 'string' ? undefined : new URL(input.path, 'https://workbench.invalid');
   const entry = typeof input === 'string' || address === undefined ? input : { pathname: address.pathname, search: address.search, hash: address.hash, state: input.state };
-  const html = server.renderToStaticMarkup(react.createElement(router.MemoryRouter, { initialEntries: [entry], children: page }));
-  if (typeof html !== 'string') throw new Error('没有渲染成字符串');
-  return html;
+  const stream = await server.renderToReadableStream(react.createElement(router.MemoryRouter, { initialEntries: [entry], children: page }));
+  await stream.allReady;
+  return text(stream);
 }
 
 function mainNavigation(html: string): string {
@@ -222,8 +224,8 @@ function isCreator(value: unknown): value is { createElement: (type: unknown, pr
   return isRecord(value) && typeof value.createElement === 'function';
 }
 
-function isRenderer(value: unknown): value is { renderToStaticMarkup: (node: unknown) => unknown } {
-  return isRecord(value) && typeof value.renderToStaticMarkup === 'function';
+function isRenderer(value: unknown): value is { renderToReadableStream: (node: unknown) => Promise<ReadableStream & { allReady: Promise<void> }> } {
+  return isRecord(value) && typeof value.renderToReadableStream === 'function';
 }
 
 function isRouter(value: unknown): value is { MemoryRouter: unknown } {

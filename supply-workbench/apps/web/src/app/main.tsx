@@ -1,17 +1,17 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
-import { App as AntApp, Button, ConfigProvider, Result, Skeleton } from 'antd';
+import { App as AntApp, Button, ConfigProvider, Result } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import 'antd/dist/reset.css';
 import '../theme/cards.css';
-import '../pages/products/dossier-review.css';
 import { antdThemes, themePatchCss } from '../theme/antd.js';
 import { ColorModeProvider, useColorMode } from '../theme/color-mode.js';
 import { SessionMetaSchema, type MeResponse } from '@sw/contracts';
 import { ApiError, apiGet } from '../shared/api/client.js';
 import { failureText, read, readFailureOf, ReadError } from '../shared/api/reads.js';
-import { AppRoutes } from './routes.js';
+import { RouteImportFailure, RouteLoading } from './route-content.js';
+import { SignedOutRoutes } from './signed-out-routes.js';
 import { fontFamily } from '../theme/tokens.js';
 import { setBusinessTimeZone } from '../shared/business-time-zone.js';
 import { BrowserEntryHistory } from '../shared/hooks/browser-entry-history.js';
@@ -43,7 +43,9 @@ function provideStaticMediaQueries(): void {
 
 type BootState =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'ready'; readonly session: MeResponse | undefined }
+  | { readonly kind: 'signed-out' }
+  | { readonly kind: 'signed-in'; readonly session: MeResponse; readonly View: typeof import('./routes.js').AppRoutes }
+  | { readonly kind: 'route-import-failed' }
   | { readonly kind: 'failed'; readonly message: string };
 
 function AppRoot() {
@@ -71,7 +73,7 @@ function AppRoot() {
 }
 
 function BootScreen(props: { readonly state: BootState }) {
-  if (props.state.kind === 'loading') return <div style={{ padding: 24 }}><Skeleton active paragraph={{ rows: 8 }} /></div>;
+  if (props.state.kind === 'loading') return <RouteLoading />;
   if (props.state.kind === 'failed') {
     return (
       <Result
@@ -82,17 +84,20 @@ function BootScreen(props: { readonly state: BootState }) {
       />
     );
   }
-  return <AppRoutes user={props.state.session} />;
+  if (props.state.kind === 'route-import-failed') return <RouteImportFailure />;
+  if (props.state.kind === 'signed-out') return <SignedOutRoutes />;
+  return <props.state.View user={props.state.session} />;
 }
 
 async function loadSession(): Promise<BootState> {
   try {
     const session = await read({ name: 'me' });
-    await readSessionMeta();
-    return { kind: 'ready', session };
+    const [, routes] = await Promise.all([readSessionMeta(), import('./routes.js').catch(() => null)]);
+    if (routes === null) return { kind: 'route-import-failed' };
+    return { kind: 'signed-in', session, View: routes.AppRoutes };
   } catch (error) {
-    if (error instanceof ReadError && error.failure.kind === 'api') return { kind: 'ready', session: undefined };
-    if (error instanceof ApiError) return { kind: 'ready', session: undefined };
+    if (error instanceof ReadError && error.failure.kind === 'api') return { kind: 'signed-out' };
+    if (error instanceof ApiError) return { kind: 'signed-out' };
     const failure = readFailureOf(error);
     if (failure === null) throw error;
     return { kind: 'failed', message: failureText(failure) };
