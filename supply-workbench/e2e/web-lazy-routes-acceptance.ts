@@ -17,8 +17,9 @@ try {
   page.setDefaultTimeout(12_000);
   await checkDeepLink(page, accessCode);
   await checkPermission(page);
+  await checkPendingNavigation(page);
   await checkRouteRecovery(page);
-  console.log('Chrome route acceptance passed: keyboard login, deep-link refresh, detail return and focus, permission, route failure recovery');
+  console.log('Chrome route acceptance passed: keyboard login, deep-link refresh, detail return and focus, permission, pending navigation, route failure recovery');
 } finally {
   await browser.close();
 }
@@ -71,6 +72,28 @@ async function checkPermission(page: Page) {
   }
   const denied = await page.request.get(new URL('/api/v1/settings/data-sources', origin).href);
   assert.equal(denied.status(), 403);
+}
+
+async function checkPendingNavigation(page: Page) {
+  const chunk = '**/assets/ProductPages-*.js';
+  let release: () => void = () => {};
+  const pause = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(chunk, async (route) => {
+    await pause;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await page.goto(new URL('/products?view=table', origin).href, { waitUntil: 'commit' });
+    await page.getByRole('status', { name: '正在加载页面' }).and(page.locator('main *')).waitFor();
+    await page.getByRole('link', { name: 'SHINE MAGE Supply', exact: true }).press('Enter');
+    await page.waitForURL(new URL('/today', origin).href);
+    await page.locator('.today-action-rows[aria-busy=false]:not([inert])').first().waitFor();
+  } finally {
+    release();
+  }
+  await page.waitForLoadState('networkidle');
+  assert.equal(new URL(page.url()).pathname, '/today');
+  assert.equal(await page.locator('main a[href="/products/ui-demo-cleanser"]').count(), 0);
 }
 
 async function checkRouteRecovery(page: Page) {
