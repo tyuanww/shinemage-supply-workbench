@@ -12,14 +12,7 @@ type Clock = { today(): LocalDate };
 export function performanceQueries({ db, clock, timeZone }: { readonly db: AppDatabase; readonly clock: Clock; readonly timeZone: string }): PerformanceReadModel {
   return {
     load: (query, view) => loadFacts(db, { clock, timeZone, lane: query.lane, from: query.from, to: query.to, view }),
-    stuck: notUsed,
-    suppliers: notUsed,
-    buyers: notUsed,
   };
-}
-
-function notUsed(): never {
-  throw new Error('看板计算在用例里');
 }
 
 async function loadFacts(db: AppDatabase, ctx: { readonly clock: Clock; readonly timeZone: string; readonly lane: Lane | undefined; readonly from: LocalDate; readonly to: LocalDate; readonly view: PerformanceView }) {

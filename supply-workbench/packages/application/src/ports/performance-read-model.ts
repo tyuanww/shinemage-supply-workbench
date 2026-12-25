@@ -1,5 +1,5 @@
 import type { BatchFulfillment, KpiFollowUp, KpiInput, NoteStatus } from '@sw/domain';
-import type { BuyerLoadDashboard, BuyerLoadQuery, PeriodQuery, StuckDashboard, StuckQuery, SupplierDashboard, SupplierQuery } from '../performance/views.js';
+import type { PeriodQuery } from '../performance/views.js';
 
 export type BatchLabel = {
   readonly seq: number;
@@ -38,7 +38,4 @@ export type PerformanceView = 'metrics' | 'stuck';
 
 export interface PerformanceReadModel {
   load(query: PeriodQuery, view: PerformanceView): Promise<PerformanceFacts>;
-  stuck(query: StuckQuery): Promise<StuckDashboard>;
-  suppliers(query: SupplierQuery): Promise<SupplierDashboard>;
-  buyers(query: BuyerLoadQuery): Promise<BuyerLoadDashboard>;
 }

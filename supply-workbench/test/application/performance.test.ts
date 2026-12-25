@@ -82,16 +82,7 @@ function facts(input: KpiInput, extra: Partial<PerformanceFacts> = {}): Performa
 }
 
 function readModel(loaded: PerformanceFacts): PerformanceReadModel {
-  return {
-    load: async () => loaded,
-    stuck: refusing,
-    suppliers: refusing,
-    buyers: refusing,
-  };
-}
-
-function refusing(): never {
-  throw new Error('用例不应调用已经算好的看板');
+  return { load: async () => loaded };
 }
 
 function query(patch: Partial<StuckQuery> = {}): StuckQuery {
