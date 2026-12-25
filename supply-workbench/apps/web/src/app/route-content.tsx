@@ -33,7 +33,7 @@ export function deferredPage<Props extends object>(load: () => Promise<Component
   }
 
   return function DeferredPage(props: Props) {
-    const observed = useSyncExternalStore(subscribe, snapshot, () => 'server');
+    const observed = useSyncExternalStore(subscribe, snapshot, (): 'server' => 'server');
     const current = observed === 'server' ? use(loadPage()) : observed;
     switch (current.kind) {
       case 'loading': return <RouteLoading />;
