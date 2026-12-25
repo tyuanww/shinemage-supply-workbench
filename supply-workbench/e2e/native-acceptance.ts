@@ -11,7 +11,9 @@ import { dirname, join, resolve } from 'node:path';
 import { acceptanceSummary, failureMessage, writeAcceptanceJson, type AcceptanceSummary } from './acceptance-diagnostics.ts';
 import { runAcceptanceProcess } from './acceptance-process.ts';
 
-const [sha, output] = process.argv.slice(2);
+const [sha, output, option] = process.argv.slice(2);
+assert.ok(option === undefined || option === '--web-start', 'Unknown acceptance mode');
+const webStart = option === '--web-start';
 assert.ok(sha && /^[0-9a-f]{40}$/.test(sha), 'Provide the full Git SHA');
 assert.equal(commandOutput('git', ['rev-parse', 'HEAD']), sha, 'Checkout does not match the requested SHA');
 assert.ok(output, 'Provide an evidence directory');
@@ -19,7 +21,7 @@ assert.match(process.version, /^v24\./, 'Run with Node.js 24');
 const pnpm = process.env.npm_execpath;
 assert.ok(pnpm, 'Run via pnpm exec node');
 const productionLoader = './docker/register.mts';
-const browserChannel = process.env.ACCEPT_BROWSER ?? (process.platform === 'win32' ? 'msedge' : 'chrome');
+const browserChannel = webStart ? 'chrome' : process.env.ACCEPT_BROWSER ?? (process.platform === 'win32' ? 'msedge' : 'chrome');
 const evidenceDir = resolve(output);
 await mkdir(dirname(evidenceDir), { recursive: true });
 await mkdir(evidenceDir);
@@ -40,7 +42,7 @@ type RunEvidence = {
   node: string;
   pnpm: string;
   browserChannel: string;
-  fixtureMode: 'procurement';
+  fixtureMode: 'procurement' | 'web-start';
   suites: SuiteOutcome[];
   fixtures?: [Awaited<ReturnType<typeof verifyProcurementFixture>>];
   entry?: Awaited<ReturnType<typeof webEntry>>;
@@ -63,7 +65,7 @@ const evidence: RunEvidence = {
   node: process.version,
   pnpm: commandOutput(process.execPath, [pnpm, '--version']),
   browserChannel,
-  fixtureMode: 'procurement',
+  fixtureMode: webStart ? 'web-start' : 'procurement',
   suites: [],
 };
 const isolatedEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^PG/i.test(key)));
@@ -80,12 +82,12 @@ let failure: { readonly stage: string; readonly error: unknown } | undefined;
 let browserCleanupErrors: readonly unknown[] = [];
 try {
   const webDir = resolve('apps/web/dist/app');
-  evidence.fixtures = [await verifyProcurementFixture()];
+  if (!webStart) evidence.fixtures = [await verifyProcurementFixture()];
   evidence.entry = await webEntry(webDir);
   evidence.postgres = commandOutput(pgTool('pg_ctl'), ['--version']);
   evidence.browser = await browserVersion();
   stage = '初始化隔离 PostgreSQL';
-  const appPort = await availablePort(appPortFromEnv());
+  const appPort = await availablePort(webStart ? 0 : appPortFromEnv());
   const pgPort = await availablePort();
   assert.notEqual(pgPort, appPort, 'PostgreSQL and the application need separate ports');
   const database = 'sw_accept_' + randomBytes(4).toString('hex');
@@ -96,9 +98,10 @@ try {
   pgStarted = true;
   run(pgTool('createdb'), ['-h', '127.0.0.1', '-p', String(pgPort), '-U', 'sw_accept', '--no-password', database]);
 
+  const databaseUrl = `postgresql://sw_accept@127.0.0.1:${pgPort}/${database}`;
   const env: typeof process.env = {
     ...isolatedEnv,
-    DATABASE_URL: `postgresql://sw_accept@127.0.0.1:${pgPort}/${database}`,
+    DATABASE_URL: databaseUrl,
     NODE_ENV: 'production',
     AUTH_MODE: 'dev',
     ALLOW_DEV_LOGIN: 'enabled',
@@ -139,15 +142,29 @@ try {
   evidence.health = health;
   assert.equal(health.ok, true);
 
-  stage = browserAcceptanceStage;
-  const result = await runAcceptanceProcess({ ...env, PGBIN: process.env.PGBIN });
-  evidence.suites.push({ suite: 'procurement', status: result.status, signal: result.signal, error: result.error?.message });
-  browserCleanupErrors = result.cleanupErrors ?? [];
-  if (result.error) throw result.error;
-  const outcome = result.signal ?? `exit status ${result.status}`;
-  assert.equal(result.status, 0, `Procurement browser acceptance failed (${outcome})`);
-  stage = '核对浏览器实际加载的入口';
-  await verifyServedEntry(evidence.entry);
+  if (webStart) {
+    stage = '核对冷启动资源和路由交互';
+    for (const fixture of ['frontend-closeout', 'home-risk-inbox']) {
+      run(pgTool('psql'), [databaseUrl, '-X', '-v', 'ON_ERROR_STOP=1', '-f', `fixtures/demo/${fixture}.sql`], { env });
+    }
+    const report = join(evidenceDir, 'web-cold-start.json');
+    run(process.execPath, ['e2e/performance/web-cold-start.ts', report, 'current', sha, origin], { env, timeout: 180_000 });
+    const cold: unknown = JSON.parse(await readFile(report, 'utf8'));
+    assert.ok(isRecord(cold) && Array.isArray(cold.builds) && cold.builds.length === 1);
+    assert.deepEqual(cold.builds[0]?.entry, { path: evidence.entry.file, hash: evidence.entry.sha256 });
+    run(process.execPath, ['e2e/web-lazy-routes-acceptance.ts', origin], { env });
+    evidence.suites.push({ suite: 'web-start', status: 0, signal: null, error: undefined });
+  } else {
+    stage = browserAcceptanceStage;
+    const result = await runAcceptanceProcess({ ...env, PGBIN: process.env.PGBIN });
+    evidence.suites.push({ suite: 'procurement', status: result.status, signal: result.signal, error: result.error?.message });
+    browserCleanupErrors = result.cleanupErrors ?? [];
+    if (result.error) throw result.error;
+    const outcome = result.signal ?? `exit status ${result.status}`;
+    assert.equal(result.status, 0, `Procurement browser acceptance failed (${outcome})`);
+    stage = '核对浏览器实际加载的入口';
+    await verifyServedEntry(evidence.entry);
+  }
 } catch (error) {
   failure = { stage, error };
 }

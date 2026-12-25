@@ -43,6 +43,21 @@ gh workflow run windows-acceptance.yml --repo tyuanww/shinemage-supply-workbench
 
 在 `supply-workbench/` 运行 `pnpm verify`。本机浏览器验收需要 Chrome 与 PostgreSQL 工具 `initdb`、`pg_ctl` 和 `createdb`。可用 `PGBIN` 指向 PostgreSQL 的可执行文件目录。提交待验收的版本后，运行 `pnpm verify:e2e`。工作流和浏览器验收写入各自的一次性测试库。
 
+## 首屏资源与路由验收
+
+在 `supply-workbench/` 用 Node.js 24、Chrome 和 PostgreSQL 工具（含 `psql`）运行 `pnpm verify:web-start`。命令重新构建应用，沿用浏览器验收的一次性数据库与随机本机端口，装入合成订单和首页风险样本。常规采购验收仍单独运行 `pnpm verify:e2e`。
+
+每种入口默认用 5 个独立的空缓存浏览器上下文，屏幕为 1440 × 900。未登录时访问 `/login`，其余角色先取得会话再访问 `/`，等待采购的今日、管理层的首页和管理员的设置页可用。网络空闲后统计同源 JS。入口文件指纹必须与本次构建一致。
+
+| 入口 | 每次 JS 解码后字节上限 | 每次脚本请求上限 |
+| --- | ---: | ---: |
+| 登录 | 1,200,000 | 2 |
+| 采购、管理层、管理员 | 2,300,000 | 12 |
+
+上限按登录约 99 万字节、已登录最多约 204 万字节及 10 个请求留出余量。超出任一门槛或角色落点错误都判失败。随后走键盘登录、带参数和片段的深链、刷新、详情返回与焦点恢复、越权拒绝、加载时离开及脚本失败重载。
+
+日志输出证据目录。`run.json` 记录提交、平台、浏览器和入口指纹。`web-cold-start.json` 保存请求、资源大小与页面可用后两帧的用时。用时受本机负载、网络和浏览器影响，只用于同环境对照。需要比较两个构建时，在各自的隔离合成服务上使用同一组开发登录配置，运行 `node e2e/performance/web-cold-start.ts 输出.json base 基线完整SHA 基线地址 head 候选完整SHA 候选地址`。地址须为带独立端口的 `http://127.0.0.1`，访问码由 `DEV_ACCESS_CODE` 提供。双构建交替采样，保留两侧数据，单构建执行上述资源门槛。
+
 ## 本机数据规模与恢复验证
 
 从 `supply-workbench/` 运行。两个命令均在私有临时目录里启动只监听 Unix socket 的 PostgreSQL，使用合成数据，退出时停库并清理。使用普通用户、Node.js 24、本机 PostgreSQL 工具和已安装的工作区依赖。

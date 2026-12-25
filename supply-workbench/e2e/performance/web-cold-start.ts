@@ -59,6 +59,17 @@ const report = { browser: browser.version(), node: process.version, platform: pr
 await writeFile(output, JSON.stringify(report, null, 2) + '\n');
 assert.equal(failures.length, 0, 'Cold start failures. See ' + output);
 
+if (arms.length === 1) {
+  for (const sample of samples) {
+    const login = sample.scenario === 'signed-out-login';
+    const bytes = login ? 1_200_000 : 2_300_000;
+    const requests = login ? 2 : 12;
+    const name = `${sample.scenario} trial ${sample.trial}`;
+    assert.ok(sample.jsDecodedBytes <= bytes, `${name}: ${sample.jsDecodedBytes} JS bytes exceed ${bytes}`);
+    assert.ok(sample.scripts.length <= requests, `${name}: ${sample.scripts.length} scripts exceed ${requests}`);
+  }
+}
+
 async function readBuild({ label, sha, origin }: { readonly label: string; readonly sha: string; readonly origin: string }) {
   const url = new URL(origin);
   assert.ok(url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.pathname === '/' &&
