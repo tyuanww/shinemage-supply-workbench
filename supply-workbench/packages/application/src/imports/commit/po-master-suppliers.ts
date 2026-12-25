@@ -1,49 +1,84 @@
-import { isNotProvided, normalizeText, type EntityId, type PartyAlias } from '@sw/domain';
-import { aliasOf } from '../use-cases/parse-batch.js';
+import { entityId, isNotProvided, normalizeText, type EntityId, type PartyAlias } from '@sw/domain';
 import type { CommitContext } from './context.js';
 
-export function poMasterSuppliers(ctx: CommitContext) {
-  const names = new Map<string, { readonly rawName: string; readonly rowCount: number }>();
-  const aliases = new Map<string, PartyAlias | undefined>();
-  async function find(normName: string): Promise<PartyAlias | undefined> {
-    if (aliases.has(normName)) return aliases.get(normName);
-    const alias = await ctx.tx.aliases.findByNormName(normName);
-    aliases.set(normName, alias);
+type Observation = { readonly rawName: string; readonly rowCount: number };
+
+export class PoMasterSuppliers {
+  private readonly names = new Map<string, Observation>();
+  private readonly aliases = new Map<string, PartyAlias | null>();
+  private readonly ctx: CommitContext;
+
+  constructor(ctx: CommitContext) {
+    this.ctx = ctx;
+  }
+
+  async preload(rawNames: readonly (string | null)[]): Promise<void> {
+    const missing = new Set<string>();
+    for (const rawName of rawNames) {
+      const normName = supplierNormName(rawName);
+      if (normName !== null && !this.aliases.has(normName)) missing.add(normName);
+    }
+    if (missing.size === 0) return;
+    const found = await this.ctx.tx.aliases.listByNormNames([...missing]);
+    for (const normName of missing) this.aliases.set(normName, null);
+    for (const alias of found) this.aliases.set(alias.normName, alias);
+  }
+
+  observe(rawName: string | null): void {
+    const normName = supplierNormName(rawName);
+    if (rawName === null || normName === null) return;
+    const current = this.names.get(normName);
+    this.names.set(normName, current === undefined ? { rawName, rowCount: 1 } : { ...current, rowCount: current.rowCount + 1 });
+  }
+
+  approvedPartyId(rawName: string | null): EntityId | null {
+    const normName = supplierNormName(rawName);
+    if (normName === null) return null;
+    const alias = this.loadedAlias(normName);
+    return alias?.status === 'approved' ? alias.partyId : null;
+  }
+
+  async saveObservations(): Promise<void> {
+    if (this.names.size === 0) return;
+    const observations = Array.from(this.names, ([normName, observation]) => this.observedAlias(normName, observation));
+    await this.ctx.tx.aliases.saveObservations(observations);
+  }
+
+  private observedAlias(normName: string, { rawName, rowCount }: Observation): PartyAlias {
+    const existing = this.loadedAlias(normName);
+    const { at, batch } = this.ctx;
+    if (existing === null) {
+      return {
+        id: entityId(`alias:${normName}`),
+        createdAt: at,
+        updatedAt: at,
+        rawName,
+        normName,
+        partyId: null,
+        status: 'pending',
+        firstSeenImportBatchId: batch.id,
+        seenCount: rowCount,
+        seenBatchCount: 1,
+        reviewedBy: null,
+        reviewedAt: null,
+      };
+    }
+    return {
+      ...existing,
+      ...(existing.status === 'pending' ? { rawName, firstSeenImportBatchId: existing.firstSeenImportBatchId ?? batch.id } : {}),
+      seenCount: existing.seenCount + rowCount,
+      seenBatchCount: existing.seenBatchCount === undefined ? 1 : existing.seenBatchCount + 1,
+      updatedAt: at,
+    };
+  }
+
+  private loadedAlias(normName: string): PartyAlias | null {
+    const alias = this.aliases.get(normName);
+    if (alias === undefined) throw new Error('采购供应商别名尚未加载');
     return alias;
   }
-  return {
-    observe(rawName: string | null): void {
-      if (rawName === null || isNotProvided(rawName)) return;
-      const normName = normalizeText(rawName);
-      const current = names.get(normName);
-      names.set(normName, current === undefined ? { rawName, rowCount: 1 } : { ...current, rowCount: current.rowCount + 1 });
-    },
-    async approvedPartyId(rawName: string | null): Promise<EntityId | null> {
-      if (rawName === null || isNotProvided(rawName)) return null;
-      const alias = await find(normalizeText(rawName));
-      return alias?.status === 'approved' ? alias.partyId : null;
-    },
-    async saveObservations(): Promise<void> {
-      for (const [normName, { rawName, rowCount }] of names) {
-        const existing = await find(normName);
-        const alias = aliasOf({ name: rawName, at: ctx.at, batchId: ctx.batch.id });
-        await ctx.tx.aliases.save(existing === undefined
-          ? { ...alias, seenCount: rowCount, seenBatchCount: 1 }
-          : observedAlias({ existing, alias, rowCount }));
-      }
-    },
-  };
 }
 
-export type PoMasterSuppliers = ReturnType<typeof poMasterSuppliers>;
-
-function observedAlias({ existing, alias, rowCount }: { readonly existing: PartyAlias; readonly alias: PartyAlias; readonly rowCount: number }): PartyAlias {
-  const previousBatches = existing.seenBatchCount === undefined ? 0 : existing.seenBatchCount;
-  return {
-    ...existing,
-    ...(existing.status === 'pending' ? { rawName: alias.rawName, firstSeenImportBatchId: existing.firstSeenImportBatchId ?? alias.firstSeenImportBatchId } : {}),
-    seenCount: existing.seenCount + rowCount,
-    seenBatchCount: previousBatches + 1,
-    updatedAt: alias.updatedAt,
-  };
+function supplierNormName(rawName: string | null): string | null {
+  return rawName === null || isNotProvided(rawName) ? null : normalizeText(rawName);
 }

@@ -1,8 +1,7 @@
-import { entityId, normalizeText, type EntityId, type PartyAlias } from '@sw/domain';
+import type { EntityId, ImportRow } from '@sw/domain';
 import type { ImportTemplate } from '../../ports/import-template.js';
 import type { ImportExisting, ParsedImport } from '../../ports/parsed-rows.js';
 import type { WorkbookLike } from '../../ports/workbook-reader.js';
-import type { ImportRow } from '@sw/domain';
 
 const EMPTY_EXISTING: ImportExisting = { poMaster: [], factoryFingerprints: [], products: [], bomKeys: [] };
 
@@ -55,23 +54,6 @@ function parsedWithIdentity(row: ImportDraftRow): unknown {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-export function aliasOf({ name, at, batchId = null }: { readonly name: string; readonly at: string; readonly batchId?: EntityId | null | undefined }): PartyAlias {
-  const normName = normalizeText(name);
-  return {
-    id: entityId(`alias:${normName}`),
-    createdAt: at,
-    updatedAt: at,
-    rawName: name,
-    normName,
-    partyId: null,
-    status: 'pending',
-    firstSeenImportBatchId: batchId,
-    seenCount: 1,
-    reviewedBy: null,
-    reviewedAt: null,
-  };
 }
 
 type ImportDraftRow = {

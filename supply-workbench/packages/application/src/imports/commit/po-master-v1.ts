@@ -9,12 +9,12 @@ import { loadPoMasterComparison, verifyPoMasterComparison } from '../po-master-c
 import { poMasterKeys, poMasterLegacyKey } from '../po-master-identity.js';
 import { procurementSourceKey } from '../../shared/procurement-source.js';
 import { commitPoComponents } from './po-master-components.js';
-import { poMasterSuppliers, type PoMasterSuppliers } from './po-master-suppliers.js';
+import { PoMasterSuppliers } from './po-master-suppliers.js';
 
 export async function commitPoMaster(ctx: CommitContext): Promise<CommitResult> {
   const repo = ctx.tx.procurement;
   const preview = await repo?.preview(ctx.batch.id);
-  const suppliers = poMasterSuppliers(ctx);
+  const suppliers = new PoMasterSuppliers(ctx);
   const { finishedBySource, ...result } = await commitFinishedRows({ ctx, suppliers, isProcurementWorkbook: preview != null });
   if (repo !== undefined && preview != null) await commitPoComponents({ ctx, repo, preview, finishedBySource, suppliers });
   await suppliers.saveObservations();
@@ -38,14 +38,16 @@ async function preparePoRows({ ctx, isProcurementWorkbook }: PoWorkbook) {
 async function commitFinishedRows(workbook: PoWorkbook) {
   const { ctx, suppliers, isProcurementWorkbook } = workbook;
   const { keys, lookup, comparison, explicitCreates } = await preparePoRows(workbook);
+  const rows = ctx.rows.map((row) => ({ row, payload: commitPayload(row) }));
+  await suppliers.preload(rows.map(({ row, payload }) =>
+    isProcurementWorkbook && row.action === 'skip' ? null : payload?.supplierRaw.value ?? null));
   const writes = new PoMasterWrites(ctx.tx);
   const sources: ImportRow[] = [];
   const snapshots: OrderLineSnapshot[] = [];
   const presentLineIds: string[] = [];
   const factoryRelations: PoFactoryRelation[] = [];
   const finishedBySource = new Map<string, string>();
-  for (const row of ctx.rows) {
-    const payload = commitPayload(row);
+  for (const { row, payload } of rows) {
     const key = keys.get(row.id);
     if (!isProcurementWorkbook) observeSupplier(suppliers, payload);
     if (row.action === 'skip') {
@@ -225,7 +227,7 @@ async function purchaseOrderIdOf({ ctx, payload, row, suppliers, lookup, writes 
   const existing = await lookup.orderId(payload);
   if (existing !== undefined) return existing;
   const id = entityId(`${row.id}:po`);
-  const supplierPartyId = await suppliers.approvedPartyId(payload.supplierRaw.value);
+  const supplierPartyId = suppliers.approvedPartyId(payload.supplierRaw.value);
   const order = purchaseOrder({ id, payload, supplierPartyId, at: ctx.at });
   writes.addOrder(order);
   lookup.rememberOrder(payload, id);

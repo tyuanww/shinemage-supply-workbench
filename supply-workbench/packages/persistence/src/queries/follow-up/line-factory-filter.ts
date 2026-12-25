@@ -36,7 +36,7 @@ export async function inTransitFactoryWhere({ db, factory, where }: {
 }
 
 async function factoryPartyId(db: AppDatabase, name: string): Promise<string | undefined> {
-  const alias = await aliasRepository(db).findByNormName(normalizeText(name));
+  const [alias] = await aliasRepository(db).listByNormNames([normalizeText(name)]);
   if (alias?.status === 'approved' && alias.partyId !== null) {
     const mapped = await partyRepository(db).find(alias.partyId);
     return mapped?.isFactory === true ? mapped.id : undefined;

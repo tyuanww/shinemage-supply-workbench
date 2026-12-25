@@ -3,7 +3,7 @@ import type { ImportBatchSummary, ImportDecisions } from '../../../../applicatio
 import { instant, instantOrNull } from '../../mappers/time.js';
 import { toIssueRecord } from '../../mappers/issues.js';
 import type { importBatches, importRows } from '../../schema/archive.js';
-import type { itemCodes, parties, partyAliases, storedFiles, users } from '../../schema/platform.js';
+import type { itemCodes, parties, storedFiles, users } from '../../schema/platform.js';
 import { issuesOf } from './rows.js';
 
 const SAMPLE_LIMIT = 5;
@@ -12,11 +12,18 @@ type Lookup = {
   readonly userRows: readonly (typeof users.$inferSelect)[];
   readonly partyRows: readonly (typeof parties.$inferSelect)[];
   readonly fileRows: readonly (typeof storedFiles.$inferSelect)[];
-  readonly aliasRows: readonly (typeof partyAliases.$inferSelect)[];
   readonly codeRows: readonly (typeof itemCodes.$inferSelect)[];
 };
 
-export function toSummary({ batch, rows, names, hasProcurementPreview }: { readonly batch: typeof importBatches.$inferSelect; readonly rows: readonly (typeof importRows.$inferSelect)[]; readonly names: Lookup; readonly hasProcurementPreview?: boolean }): ImportBatchSummary {
+type SummaryInput = {
+  readonly batch: typeof importBatches.$inferSelect;
+  readonly rows: readonly (typeof importRows.$inferSelect)[];
+  readonly names: Lookup;
+  readonly pendingAliases: number;
+  readonly hasProcurementPreview?: boolean;
+};
+
+export function toSummary({ batch, rows, names, pendingAliases, hasProcurementPreview }: SummaryInput): ImportBatchSummary {
   const issues = rows.flatMap((row) => issuesOf(row.issues).map((issue) => ({ ...issue, sheet: row.sheetName, rowNo: row.rowNo })));
   const candidateKeyVersion = candidateKeyVersionOf(batch.fileMeta);
   const procurementReplayOf = textOf(batch.fileMeta, 'procurementReplayOf');
@@ -38,7 +45,7 @@ export function toSummary({ batch, rows, names, hasProcurementPreview }: { reado
       rows: rows.length,
       byAction: byAction(rows),
       byIssue: byIssue(issues),
-      pendingAliases: pendingAliases(rows, names.aliasRows),
+      pendingAliases,
       pendingCodes: pendingCodes(rows, names.codeRows),
       pendingLinks: pendingLinks(batch.template, batch.fileMeta),
     },
@@ -123,14 +130,8 @@ function groupsOf(issues: readonly { readonly code: IssueCode; readonly sheet: s
   }));
 }
 
-function pendingAliases(rows: readonly { readonly parsed: unknown }[], aliases: Lookup['aliasRows']): number {
-  const approved = new Set(aliases.filter((alias) => alias.status === 'approved').map((alias) => alias.normName));
-  const names = new Set<string>();
-  for (const name of rows.flatMap((row) => texts(row.parsed, 'supplierRaw'))) {
-    const norm = normalizeText(name);
-    if (!approved.has(norm)) names.add(norm);
-  }
-  return names.size;
+export function supplierNormNames(rows: readonly { readonly parsed: unknown }[]): string[] {
+  return [...new Set(rows.flatMap((row) => texts(row.parsed, 'supplierRaw')).map(normalizeText))];
 }
 
 function pendingCodes(rows: readonly { readonly parsed: unknown }[], codes: Lookup['codeRows']): number {

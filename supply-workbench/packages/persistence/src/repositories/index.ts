@@ -14,7 +14,7 @@ export function placeholderStores(): UnitOfWorkStores {
     users: { get: p01, find: p01, list: p01, save: p01 },
     settings: { get: p01, save: p01 },
     parties: { get: p02, find: p02, save: p02 },
-    aliases: { get: p02, find: p02, findByNormName: p02, save: p02 },
+    aliases: { get: p02, find: p02, listByNormNames: p02, save: p02, saveObservations: p02 },
     items: { get: p02, lock: p02, find: p02, save: p02 },
     itemCodes: { get: p02, lock: p02, lockMany: p02, find: p02, save: p02, insertIfAbsent: p02, listByNorm: p02 },
     itemNames: { listByItem: p02, save: p02, decision: p02, saveDecision: p02 },

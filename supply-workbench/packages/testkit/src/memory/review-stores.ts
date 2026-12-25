@@ -1,14 +1,43 @@
 import { StateConflictError } from '@sw/application/errors';
 import type { CodeLink, ItemCode, ItemName, PartyAlias } from '@sw/domain';
 import type { NameDecision } from '../../../application/src/ports/item-name-repository.js';
+import type { PartyAliasRepository } from '../../../application/src/ports/party-alias-repository.js';
 import type { MemoryBox } from './box.js';
 import { idRepository } from './repository.js';
 
-export function aliasRepository(box: MemoryBox) {
+export function aliasRepository(box: MemoryBox): PartyAliasRepository {
+  const repo = idRepository(() => box.current.aliases, '别名');
   return {
-    ...idRepository(() => box.current.aliases, '别名'),
-    async findByNormName(normName: string) {
-      return [...box.current.aliases.values()].find((alias) => alias.normName === normName);
+    ...repo,
+    async listByNormNames(normNames) {
+      if (normNames.length === 0) return [];
+      const names = new Set(normNames);
+      return [...box.current.aliases.values()].filter((alias) => names.has(alias.normName));
+    },
+    save: (alias) => repo.save({ ...alias, seenBatchCount: alias.seenBatchCount ?? 0 }),
+    async saveObservations(aliases) {
+      if (aliases.length === 0) return;
+      const stored = box.current.aliases;
+      const byName = new Map([...stored.values()].map((alias) => [alias.normName, alias]));
+      for (const alias of aliases) {
+        const current = byName.get(alias.normName);
+        const seenBatchCount = alias.seenBatchCount ?? 0;
+        if (current === undefined) {
+          if (stored.has(alias.id)) throw new StateConflictError('party_alias_id');
+          stored.set(alias.id, { ...alias, seenBatchCount });
+        } else {
+          stored.set(current.id, {
+            ...current,
+            ...(current.status === 'pending' ? {
+              rawName: alias.rawName,
+              firstSeenImportBatchId: current.firstSeenImportBatchId ?? alias.firstSeenImportBatchId,
+            } : {}),
+            seenCount: alias.seenCount,
+            seenBatchCount,
+            updatedAt: alias.updatedAt,
+          });
+        }
+      }
     },
   };
 }
