@@ -15,14 +15,27 @@ function positiveEvidence(value: SQL) {
   )`;
 }
 
-type UnassignedScope = { readonly actorId: string; readonly lineIds: readonly string[] | undefined };
-type Movements = { readonly records: typeof shipments | typeof receipts; readonly lineIds: readonly string[] | undefined };
+type Movements = typeof shipments | typeof receipts;
+
+function unassignedLines(db: AppDatabase, actorId: string) {
+  const buyer = orderLines.buyerUserId;
+  const hasMovements = sql`(select min(${shipments.id}) from ${shipments}) is not null
+    or (select min(${receipts.id}) from ${receipts}) is not null`;
+  const hasForeignOrders = sql`(select max(${buyer}) from ${orderLines}) > ${actorId}
+    or (select min(${buyer}) from ${orderLines}) < ${actorId}`;
+  return db.$with('unassigned_ids').as(db.select({ id: orderLines.id }).from(orderLines)
+    .where(and(isNull(buyer), sql`case when ${hasMovements} then ${hasForeignOrders} end`)));
+}
+
+type ScopedLines = ReturnType<typeof unassignedLines>;
+
+const movementPriority = { verified: sql`0`, legacy: sql`1`, detail: sql`2` };
 
 const trackedStatuses = BATCH_STATUSES.filter(tracksBatchFulfillment);
 const noteRequired = trackedStatuses.filter((status) => isBatchNoteMissing({ status, noteStatus: 'missing' }));
 const returnedNotes = NOTE_STATUSES.filter((status) => status !== 'missing');
 
-function movementSummary(db: AppDatabase, { records, lineIds }: Movements) {
+function movementSummary(db: AppDatabase, { records, lines }: { readonly records: Movements; readonly lines: ScopedLines }) {
   const isShipment = records === shipments;
   const date = isShipment ? shipments.shippedOn : receipts.receivedOn;
   const prefix = isShipment ? 'sent' : 'received';
@@ -38,24 +51,26 @@ function movementSummary(db: AppDatabase, { records, lineIds }: Movements) {
     and ${positiveEvidence(sql`${records.fulfillment}->'unit'`)}
     and ${independent} and ${records.fulfillment}->>'unit' = ${batch.plannedUnit}`;
   const legacy = sql`${records.fulfillment} is null`;
-  // 正整数可以精确累加。小数只接受单笔等于计划量，其余分批小数交回明细逐笔舍入。
-  const exact = sql`${records.qty} > 0 and (${records.qty} = trunc(${records.qty}) or ${records.qty} = ${batch.plannedQty})`;
-  // 同一批次取最高优先级。无法判断的记录须先回查明细，旧账次之，全部核验才可比较数量。
-  const rows = db.select({
+  const positiveWholeOrFullQty = sql`${records.qty} > 0 and (${records.qty} = trunc(${records.qty}) or ${records.qty} = ${batch.plannedQty})`;
+  const fields = {
     batchId: records.batchId,
     state: sql`case
-      when not (${validBusinessDate(date)}) then 2
-      when ${legacy} then 1
-      when ${verified} and ${exact} then 0
-      else 2 end`.as('state'),
+      when not (${validBusinessDate(date)}) then ${movementPriority.detail}
+      when ${legacy} then ${movementPriority.legacy}
+      when ${verified} and ${positiveWholeOrFullQty} then ${movementPriority.verified}
+      else ${movementPriority.detail} end`.as('state'),
     qty: sql`${records.qty}::double precision`.as('qty'),
-  }).from(records).innerJoin(batch, eq(records.batchId, batch.id))
-    .where(and(isNull(records.voidedAt), lineIds && sql`${batch.orderLineId} = any(${sql.param(lineIds)}::text[])`));
+  };
+  const hasLineFilter = sql`exists(select 1 from ${lines})`;
+  const movements = () => db.select(fields).from(records).innerJoin(batch, eq(records.batchId, batch.id));
+  const rows = movements().where(and(isNull(records.voidedAt), sql`not ${hasLineFilter}`))
+    .unionAll(movements().innerJoin(lines, eq(batch.orderLineId, lines.id))
+      .where(and(isNull(records.voidedAt), hasLineFilter)));
 
   return db.select({
     batchId: sql<string>`batch_id`.as(prefix + '_batch_id'),
-    needsDetail: sql<boolean>`max(state) = 2`.as(prefix + '_detail'),
-    legacy: sql<boolean>`max(state) = 1`.as(prefix + '_legacy'),
+    needsDetail: sql<boolean>`max(state) = ${movementPriority.detail}`.as(prefix + '_detail'),
+    legacy: sql<boolean>`max(state) = ${movementPriority.legacy}`.as(prefix + '_legacy'),
     qty: sql<number>`sum(qty)`.as(prefix + '_qty'),
   }).from(sql`(${rows} offset 0) as movements`).groupBy(sql`batch_id`).as(prefix + '_summary');
 }
@@ -72,12 +87,12 @@ function batchNotes(db: AppDatabase) {
     .groupBy(deliveryNotes.batchId).as('notes');
 }
 
-function unassignedBatches(db: AppDatabase, { actorId, lineIds }: UnassignedScope) {
+function unassignedBatches(db: AppDatabase, { actorId, lines }: { readonly actorId: string; readonly lines: ScopedLines }) {
   const batch = deliveryBatches;
   const issues = db.selectDistinct({ line: exceptions.orderLineId }).from(exceptions)
     .where(and(eq(exceptions.status, 'open'), eq(exceptions.openedBy, actorId))).as('issues');
-  const sent = movementSummary(db, { records: shipments, lineIds });
-  const received = movementSummary(db, { records: receipts, lineIds });
+  const sent = movementSummary(db, { records: shipments, lines });
+  const received = movementSummary(db, { records: receipts, lines });
   const notes = batchNotes(db);
   const canSummarize = and(
     isNull(orderLines.cancelledAt), isNull(issues.line), inArray(batch.status, trackedStatuses),
@@ -105,13 +120,14 @@ function unassignedBatches(db: AppDatabase, { actorId, lineIds }: UnassignedScop
     .where(isNull(orderLines.buyerUserId));
 }
 
-export function unassignedSummary(db: AppDatabase, scope: UnassignedScope) {
-  const batches = unassignedBatches(db, scope);
+export function unassignedSummary(db: AppDatabase, actorId: string) {
+  const ids = unassignedLines(db, actorId);
+  const batches = unassignedBatches(db, { actorId, lines: ids });
   const lines = db.select({
     id: sql<string>`id`.as('line_id'),
     count: sql`case when bool_and(item is not null) then sum(item) end`.as('line_count'),
   }).from(sql`(${batches} offset 0) as items`).groupBy(sql`id`).as('unassigned_lines');
-  return db.$with('unassigned').as(db.select({
+  return db.$with('unassigned').as(db.with(ids).select({
     count: sql<number>`coalesce(sum(${lines.count}), 0)`.mapWith(Number).as('unassigned_count'),
     detailLineIds: sql<string[] | null>`array_agg(${lines.id}) filter (where ${lines.count} is null)`.as('detail_ids'),
   }).from(lines));
