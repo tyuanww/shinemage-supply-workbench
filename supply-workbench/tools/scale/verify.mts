@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { load, requests, urls } from './today-load.js';
 import { measurePostgres } from './metrics.js';
 import { composeToday } from '../../apps/server/src/composition/today.js';
 import { buildHttpApp, type HttpApp } from '../../apps/server/src/http/app.js';
@@ -19,12 +19,6 @@ const otherBuyer = '0199f0a0-0000-7000-8000-000000000003';
 const mediumOrders = 5000;
 const largeOrders = 50000;
 const clock = new FixedClock('2099-01-10T04:00:00.000Z');
-const urls = [
-  '/api/v1/today?scope=mine&includePending=true&pageSize=50&page=1&reasons=unshipped',
-  '/api/v1/today/personal?page=1&pageSize=50',
-] as const;
-const workers = 12;
-const requests = 120;
 const ownOrders = 500;
 const socket = process.env.PGHOST;
 assert.ok(socket && /^\/tmp\/sw-scale\.[A-Za-z0-9]{8}$/.test(socket), 'Run pnpm verify:scale');
@@ -70,11 +64,14 @@ async function checkToday() {
     const today = TodayPageResponseSchema.parse(JSON.parse(expected[0] ?? ''));
     const personal = PersonalTodayResponseSchema.parse(JSON.parse(expected[1] ?? ''));
     assert.deepEqual([today.paging.total, personal.total, today.items.length, personal.items.length], [ownOrders, ownOrders, 50, 50]);
-    const large = await checkGrowth(() => load(read, expected));
+    const large = await checkGrowth(() => load({ read, expected, pool }));
     const history = await checkHistory(read);
+    const clusteredPersonal = await read(urls[1]);
     await interleaveBuyers();
     const mixed = await measureHistory(read, 'today-interleaved');
     checkTodayCosts({ large, history, mixed });
+    await interleaveBuyers();
+    await checkUnassigned(read, clusteredPersonal);
   } finally {
     await app.close();
   }
@@ -105,6 +102,7 @@ function checkTodayCosts({ large, history, mixed }: {
 
 async function checkGrowth(run: () => Promise<void>) {
   const small = await measure('today-' + ownOrders, run);
+  assert.ok(small.shared_blocks <= 80 * requests, 'too many shared block accesses for single-buyer orders');
   await orders(otherBuyer, { first: 1, last: mediumOrders });
   const medium = await measure(small.label + '+' + mediumOrders, run);
   await orders(otherBuyer, { first: mediumOrders + 1, last: largeOrders });
@@ -149,6 +147,16 @@ async function interleaveBuyers() {
   await handle.exec('analyze order_lines; analyze exceptions');
 }
 
+async function checkUnassigned(read: (url: string) => Promise<string>, expected: string) {
+  const released = await pool.query('update order_lines set buyer_user_id = null where buyer_user_id = $1', [otherBuyer]);
+  assert.equal(released.rowCount, largeOrders);
+  await handle.exec('analyze order_lines');
+  const sample = await measure('personal-unassigned', async () => {
+    assert.equal(await read(urls[1]) === expected, true, 'unassigned orders changed personal work');
+  });
+  assert.equal(sample.seq_rows, 0, 'sequential scan for unassigned orders');
+}
+
 async function measureHistory(read: (url: string) => Promise<string>, label: string) {
   const expected = await Promise.all(urls.map(read));
   const today = TodayPageResponseSchema.parse(JSON.parse(expected[0] ?? ''));
@@ -161,45 +169,13 @@ async function measureHistory(read: (url: string) => Promise<string>, label: str
       assert.equal(batch?.latestPromise?.text, '跟进 12');
     }
   }
-  return measure(label, () => load(read, expected));
+  return measure(label, () => load({ read, expected, pool }));
 }
 
 async function request(app: HttpApp, { url, cookie }: { url: string; cookie: string }) {
   const response = await app.inject({ url, headers: { cookie } });
   assert.equal(response.statusCode, 200);
   return response.body;
-}
-
-async function load(read: (url: string) => Promise<string>, expected: readonly string[]) {
-  const latency: number[] = [];
-  const started = performance.now();
-  let peakRss = 0;
-  let peakHeap = 0;
-  let waiting = 0;
-  let next = 0;
-  async function worker() {
-    while (next < requests) {
-      const index = next++ % urls.length;
-      const url = urls[index];
-      assert.ok(url);
-      const start = performance.now();
-      const body = await read(url);
-      latency.push(performance.now() - start);
-      assert.equal(body === expected[index], true, url);
-      const memory = process.memoryUsage();
-      peakRss = Math.max(peakRss, memory.rss);
-      peakHeap = Math.max(peakHeap, memory.heapUsed);
-      waiting = Math.max(waiting, pool.waitingCount);
-    }
-  }
-  const results = await Promise.allSettled(Array.from({ length: workers }, worker));
-  for (const result of results) if (result.status === 'rejected') throw result.reason;
-  assert.equal(latency.length, requests);
-  latency.sort((a, b) => a - b);
-  const percentile = (p: number) => Math.round(latency[Math.ceil(p * requests) - 1] ?? 0);
-  const rps = Math.round(requests * 1000 / (performance.now() - started));
-  const responses = expected.map((body) => createHash('sha256').update(body).digest('hex'));
-  console.log(JSON.stringify({ workers, requests, rps, p50: percentile(0.5), p95: percentile(0.95), p99: percentile(0.99), peakRss, peakHeap, waiting, responses }));
 }
 
 async function orders(owner: string, { first, last }: { first: number; last: number }) {
