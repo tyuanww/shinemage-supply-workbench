@@ -39,7 +39,10 @@ function statusOf(date: LocalDate | null, today: LocalDate): ArrivalMemo['status
 }
 
 function byDate(left: ArrivalMemo, right: ArrivalMemo): number {
-  if (left.confirmedDate === null) return right.confirmedDate === null ? 0 : 1;
+  if (left.confirmedDate === right.confirmedDate) {
+    return left.line.id.localeCompare(right.line.id) || left.batchId.localeCompare(right.batchId);
+  }
+  if (left.confirmedDate === null) return 1;
   if (right.confirmedDate === null) return -1;
   return compareDates(left.confirmedDate, right.confirmedDate);
 }

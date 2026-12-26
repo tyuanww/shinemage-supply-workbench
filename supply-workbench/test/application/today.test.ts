@@ -120,6 +120,30 @@ it('个人工作台在分页前只数本人逾期未发，提醒跨业务日且�
   expect(due.items).toMatchObject([{ id: 'batch:later', batch: { nextFollowUpAt }, reasons: ['overdue', 'follow_up_due', 'unshipped'] }]);
 });
 
+it('同日和未定日期的到货备忘按订单行、批次稳定排列，不随取数顺序变化', async () => {
+  const fulfillment = batchFulfillment({
+    batch: { plannedQty: 10, plannedUnit: '件' },
+    shipments: [{ id: 'ship', qty: 4, fulfillment: { kind: 'verified', evidence: '交运单', unit: '件', reviewReason: null } }],
+    receipts: [],
+  });
+  const sources = [
+    source({ id: 'b4', fulfillment, dateBuyerConfirmed: null }),
+    source({ id: 'b0', fulfillment, orderLineId: 'line-2' }),
+    source({ id: 'b2', fulfillment }), source({ id: 'b1', fulfillment }),
+    source({ id: 'b3', fulfillment, dateBuyerConfirmed: null }),
+  ];
+  const lines = [lineView(), lineView({ id: 'line-2' })];
+  const actor = aUser({ id: entityId('buyer-1'), roles: ['buyer'] });
+  for (const order of [sources, sources.toReversed()]) {
+    const getToday = makeGetToday({
+      timeZone, clock: new FixedClock('2026-10-12T00:00:00.000Z'), settings: createMemory().stores.settings,
+      today: readModel({ catalog: catalog({ sources: order, lines }) }),
+    });
+    const result = await getToday({ scope: 'mine' }, actor);
+    expect(result.arrivalMemos.map(({ batchId }) => batchId)).toEqual(['b1', 'b2', 'b0', 'b3', 'b4']);
+  }
+});
+
 it('review_pending 只给审核人', async () => {
   const memory = createMemory();
   const getToday = makeGetToday({ timeZone, today: readModel({ catalog: catalog({ sources: [] }) }), settings: memory.stores.settings, clock: new FixedClock('2026-10-12T00:00:00.000Z') });
