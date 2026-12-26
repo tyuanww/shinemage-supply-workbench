@@ -110,6 +110,10 @@ it('未分派摘要与完整收件箱在混合履约、异常引用及本人没�
       update delivery_batches set planned_unit = null where id = 'inbox-13';
       update delivery_batches set planned_qty = 0 where id = 'inbox-5';
       update order_lines set cancelled_at = now() where id = 'inbox-line-14';
+      insert into delivery_batches (id, created_at, updated_at, order_line_id, seq, planned_qty, planned_unit,
+        receiver_party_id, status, status_changed_at, origin)
+      select 'second-' || id, now(), now(), order_line_id, 2, 50, '件', receiver_party_id, 'awaiting_date', now(), 'manual'
+      from delivery_batches where id in ('inbox-3', 'inbox-13');
       insert into exceptions (id, created_at, updated_at, order_line_id, batch_id, type, note, status, opened_by)
       values ('summary', now(), now(), 'inbox-line-4', 'inbox-4', 'quality', '合成未分派异常', 'open', '${BUYER}');
     `);
@@ -130,7 +134,7 @@ it('未分派摘要与完整收件箱在混合履约、异常引用及本人没�
       update order_lines set buyer_user_id = '${OTHER_BUYER}' where id <> 'inbox-line-13';
     `);
     const empty = await compare('today');
-    expect(empty.paging.inboxCounts?.unassigned).toBe(1);
+    expect(empty.paging.inboxCounts?.unassigned).toBe(2);
   } finally {
     await scenario.close();
   }

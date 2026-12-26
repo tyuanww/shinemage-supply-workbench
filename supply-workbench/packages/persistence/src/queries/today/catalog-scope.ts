@@ -91,7 +91,7 @@ function hasExcludedLines(scope: TodayCatalogScope, shouldIncludeUnassigned: boo
     : sql<boolean | null>`case when bool_or(${buyer} is null) over () then null else ${excluded} end`;
 }
 
-function summarizedLines(db: AppDatabase, actorId: string) {
+function unassignedSummary(db: AppDatabase, actorId: string) {
   const batch = deliveryBatches;
   const issues = db.selectDistinct({ line: exceptions.orderLineId }).from(exceptions)
     .where(and(eq(exceptions.status, 'open'), eq(exceptions.openedBy, actorId))).as('issues');
@@ -105,43 +105,46 @@ function summarizedLines(db: AppDatabase, actorId: string) {
     sql`${batch.plannedQty} > 0 and ${batch.plannedQty} < 'Infinity'::numeric`,
   );
   return db.$with('unassigned').as(db.select({
-    id: orderLines.id, total: sql<number | null>`case when bool_and(${countsAsOneUnassignedItem}) then count(${batch.id}) end`.as('total'),
+    count: sql<number>`count(*)`.mapWith(Number).as('unassigned_count'),
+    detailLineIds: sql<string[] | null>`array_agg(${orderLines.id}) filter (where (${countsAsOneUnassignedItem}) is not true)`.as('detail_ids'),
   }).from(orderLines).innerJoin(batch, eq(orderLines.id, batch.orderLineId))
     .leftJoin(issues, eq(orderLines.id, issues.line))
-    .where(isNull(orderLines.buyerUserId)).groupBy(orderLines.id));
+    .where(isNull(orderLines.buyerUserId)));
 }
 
 async function scopedLineRows(db: AppDatabase, scope: TodayCatalogScope) {
-  if (scope.kind === 'all') return { lines: await db.select(lineFields).from(orderLines), lineRange: undefined, orderRange: undefined, summarizedUnassigned: 0 };
-  const summary = scope.kind === 'inbox' && scope.unassigned === 'counts' ? summarizedLines(db, scope.actorId) : undefined;
+  if (scope.kind === 'all') return { lines: await db.select(lineFields).from(orderLines), lineRange: undefined, orderRange: undefined, unassignedBatchCount: 0 };
+  const summary = scope.kind === 'inbox' && scope.unassigned === 'counts' ? unassignedSummary(db, scope.actorId) : undefined;
   const { fields, scoped } = lineSelection(db, { scope, summary });
   if (summary === undefined) {
     const rows = await db.select(fields).from(scoped);
-    return { ...boundedRows(rows), summarizedUnassigned: 0 };
+    return { ...boundedRows(rows), unassignedBatchCount: 0 };
   }
-  const totals = db.select({ count: sql<number>`coalesce(sum(${summary.total}), 0)`.mapWith(Number).as('unassigned_count') })
-    .from(summary).as('totals');
-  const rows = await db.with(summary).select({ ...fields, count: totals.count }).from(scoped).rightJoin(totals, sql`true`);
+  const rows = await db.with(summary).select({ ...fields, count: summary.count }).from(scoped).rightJoin(summary, sql`true`);
   const [first] = rows;
   if (first === undefined) throw new Error('未返回未分派批次汇总');
-  return { ...boundedRows(rows), summarizedUnassigned: first.count };
+  return { ...boundedRows(rows), unassignedBatchCount: first.count };
 }
 
 function lineSelection(db: AppDatabase, { scope, summary }: {
   readonly scope: TodayCatalogScope;
-  readonly summary: ReturnType<typeof summarizedLines> | undefined;
+  readonly summary: ReturnType<typeof unassignedSummary> | undefined;
 }) {
   const shouldIncludeUnassigned = scope.kind !== 'personal' && summary === undefined;
   const owner = shouldIncludeUnassigned ? mineOrUnassigned(scope.actorId) : eq(orderLines.buyerUserId, scope.actorId);
-  const details = summary === undefined ? owner : sql`${owner}
-    or (${orderLines.buyerUserId} is null and ${orderLines.id} in (select ${summary.id} from ${summary} where ${summary.total} is null))`;
+  const source = summary === undefined ? orderLines : db.select(lineFields).from(orderLines).where(owner)
+    .unionAll(db.select(lineFields).from(orderLines).where(sql`
+      (select ${summary.detailLineIds} is not null from ${summary})
+      and ${orderLines.buyerUserId} is null
+      and (${orderLines.id} in (select unnest(${summary.detailLineIds}) from ${summary})) is true`))
+    .as(getTableName(orderLines));
   // 子查询沿用原表名，外层可直接用原列解码，省去逐行访问别名代理。
   const scoped = db.select({
     ...lineFields,
     partial: hasExcludedLines(scope, shouldIncludeUnassigned).as('partial_scope'),
     lineKeys: idBounds(orderLines.id, 'line_keys'),
     orderKeys: idBounds(orderLines.purchaseOrderId, 'order_keys'),
-  }).from(orderLines).where(details).as(getTableName(orderLines));
+  }).from(source).where(summary === undefined ? owner : undefined).as(getTableName(orderLines));
   const fields = {
     line: lineFields,
     lineRange: exclusiveRange(orderLines.id, {
@@ -219,7 +222,21 @@ export async function catalogScope(db: AppDatabase, scope: TodayCatalogScope) {
     .where(isAll ? undefined : byId(parties.id, [
       ...heads.map((head) => head.receiverPartyId), ...orders.map((order) => order.supplierPartyId),
     ]));
-  return { lines, heads, orders, names, openExceptions, summarizedUnassigned: scoped.summarizedUnassigned };
+  const summarizedUnassigned = countSummarizedBatches(scoped, scopedHeads);
+  return { lines, heads, orders, names, openExceptions, summarizedUnassigned };
+}
+
+function countSummarizedBatches(
+  { lines, unassignedBatchCount }: Awaited<ReturnType<typeof scopedLineRows>>,
+  heads: readonly { orderLineId: string }[],
+) {
+  if (unassignedBatchCount === 0) return 0;
+  const detailed = new Set<string>();
+  for (const line of lines) if (line.buyerUserId === null) detailed.add(line.id);
+  if (detailed.size === 0) return unassignedBatchCount;
+  let remaining = unassignedBatchCount;
+  for (const head of heads) if (detailed.has(head.orderLineId)) remaining--;
+  return remaining;
 }
 
 function missingIds(rows: readonly { readonly id: string }[], references: readonly (string | null)[]): string[] {
