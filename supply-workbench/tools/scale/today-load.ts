@@ -30,7 +30,7 @@ export async function checkInbox(read: Read, scenario: { readonly measure: Retur
   | { readonly unassigned: number }
 )) {
   const isClustered = 'expected' in scenario;
-  const label = isClustered ? 'inbox-clustered' : 'inbox-unassigned';
+  const label = isClustered ? 'inbox-clustered' : scenario.unassigned === 1 ? 'inbox-sparse' : 'inbox-unassigned';
   const sample = await scenario.measure(label, async () => {
     const body = await read(inboxUrl);
     if (isClustered) assert.equal(body === scenario.expected, true, 'other buyers changed the inbox');
@@ -41,11 +41,31 @@ export async function checkInbox(read: Read, scenario: { readonly measure: Retur
     assert.equal(paging.total, today);
     assert.equal(items.length, 10);
   });
-  assert.ok(sample.calls <= 15, label + ': too many SQL calls');
+  assert.ok(sample.calls <= 13, label + ': too many SQL calls');
+  assert.ok(sample.rows <= 6 * todayFixture.ownOrders, label + ': too many rows returned');
+  assert.equal(sample.movement_seq_rows, 0, label + ': sequential reads of shipment or receipt history');
   if (isClustered) {
     assert.equal(sample.seq_rows, 0, 'sequential scan for inbox with clustered orders');
     assert.ok(sample.shared_blocks <= 2 * todayFixture.ownOrders, 'too many shared block accesses for inbox');
   }
+}
+
+export async function checkSparseUnassigned(read: Read, { pool, measure, otherBuyer, largeOrders }: {
+  readonly pool: Parameters<typeof measurePostgres>[0];
+  readonly measure: ReturnType<typeof measurePostgres>;
+  readonly otherBuyer: string;
+  readonly largeOrders: number;
+}) {
+  const restored = await pool.query('update order_lines set buyer_user_id = $1 where buyer_user_id is null and id <> $2',
+    [otherBuyer, otherBuyer + '-1']);
+  assert.equal(restored.rowCount, largeOrders - 1);
+  await pool.query(`
+    insert into shipments(id, created_at, updated_at, batch_id, qty, shipped_on, source, created_by)
+    select id, now(), now(), id, 100, '2099-01-01', 'manual', '${otherBuyer}' from order_lines where buyer_user_id = '${otherBuyer}';
+    insert into receipts(id, created_at, updated_at, batch_id, qty, received_on, category, source, created_by)
+    select id, now(), now(), id, 100, '2099-01-02', 'normal', 'manual', '${otherBuyer}' from order_lines where buyer_user_id = '${otherBuyer}';
+    analyze order_lines; analyze shipments; analyze receipts`);
+  await checkInbox(read, { measure, unassigned: 1 });
 }
 
 export function responseDigest(body: string) {

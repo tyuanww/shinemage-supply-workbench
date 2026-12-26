@@ -118,8 +118,9 @@ it('送货单未回在阈值为空时是 1，超过阈值升到 2', () => {
 
 it('确认日在提前期内算即将到期，当天和更远不算', () => {
   expect(reasonsOf(batch({ dateBuyerConfirmed: localDate('2026-10-14'), overdueDays: null }))).toContain('upcoming');
+  expect(reasonsOf(batch({ dateBuyerConfirmed: localDate('2026-10-15'), overdueDays: null }))).toContain('upcoming');
   expect(reasonsOf(batch({ dateBuyerConfirmed: today, overdueDays: null }))).not.toContain('upcoming');
-  expect(reasonsOf(batch({ dateBuyerConfirmed: localDate('2026-10-20'), overdueDays: null }))).not.toContain('upcoming');
+  expect(reasonsOf(batch({ dateBuyerConfirmed: localDate('2026-10-16'), overdueDays: null }))).not.toContain('upcoming');
 });
 
 it('开放异常产生待办，没有异常就不产生', () => {

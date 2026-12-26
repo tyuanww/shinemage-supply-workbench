@@ -7,7 +7,7 @@ import { firstBatchReadiness, isOpenForFirstBatch } from '../../shared/first-bat
 import type { GetTodayDeps } from '../boundary.js';
 import { filterTodosForUser, projectTodos } from '../policies/index.js';
 import { arrivalMemos } from '../policies/arrival-memos.js';
-import type { PendingBatchRow, PendingBatchSource, TodayCatalog, TodayQuery, TodoBatchSource, TodoBatchView, TodoLineView } from '../views.js';
+import type { PendingBatchRow, PendingBatchSource, TodayCatalog, TodayPageQuery, TodayQuery, TodoBatchSource, TodoBatchView, TodoLineView } from '../views.js';
 
 export type TodayRead = {
   readonly asOf: LocalDate;
@@ -25,25 +25,29 @@ export type TodayRead = {
   readonly loadFollowUps: TodaySnapshot['loadFollowUps'];
 };
 
-function catalogAccess(actor: Actor, { kind, includePending }: {
-  readonly kind: TodayCatalogScope['kind'];
-  readonly includePending: boolean;
-}): TodayCatalogScope {
+type ReadQuery = TodayQuery & Pick<TodayPageQuery, 'inbox' | 'focusId'>;
+
+function catalogAccess(actor: Actor, { input, isPersonal }: { readonly input: ReadQuery; readonly isPersonal: boolean }): TodayCatalogScope {
   const actorId = actor.id;
-  if (kind === 'personal') return { actorId, kind, buyerScope: 'mine', includeReview: false, includePending: false };
-  const shared = { actorId, includeReview: can(actor, 'master.review'), includePending };
+  if (isPersonal) return { actorId, kind: 'personal', buyerScope: 'mine', includeReview: false, includePending: false };
+  const shared = { actorId, includeReview: can(actor, 'master.review'), includePending: input.includePending === true };
+  if (input.inbox !== undefined) {
+    const shouldSummarize = input.inbox !== 'unassigned' && input.focusId === undefined;
+    return { ...shared, kind: 'inbox', buyerScope: 'mine', ...(shouldSummarize ? { unassigned: 'counts' } : {}) };
+  }
+  const kind = input.scope;
   if (kind === 'all' && can(actor, 'dashboard.read')) return { ...shared, kind, buyerScope: 'all' };
   return { ...shared, kind, buyerScope: 'mine' };
 }
 
 export async function withToday<T>({ deps, input, actor, mode }: {
   readonly deps: GetTodayDeps;
-  readonly input: TodayQuery;
+  readonly input: ReadQuery;
   readonly actor: Actor;
-  readonly mode?: 'inbox' | 'personal';
+  readonly mode?: 'personal';
 }, read: (view: TodayRead) => T | Promise<T>): Promise<T> {
   authorize(actor, 'today.read');
-  const access = catalogAccess(actor, { kind: mode ?? input.scope, includePending: input.includePending === true });
+  const access = catalogAccess(actor, { input, isPersonal: mode === 'personal' });
   const now = deps.clock.now();
   const asOf = deps.clock.today();
   const settings = await deps.settings.get();

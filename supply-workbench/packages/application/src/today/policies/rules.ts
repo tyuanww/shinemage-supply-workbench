@@ -101,9 +101,9 @@ function needsDateSoon(batch: TodoBatchSource, ctx: TodoContext): boolean {
 }
 
 function isSoon(batch: TodoBatchSource, ctx: TodoContext): boolean {
-  if (batch.dateBuyerConfirmed === null) return false;
+  if (batch.dateBuyerConfirmed === null || batch.dateBuyerConfirmed <= ctx.today) return false;
   const ahead = diffDays(batch.dateBuyerConfirmed, ctx.today);
-  return ahead > 0 && ahead <= ctx.settings.upcomingDays;
+  return ahead <= ctx.settings.upcomingDays;
 }
 
 function lastShipped(batch: TodoBatchSource): LocalDate | null {

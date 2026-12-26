@@ -99,3 +99,39 @@ it('订单行归属集中或交错时，收件箱都保留本人登记的未分�
     await scenario.close();
   }
 });
+
+it('未分派摘要与完整收件箱在混合履约、异常引用及本人没有订单时返回相同结果', async () => {
+  const scenario = await fixture();
+  try {
+    const { exec, page } = scenario;
+    await exec(`
+      update order_lines set buyer_user_id = null where id in ('inbox-line-3', 'inbox-line-4', 'inbox-line-5',
+        'inbox-line-8', 'inbox-line-10', 'inbox-line-11', 'inbox-line-12', 'inbox-line-13', 'inbox-line-14');
+      update delivery_batches set planned_unit = null where id = 'inbox-13';
+      update delivery_batches set planned_qty = 0 where id = 'inbox-5';
+      update order_lines set cancelled_at = now() where id = 'inbox-line-14';
+      insert into exceptions (id, created_at, updated_at, order_line_id, batch_id, type, note, status, opened_by)
+      values ('summary', now(), now(), 'inbox-line-4', 'inbox-4', 'quality', '合成未分派异常', 'open', '${BUYER}');
+    `);
+    const compare = async (inbox: string) => {
+      const query = 'inbox=' + inbox;
+      const result = await page(query);
+      expect(result).toEqual(await page(query + '&focusId=batch:missing'));
+      expect(result.paging.inboxCounts?.unassigned).toBe((await page('inbox=unassigned')).paging.total);
+      return result;
+    };
+    const today = await compare('today');
+    const exception = today.items.find(({ id }) => id === 'exception:summary');
+    expect(exception?.batch?.latestFollowUp?.id).toBe('follow-inbox-4');
+    await compare('scheduled');
+    expect((await page('inbox=today&focusId=batch:inbox-13')).paging.focusInbox).toBe('unassigned');
+    await exec(`
+      delete from exceptions;
+      update order_lines set buyer_user_id = '${OTHER_BUYER}' where id <> 'inbox-line-13';
+    `);
+    const empty = await compare('today');
+    expect(empty.paging.inboxCounts?.unassigned).toBe(1);
+  } finally {
+    await scenario.close();
+  }
+});

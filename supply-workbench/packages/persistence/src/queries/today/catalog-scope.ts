@@ -1,8 +1,9 @@
-import { and, eq, getTableName, sql, type SQL } from 'drizzle-orm';
+import { BATCH_STATUSES, isOpenBatch } from '@sw/domain';
+import { and, eq, getTableName, inArray, isNull, sql, type GetColumnData, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { TodayCatalogScope } from '../../../../application/src/ports/today-read-model.js';
 import type { AppDatabase } from '../../client.js';
-import { deliveryBatches, exceptions, orderLines, purchaseOrders } from '../../schema/orders.js';
+import { deliveryBatches, exceptions, orderLines, purchaseOrders, receipts, shipments } from '../../schema/orders.js';
 import { parties } from '../../schema/platform.js';
 
 function mineOrUnassigned(actorId: string) {
@@ -68,8 +69,8 @@ async function exceptionRows(db: AppDatabase, { scope, scoped }: {
       .where(and(open, openedBy, mineOrUnassigned(scope.actorId)));
   }
   const visible = byId(exceptions.orderLineId, scoped.lines.map((line) => line.id));
-  const missing = sql`(select ${orderLines.id} from ${orderLines} where ${orderLines.id} = ${exceptions.orderLineId}) is null`;
-  return query.where(and(open, openedBy, sql`(${visible} or ${missing})`));
+  const unassignedOrMissing = sql`(select ${orderLines.buyerUserId} from ${orderLines} where ${orderLines.id} = ${exceptions.orderLineId}) is null`;
+  return query.where(and(open, openedBy, sql`(${visible} or ${unassignedOrMissing})`));
 }
 
 const lineFields = {
@@ -78,42 +79,89 @@ const lineFields = {
   barcodeRaw: orderLines.barcodeRaw, cancelledAt: orderLines.cancelledAt,
 };
 
-function hasExcludedLines(scope: TodayCatalogScope) {
+function hasExcludedLines(scope: TodayCatalogScope, shouldIncludeUnassigned: boolean) {
   const buyer = orderLines.buyerUserId;
-  const upper = scope.kind === 'personal'
+  const upper = !shouldIncludeUnassigned
     ? sql`(select ${buyer} is distinct from ${scope.actorId} from ${orderLines} order by ${buyer} desc nulls first limit 1)`
     : sql`(select 1 from ${orderLines} where ${buyer} > ${scope.actorId} order by ${buyer} limit 1) is not null`;
   const excluded = sql<boolean | null>`${upper}
     or (select 1 from ${orderLines} where ${buyer} < ${scope.actorId} order by ${buyer} limit 1) is not null`;
   // 批量取消分派后，归属索引可能仍有大量旧项。
-  return scope.kind === 'personal' ? excluded
+  return !shouldIncludeUnassigned ? excluded
     : sql<boolean | null>`case when bool_or(${buyer} is null) over () then null else ${excluded} end`;
 }
 
+function summarizedLines(db: AppDatabase, actorId: string) {
+  const batch = deliveryBatches;
+  const issues = db.selectDistinct({ line: exceptions.orderLineId }).from(exceptions)
+    .where(and(eq(exceptions.status, 'open'), eq(exceptions.openedBy, actorId))).as('issues');
+  const countsAsOneUnassignedItem = and(
+    isNull(orderLines.cancelledAt), isNull(issues.line),
+    ...[shipments, receipts].map((records) => sql`(select 1 from ${records}
+      where ${records.batchId} = ${batch.id} and ${records.voidedAt} is null limit 1) is null`),
+    inArray(batch.status, BATCH_STATUSES.filter(isOpenBatch)),
+    ...[batch.dateBuyerConfirmed, batch.firstConfirmedDate, batch.dateFactoryRequired, batch.dateSupplierPromised]
+      .map((date) => sql`(${date} is null or ${date} between date '0001-01-01' and date '9999-12-31')`),
+    sql`${batch.plannedQty} > 0 and ${batch.plannedQty} < 'Infinity'::numeric`,
+  );
+  return db.$with('unassigned').as(db.select({
+    id: orderLines.id, total: sql<number | null>`case when bool_and(${countsAsOneUnassignedItem}) then count(${batch.id}) end`.as('total'),
+  }).from(orderLines).innerJoin(batch, eq(orderLines.id, batch.orderLineId))
+    .leftJoin(issues, eq(orderLines.id, issues.line))
+    .where(isNull(orderLines.buyerUserId)).groupBy(orderLines.id));
+}
+
 async function scopedLineRows(db: AppDatabase, scope: TodayCatalogScope) {
-  if (scope.kind === 'all') return { lines: await db.select(lineFields).from(orderLines) };
-  const owner = scope.kind === 'personal' ? eq(orderLines.buyerUserId, scope.actorId) : mineOrUnassigned(scope.actorId);
+  if (scope.kind === 'all') return { lines: await db.select(lineFields).from(orderLines), lineRange: undefined, orderRange: undefined, summarizedUnassigned: 0 };
+  const summary = scope.kind === 'inbox' && scope.unassigned === 'counts' ? summarizedLines(db, scope.actorId) : undefined;
+  const { fields, scoped } = lineSelection(db, { scope, summary });
+  if (summary === undefined) {
+    const rows = await db.select(fields).from(scoped);
+    return { ...boundedRows(rows), summarizedUnassigned: 0 };
+  }
+  const totals = db.select({ count: sql<number>`coalesce(sum(${summary.total}), 0)`.mapWith(Number).as('unassigned_count') })
+    .from(summary).as('totals');
+  const rows = await db.with(summary).select({ ...fields, count: totals.count }).from(scoped).rightJoin(totals, sql`true`);
+  const [first] = rows;
+  if (first === undefined) throw new Error('未返回未分派批次汇总');
+  return { ...boundedRows(rows), summarizedUnassigned: first.count };
+}
+
+function lineSelection(db: AppDatabase, { scope, summary }: {
+  readonly scope: TodayCatalogScope;
+  readonly summary: ReturnType<typeof summarizedLines> | undefined;
+}) {
+  const shouldIncludeUnassigned = scope.kind !== 'personal' && summary === undefined;
+  const owner = shouldIncludeUnassigned ? mineOrUnassigned(scope.actorId) : eq(orderLines.buyerUserId, scope.actorId);
+  const details = summary === undefined ? owner : sql`${owner}
+    or (${orderLines.buyerUserId} is null and ${orderLines.id} in (select ${summary.id} from ${summary} where ${summary.total} is null))`;
   // 子查询沿用原表名，外层可直接用原列解码，省去逐行访问别名代理。
   const scoped = db.select({
     ...lineFields,
-    partial: hasExcludedLines(scope).as('partial_scope'),
+    partial: hasExcludedLines(scope, shouldIncludeUnassigned).as('partial_scope'),
     lineKeys: idBounds(orderLines.id, 'line_keys'),
     orderKeys: idBounds(orderLines.purchaseOrderId, 'order_keys'),
-  }).from(orderLines).where(owner).as(getTableName(orderLines));
-  const rows = await db.select({
+  }).from(orderLines).where(details).as(getTableName(orderLines));
+  const fields = {
     line: lineFields,
     lineRange: exclusiveRange(orderLines.id, {
       bounds: scoped.lineKeys, owner, partial: scoped.partial,
-      globalKey: scope.kind === 'personal' ? undefined : orderLines.id,
+      globalKey: shouldIncludeUnassigned ? orderLines.id : undefined,
     }),
     orderRange: exclusiveRange(orderLines.purchaseOrderId, {
       bounds: scoped.orderKeys, owner, partial: scoped.partial,
-      globalKey: scope.kind === 'personal' ? undefined : purchaseOrders.id,
+      globalKey: shouldIncludeUnassigned ? purchaseOrders.id : undefined,
     }),
-  }).from(scoped);
+  };
+  return { fields, scoped };
+}
+
+function boundedRows<T>(rows: readonly { line: T | null; lineRange: IdBounds | null; orderRange: IdBounds | null }[]) {
+  const lines: T[] = [];
+  for (const { line } of rows) if (line !== null) lines.push(line);
   const bounds = rows.find(({ lineRange, orderRange }) => lineRange !== null || orderRange !== null);
   return {
-    lines: rows.map(({ line }) => line),
+    lines,
     lineRange: bounds?.lineRange ?? undefined,
     orderRange: bounds?.orderRange ?? undefined,
   };
@@ -131,6 +179,17 @@ const orderFields = {
   supplierPartyId: purchaseOrders.supplierPartyId,
 };
 
+async function selectRows<Fields extends Record<string, AnyPgColumn> & { id: AnyPgColumn }>(
+  db: AppDatabase, { fields, where }: { fields: Fields; where: SQL | undefined },
+) {
+  const columns = Object.entries(fields).map(([key, column]) => sql`${column} as ${sql.identifier(key)}`);
+  const filter = where === undefined ? sql`` : sql`where ${where}`;
+  const result = await db.execute<{ [K in keyof Fields]: GetColumnData<Fields[K]> }>(
+    sql`select ${sql.join(columns, sql`, `)} from ${fields.id.table} ${filter}`,
+  );
+  return result.rows;
+}
+
 export type CatalogRows = Awaited<ReturnType<typeof catalogScope>>;
 
 export async function catalogScope(db: AppDatabase, scope: TodayCatalogScope) {
@@ -142,21 +201,25 @@ export async function catalogScope(db: AppDatabase, scope: TodayCatalogScope) {
   const lines = exceptionLineIds.length === 0 ? scopedLines : scopedLines.concat(
     await db.select(lineFields).from(orderLines).where(byId(orderLines.id, exceptionLineIds)),
   );
-  const scopedHeads = await db.select(batchFields).from(deliveryBatches)
-    .where(isAll ? undefined : byScopedId(deliveryBatches.orderLineId, { values: scopedLines.map((row) => row.id), bounds: lineRange }));
+  const scopedHeads = await selectRows(db, {
+    fields: batchFields,
+    where: isAll ? undefined : byScopedId(deliveryBatches.orderLineId, { values: scopedLines.map((row) => row.id), bounds: lineRange }),
+  });
   const exceptionBatchIds = isAll ? [] : missingIds(scopedHeads, openExceptions.map((row) => row.batchId));
   const heads = exceptionBatchIds.length === 0 ? scopedHeads : scopedHeads.concat(
-    await db.select(batchFields).from(deliveryBatches).where(byId(deliveryBatches.id, exceptionBatchIds)),
+    await selectRows(db, { fields: batchFields, where: byId(deliveryBatches.id, exceptionBatchIds) }),
   );
   // 本人登记的跨采购异常可能指向区间外的采购单。
   const orderBounds = lines.length === scopedLines.length ? orderRange : undefined;
-  const orders = await db.select(orderFields).from(purchaseOrders)
-    .where(isAll ? undefined : byScopedId(purchaseOrders.id, { values: lines.map((row) => row.purchaseOrderId), bounds: orderBounds }));
+  const orders = await selectRows(db, {
+    fields: orderFields,
+    where: isAll ? undefined : byScopedId(purchaseOrders.id, { values: lines.map((row) => row.purchaseOrderId), bounds: orderBounds }),
+  });
   const names = await db.select({ id: parties.id, displayName: parties.displayName }).from(parties)
     .where(isAll ? undefined : byId(parties.id, [
       ...heads.map((head) => head.receiverPartyId), ...orders.map((order) => order.supplierPartyId),
     ]));
-  return { lines, heads, orders, names, openExceptions };
+  return { lines, heads, orders, names, openExceptions, summarizedUnassigned: scoped.summarizedUnassigned };
 }
 
 function missingIds(rows: readonly { readonly id: string }[], references: readonly (string | null)[]): string[] {

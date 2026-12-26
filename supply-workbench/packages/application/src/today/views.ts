@@ -207,6 +207,7 @@ export type TodoExceptionSource = {
 };
 
 export type TodayCatalog = {
+  readonly summarizedUnassigned: number;
   readonly exceptions: readonly TodoExceptionSource[];
   readonly sources: readonly TodoBatchSource[];
   readonly lines: readonly TodoLineView[];
