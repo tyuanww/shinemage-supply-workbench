@@ -1,52 +1,69 @@
 import { BATCH_STATUSES, NOTE_STATUSES, isBatchNoteMissing, isOpenBatch, tracksBatchFulfillment } from '@sw/domain';
-import { and, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, eq, getTableName, inArray, isNull, sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { AppDatabase } from '../../client.js';
 import { deliveryBatches, deliveryNotes, exceptions, orderLines, receipts, shipments } from '../../schema/orders.js';
-
-function validBusinessDate(date: AnyPgColumn) {
-  return sql`${date} between date '0001-01-01' and date '9999-12-31'`;
-}
-
-function positiveEvidence(value: SQL) {
-  return sql`jsonb_typeof(${value}) = 'string' and (
-    (${value} #>> '{}') collate "C" ~ '[A-Za-z0-9]' or
-    case when getdatabaseencoding() = 'UTF8' then (${value} #>> '{}') collate "C" ~ '[一-龥]' else false end
-  )`;
-}
+import { independentVerified, validBusinessDate } from './movements.js';
 
 type Movements = typeof shipments | typeof receipts;
 
-function sparseUnassignedLines(db: AppDatabase) {
-  const mostlyUnassigned = sql`(select null_frac > 0.5 from pg_catalog.pg_stats
-    where schemaname = current_schema() and tablename = 'order_lines' and attname = ${orderLines.buyerUserId.name} and not inherited)`;
-  return db.$with('unassigned_ids').as(db.select({ id: orderLines.id }).from(orderLines)
-    .where(and(isNull(orderLines.buyerUserId), sql`${mostlyUnassigned} is not true`)));
+function nullFraction(column: AnyPgColumn) {
+  return sql`(select null_frac from pg_catalog.pg_stats
+    where schemaname = current_schema() and tablename = ${getTableName(column.table)}
+      and attname = ${column.name} and not inherited)`;
 }
 
-type ScopedLines = ReturnType<typeof sparseUnassignedLines>;
+export type UnassignedScope = { readonly ids: readonly string[] | null; readonly dense: boolean };
+
+export function unassignedProbe() {
+  const limit = 256;
+  return sql`union all select null, null,
+    case when count(*) <= ${limit} then array_agg(id) end,
+    count(*) > ${limit} and (${nullFraction(orderLines.buyerUserId)} > 0.5) is true
+    from (select ${orderLines.id}, ${orderLines.buyerUserId} from ${orderLines}
+      order by ${orderLines.buyerUserId} desc nulls first limit ${limit + 1}) sample
+    where buyer_user_id is null having count(*) > 0`;
+}
+
+function selectedLines({ ids }: MovementScope) {
+  return and(isNull(orderLines.buyerUserId), ids === null ? undefined : sql`${orderLines.id} = any(${sql.param(ids)}::text[])`);
+}
 
 const movementPriority = { verified: sql`0`, legacy: sql`1`, detail: sql`2` };
 
 const trackedStatuses = BATCH_STATUSES.filter(tracksBatchFulfillment);
+const openStatuses = BATCH_STATUSES.filter(isOpenBatch);
 const noteRequired = trackedStatuses.filter((status) => isBatchNoteMissing({ status, noteStatus: 'missing' }));
 const returnedNotes = NOTE_STATUSES.filter((status) => status !== 'missing');
 
-function movementSummary(db: AppDatabase, { records, lines }: { readonly records: Movements; readonly lines: ScopedLines }) {
+function hasNonLegacyOrInvalidDate(records: Movements) {
+  const date = records === shipments ? shipments.shippedOn : receipts.receivedOn;
+  return sql`exists(select 1 from ${records} where ${records.voidedAt} is null
+    and (${records.fulfillment} is not null or not (${validBusinessDate(date)})))`;
+}
+
+function legacyOnly(db: AppDatabase) {
+  const batch = deliveryBatches;
+  const trackedNonOpen = trackedStatuses.filter((status) => !isOpenBatch(status));
+  const skip = sql<boolean>`case
+    when ${nullFraction(shipments.fulfillment)} = 1 and ${nullFraction(receipts.fulfillment)} = 1
+      and not exists(select 1 from ${batch} where ${inArray(batch.status, trackedNonOpen)})
+    then not ${hasNonLegacyOrInvalidDate(shipments)} and not ${hasNonLegacyOrInvalidDate(receipts)}
+    else false end`;
+  return db.$with('legacy_only', { skip: skip.as('skip') }).as(sql`select ${skip} as skip`);
+}
+
+type MovementScope = {
+  readonly ids: readonly string[] | null;
+  readonly legacy: ReturnType<typeof legacyOnly> | null;
+};
+
+function movementSummary(db: AppDatabase, { records, scope }: { readonly records: Movements; readonly scope: MovementScope }) {
   const isShipment = records === shipments;
   const date = isShipment ? shipments.shippedOn : receipts.receivedOn;
   const prefix = isShipment ? 'sent' : 'received';
-  const kind = isShipment ? 'verified' : 'received';
-  const independent = isShipment
-    ? sql`not (${records.fulfillment} ? 'reportId')`
-    : sql`${receipts.category} = 'normal' and ${records.fulfillment}->>'disposition' = 'normal'
-      and not (${records.fulfillment} ? 'arrival')`;
   const batch = deliveryBatches;
-  const verified = sql`${records.fulfillment}->>'kind' = ${kind}
-    and ${records.fulfillment}->'reviewReason' = 'null'::jsonb
-    and ${positiveEvidence(sql`${records.fulfillment}->'evidence'`)}
-    and ${positiveEvidence(sql`${records.fulfillment}->'unit'`)}
-    and ${independent} and ${records.fulfillment}->>'unit' = ${batch.plannedUnit}`;
+  const verified = sql`${independentVerified(records)} and ${records.fulfillment}->>'unit' = ${batch.plannedUnit}`;
   const legacy = sql`${records.fulfillment} is null`;
   const positiveWholeOrFullQty = sql`${records.qty} > 0 and (${records.qty} = trunc(${records.qty}) or ${records.qty} = ${batch.plannedQty})`;
   const fields = {
@@ -58,11 +75,13 @@ function movementSummary(db: AppDatabase, { records, lines }: { readonly records
       else ${movementPriority.detail} end`.as('state'),
     qty: sql`${records.qty}::double precision`.as('qty'),
   };
-  const hasLineFilter = sql`exists(select 1 from ${lines})`;
-  const movements = () => db.select(fields).from(records).innerJoin(batch, eq(records.batchId, batch.id));
-  const rows = movements().where(and(isNull(records.voidedAt), sql`not ${hasLineFilter}`))
-    .unionAll(movements().innerJoin(lines, eq(batch.orderLineId, lines.id))
-      .where(and(isNull(records.voidedAt), hasLineFilter)));
+  const base = db.select(fields).from(records).innerJoin(batch, eq(records.batchId, batch.id));
+  const active = isNull(records.voidedAt);
+  const rows = scope.ids !== null
+    ? base.where(and(active, sql`${batch.orderLineId} = any(${sql.param(scope.ids)}::text[])`))
+    : scope.legacy !== null
+      ? base.where(and(active, sql`not (select ${scope.legacy.skip} from ${scope.legacy})`))
+      : base.innerJoin(orderLines, eq(orderLines.id, batch.orderLineId)).where(and(active, isNull(orderLines.buyerUserId)));
 
   return db.select({
     batchId: sql<string>`batch_id`.as(prefix + '_batch_id'),
@@ -72,7 +91,7 @@ function movementSummary(db: AppDatabase, { records, lines }: { readonly records
   }).from(sql`(${rows} offset 0) as movements`).groupBy(sql`batch_id`).as(prefix + '_summary');
 }
 
-function batchNotes(db: AppDatabase) {
+function batchNotes(db: AppDatabase, scope: MovementScope) {
   const batch = deliveryBatches;
   return db.select({
     batchId: deliveryNotes.batchId,
@@ -80,17 +99,17 @@ function batchNotes(db: AppDatabase) {
   }).from(deliveryNotes)
     .innerJoin(batch, eq(deliveryNotes.batchId, batch.id))
     .innerJoin(orderLines, eq(batch.orderLineId, orderLines.id))
-    .where(and(isNull(orderLines.buyerUserId), isNull(deliveryNotes.voidedAt), inArray(batch.status, noteRequired)))
+    .where(and(selectedLines(scope), isNull(deliveryNotes.voidedAt), inArray(batch.status, noteRequired)))
     .groupBy(deliveryNotes.batchId).as('notes');
 }
 
-function unassignedBatches(db: AppDatabase, { actorId, lines }: { readonly actorId: string; readonly lines: ScopedLines }) {
+function unassignedBatches(db: AppDatabase, { actorId, scope }: { readonly actorId: string; readonly scope: MovementScope }) {
   const batch = deliveryBatches;
   const issues = db.selectDistinct({ line: exceptions.orderLineId }).from(exceptions)
     .where(and(eq(exceptions.status, 'open'), eq(exceptions.openedBy, actorId))).as('issues');
-  const sent = movementSummary(db, { records: shipments, lines });
-  const received = movementSummary(db, { records: receipts, lines });
-  const notes = batchNotes(db);
+  const sent = movementSummary(db, { records: shipments, scope });
+  const received = movementSummary(db, { records: receipts, scope });
+  const notes = batchNotes(db, scope);
   const canSummarize = and(
     isNull(orderLines.cancelledAt), isNull(issues.line), inArray(batch.status, trackedStatuses),
     sql`${sent.needsDetail} is not true and ${received.needsDetail} is not true`,
@@ -98,7 +117,7 @@ function unassignedBatches(db: AppDatabase, { actorId, lines }: { readonly actor
       .map((date) => sql`(${date} is null or ${validBusinessDate(date)})`),
     sql`${batch.plannedQty} > 0 and ${batch.plannedQty} < 'Infinity'::numeric`,
   );
-  const open = inArray(batch.status, BATCH_STATUSES.filter(isOpenBatch));
+  const open = inArray(batch.status, openStatuses);
   const item = sql<0 | 1 | null>`case when ${canSummarize} then case
     when ${sent.legacy} or ${received.legacy} then 1
     when ${sent.batchId} is null and ${received.batchId} is null and ${open} then 1
@@ -114,17 +133,17 @@ function unassignedBatches(db: AppDatabase, { actorId, lines }: { readonly actor
     .leftJoin(sent, eq(batch.id, sent.batchId))
     .leftJoin(received, eq(batch.id, received.batchId))
     .leftJoin(notes, eq(batch.id, notes.batchId))
-    .where(isNull(orderLines.buyerUserId));
+    .where(selectedLines(scope));
 }
 
-export function unassignedSummary(db: AppDatabase, actorId: string) {
-  const ids = sparseUnassignedLines(db);
-  const batches = unassignedBatches(db, { actorId, lines: ids });
+export function unassignedSummary(db: AppDatabase, { actorId, scope }: { readonly actorId: string; readonly scope: UnassignedScope }) {
+  const legacy = scope.dense ? legacyOnly(db) : null;
+  const batches = unassignedBatches(db, { actorId, scope: { ids: scope.ids, legacy } });
   const lines = db.select({
     id: sql<string>`id`.as('line_id'),
     count: sql`case when bool_and(item is not null) then sum(item) end`.as('line_count'),
   }).from(sql`(${batches} offset 0) as items`).groupBy(sql`id`).as('unassigned_lines');
-  return db.$with('unassigned').as(db.with(ids).select({
+  return db.$with('unassigned').as(db.with(...(legacy === null ? [] : [legacy])).select({
     count: sql<number>`coalesce(sum(${lines.count}), 0)`.mapWith(Number).as('unassigned_count'),
     detailLineIds: sql<string[] | null>`array_agg(${lines.id}) filter (where ${lines.count} is null)`.as('detail_ids'),
   }).from(lines));

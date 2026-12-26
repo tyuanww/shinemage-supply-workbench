@@ -103,12 +103,29 @@ export function batchFulfillment({ batch, shipments, receipts }: {
   readonly shipments: readonly ShipmentRecord[];
   readonly receipts: readonly ReceiptRecord[];
 }): BatchFulfillment {
+  const hasUnknownReceipt = receipts.some((row) => needsReview(row) && row.fulfillment?.reviewReason !== 'receipt_disposition');
+  return batchFulfillmentFromTotals({
+    batch,
+    verifiedShippedQty: verifiedQty(shipments),
+    verifiedReceivedQty: verifiedQty(receipts),
+    hasUnknownMovement: hasUnknownReceipt || shipments.some((row) => needsReview(row) && row.fulfillment?.kind !== 'reported'),
+    hasUnknownReceipt,
+    reviewCount: reviewCount(shipments, receipts),
+  });
+}
+
+export function batchFulfillmentFromTotals({ batch, verifiedShippedQty: sent, verifiedReceivedQty: received, hasUnknownMovement, hasUnknownReceipt, reviewCount }: {
+  readonly batch: PlannedUnit & { readonly plannedQty: number };
+  readonly verifiedShippedQty: number;
+  readonly verifiedReceivedQty: number;
+  readonly hasUnknownMovement: boolean;
+  readonly hasUnknownReceipt: boolean;
+  readonly reviewCount: number;
+}): BatchFulfillment {
   const unit = normalizeUnit(batch.plannedUnit);
-  const sent = verifiedQty(shipments);
-  const received = verifiedQty(receipts);
   const plan = roundQuantity(batch.plannedQty);
-  const isReceiptUnknown = unit === null || receipts.some((row) => needsReview(row) && row.fulfillment?.reviewReason !== 'receipt_disposition');
-  const isMovementUnknown = isReceiptUnknown || shipments.some((row) => needsReview(row) && row.fulfillment?.kind !== 'reported');
+  const isReceiptUnknown = unit === null || hasUnknownReceipt;
+  const isMovementUnknown = isReceiptUnknown || hasUnknownMovement;
   return {
     unit,
     unshippedQty: isMovementUnknown ? null : difference(plan, Math.max(sent, received)),
@@ -119,7 +136,7 @@ export function batchFulfillment({ batch, shipments, receipts }: {
     overShippedQty: difference(sent, plan),
     overReceivedQty: difference(received, plan),
     receiptWithoutShipmentQty: difference(received, sent),
-    reviewCount: reviewCount(shipments, receipts),
+    reviewCount,
   };
 }
 

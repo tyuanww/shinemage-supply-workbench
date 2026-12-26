@@ -1,5 +1,5 @@
 import { and, desc, eq, isNotNull, notExists, sql } from 'drizzle-orm';
-import { BATCH_STATUSES, LANES, LINE_STAGES, PO_FORMATS, businessDay, compareDates, countsInRecordedQuantity, localDate, overdueDays, tracksBatchFulfillment, type LocalDate } from '@sw/domain';
+import { BATCH_STATUSES, LANES, LINE_STAGES, PO_FORMATS, businessDay, compareDates, localDate, overdueDays, tracksBatchFulfillment, type LocalDate } from '@sw/domain';
 import type { PendingBatchSource, TodayCatalog, TodoBatchSource, TodoBatchView, TodoLineView } from '../../../../application/src/today/views.js';
 import type { TodayCatalogScope, TodayFollowUps, TodayReadModel } from '../../../../application/src/ports/today-read-model.js';
 import type { AppDatabase } from '../../client.js';
@@ -7,10 +7,11 @@ import { numberOrNull } from '../../mappers/number.js';
 import { reportedOrderStatus } from '../../mappers/reported-order-status.js';
 import { instant } from '../../mappers/time.js';
 import { parties, partyAliases, itemCodes, codeLinks } from '../../schema/platform.js';
-import { deliveryBatches, deliveryNotes, followUps, orderLines, orderLineSnapshots, purchaseOrders, receipts, shipments } from '../../schema/orders.js';
-import { batchFulfillmentOf, batchNoteStatus } from '../batch-delivery.js';
+import { deliveryBatches, followUps, orderLines, orderLineSnapshots, purchaseOrders } from '../../schema/orders.js';
+import { batchNoteStatus } from '../batch-delivery.js';
 import { readSnapshot } from '../read-snapshot.js';
 import { byId, catalogScope, type CatalogRows } from './catalog-scope.js';
+import { deliveries, deliveryFacts } from './deliveries.js';
 
 export function todayQueries({ db, timeZone }: { readonly db: AppDatabase; readonly timeZone: string }): TodayReadModel {
   return {
@@ -140,77 +141,11 @@ function lineView(input: {
   }];
 }
 
-type ChildRows = Awaited<ReturnType<typeof deliveries>>;
-
-type DeliveryEvidence =
-  | ({ kind: 'shipment' } & Pick<typeof shipments.$inferSelect, 'batchId' | 'id' | 'qty' | 'fulfillment' | 'voidedAt' | 'shippedOn'>)
-  | ({ kind: 'receipt' } & Pick<typeof receipts.$inferSelect, 'batchId' | 'qty' | 'fulfillment' | 'voidedAt' | 'receivedOn'>)
-  | ({ kind: 'note' } & Pick<typeof deliveryNotes.$inferSelect, 'batchId' | 'status' | 'voidedAt'>);
-
-type ReminderRow = { kind: 'reminder'; batchId: string; reminder: typeof followUps.$inferSelect['reminder'] };
-
-function reminderRows(ids: readonly string[] | undefined) {
-  if (ids?.length === 0) return sql``;
-  const filter = ids === undefined ? sql`` : sql`and ${followUps.batchId} in (select unnest(${sql.param(ids)}::text[]))`;
-  return sql`union all (
-    select distinct on (${followUps.batchId}) 'reminder', ${followUps.batchId},
-      null, null, null, null, null, null, null, ${followUps.reminder}
-    from ${followUps}
-    where ${followUps.batchId} is not null and ${followUps.reminder} is not null ${filter}
-    order by ${followUps.batchId}, ${followUps.createdAt} desc, ${followUps.id} desc
-  )`;
-}
-
-function addEvidence<Row extends DeliveryEvidence>(grouped: Map<string, Row[]>, row: Row) {
-  const found = grouped.get(row.batchId);
-  if (found === undefined) grouped.set(row.batchId, [row]);
-  else found.push(row);
-}
-
-async function deliveries(db: AppDatabase, { batchIds, reminderIds }: {
-  readonly batchIds: readonly string[] | undefined;
-  readonly reminderIds: readonly string[] | undefined;
-}) {
-  const filter = batchIds === undefined ? sql`` : sql`where "batchId" = any ((select ${sql.param(batchIds)}::text[])::text[])`;
-  const { rows } = await db.execute<DeliveryEvidence | ReminderRow>(sql`
-    select evidence.*, null::jsonb as reminder from (
-      select 'shipment' as kind, batch_id as "batchId", id, qty, fulfillment, voided_at as "voidedAt",
-        shipped_on as "shippedOn", null::date as "receivedOn", null::text as status
-      from ${shipments} where voided_at is null
-      union all
-      select 'receipt', batch_id, id, qty, fulfillment, voided_at, null, received_on, null
-      from ${receipts} where voided_at is null
-      union all
-      select 'note', batch_id, id, null, null, voided_at, null, null, status
-      from ${deliveryNotes} where voided_at is null
-    ) evidence ${filter} ${reminderRows(reminderIds)}
-  `);
-  const shipped = new Map<string, Extract<DeliveryEvidence, { kind: 'shipment' }>[]>();
-  const received = new Map<string, Extract<DeliveryEvidence, { kind: 'receipt' }>[]>();
-  const notes = new Map<string, Extract<DeliveryEvidence, { kind: 'note' }>[]>();
-  const reminders = new Map<string, string>();
-  for (const row of rows) {
-    switch (row.kind) {
-      case 'shipment': addEvidence(shipped, row); break;
-      case 'receipt': addEvidence(received, row); break;
-      case 'note': addEvidence(notes, row); break;
-      case 'reminder':
-        if (row.reminder?.nextAt != null) reminders.set(row.batchId, row.reminder.nextAt);
-        break;
-    }
-  }
-  return { shipped, received, notes, reminders };
-}
-
-function batchFacts(head: CatalogRows['heads'][number], child: ChildRows) {
-  const sent = child.shipped.get(head.id) ?? empty;
-  const received = child.received.get(head.id) ?? empty;
+function batchFacts(head: CatalogRows['heads'][number], child: Awaited<ReturnType<typeof deliveries>>) {
   return {
     head,
-    fulfillment: batchFulfillmentOf({ batch: head, sent, received }),
-    noteStatus: batchNoteStatus(child.notes.get(head.id) ?? empty),
-    shipments: recordedMovements(sent, (row, qty) => ({ qty, shippedOn: localDate(row.shippedOn) })),
-    receipts: recordedMovements(received, (row, qty) => ({ qty, receivedOn: localDate(row.receivedOn) })),
+    ...deliveryFacts(head, child),
+    noteStatus: batchNoteStatus(child.notes.get(head.id) ?? []),
   };
 }
 
@@ -229,9 +164,9 @@ function batchView(input: BatchFacts): TodoBatchView | null {
     firstConfirmedDate: dayOrNull(input.head.firstConfirmedDate),
     dateFactoryRequired: dayOrNull(input.head.dateFactoryRequired),
     dateSupplierPromised: dayOrNull(input.head.dateSupplierPromised),
-    shippedQty: qtySum(input.shipments),
-    receivedQty: qtySum(input.receipts),
-    lastShippedOn: latestDay(input.shipments),
+    shippedQty: input.shippedQty,
+    receivedQty: input.receivedQty,
+    lastShippedOn: input.lastShippedOn,
     fulfillment: input.fulfillment,
   };
 }
@@ -239,17 +174,6 @@ function batchView(input: BatchFacts): TodoBatchView | null {
 function known<T extends string>(values: readonly T[], value: string): T | null {
   for (const item of values) if (item === value) return item;
   return null;
-}
-
-function qtySum(rows: readonly { readonly qty: number }[]): number {
-  return rows.reduce((sum, row) => sum + row.qty, 0);
-}
-
-function latestDay(rows: readonly { readonly shippedOn: LocalDate }[]): LocalDate | null {
-  return rows.reduce<LocalDate | null>((latest, row) => {
-    if (latest === null || compareDates(row.shippedOn, latest) > 0) return row.shippedOn;
-    return latest;
-  }, null);
 }
 
 function batchSource(batch: BatchFacts, input: {
@@ -279,27 +203,12 @@ function batchSource(batch: BatchFacts, input: {
     supplierPartyId: input.orderOf.get(line.purchaseOrderId)?.supplierPartyId ?? null,
     overdueDays: overdueDays(view, input.today),
     noteStatus: batch.noteStatus,
-    shipments: batch.shipments,
-    receipts: batch.receipts,
+    lastShippedOn: batch.lastShippedOn,
+    lastReceivedOn: batch.lastReceivedOn,
     earliestHintDate: earliest(dateFactoryRequired, dateSupplierPromised),
     ...(input.nextFollowUpAt === undefined ? {} : { nextFollowUpAt: input.nextFollowUpAt }),
     fulfillment: batch.fulfillment,
   };
-}
-
-const empty: readonly never[] = [];
-
-function recordedMovements<Row extends Exclude<DeliveryEvidence, { kind: 'note' }>, View>(
-  rows: readonly Row[], project: (row: Row, qty: number) => View,
-): readonly View[] {
-  if (rows.length === 0) return empty;
-  const recorded: View[] = [];
-  for (const row of rows) {
-    if (!countsInRecordedQuantity(row)) continue;
-    const qty = numberOrNull(row.qty);
-    if (qty !== null) recorded.push(project(row, qty));
-  }
-  return recorded;
 }
 
 function earliest(left: LocalDate | null, right: LocalDate | null): LocalDate | null {

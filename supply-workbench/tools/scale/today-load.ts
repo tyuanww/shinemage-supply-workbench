@@ -26,7 +26,7 @@ export async function readTodayResponses(read: Read) {
 }
 
 type UnassignedLoad =
-  | { readonly label?: 'inbox-sparse' | 'inbox-sparse-repeat' | 'inbox-sparse-group'; readonly unassigned: number }
+  | { readonly label?: 'inbox-sparse' | 'inbox-sparse-repeat' | 'inbox-sparse-group' | 'inbox-stale-unassigned'; readonly unassigned: number }
   | { readonly label: 'inbox-legacy-movements' | 'inbox-settled' | 'inbox-missing-notes' | 'inbox-received' | 'inbox-mixed-history' | 'inbox-split';
       readonly unassigned: number; readonly movementRows: number };
 
@@ -56,10 +56,15 @@ export async function checkInbox(read: Read, scenario: { readonly measure: Retur
     assert.ok(sample.shared_blocks <= 2 * todayFixture.ownOrders, 'too many shared block accesses for inbox');
   } else {
     assert.equal(sample.temp_blocks, 0, label + ': unassigned summary spilled to disk');
-    const budget = label === 'inbox-legacy-movements' ? 25_000 : movementBudget > 0 ? 75_000 : 10_000;
-    assert.ok(sample.shared_blocks <= budget, label + ': too many shared block accesses');
+    assert.ok(sample.shared_blocks <= inboxBudget(label, movementBudget), label + ': too many shared block accesses');
   }
   return sample;
+}
+
+function inboxBudget(label: string, movementRows: number) {
+  if (label === 'inbox-stale-unassigned') return 12_000;
+  if (label === 'inbox-legacy-movements') return 20_000;
+  return movementRows > 0 ? 75_000 : 10_000;
 }
 
 type MovementLoad = {
@@ -101,6 +106,17 @@ export async function checkUnassignedMovements(read: Read, scenario: MovementLoa
 
   await checkSettledBatches(read, scenario);
   await checkSplitBatches(read, scenario);
+
+  const assigned = await pool.query('update order_lines set buyer_user_id = $1 where buyer_user_id is null and id <> $2',
+    [otherBuyer, otherBuyer + '-1']);
+  assert.equal(assigned.rowCount, largeOrders - 1);
+  const stats = await pool.query<{ null_frac: number }>(`select null_frac from pg_catalog.pg_stats
+    where schemaname = current_schema() and tablename = 'order_lines' and attname = 'buyer_user_id' and not inherited`);
+  assert.ok((stats.rows[0]?.null_frac ?? 0) > 0.5, 'expected stale statistics for unassigned orders');
+  const stale = await checkInbox(read, { measure, unassigned: 1, label: 'inbox-stale-unassigned' });
+  assert.equal(stale.seq_rows, 0, 'stale statistics caused a sequential scan of orders');
+
+  await checkOwnerMovements(read, scenario);
 }
 
 async function checkSettledBatches(read: Read, { pool, measure, largeOrders }: MovementLoad) {
@@ -145,6 +161,56 @@ async function checkSplitBatches(read: Read, { pool, measure, largeOrders }: Mov
   await pool.query('vacuum analyze shipments');
   await pool.query('vacuum analyze receipts');
   await checkInbox(read, { measure, unassigned: 1, label: 'inbox-split', movementRows: 4 * movements });
+}
+
+async function addOwnerMovements(pool: MovementLoad['pool']) {
+  const { buyer, ownOrders } = todayFixture;
+  const movementsPerBatch = 100;
+  const historySize = ownOrders * movementsPerBatch;
+  const shipped = await pool.query(`
+    insert into shipments (id, created_at, updated_at, batch_id, qty, shipped_on, source, created_by, fulfillment)
+    select b.id || '-own-ship-' || n, now(), now(), b.id, 1, date '2099-01-03' + n % 5, 'manual', $1,
+      jsonb_build_object('kind', 'verified', 'unit', '件', 'reviewReason', null, 'evidence', '出库签收 ' || n)
+    from delivery_batches b inner join order_lines l on b.order_line_id = l.id
+    cross join generate_series(1, $2::int) n where l.buyer_user_id = $1`, [buyer, movementsPerBatch]);
+  assert.equal(shipped.rowCount, historySize);
+  const received = await pool.query(`
+    insert into receipts (id, created_at, updated_at, batch_id, qty, received_on, category, source, created_by, fulfillment)
+    select b.id || '-own-receipt-' || n, now(), now(), b.id, 1, date '2099-01-04' + n % 5, 'normal', 'manual', $1,
+      jsonb_build_object('kind', 'received', 'unit', '件', 'reviewReason', null, 'evidence', '仓库签收 ' || n, 'disposition', 'normal')
+    from delivery_batches b inner join order_lines l on b.order_line_id = l.id
+    cross join generate_series(1, $2::int) n where l.buyer_user_id = $1`, [buyer, movementsPerBatch]);
+  assert.equal(received.rowCount, historySize);
+  await pool.query('vacuum analyze order_lines');
+  await pool.query('vacuum analyze shipments');
+  await pool.query('vacuum analyze receipts');
+}
+
+async function checkOwnerMovements(read: Read, { pool, measure }: MovementLoad) {
+  await addOwnerMovements(pool);
+  const { buyer, ownOrders } = todayFixture;
+  const label = 'inbox-owner-movements';
+  const sample = await measure(label, async () => {
+    const { paging, counts, items, arrivalMemos } = TodayPageResponseSchema.parse(JSON.parse(await read(inboxUrl)));
+    assert.deepEqual(paging.inboxCounts, { today: ownOrders, scheduled: ownOrders / 2, unassigned: 1 });
+    assert.equal(paging.total, ownOrders);
+    assert.equal(counts.unshipped, 0);
+    assert.equal(arrivalMemos.length, 0);
+    assert.equal(items.length, 10);
+    for (const { ownerUserId, batch } of items) {
+      assert.equal(ownerUserId, buyer);
+      assert.ok(batch?.fulfillment);
+      assert.equal(batch.shippedQty, 100);
+      assert.equal(batch.receivedQty, 100);
+      assert.equal(batch.lastShippedOn, '2099-01-07');
+      assert.equal(batch.fulfillment.verifiedShippedQty, 100);
+      assert.equal(batch.fulfillment.verifiedReceivedQty, 100);
+      assert.equal(batch.fulfillment.reviewCount, 0);
+    }
+  });
+  assert.ok(sample.rows <= 6 * ownOrders + 30, label + ': too many rows returned');
+  assert.ok(sample.calls <= 12, label + ': too many SQL calls');
+  assert.equal(sample.temp_blocks, 0, label + ': fulfillment summary spilled to disk');
 }
 
 export function responseDigest(body: string) {

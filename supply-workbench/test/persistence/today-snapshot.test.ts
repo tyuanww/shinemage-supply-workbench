@@ -94,3 +94,34 @@ it('未分派计数和明细对超出业务日范围的日期都报错', async (
     await handle.close();
   }
 });
+
+it('归属和凭据统计过期时，跨过探测上限仍按实际归属与核验记录计数', async () => {
+  const handle = await createDb({ driver: 'pglite' });
+  try {
+    await migrate(handle.exec);
+    await handle.exec(Array.from({ length: 257 }, (_, i) => fixture('legacy-' + i)).join(';'));
+    await handle.exec(`
+      update order_lines set buyer_user_id = null;
+      insert into shipments (id, created_at, updated_at, batch_id, qty, shipped_on, source, created_by)
+      select id, now(), now(), id, 10, '2099-01-02', 'manual', 'buyer' from delivery_batches;
+      insert into receipts (id, created_at, updated_at, batch_id, qty, received_on, category, source, created_by)
+      select id, now(), now(), id, 10, '2099-01-03', 'normal', 'manual', 'buyer' from delivery_batches;
+      analyze order_lines; analyze shipments; analyze receipts;
+    `);
+    const { getToday } = composeToday({ db: handle.db, clock: new FixedClock('2099-01-10T04:00:00.000Z'), timeZone: 'Asia/Shanghai' });
+    const count = async () => (await getToday.page({
+      scope: 'mine', inbox: 'today', page: { number: 1, size: 10 }, sort: { kind: 'urgency' },
+    }, aUser())).paging.inboxCounts?.unassigned;
+    expect(await count()).toBe(257);
+    await handle.exec(`
+      update shipments set fulfillment = '{"kind":"verified","unit":"件","reviewReason":null,"evidence":"发货单"}' where id = 'legacy-0';
+      update receipts set fulfillment = '{"kind":"received","unit":"件","reviewReason":null,"evidence":"收货单","disposition":"normal"}'
+        where id = 'legacy-0';
+    `);
+    expect(await count()).toBe(256);
+    await handle.exec("update order_lines set buyer_user_id = 'other' where id = 'legacy-1'");
+    expect(await count()).toBe(255);
+  } finally {
+    await handle.close();
+  }
+});
