@@ -19,7 +19,7 @@ export async function checkFollowUpOrderQuery({ page, origin, out, po, materialC
   const search = page.getByPlaceholder('搜索单号 / 品名 / 编码');
   await search.fill(po);
   await search.press('Enter');
-  const readyResults = page.getByRole('region', { name: '订单查询结果', exact: true }).locator('[aria-busy="false"]');
+  const readyResults = page.getByRole('region', { name: '订单查询结果', exact: true }).locator('[aria-busy="false"]:not([inert] *)');
   const order = page.getByRole('link', { name: po, exact: true });
   await order.waitFor();
   const orderPath = await order.getAttribute('href');
