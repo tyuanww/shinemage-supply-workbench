@@ -1,10 +1,12 @@
 import { expect, it } from 'vitest';
 import {dueBatches, localDate, normalizeText, type CodeLink, type ItemCode, type KpiInput, type PartyAlias, entityId, orderLineId} from '../../packages/domain/src/index.js';
-import { makeApproveAlias, makeApproveCode, makeApproveCodeLink, makeGetPartyDetail, type ApproveAliasDeps } from '../../packages/application/src/master-data/index.js';
+import { makeApproveAlias, makeApproveCode, makeApproveCodeLink, makeBulkCreateItems, makeGetPartyDetail } from '../../packages/application/src/master-data/index.js';
 import type { MasterDataQueries } from '../../packages/application/src/ports/master-data-queries.js';
+import type { ProcurementRepository } from '../../packages/application/src/ports/procurement-repository.js';
+import type { UnitOfWork, UnitOfWorkStores } from '../../packages/application/src/ports/unit-of-work.js';
 import type { KpiFigures, PartyDetail } from '../../packages/application/src/master-data/views.js';
 import { ForbiddenError } from '../../packages/application/src/shared/errors.js';
-import { aFactoryStockRow, aParty, aPurchaseOrder, anActor, anOrderLine, createMemory, FixedClock, SequentialIds } from '../../packages/testkit/src/index.js';
+import { aFactoryStockRow, aParty, aPurchaseOrder, anActor, anItem, anOrderLine, createMemory, FixedClock, SequentialIds } from '../../packages/testkit/src/index.js';
 
 const at = '2026-10-12T00:00:00.000Z';
 
@@ -53,7 +55,7 @@ function link(patch: Partial<CodeLink> = {}): CodeLink {
 
 function deps() {
   const memory = createMemory();
-  const reviewUow: ApproveAliasDeps['uow'] = {
+  const reviewUow: UnitOfWork<Omit<UnitOfWorkStores, 'procurement'> & { readonly procurement: Pick<ProcurementRepository, 'lockReview'> }> = {
     run: (effect) => memory.unitOfWork.run((tx) => effect({ ...tx, procurement: { lockReview: async () => undefined } })),
   };
   return { memory, clock: new FixedClock(at), ids: new SequentialIds(), uow: memory.unitOfWork, reviewUow };
@@ -103,6 +105,32 @@ it('审核编码可新建物料，已有物料可用于另一编码', async () =
   await approve({ codeId: barcode.id, itemId: item.id }, reviewer);
   expect(await memory.stores.itemCodes.get(barcode.id)).toMatchObject({ itemId: item.id, status: 'approved' });
   expect(memory.box.current.items.size).toBe(1);
+});
+
+it('批量建物料对重复编码只建一次，跳过已关联和已驳回编码', async () => {
+  const { memory, clock, ids, reviewUow } = deps();
+  const { itemCodes, items } = memory.stores;
+  const existing = anItem({ displayName: '合成现有物料' });
+  const linked = code({ id: entityId('linked'), codeRaw: '30007020', codeType: 'pack_30', itemId: existing.id, status: 'approved' });
+  const rejected = code({ id: entityId('rejected'), codeRaw: '30007021', codeType: 'pack_30', status: 'rejected' });
+  const pending = code({ id: entityId('pending'), codeRaw: '30007022', codeType: 'pack_30' });
+  await items.save(existing);
+  for (const row of [linked, rejected, pending]) await itemCodes.save(row);
+
+  const create = makeBulkCreateItems({ uow: reviewUow, clock, ids });
+  const reviewer = anActor('reviewer');
+  const input = { codeIds: [linked.id, pending.id, rejected.id, pending.id] };
+  await expect(create(input, reviewer)).resolves.toEqual({ created: 1 });
+  const approved = await itemCodes.get(pending.id);
+  expect(approved.status).toBe('approved');
+  if (approved.itemId === null) throw new Error('编码未关联新物料');
+  expect(await items.get(approved.itemId)).toMatchObject({ displayName: pending.codeRaw, kind: 'unknown' });
+  await expect(create(input, reviewer)).resolves.toEqual({ created: 0 });
+  expect(await itemCodes.get(pending.id)).toEqual(approved);
+  expect(await itemCodes.get(linked.id)).toEqual(linked);
+  expect(await itemCodes.get(rejected.id)).toEqual(rejected);
+  expect(await items.get(existing.id)).toEqual(existing);
+  expect(memory.box.current.items.size).toBe(2);
 });
 
 it('批准 69 码和品号的对照后，未关联上报行变成 linked', async () => {
