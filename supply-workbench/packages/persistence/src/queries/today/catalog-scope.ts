@@ -1,4 +1,4 @@
-import { and, eq, sql, type SQL } from 'drizzle-orm';
+import { and, eq, getTableName, sql, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { TodayCatalogScope } from '../../../../application/src/ports/today-read-model.js';
 import type { AppDatabase } from '../../client.js';
@@ -68,13 +68,14 @@ const lineFields = {
 async function scopedLineRows(db: AppDatabase, scope: TodayCatalogScope) {
   if (scope.kind === 'all') return { lines: await db.select(lineFields).from(orderLines) };
   const owner = scope.kind === 'personal' ? eq(orderLines.buyerUserId, scope.actorId) : mineOrUnassigned(scope.actorId);
+  // 子查询沿用原表名，外层可直接用原列解码，省去逐行访问别名代理。
   const scoped = db.select({
-    line: lineFields,
+    ...lineFields,
     lineKeys: idBounds(orderLines.id, 'line_keys'),
     orderKeys: idBounds(orderLines.purchaseOrderId, 'order_keys'),
-  }).from(orderLines).where(owner).as('scoped');
+  }).from(orderLines).where(owner).as(getTableName(orderLines));
   const rows = await db.select({
-    line: scoped.line,
+    line: lineFields,
     lineRange: exclusiveRange(orderLines.id, { bounds: scoped.lineKeys, owner }),
     orderRange: exclusiveRange(orderLines.purchaseOrderId, { bounds: scoped.orderKeys, owner }),
   }).from(scoped);
