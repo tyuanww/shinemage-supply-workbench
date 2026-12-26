@@ -74,23 +74,33 @@ async function checkToday() {
     const history = await checkHistory(read);
     await interleaveBuyers();
     const mixed = await measureHistory(read, 'today-interleaved');
-    for (const sample of [large, history, mixed]) {
-      assert.ok(sample.calls <= 14 * requests, sample.label + ': too many SQL calls per request');
-      assert.equal(sample.follow_up_seq_rows, 0, sample.label + ': sequential scan of follow-up history');
-    }
-    for (const sample of [large, history]) {
-      assert.equal(sample.seq_rows, 0, sample.label + ': sequential scan for clustered orders');
-    }
-    assert.ok(large.shared_blocks <= 2 * ownOrders * requests, 'too many shared block accesses');
-    assert.ok(history.shared_blocks <= 7 * ownOrders * requests, 'too many shared block accesses with long history');
-    assert.ok(mixed.shared_blocks <= 11 * ownOrders * requests, 'too many shared block accesses for interleaved orders');
-    assert.ok(mixed.seq_rows <= 2.5 * (ownOrders + largeOrders) * requests, 'too many sequentially scanned rows for interleaved orders');
-    assert.equal(mixed.rows, history.rows);
-    assert.ok(large.rows <= 4 * ownOrders * requests, 'too many returned rows');
-    assert.ok(history.rows <= 5 * ownOrders * requests, 'too many returned rows with long history');
+    checkTodayCosts({ large, history, mixed });
   } finally {
     await app.close();
   }
+}
+
+type Sample = Awaited<ReturnType<typeof measure>>;
+
+function checkTodayCosts({ large, history, mixed }: {
+  readonly large: Sample;
+  readonly history: Sample;
+  readonly mixed: Sample;
+}) {
+  for (const sample of [large, history, mixed]) {
+    assert.ok(sample.calls <= 14 * requests, sample.label + ': too many SQL calls per request');
+    assert.equal(sample.follow_up_seq_rows, 0, sample.label + ': sequential scan of follow-up history');
+  }
+  for (const sample of [large, history]) {
+    assert.equal(sample.seq_rows, 0, sample.label + ': sequential scan for clustered orders');
+  }
+  assert.ok(large.shared_blocks <= 2 * ownOrders * requests, 'too many shared block accesses');
+  assert.ok(history.shared_blocks <= 7 * ownOrders * requests, 'too many shared block accesses with long history');
+  assert.ok(mixed.shared_blocks <= 11 * ownOrders * requests, 'too many shared block accesses for interleaved orders');
+  assert.ok(mixed.seq_rows <= 2.5 * (ownOrders + largeOrders) * requests, 'too many sequentially scanned rows for interleaved orders');
+  assert.equal(mixed.rows, history.rows);
+  assert.ok(large.rows <= 4 * ownOrders * requests, 'too many returned rows');
+  assert.ok(history.rows <= 5 * ownOrders * requests, 'too many returned rows with long history');
 }
 
 async function checkGrowth(run: () => Promise<void>) {
