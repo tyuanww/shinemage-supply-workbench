@@ -99,7 +99,3 @@ export function emptyState(): MemoryState {
     files: new Map(),
   };
 }
-
-export function cloneState(state: MemoryState): MemoryState {
-  return structuredClone(state);
-}

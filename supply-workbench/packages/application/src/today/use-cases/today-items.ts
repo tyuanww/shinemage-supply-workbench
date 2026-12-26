@@ -12,7 +12,9 @@ export async function itemViews({ read, shown, useOriginalReminders = false }: {
   readonly useOriginalReminders?: boolean;
 }): Promise<readonly TodoItemView[]> {
   const { lines, batches, names } = read;
-  const reminderTargets = useOriginalReminders ? new Map(read.projected.map((item) => [item.id, item.reminderWaitingOn])) : undefined;
+  const reminderTargets = useOriginalReminders && shown.some((item) => item.nextFollowUpAt !== undefined)
+    ? new Map(read.projected.map((item) => [item.id, item.reminderWaitingOn]))
+    : undefined;
   const exceptions = shown.some((item) => item.refs.exceptionId !== undefined)
     ? new Map(read.catalog.exceptions.map((row) => [row.id, row]))
     : undefined;

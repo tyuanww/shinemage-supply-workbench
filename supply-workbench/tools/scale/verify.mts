@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { benchmarkTodayHttp } from './today-http.js';
-import { load, readTodayResponses, requests, todayFixture, urls } from './today-load.js';
+import { checkInbox, inboxUrl, load, readTodayResponses, requests, todayFixture, urls } from './today-load.js';
 import { measurePostgres } from './metrics.js';
 import { composeToday } from '../../apps/server/src/composition/today.js';
 import { buildHttpApp, type HttpApp } from '../../apps/server/src/http/app.js';
@@ -79,7 +79,9 @@ async function checkToday() {
     await orders(buyer, { first: 1, last: ownOrders });
     const read = (url: string) => request(app, { url, cookie });
     const expected = await readTodayResponses(read);
+    const inbox = await read(inboxUrl);
     const large = await checkGrowth(() => load({ read, expected, pool }));
+    await checkInbox(read, { measure, expected: inbox });
     const history = await checkHistory(read);
     const clusteredPersonal = await read(urls[1]);
     await interleaveBuyers();
@@ -179,6 +181,7 @@ async function checkUnassigned(read: (url: string) => Promise<string>, expected:
     assert.equal(lines.length, ownOrders + largeOrders);
     assert.equal(lines.filter((line) => line.buyerUserId === null).length, largeOrders);
   });
+  await checkInbox(read, { measure, unassigned: largeOrders });
   assert.ok(mine.order_line_index_entries <= ownOrders, 'too many order line index entries after unassignment');
 }
 

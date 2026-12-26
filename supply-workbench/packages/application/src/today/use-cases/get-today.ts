@@ -2,8 +2,8 @@ import type { TodoReason } from '@sw/domain';
 import type { Actor } from '../../shared/actor.js';
 import { authorize } from '../../shared/authorize.js';
 import type { GetToday, GetTodayDeps } from '../boundary.js';
-import { calendarOf, inboxCandidates, inboxFocus, isScheduled, projectInboxes } from '../policies/inboxes.js';
-import type { PersonalTodayQuery, PersonalTodayResponse, TodayChaseQuery, TodayChaseRow, TodayFactory, TodayPageQuery, TodayPageResponse, TodayPaging, TodayQuery, TodayResponse, TodoBatchView, TodoLineView } from '../views.js';
+import { actionDay, calendarOf, inboxFocus, isScheduled, isUnscheduledUnshipped, projectInboxes } from '../policies/inboxes.js';
+import type { PersonalTodayQuery, PersonalTodayResponse, TodayChaseQuery, TodayChaseRow, TodayFactory, TodayInbox, TodayPageQuery, TodayPageResponse, TodayPaging, TodayQuery, TodayResponse, TodoBatchView, TodoLineView } from '../views.js';
 import { withToday, readArrivals, type TodayRead } from './read-today.js';
 import { isKnownReason, itemViews, knownReasons, lookup } from './today-items.js';
 
@@ -31,7 +31,7 @@ export function makeGetToday(deps: GetTodayDeps): GetToday {
       return withToday({
         deps, input: { scope: 'mine' }, actor, ...(input.inbox === undefined ? {} : { mode: 'inbox' }),
       }, (read) => {
-        const items = input.inbox === undefined ? read.projected : inboxCandidates(readInboxes(read), { ...input, inbox: input.inbox });
+        const items = input.inbox === undefined ? read.projected : readInboxes({ read, inbox: input.inbox, work: input.work }).items;
         const candidates = input.itemId === undefined ? items : items.filter((item) => item.id === input.itemId);
         const { matched } = matchPage({ items: candidates, input, read, timeZone: deps.timeZone });
         return chaseRows({ items: matched, read, factoryId: input.factoryId });
@@ -41,9 +41,15 @@ export function makeGetToday(deps: GetTodayDeps): GetToday {
 }
 
 type Projected = TodayRead['projected'][number];
+type ComparableTodo = Projected & { readonly remaining: { readonly unshippedQty: number } };
 
-function readInboxes(read: TodayRead, memos = readArrivals(read)) {
-  return projectInboxes({ projected: read.projected, sources: read.sources, actorId: read.actor.id, memos,
+function readInboxes({ read, inbox, work, memos = readArrivals(read) }: {
+  readonly read: TodayRead;
+  readonly inbox: TodayInbox;
+  readonly work: TodayPageQuery['work'];
+  readonly memos?: TodayResponse['arrivalMemos'];
+}) {
+  return projectInboxes({ projected: read.projected, sources: read.sources, actorId: read.actor.id, memos, inbox, work,
     ctx: { today: read.asOf, now: Date.parse(read.now), settings: read.settings } });
 }
 
@@ -60,11 +66,9 @@ function matchReasons(items: readonly Projected[], reasons: TodayQuery['reasons'
 
 function selectItems(items: readonly Projected[], { sort, inbox }: Pick<TodayPageQuery, 'sort' | 'inbox'>): readonly Projected[] {
   if (sort.kind === 'urgency') return items;
-  return items.flatMap((item) => {
-    const remaining = item.remaining;
-    if (remaining?.unit !== sort.unit || remaining.unshippedQty === null) return [];
-    return [{ item, qty: remaining.unshippedQty }];
-  }).sort((left, right) => inbox === 'scheduled' ? 0 : right.qty - left.qty).map(({ item }) => item);
+  const comparable = items.filter((item): item is ComparableTodo =>
+    item.remaining?.unit === sort.unit && item.remaining.unshippedQty !== null);
+  return inbox === 'scheduled' ? comparable : comparable.sort((left, right) => right.remaining.unshippedQty - left.remaining.unshippedQty);
 }
 
 async function responseOf({ read, shown, counts, truncated, memos = readArrivals(read), includePending = true, useOriginalReminders = false }: {
@@ -93,10 +97,6 @@ async function pageOf({ read, input, timeZone }: { readonly read: TodayRead; rea
   const reasonCounts = countsOf(reasonScope);
   const counts = matched === reasonScope ? reasonCounts : countsOf(matched);
   const followUpCounts = inboxFollowUpCounts ?? countFollowUps(read.projected, reasonScope === read.projected ? reasonCounts : undefined);
-  const scheduledDays = calendar !== undefined && scheduledForCalendar !== undefined
-    ? calendarOf({ candidates: scheduledForCalendar, date: calendar.date, asOf: read.asOf, timeZone }).view.days
-      .filter(({ date }) => date > read.asOf)
-    : undefined;
   const { number, size } = input.page;
   const page = locatePage({ matched, number, size, focusId: input.focusId });
   const start = (page - 1) * size;
@@ -118,10 +118,21 @@ async function pageOf({ read, input, timeZone }: { readonly read: TodayRead; rea
       },
       internalNoteCount: internalNotes.filter(isInternalNote).length,
       chaseItemIds: shown.filter((item) => chase.ids.has(item.id)).map((item) => item.id),
-      ...(calendar === undefined ? {} : { calendar: { ...calendar, ...(scheduledDays === undefined ? {} : { scheduledDays }) } }),
+      ...(calendar === undefined ? {} : { calendar: withScheduledDays({ calendar, scheduledForCalendar, read, timeZone }) }),
       ...extras,
     },
   };
+}
+
+function withScheduledDays({ calendar, scheduledForCalendar, read, timeZone }: {
+  readonly calendar: NonNullable<TodayPaging['calendar']>;
+  readonly scheduledForCalendar: readonly Projected[] | undefined;
+  readonly read: TodayRead;
+  readonly timeZone: string;
+}) {
+  if (scheduledForCalendar === undefined) return calendar;
+  const scheduled = calendarOf({ candidates: scheduledForCalendar, date: calendar.date, asOf: read.asOf, timeZone });
+  return { ...calendar, scheduledDays: scheduled.view.days.filter(({ date }) => date > read.asOf) };
 }
 
 function pageScope({ read, input, timeZone }: { readonly read: TodayRead; readonly input: TodayPageQuery; readonly timeZone: string }) {
@@ -131,16 +142,17 @@ function pageScope({ read, input, timeZone }: { readonly read: TodayRead; readon
       inboxFollowUpCounts: undefined };
   }
   const arrivals = readArrivals(read);
-  const inboxes = readInboxes(read, arrivals);
+  const inboxes = readInboxes({ read, inbox, work: input.work, memos: arrivals });
   const { today, scheduled, unassigned } = inboxes.rows;
   const extras: Pick<TodayPaging, 'inboxCounts' | 'unassignedReviewCount' | 'pendingCount' | 'arrivalCount' | 'focusInbox' | 'focusDay' | 'focusWork'> = {
     inboxCounts: { today: today.length, scheduled: scheduled.length, unassigned: unassigned.length }, arrivalCount: arrivals.length,
     unassignedReviewCount: unassigned.filter((item) => item.subject === 'review').length,
     ...(read.pending === undefined ? {} : { pendingCount: read.pending.length }),
-    ...inboxFocus({ current: inbox, inboxes, focusId: input.focusId, asOf: read.asOf, timeZone }),
+    ...inboxFocus({ current: inbox, rows: inboxes.rows, projected: read.projected, actorId: read.actor.id,
+      focusId: input.focusId, asOf: read.asOf, timeZone }),
   };
   return {
-    items: inboxCandidates(inboxes, { ...input, inbox }), chaseScope: inbox === 'today' ? today : [], internalNotes: inboxes.rows[inbox], extras,
+    items: inboxes.items, chaseScope: inbox === 'today' ? today : [], internalNotes: inboxes.rows[inbox], extras,
     scheduledForCalendar: inbox === 'today' && input.calendarFollowUps === true ? scheduled : undefined,
     inboxFollowUpCounts: { due: today.filter((item) => item.reasons.includes('follow_up_due')).length, scheduled: scheduled.length },
     memos: (shown: readonly Projected[]) => inbox === 'scheduled' ? [] : shown.flatMap((item) => {
@@ -165,9 +177,9 @@ function matchPage({ items, input, read, timeZone }: {
     return { candidates, matched: matching, reasonScope: sorted, calendar: undefined };
   }
   const date = input.calendar === 'today' ? read.asOf : input.calendar;
-  const dateView = { date, asOf: read.asOf, timeZone };
-  const calendar = calendarOf({ ...dateView, candidates: matching });
-  const reasonScope = reasons === undefined ? calendar.matched : calendarOf({ ...dateView, candidates: sorted }).matched;
+  const calendar = calendarOf({ candidates: matching, date, asOf: read.asOf, timeZone });
+  const reasonScope = reasons === undefined ? calendar.matched
+    : sorted.filter((item) => actionDay({ item, asOf: read.asOf, timeZone }) === date);
   return { candidates, matched: calendar.matched, reasonScope, calendar: calendar.view };
 }
 
@@ -200,7 +212,7 @@ function locatePage({ matched, number, size, focusId }: {
 function matchWork({ items, work, read }: { readonly items: readonly Projected[]; readonly work: TodayPageQuery['work']; readonly read: TodayRead }): readonly Projected[] {
   if (work === 'factory_chase') return items.filter((item) => chaseEligibility(item, read) !== null);
   if (work === 'internal_note') return items.filter(isInternalNote);
-  if (work === 'all_unshipped') return items.filter((item) => item.ownerUserId === read.actor.id && item.reasons.includes('unshipped') && !isScheduled(item));
+  if (work === 'all_unshipped') return items.filter((item) => isUnscheduledUnshipped(item, read.actor.id));
   return items;
 }
 
@@ -258,7 +270,7 @@ function chaseEligibility(item: Projected, read: TodayRead): ChaseEligibility | 
   const qty = remaining.unshippedQty;
   if (qty === null || qty <= 0 || ownerUserId !== read.actor.id || waitingOn.kind !== 'supplier' || waitingOn.partyId === null) return null;
   const name = read.names.get(waitingOn.partyId)?.trim();
-  if (name == null || name === '') return null;
+  if (!name) return null;
   return { factory: { id: waitingOn.partyId, name }, unshippedQty: qty, unit: remaining.unit };
 }
 

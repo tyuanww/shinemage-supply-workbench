@@ -9,7 +9,6 @@ import type {
   UpdateSettings,
   UpdateUser,
 } from '@sw/application';
-import type { SessionUser } from '@sw/contracts';
 
 export type PlatformApi = {
   readonly health: () => Promise<{ readonly ok: boolean; readonly db: 'up' | 'down'; readonly migration: string }>;
@@ -23,5 +22,3 @@ export type PlatformApi = {
   readonly getFreshness: GetFreshness;
   readonly files: { readonly read: ReadStoredFile };
 };
-
-export type Actor = SessionUser;

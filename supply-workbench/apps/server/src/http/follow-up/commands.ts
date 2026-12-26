@@ -46,10 +46,6 @@ export function entityIdOf(req: FastifyRequest) {
   return parse(EntityParams, req.params).id;
 }
 
-export function rowIdOf(req: FastifyRequest) {
-  return parse(RowParams, req.params).rowId;
-}
-
 export function noContent(reply: FastifyReply) {
   reply.code(204);
   return reply.send();

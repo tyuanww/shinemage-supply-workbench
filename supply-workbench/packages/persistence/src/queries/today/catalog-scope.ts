@@ -51,16 +51,25 @@ function byScopedId(column: AnyPgColumn, { values, bounds }: {
   return sql`${column} between ${lower} and ${upper} and ${column} in (select unnest(${sql.param(ids)}::text[]))`;
 }
 
-async function exceptionRows(db: AppDatabase, scope: TodayCatalogScope) {
+async function exceptionRows(db: AppDatabase, { scope, scoped }: {
+  readonly scope: TodayCatalogScope;
+  readonly scoped: Awaited<ReturnType<typeof scopedLineRows>>;
+}) {
   if (scope.kind === 'personal') return [];
   const open = eq(exceptions.status, 'open');
   const openedBy = scope.kind === 'all' ? undefined : eq(exceptions.openedBy, scope.actorId);
-  const lineOwner = scope.kind === 'inbox' ? mineOrUnassigned(scope.actorId) : undefined;
-  return db.select({
+  const query = db.select({
     id: exceptions.id, orderLineId: exceptions.orderLineId, batchId: exceptions.batchId,
     type: exceptions.type, note: exceptions.note, openedBy: exceptions.openedBy,
-  }).from(exceptions).leftJoin(orderLines, eq(exceptions.orderLineId, orderLines.id))
-    .where(and(open, openedBy, lineOwner));
+  }).from(exceptions);
+  if (scope.kind !== 'inbox') return query.where(and(open, openedBy));
+  if (scoped.lineRange === undefined) {
+    return query.leftJoin(orderLines, eq(exceptions.orderLineId, orderLines.id))
+      .where(and(open, openedBy, mineOrUnassigned(scope.actorId)));
+  }
+  const visible = byId(exceptions.orderLineId, scoped.lines.map((line) => line.id));
+  const missing = sql`(select ${orderLines.id} from ${orderLines} where ${orderLines.id} = ${exceptions.orderLineId}) is null`;
+  return query.where(and(open, openedBy, sql`(${visible} or ${missing})`));
 }
 
 const lineFields = {
@@ -126,8 +135,9 @@ export type CatalogRows = Awaited<ReturnType<typeof catalogScope>>;
 
 export async function catalogScope(db: AppDatabase, scope: TodayCatalogScope) {
   const isAll = scope.kind === 'all';
-  const openExceptions = await exceptionRows(db, scope);
-  const { lines: scopedLines, lineRange, orderRange } = await scopedLineRows(db, scope);
+  const scoped = await scopedLineRows(db, scope);
+  const openExceptions = await exceptionRows(db, { scope, scoped });
+  const { lines: scopedLines, lineRange, orderRange } = scoped;
   const exceptionLineIds = isAll ? [] : missingIds(scopedLines, openExceptions.map((row) => row.orderLineId));
   const lines = exceptionLineIds.length === 0 ? scopedLines : scopedLines.concat(
     await db.select(lineFields).from(orderLines).where(byId(orderLines.id, exceptionLineIds)),

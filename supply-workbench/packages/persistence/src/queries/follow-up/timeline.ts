@@ -141,7 +141,3 @@ function decode(value: string): string | undefined {
 function cursorOf(event: Event): string {
   return encodeURIComponent(`${event.at}${SEP}${event.id}`);
 }
-
-export function timelinePageSize(): number {
-  return PAGE_SIZE;
-}

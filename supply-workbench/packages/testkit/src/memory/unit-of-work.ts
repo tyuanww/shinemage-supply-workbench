@@ -1,5 +1,5 @@
 import { NotFoundError, StateConflictError } from '@sw/application/errors';
-import { normalizeText, projectLatestImportPresence, type BomLine, type Lane, type OrderLineSnapshot, type ProductContact, type ProductContactRole } from '@sw/domain';
+import { normalizeText, projectLatestImportPresence, type BomLine, type ImportBatch, type Lane, type OrderLineSnapshot, type ProductContact, type ProductContactRole } from '@sw/domain';
 import type { BomLineRepository } from '../../../application/src/ports/bom-line-repository.js';
 import type { UnitOfWork, UnitOfWorkStores } from '../../../application/src/ports/unit-of-work.js';
 import type { ImportedOrderLineChange, OrderLineRepository } from '../../../application/src/ports/order-line-repository.js';
@@ -81,6 +81,10 @@ async function runTurn<T>(box: MemoryBox, fn: (stores: UnitOfWorkStores) => Prom
   }
 }
 
+function hasRevision(batch: ImportBatch | undefined, revision: number) {
+  return batch !== undefined && (batch.revision ?? 0) === revision;
+}
+
 function importRepository(box: MemoryBox): UnitOfWorkStores['imports'] {
   const repo = idRepository(() => box.current.imports, '导入批次');
   async function saveRows(rows: readonly import('@sw/domain').ImportRow[]) {
@@ -88,21 +92,20 @@ function importRepository(box: MemoryBox): UnitOfWorkStores['imports'] {
   }
   return {
     ...repo,
-    async save(entity: import('@sw/domain').ImportBatch) {
+    async save(entity: ImportBatch) {
       box.current.imports.set(entity.id, { ...entity });
     },
-    async saveConditional(entity: import('@sw/domain').ImportBatch, expectedRevision: number) {
-      const current = box.current.imports.get(entity.id);
-      if (current === undefined || (current.revision ?? 0) !== expectedRevision) return false;
+    async saveConditional(entity: ImportBatch, expectedRevision: number) {
+      if (!hasRevision(box.current.imports.get(entity.id), expectedRevision)) return false;
       box.current.imports.set(entity.id, { ...entity, revision: expectedRevision + 1 });
       return true;
     },
     async lockRevision(id, revision) {
-      const current = box.current.imports.get(id);
-      return current !== undefined && (current.revision ?? 0) === revision;
+      return hasRevision(box.current.imports.get(id), revision);
     },
-    async list() {
-      return [...box.current.imports.values()];
+    async list(status) {
+      const batches = [...box.current.imports.values()];
+      return status === undefined ? batches : batches.filter((batch) => batch.status === status);
     },
     async listRows(batchId) {
       return [...box.current.importRows.values()].filter((row) => row.importBatchId === batchId);

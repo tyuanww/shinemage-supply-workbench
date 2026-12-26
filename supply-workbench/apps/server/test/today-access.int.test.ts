@@ -1,7 +1,7 @@
 import { assert, expect, it, vi } from 'vitest';
 import { PersonalTodayResponseSchema, TodayChaseResponseSchema } from '@sw/contracts';
 import { loginAs } from './helpers/server.js';
-import { fixture, MIXED_REMINDER } from './helpers/today-inboxes.js';
+import { BUYER, fixture, MIXED_REMINDER, OTHER_BUYER } from './helpers/today-inboxes.js';
 
 const otherReminder = '2099-01-10T19:00:00.000Z';
 
@@ -73,6 +73,28 @@ it('跨采购可见的待办和本人登记的异常都不从数据库取回他�
       expect(rows).toContain(MIXED_REMINDER);
       expect(rows.includes(otherReminder), scope).toBe(false);
     }
+  } finally {
+    await scenario.close();
+  }
+});
+
+it('订单行归属集中或交错时，收件箱都保留本人登记的未分派和缺行异常，排除他人负责的异常', async () => {
+  const scenario = await fixture();
+  try {
+    await scenario.exec(`
+      insert into exceptions (id, created_at, updated_at, order_line_id, type, note, status, opened_by)
+      values ('unassigned', now(), now(), 'inbox-line-7', 'quality', '未分派', 'open', '${BUYER}'),
+             ('missing', now(), now(), 'missing-line', 'quality', '缺行', 'open', '${BUYER}');
+    `);
+    const ids = async () => (await scenario.page('inbox=today&reasons=exception_open')).items.map((item) => item.id).sort();
+    const expected = ['exception:inbox-own', 'exception:missing', 'exception:unassigned'];
+    expect(await ids()).toEqual(expected);
+    await scenario.exec(`
+      update order_lines set buyer_user_id = '${BUYER}' where id = 'inbox-line-6';
+      update order_lines set buyer_user_id = '${OTHER_BUYER}' where id = 'inbox-line-9';
+      update exceptions set order_line_id = 'inbox-line-9', batch_id = 'inbox-9' where id = 'inbox-foreign';
+    `);
+    expect(await ids()).toEqual(expected);
   } finally {
     await scenario.close();
   }

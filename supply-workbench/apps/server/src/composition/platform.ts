@@ -14,19 +14,15 @@ import {
 } from '@sw/application';
 import {
   auditQueries,
-  databaseHealth,
   auditRepository,
   createUnitOfWork,
-  deliveryBatchRepository,
-  exceptionRepository,
-  followUpRepository,
+  databaseHealth,
   freshnessQueries,
   hasActiveDeliveryNoteFile,
   hasVisibleProductImageFile,
   hasWeeklyReportFile,
+  importBatchRepository,
   latestDataSourcePublications,
-  orderLineRepository,
-  placeholderStores,
   requireDatabase,
   settingsRepository,
   userRepository,
@@ -46,16 +42,18 @@ export function platformHealth(exec: SqlExec): ReturnType<typeof databaseHealth>
 export function composePlatform(input: { readonly db: AppDatabase; readonly timeZone: string; readonly weeklyCron: string | null; readonly files: ReadStoredFileDeps['files']; readonly health: PlatformApi['health'] }): { readonly api: PlatformApi; readonly triggers: JobTrigger[] } {
   const clock = systemClock(input.timeZone);
   const ids = systemIds();
+  const users = userRepository(input.db);
+  const settings = settingsRepository(input.db);
   const freshness = freshnessQueries(input.db);
   const uow = createUnitOfWork(input.db, (tx) => stores(requireDatabase(tx)));
   const write = { uow, clock, ids };
-  const runs = scheduledRuns({ db: input.db, uow, clock });
+  const discardStaleImports = makeDiscardStaleImports({ uow, clock, timeZone: input.timeZone });
   return {
     api: {
       health: input.health,
-      getSettings: makeGetSettings({ settings: settingsRepository(input.db) }),
-      updateSettings: makeUpdateSettings({ ...write, settings: settingsRepository(input.db) }),
-      listUsers: makeListUsers({ users: userRepository(input.db) }),
+      getSettings: makeGetSettings({ settings }),
+      updateSettings: makeUpdateSettings({ ...write, settings }),
+      listUsers: makeListUsers({ users }),
       createUser: makeCreateUser(write),
       updateUser: makeUpdateUser(write),
       listAudit: makeListAuditEntries({ audit: auditQueries(input.db) }),
@@ -71,31 +69,20 @@ export function composePlatform(input: { readonly db: AppDatabase; readonly time
     triggers: platformTriggers({
       weeklyCron: input.weeklyCron,
       today: () => clock.today(),
-      discardStale: runs.discardStale,
+      discardStale: async () => {
+        const actor = await activeAdminActor(users);
+        await discardStaleImports({}, actor);
+      },
       generateWeekly: (weekStart) => composeReporting({ db: input.db, timeZone: input.timeZone, secret: 'schedule' }).generateScheduled(weekStart),
     }),
   };
 }
 
-function scheduledRuns(input: { readonly db: AppDatabase; readonly uow: ReturnType<typeof createUnitOfWork>; readonly clock: ReturnType<typeof systemClock> }) {
-  const discard = makeDiscardStaleImports({ uow: input.uow, clock: input.clock });
-  return {
-    discardStale: async () => {
-      const actor = await activeAdminActor(userRepository(input.db));
-      await discard({}, actor);
-    },
-  };
-}
-
 function stores(db: AppDatabase) {
   return {
-    ...placeholderStores(),
     users: userRepository(db),
     settings: settingsRepository(db),
-    orderLines: orderLineRepository(db),
-    batches: deliveryBatchRepository(db),
-    exceptions: exceptionRepository(db),
-    followUps: followUpRepository(db),
     audit: auditRepository(db),
+    imports: importBatchRepository(db),
   };
 }
