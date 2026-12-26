@@ -2,19 +2,24 @@
 set -euo pipefail
 umask 077
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
-  echo 'Use pnpm verify:scale or pnpm verify:recovery' >&2
+  echo 'Use pnpm verify:scale, pnpm verify:recovery or pnpm bench:today' >&2
   exit 2
 fi
 preload=''
-case "$1" in
-  scale) preload='-c shared_preload_libraries=pg_stat_statements -c track_functions=all' ;;
-  recovery) ;;
+case "${1:-}" in
+  scale|bench-today) pg_user=scale; preload='-c shared_preload_libraries=pg_stat_statements -c track_functions=all' ;;
+  recovery) pg_user=recovery ;;
   *) exit 2 ;;
 esac
 
 sandbox=$(mktemp -d "/tmp/sw-$1.XXXXXXXX")
+runner=''
 cleanup() {
   local status=$?
+  if [[ -n "$runner" ]]; then
+    kill "$runner" 2>/dev/null || true
+    wait "$runner" 2>/dev/null || true
+  fi
   if [[ -f "$sandbox/db/postmaster.pid" ]]; then
     if ! pg_ctl -D "$sandbox/db" -m fast -w stop; then
       echo "Failed to stop isolated PostgreSQL in $sandbox" >&2
@@ -30,7 +35,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 export TMPDIR="$sandbox" HOME="$sandbox"
-export PGHOST="$sandbox" PGPORT=5432 PGUSER="$1" PGCONNECT_TIMEOUT=5
+export PGHOST="$sandbox" PGPORT=5432 PGUSER="$pg_user" PGCONNECT_TIMEOUT=5
 printf '%s %s %s commit=%s\n' "$1" "$(uname -s)" "$(uname -m)" "$(git rev-parse HEAD)"
 pg_ctl --version
 node --version
@@ -41,9 +46,20 @@ if ! pg_ctl -D "$sandbox/db" -l "$sandbox/postgres.log" \
   exit 1
 fi
 
-if [[ "$1" == scale ]]; then
+if [[ "$1" != recovery ]]; then
   createdb --maintenance-db=postgres --template=template0 scale
-  node --experimental-transform-types --import ./tools/reconcile/register.mts tools/scale/verify.mts
-else
-  source tools/recovery/run.sh
 fi
+case "$1" in
+  recovery) source tools/recovery/run.sh ;;
+  scale)
+    node --experimental-transform-types --import ./tools/reconcile/register.mts tools/scale/verify.mts
+    ;;
+  bench-today)
+    node --experimental-transform-types --import ./tools/reconcile/register.mts tools/scale/verify.mts today-http &
+    runner=$!
+    status=0
+    wait "$runner" || status=$?
+    runner=''
+    exit "$status"
+    ;;
+esac

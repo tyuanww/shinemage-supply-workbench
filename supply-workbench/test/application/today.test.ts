@@ -252,3 +252,24 @@ it('缺少今日读取权限的调用方在读取设置和快照前被拒绝', a
   expect(settings).not.toHaveBeenCalled();
   expect(snapshot).not.toHaveBeenCalled();
 });
+
+it('按原因及单位筛选后，列表、原因和提醒各自保留对应范围的计数', async () => {
+  const memory = createMemory();
+  const buyer = aUser({ id: entityId('buyer-1'), roles: ['buyer'] });
+  const sources = [
+    source({ id: 'due', nextFollowUpAt: '2026-10-11T22:00:00.000Z' }),
+    source({ id: 'later', nextFollowUpAt: '2026-10-12T16:00:00.000Z' }),
+    source({ id: 'case', nextFollowUpAt: '2026-10-13T16:00:00.000Z', fulfillment: { ...source().fulfillment, unit: '箱' } }),
+  ];
+  const get = makeGetToday({
+    timeZone, clock: new FixedClock('2026-10-12T00:00:00.000Z', timeZone), settings: memory.stores.settings,
+    today: readModel({ catalog: catalog({ sources }) }),
+  });
+  const result = await get.page({
+    scope: 'mine', page: { number: 1, size: 1 }, sort: { kind: 'bulk', unit: '件' }, reasons: ['follow_up_scheduled'],
+  }, buyer);
+  expect(result.counts).toMatchObject({ follow_up_due: 0, follow_up_scheduled: 1 });
+  expect(result.paging.reasonCounts).toMatchObject({ follow_up_due: 1, follow_up_scheduled: 1 });
+  expect(result.paging.followUpCounts).toEqual({ due: 1, scheduled: 2 });
+  expect(result.items).toMatchObject([{ id: 'batch:later', reminderTarget: { kind: 'supplier' } }]);
+});

@@ -5,7 +5,7 @@ import type { GetToday, GetTodayDeps } from '../boundary.js';
 import { calendarOf, inboxCandidates, inboxFocus, isScheduled, projectInboxes } from '../policies/inboxes.js';
 import type { PersonalTodayQuery, PersonalTodayResponse, TodayChaseQuery, TodayChaseRow, TodayFactory, TodayPageQuery, TodayPageResponse, TodayPaging, TodayQuery, TodayResponse, TodoBatchView, TodoLineView } from '../views.js';
 import { withToday, readArrivals, type TodayRead } from './read-today.js';
-import { itemViews, knownReasons, lookup } from './today-items.js';
+import { isKnownReason, itemViews, knownReasons, lookup } from './today-items.js';
 
 const ITEM_LIMIT = 500;
 const HIGH_PRIORITY = 2;
@@ -13,7 +13,8 @@ const HIGH_PRIORITY = 2;
 export function makeGetToday(deps: GetTodayDeps): GetToday {
   const get = (input: TodayQuery, actor: Actor): Promise<TodayResponse> => withToday({ deps, input, actor }, (read) => {
     const matched = matchReasons(read.projected, input.reasons);
-    return responseOf({ read, matched, shown: matched.slice(0, ITEM_LIMIT) });
+    const shown = matched.slice(0, ITEM_LIMIT);
+    return responseOf({ read, shown, counts: countsOf(matched), truncated: shown.length < matched.length });
   });
   return Object.assign(get, {
     page: (input: TodayPageQuery, actor: Actor) => withToday({
@@ -52,7 +53,9 @@ function showsPending(input: TodayPageQuery, isCurrentDay: boolean): boolean {
 }
 
 function matchReasons(items: readonly Projected[], reasons: TodayQuery['reasons']): readonly Projected[] {
-  return reasons === undefined ? items : items.filter((item) => item.reasons.some((reason) => hasReason(reasons, reason)));
+  if (reasons === undefined) return items;
+  const selected = new Set<string>(reasons);
+  return items.filter((item) => item.reasons.some((reason) => selected.has(reason)));
 }
 
 function selectItems(items: readonly Projected[], { sort, inbox }: Pick<TodayPageQuery, 'sort' | 'inbox'>): readonly Projected[] {
@@ -64,28 +67,32 @@ function selectItems(items: readonly Projected[], { sort, inbox }: Pick<TodayPag
   }).sort((left, right) => inbox === 'scheduled' ? 0 : right.qty - left.qty).map(({ item }) => item);
 }
 
-async function responseOf({ read, matched, shown, memos = readArrivals(read), includePending = true }: {
+async function responseOf({ read, shown, counts, truncated, memos = readArrivals(read), includePending = true, useOriginalReminders = false }: {
   readonly read: TodayRead;
-  readonly matched: readonly Projected[];
   readonly shown: readonly Projected[];
+  readonly counts: TodayResponse['counts'];
+  readonly truncated: boolean;
   readonly memos?: TodayResponse['arrivalMemos'];
   readonly includePending?: boolean;
+  readonly useOriginalReminders?: boolean;
 }): Promise<TodayResponse> {
   const { asOf, pending } = read;
-  const reminderTargets = new Map(read.projected.map((item) => [item.id, item.reminderWaitingOn]));
   return {
     asOf,
-    counts: countsOf(matched),
-    items: await itemViews({ read, shown, reminderOf: (item) => reminderTargets.get(item.id) }),
+    counts,
+    items: await itemViews({ read, shown, useOriginalReminders }),
     ...(!includePending || pending === undefined ? {} : { pendingBatch: pending }),
     arrivalMemos: memos,
-    truncated: shown.length < matched.length,
+    truncated,
   };
 }
 
 async function pageOf({ read, input, timeZone }: { readonly read: TodayRead; readonly input: TodayPageQuery; readonly timeZone: string }): Promise<TodayPageResponse> {
-  const { items, chaseScope, followUpCounts, extras, memos, scheduledForCalendar, internalNotes } = pageScope({ read, input, timeZone });
-  const { candidates, matched, reasonCounts, calendar } = matchPage({ items, input, read, timeZone });
+  const { items, chaseScope, inboxFollowUpCounts, extras, memos, scheduledForCalendar, internalNotes } = pageScope({ read, input, timeZone });
+  const { candidates, matched, reasonScope, calendar } = matchPage({ items, input, read, timeZone });
+  const reasonCounts = countsOf(reasonScope);
+  const counts = matched === reasonScope ? reasonCounts : countsOf(matched);
+  const followUpCounts = inboxFollowUpCounts ?? countFollowUps(read.projected, reasonScope === read.projected ? reasonCounts : undefined);
   const scheduledDays = calendar !== undefined && scheduledForCalendar !== undefined
     ? calendarOf({ candidates: scheduledForCalendar, date: calendar.date, asOf: read.asOf, timeZone }).view.days
       .filter(({ date }) => date > read.asOf)
@@ -96,8 +103,8 @@ async function pageOf({ read, input, timeZone }: { readonly read: TodayRead; rea
   const shown = matched.slice(start, start + size);
   const chase = chaseSummary({ items: input.inbox === 'scheduled' ? [] : matched, read });
   return {
-    ...await responseOf({ read, matched, shown, memos: memos(shown), includePending: showsPending(input, calendar === undefined || calendar.date === read.asOf) }),
-    truncated: false,
+    ...await responseOf({ read, counts, shown, truncated: false, memos: memos(shown), useOriginalReminders: input.inbox !== undefined,
+      includePending: showsPending(input, calendar === undefined || calendar.date === read.asOf) }),
     paging: {
       page, pageSize: size, total: matched.length,
       urgent: matched.filter((item) => item.severity >= HIGH_PRIORITY).length,
@@ -120,9 +127,8 @@ async function pageOf({ read, input, timeZone }: { readonly read: TodayRead; rea
 function pageScope({ read, input, timeZone }: { readonly read: TodayRead; readonly input: TodayPageQuery; readonly timeZone: string }) {
   const { inbox } = input;
   if (inbox === undefined) {
-    const counts = countsOf(read.projected);
     return { items: read.projected, chaseScope: read.projected, extras: {}, memos: () => readArrivals(read), scheduledForCalendar: undefined, internalNotes: read.projected,
-      followUpCounts: { due: counts.follow_up_due, scheduled: counts.follow_up_scheduled } };
+      inboxFollowUpCounts: undefined };
   }
   const arrivals = readArrivals(read);
   const inboxes = readInboxes(read, arrivals);
@@ -136,7 +142,7 @@ function pageScope({ read, input, timeZone }: { readonly read: TodayRead; readon
   return {
     items: inboxCandidates(inboxes, { ...input, inbox }), chaseScope: inbox === 'today' ? today : [], internalNotes: inboxes.rows[inbox], extras,
     scheduledForCalendar: inbox === 'today' && input.calendarFollowUps === true ? scheduled : undefined,
-    followUpCounts: { due: today.filter((item) => item.reasons.includes('follow_up_due')).length, scheduled: scheduled.length },
+    inboxFollowUpCounts: { due: today.filter((item) => item.reasons.includes('follow_up_due')).length, scheduled: scheduled.length },
     memos: (shown: readonly Projected[]) => inbox === 'scheduled' ? [] : shown.flatMap((item) => {
       const memo = inboxes.arrivals.get(item.id);
       return memo === undefined ? [] : [memo];
@@ -153,16 +159,16 @@ function matchPage({ items, input, read, timeZone }: {
   const { inbox, reasons, work } = input;
   const workItems = matchWork({ items, work, read });
   const sorted = selectItems(workItems, input);
-  const matching = matchReasons(sorted, reasons);
   const candidates = matchReasons(workItems, reasons);
+  const matching = sorted === workItems ? candidates : matchReasons(sorted, reasons);
   if (inbox === undefined || input.calendar === undefined) {
-    return { candidates, matched: matching, reasonCounts: countsOf(sorted), calendar: undefined };
+    return { candidates, matched: matching, reasonScope: sorted, calendar: undefined };
   }
   const date = input.calendar === 'today' ? read.asOf : input.calendar;
   const dateView = { date, asOf: read.asOf, timeZone };
   const calendar = calendarOf({ ...dateView, candidates: matching });
-  const forCounts = reasons === undefined ? calendar.matched : calendarOf({ ...dateView, candidates: sorted }).matched;
-  return { candidates, matched: calendar.matched, reasonCounts: countsOf(forCounts), calendar: calendar.view };
+  const reasonScope = reasons === undefined ? calendar.matched : calendarOf({ ...dateView, candidates: sorted }).matched;
+  return { candidates, matched: calendar.matched, reasonScope, calendar: calendar.view };
 }
 
 async function personalPage({ read, input, timeZone }: { readonly read: TodayRead; readonly input: PersonalTodayQuery; readonly timeZone: string }): Promise<PersonalTodayResponse> {
@@ -176,7 +182,7 @@ async function personalPage({ read, input, timeZone }: { readonly read: TodayRea
   const start = (page - 1) * input.pageSize;
   return {
     asOf: read.asOf, counts: { pending: owned.length - scheduled, scheduled }, page, pageSize: input.pageSize, total: matched.length,
-    items: await itemViews({ read, shown: matched.slice(start, start + input.pageSize), reminderOf: (item) => item.reminderWaitingOn }),
+    items: await itemViews({ read, shown: matched.slice(start, start + input.pageSize) }),
     ...(calendar === undefined ? {} : { calendar: calendar.view }),
   };
 }
@@ -256,14 +262,25 @@ function chaseEligibility(item: Projected, read: TodayRead): ChaseEligibility | 
   return { factory: { id: waitingOn.partyId, name }, unshippedQty: qty, unit: remaining.unit };
 }
 
-function hasReason(reasons: readonly TodoReason[] | undefined, reason: string): boolean {
-  return reasons?.some((item) => item === reason) ?? false;
+function countFollowUps(items: readonly Projected[], existing: TodayResponse['counts'] | undefined) {
+  if (existing !== undefined) return { due: existing.follow_up_due, scheduled: existing.follow_up_scheduled };
+  let due = 0;
+  let scheduled = 0;
+  for (const { reasons } of items) {
+    for (const reason of reasons) {
+      if (reason === 'follow_up_due') due += 1;
+      if (reason === 'follow_up_scheduled') scheduled += 1;
+    }
+  }
+  return { due, scheduled };
 }
 
 function countsOf(items: readonly Projected[]): Record<TodoReason, number> {
   const counts = emptyTodoCounts();
-  for (const item of items) {
-    for (const reason of knownReasons(item.reasons)) counts[reason] += 1;
+  for (const { reasons } of items) {
+    for (const reason of reasons) {
+      if (isKnownReason(reason)) counts[reason] += 1;
+    }
   }
   return counts;
 }

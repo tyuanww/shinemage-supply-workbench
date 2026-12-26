@@ -12,6 +12,7 @@ type Statements = {
 };
 
 type Counters = {
+  order_line_index_entries: number;
   seq_rows: number;
   follow_up_seq_rows: number;
   version_checks: number;
@@ -29,7 +30,9 @@ async function counters(pool: Pool) {
     }
   }));
   const result = await pool.query<Counters>(`
-    select (select sum(seq_tup_read)::int from pg_stat_user_tables
+    select (select sum(idx_tup_read)::int from pg_stat_user_indexes
+      where schemaname = 'public' and relname = 'order_lines') as order_line_index_entries,
+      (select sum(seq_tup_read)::int from pg_stat_user_tables
       where schemaname = 'public' and relname in ('order_lines', 'purchase_orders', 'delivery_batches', 'follow_ups', 'exceptions')) as seq_rows,
       (select seq_tup_read::int from pg_stat_user_tables where schemaname = 'public' and relname = 'follow_ups') as follow_up_seq_rows,
       coalesce(sum(calls) filter (where funcname = 'record_product_archive_version'), 0)::int as version_checks,
@@ -65,6 +68,7 @@ export function measurePostgres(pool: Pool) {
     const after = await counters(pool);
     const stats = {
       label, ms, ...sql,
+      order_line_index_entries: after.order_line_index_entries - before.order_line_index_entries,
       seq_rows: after.seq_rows - before.seq_rows,
       follow_up_seq_rows: after.follow_up_seq_rows - before.follow_up_seq_rows,
       version_checks: after.version_checks - before.version_checks,
