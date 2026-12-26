@@ -45,11 +45,7 @@ async function loadCatalog(db: AppDatabase, { today, scope, rows }: {
     : sql`${followUps.batchId} in (select unnest(${batchIds}::text[]))`);
   const lineOf = new Map(lines.map((row) => [row.id, row]));
   const orderOf = new Map(orders.map((row) => [row.id, row]));
-  const child = {
-    shipped: rowsByBatch(await db.select().from(shipments).where(and(isNull(shipments.voidedAt), forBatch(shipments.batchId)))),
-    received: rowsByBatch(await db.select().from(receipts).where(and(isNull(receipts.voidedAt), forBatch(receipts.batchId)))),
-    notes: rowsByBatch(await db.select().from(deliveryNotes).where(and(isNull(deliveryNotes.voidedAt), forBatch(deliveryNotes.batchId)))),
-  };
+  const child = await deliveries(db, forBatch);
   const viewRows = heads.map((head) => ({
     head,
     fulfillment: fulfillmentOf(head, child),
@@ -140,8 +136,8 @@ function rowsByBatch<T extends { readonly batchId: string }>(rows: readonly T[])
 }
 
 function lineView(input: {
-  readonly line: typeof orderLines.$inferSelect;
-  readonly order: typeof purchaseOrders.$inferSelect | undefined;
+  readonly line: CatalogRows['lines'][number];
+  readonly order: CatalogRows['orders'][number] | undefined;
 }): TodoLineView[] {
   const lane = known(LANES, input.line.lane);
   if (lane === null) return [];
@@ -159,18 +155,29 @@ function lineView(input: {
   }];
 }
 
-type ChildRows = {
-  readonly shipped: ReadonlyMap<string, readonly (typeof shipments.$inferSelect)[]>;
-  readonly received: ReadonlyMap<string, readonly (typeof receipts.$inferSelect)[]>;
-  readonly notes: ReadonlyMap<string, readonly (typeof deliveryNotes.$inferSelect)[]>;
-};
+type ChildRows = Awaited<ReturnType<typeof deliveries>>;
 
-function fulfillmentOf(head: typeof deliveryBatches.$inferSelect, child: ChildRows) {
+async function deliveries(db: AppDatabase, forBatch: (column: AnyPgColumn) => SQL | undefined) {
+  const sent = await db.select({
+    batchId: shipments.batchId, id: shipments.id, qty: shipments.qty,
+    fulfillment: shipments.fulfillment, voidedAt: shipments.voidedAt, shippedOn: shipments.shippedOn,
+  }).from(shipments).where(and(isNull(shipments.voidedAt), forBatch(shipments.batchId)));
+  const received = await db.select({
+    batchId: receipts.batchId, qty: receipts.qty, fulfillment: receipts.fulfillment,
+    voidedAt: receipts.voidedAt, receivedOn: receipts.receivedOn,
+  }).from(receipts).where(and(isNull(receipts.voidedAt), forBatch(receipts.batchId)));
+  const notes = await db.select({
+    batchId: deliveryNotes.batchId, status: deliveryNotes.status, voidedAt: deliveryNotes.voidedAt,
+  }).from(deliveryNotes).where(and(isNull(deliveryNotes.voidedAt), forBatch(deliveryNotes.batchId)));
+  return { shipped: rowsByBatch(sent), received: rowsByBatch(received), notes: rowsByBatch(notes) };
+}
+
+function fulfillmentOf(head: CatalogRows['heads'][number], child: ChildRows) {
   return batchFulfillmentOf({ batch: head, sent: rowsOf(child.shipped, head.id), received: rowsOf(child.received, head.id) });
 }
 
 function batchView(input: {
-  readonly head: typeof deliveryBatches.$inferSelect;
+  readonly head: CatalogRows['heads'][number];
   readonly child: ChildRows;
   readonly fulfillment: TodoBatchSource['fulfillment'];
   readonly latestFollowUp: TodoBatchView['latestFollowUp'];
@@ -216,9 +223,9 @@ function latestDay(rows: readonly { readonly shippedOn: LocalDate }[]): LocalDat
 }
 
 function batchSource(input: {
-  readonly head: typeof deliveryBatches.$inferSelect;
-  readonly lineOf: ReadonlyMap<string, typeof orderLines.$inferSelect>;
-  readonly orderOf: ReadonlyMap<string, typeof purchaseOrders.$inferSelect>;
+  readonly head: CatalogRows['heads'][number];
+  readonly lineOf: ReadonlyMap<string, CatalogRows['lines'][number]>;
+  readonly orderOf: ReadonlyMap<string, CatalogRows['orders'][number]>;
   readonly child: ChildRows;
   readonly today: LocalDate;
   readonly fulfillment: TodoBatchSource['fulfillment'];
@@ -261,7 +268,7 @@ function rowsOf<T>(grouped: ReadonlyMap<string, readonly T[]>, batchId: string):
   return grouped.get(batchId) ?? [];
 }
 
-function activeShipments(rows: readonly (typeof shipments.$inferSelect)[]) {
+function activeShipments(rows: readonly Pick<typeof shipments.$inferSelect, 'qty' | 'fulfillment' | 'voidedAt' | 'shippedOn'>[]) {
   return rows.flatMap((row) => {
     if (!countsInRecordedQuantity(row)) return [];
     const qty = numberOrNull(row.qty);
@@ -270,7 +277,7 @@ function activeShipments(rows: readonly (typeof shipments.$inferSelect)[]) {
   });
 }
 
-function activeReceipts(rows: readonly (typeof receipts.$inferSelect)[]) {
+function activeReceipts(rows: readonly Pick<typeof receipts.$inferSelect, 'qty' | 'fulfillment' | 'voidedAt' | 'receivedOn'>[]) {
   return rows.flatMap((row) => {
     if (!countsInRecordedQuantity(row)) return [];
     const qty = numberOrNull(row.qty);

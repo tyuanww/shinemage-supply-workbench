@@ -26,30 +26,42 @@ async function exceptionRows(db: AppDatabase, scope: TodayCatalogScope) {
     .where(and(open, openedBy, lineOwner));
 }
 
-export interface CatalogRows {
-  readonly lines: (typeof orderLines.$inferSelect)[];
-  readonly heads: (typeof deliveryBatches.$inferSelect)[];
-  readonly orders: (typeof purchaseOrders.$inferSelect)[];
-  readonly names: Pick<typeof parties.$inferSelect, 'id' | 'displayName'>[];
-  readonly openExceptions: Awaited<ReturnType<typeof exceptionRows>>;
-}
+const lineFields = {
+  id: orderLines.id, lane: orderLines.lane, purchaseOrderId: orderLines.purchaseOrderId,
+  buyerUserId: orderLines.buyerUserId, nameRaw: orderLines.nameRaw, itemCodeRaw: orderLines.itemCodeRaw,
+  barcodeRaw: orderLines.barcodeRaw, cancelledAt: orderLines.cancelledAt,
+};
 
-export async function catalogScope(db: AppDatabase, scope: TodayCatalogScope): Promise<CatalogRows> {
+const batchFields = {
+  id: deliveryBatches.id, orderLineId: deliveryBatches.orderLineId, seq: deliveryBatches.seq,
+  status: deliveryBatches.status, plannedQty: deliveryBatches.plannedQty, plannedUnit: deliveryBatches.plannedUnit,
+  receiverPartyId: deliveryBatches.receiverPartyId, dateBuyerConfirmed: deliveryBatches.dateBuyerConfirmed, firstConfirmedDate: deliveryBatches.firstConfirmedDate,
+  dateFactoryRequired: deliveryBatches.dateFactoryRequired, dateSupplierPromised: deliveryBatches.dateSupplierPromised,
+};
+
+const orderFields = {
+  id: purchaseOrders.id, poRaw: purchaseOrders.poRaw, poFormat: purchaseOrders.poFormat,
+  supplierPartyId: purchaseOrders.supplierPartyId,
+};
+
+export type CatalogRows = Awaited<ReturnType<typeof catalogScope>>;
+
+export async function catalogScope(db: AppDatabase, scope: TodayCatalogScope) {
   const isAll = scope.kind === 'all';
   const openExceptions = await exceptionRows(db, scope);
   const owner = scope.kind === 'personal' ? eq(orderLines.buyerUserId, scope.actorId) : mineOrUnassigned(scope.actorId);
-  const scopedLines = await db.select().from(orderLines).where(isAll ? undefined : owner);
+  const scopedLines = await db.select(lineFields).from(orderLines).where(isAll ? undefined : owner);
   const exceptionLineIds = isAll ? [] : missingIds(scopedLines, openExceptions.map((row) => row.orderLineId));
   const lines = exceptionLineIds.length === 0 ? scopedLines : scopedLines.concat(
-    await db.select().from(orderLines).where(byId(orderLines.id, exceptionLineIds)),
+    await db.select(lineFields).from(orderLines).where(byId(orderLines.id, exceptionLineIds)),
   );
-  const scopedHeads = await db.select().from(deliveryBatches)
+  const scopedHeads = await db.select(batchFields).from(deliveryBatches)
     .where(isAll ? undefined : byId(deliveryBatches.orderLineId, scopedLines.map((row) => row.id)));
   const exceptionBatchIds = isAll ? [] : missingIds(scopedHeads, openExceptions.map((row) => row.batchId));
   const heads = exceptionBatchIds.length === 0 ? scopedHeads : scopedHeads.concat(
-    await db.select().from(deliveryBatches).where(byId(deliveryBatches.id, exceptionBatchIds)),
+    await db.select(batchFields).from(deliveryBatches).where(byId(deliveryBatches.id, exceptionBatchIds)),
   );
-  const orders = await db.select().from(purchaseOrders)
+  const orders = await db.select(orderFields).from(purchaseOrders)
     .where(isAll ? undefined : byId(purchaseOrders.id, lines.map((row) => row.purchaseOrderId)));
   const names = await db.select({ id: parties.id, displayName: parties.displayName }).from(parties)
     .where(isAll ? undefined : byId(parties.id, [
