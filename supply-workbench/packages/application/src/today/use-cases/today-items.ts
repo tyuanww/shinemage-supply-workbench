@@ -4,19 +4,22 @@ import type { TodoBatchView, TodoItemView, TodoLineView } from '../views.js';
 import type { TodayRead } from './read-today.js';
 
 type Projected = TodayRead['projected'][number];
+const KNOWN_REASONS = new Set<string>(TODO_REASONS);
 
-export async function itemViews({ read, shown, reminderOf }: {
+export async function itemViews({ read, shown, useOriginalReminders = false }: {
   readonly read: TodayRead;
   readonly shown: readonly Projected[];
-  readonly reminderOf: (item: Projected) => Projected['reminderWaitingOn'];
+  readonly useOriginalReminders?: boolean;
 }): Promise<readonly TodoItemView[]> {
   const { lines, batches, names } = read;
+  const reminderTargets = useOriginalReminders ? new Map(read.projected.map((item) => [item.id, item.reminderWaitingOn])) : undefined;
   const exceptions = shown.some((item) => item.refs.exceptionId !== undefined)
     ? new Map(read.catalog.exceptions.map((row) => [row.id, row]))
     : undefined;
   const batchIds = shown.flatMap(({ refs: { batchId } }) => batchId !== undefined && batches.has(batchId) ? [batchId] : []);
   const history = await read.loadFollowUps(batchIds);
-  return shown.map((item) => toView({ item, lines, batches, names, exceptions, history, reminder: reminderOf(item) }));
+  return shown.map((item) => toView({ item, lines, batches, names, exceptions, history,
+    reminder: reminderTargets === undefined ? item.reminderWaitingOn : reminderTargets.get(item.id) }));
 }
 
 function toView(input: {
@@ -62,5 +65,9 @@ export function lookup<T>(id: string | undefined, rows: ReadonlyMap<string, T>):
 }
 
 export function knownReasons(reasons: readonly string[]): TodoReason[] {
-  return reasons.filter((reason): reason is TodoReason => TODO_REASONS.some((item) => item === reason));
+  return reasons.filter(isKnownReason);
+}
+
+export function isKnownReason(reason: string): reason is TodoReason {
+  return KNOWN_REASONS.has(reason);
 }
