@@ -72,13 +72,20 @@ async function checkToday() {
     assert.deepEqual([today.paging.total, personal.total, today.items.length, personal.items.length], [ownOrders, ownOrders, 50, 50]);
     const large = await checkGrowth(() => load(read, expected));
     const history = await checkHistory(read);
-    for (const sample of [large, history]) {
+    await interleaveBuyers();
+    const mixed = await measureHistory(read, 'today-interleaved');
+    for (const sample of [large, history, mixed]) {
       assert.ok(sample.calls <= 14 * requests, sample.label + ': too many SQL calls per request');
       assert.equal(sample.follow_up_seq_rows, 0, sample.label + ': sequential scan of follow-up history');
-      assert.ok(sample.seq_rows <= 2.5 * (ownOrders + largeOrders) * requests, sample.label + ': too many sequentially scanned rows');
     }
-    assert.ok(large.shared_blocks <= 6 * ownOrders * requests, 'too many shared block accesses');
-    assert.ok(history.shared_blocks <= 11 * ownOrders * requests, 'too many shared block accesses with long history');
+    for (const sample of [large, history]) {
+      assert.equal(sample.seq_rows, 0, sample.label + ': sequential scan for clustered orders');
+    }
+    assert.ok(large.shared_blocks <= 2 * ownOrders * requests, 'too many shared block accesses');
+    assert.ok(history.shared_blocks <= 7 * ownOrders * requests, 'too many shared block accesses with long history');
+    assert.ok(mixed.shared_blocks <= 11 * ownOrders * requests, 'too many shared block accesses for interleaved orders');
+    assert.ok(mixed.seq_rows <= 2.5 * (ownOrders + largeOrders) * requests, 'too many sequentially scanned rows for interleaved orders');
+    assert.equal(mixed.rows, history.rows);
     assert.ok(large.rows <= 4 * ownOrders * requests, 'too many returned rows');
     assert.ok(history.rows <= 5 * ownOrders * requests, 'too many returned rows with long history');
   } finally {
@@ -112,6 +119,27 @@ async function checkHistory(read: (url: string) => Promise<string>) {
       from generate_series(1,12) n) history
     where l.buyer_user_id = '${buyer}' or right(b.id, 1) = '0';
     analyze follow_ups`);
+  return measureHistory(read, 'today-long-history');
+}
+
+async function interleaveBuyers() {
+  // 本人偶数行和另一采购每十行中的最后一行都撤销过提醒，互换归属后仍能比较长历史成本。
+  const swapped = await pool.query(`
+    with swapped as (
+      update order_lines set buyer_user_id = case when buyer_user_id = $1 then $2 else $1 end
+      where id in (
+        select $1 || '-' || (n * 2) from generate_series(1, $3::int) n
+        union all
+        select $2 || '-' || (n * 10) from generate_series(1, $3::int) n
+      ) returning id, buyer_user_id
+    )
+    update exceptions e set opened_by = s.buyer_user_id from swapped s where e.order_line_id = s.id`,
+    [buyer, otherBuyer, ownOrders / 2]);
+  assert.equal(swapped.rowCount, ownOrders);
+  await handle.exec('analyze order_lines; analyze exceptions');
+}
+
+async function measureHistory(read: (url: string) => Promise<string>, label: string) {
   const expected = await Promise.all(urls.map(read));
   const today = TodayPageResponseSchema.parse(JSON.parse(expected[0] ?? ''));
   const personal = PersonalTodayResponseSchema.parse(JSON.parse(expected[1] ?? ''));
@@ -123,7 +151,7 @@ async function checkHistory(read: (url: string) => Promise<string>) {
       assert.equal(batch?.latestPromise?.text, '跟进 12');
     }
   }
-  return measure('today-long-history', () => load(read, expected));
+  return measure(label, () => load(read, expected));
 }
 
 async function request(app: HttpApp, { url, cookie }: { url: string; cookie: string }) {
