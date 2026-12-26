@@ -14,8 +14,9 @@ it('Linux 发布门禁执行工程检查、数据库校验、报表和 Chrome �
   expect(linux).toContain('refs/remotes/origin/main');
 });
 
-it('仅验证持久层时，数据库作业也覆盖今日接口的权限和分页', () => {
+it('数据库作业检查规模预算，仅验证持久层时也覆盖今日接口的权限和分页', () => {
   const database = linux.split('\n  db:\n')[1]?.split(/\n  [\w-]+:\n/)[0];
+  expect(database).toContain('pnpm verify:scale');
   expect(database).toMatch(/if: needs\.plan\.outputs\.full != 'true'\s+run: pnpm exec vitest run apps\/server\/test\/today\b/);
 });
 

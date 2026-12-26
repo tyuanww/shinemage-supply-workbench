@@ -236,6 +236,14 @@ jobs:
       - *node
       - *install
       - run: pnpm verify:pg
+      - name: Verify scale budgets on isolated PostgreSQL 16
+        run: |
+          pgbin=/usr/lib/postgresql/16/bin
+          if [ ! -x "$pgbin/initdb" ]; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-16
+          fi
+          PATH="$pgbin:$PATH" pnpm verify:scale
       - run: SW_PG_URL="$DATABASE_URL" pnpm exec vitest run test/persistence test/application/fingerprint-order.test.ts --sequence.shuffle
       - name: Verify today API on scoped database changes
         if: needs.plan.outputs.full != 'true'
