@@ -1,4 +1,4 @@
-import { addDays, compareDates, diffDays, hasUnshippedBatch, isBatchNoteMissing, isOpenBatch, needsBatchFulfillmentReview, type LocalDate, type Settings, type WaitingOnKind } from '@sw/domain';
+import { addDays, compareDates, diffDays, hasUnshippedBatch, isBatchNoteMissing, isOpenBatch, needsBatchFulfillmentReview, tracksBatchFulfillment, type LocalDate, type Settings, type WaitingOnKind } from '@sw/domain';
 import type { TodoBatchSource } from '../views.js';
 
 export type TodoContext = {
@@ -78,7 +78,7 @@ export const TODO_RULES: readonly TodoRule[] = [
   { reason: 'unshipped', applies: hasUnshippedBatch, severity: () => 1, waitingOn: supplier },
   {
     reason: 'fulfillment_review',
-    applies: (batch) => (isOpenBatch(batch.status) || batch.status === 'received') && needsBatchFulfillmentReview(batch.fulfillment),
+    applies: (batch) => tracksBatchFulfillment(batch.status) && needsBatchFulfillmentReview(batch.fulfillment),
     severity: () => 1,
     waitingOn: (batch) => hasUnshippedBatch(batch) ? supplier(batch) : internal(),
   },

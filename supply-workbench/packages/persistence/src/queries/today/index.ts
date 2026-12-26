@@ -1,5 +1,5 @@
 import { and, desc, eq, isNotNull, notExists, sql } from 'drizzle-orm';
-import { BATCH_STATUSES, LANES, LINE_STAGES, PO_FORMATS, businessDay, compareDates, countsInRecordedQuantity, isOpenBatch, localDate, overdueDays, type LocalDate } from '@sw/domain';
+import { BATCH_STATUSES, LANES, LINE_STAGES, PO_FORMATS, businessDay, compareDates, countsInRecordedQuantity, localDate, overdueDays, tracksBatchFulfillment, type LocalDate } from '@sw/domain';
 import type { PendingBatchSource, TodayCatalog, TodoBatchSource, TodoBatchView, TodoLineView } from '../../../../application/src/today/views.js';
 import type { TodayCatalogScope, TodayFollowUps, TodayReadModel } from '../../../../application/src/ports/today-read-model.js';
 import type { AppDatabase } from '../../client.js';
@@ -264,7 +264,7 @@ function batchSource(batch: BatchFacts, input: {
   const { view } = input;
   if (view === null) throw new Error(`未知批次状态 ${batch.head.status}`);
   const { status, plannedQty, dateBuyerConfirmed, dateFactoryRequired, dateSupplierPromised } = view;
-  if (status !== 'received' && !isOpenBatch(status)) return null;
+  if (!tracksBatchFulfillment(status)) return null;
   return {
     id: batch.head.id,
     orderLineId: batch.head.orderLineId,

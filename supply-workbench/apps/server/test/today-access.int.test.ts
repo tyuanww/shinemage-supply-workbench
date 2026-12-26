@@ -219,6 +219,48 @@ it('未分派足量实收按送货单计数，同一行的在途批次、混合�
   }
 });
 
+it('分批收齐后按批次状态判断缺单，混入旧账只增加一次待核，作废后恢复', async () => {
+  const scenario = await fixture();
+  try {
+    const { exec } = scenario;
+    await exec(`
+      update shipments set qty = 35 where id = 'ship-inbox-7';
+      insert into shipments (id, created_at, updated_at, batch_id, qty, shipped_on, source, created_by, fulfillment)
+      select 'split', now(), now(), batch_id, 65, shipped_on, source, created_by, fulfillment
+      from shipments where id = 'ship-inbox-7';
+      insert into receipts (id, created_at, updated_at, batch_id, qty, received_on, category, source, created_by, fulfillment)
+      select 'part-' || qty, now(), now(), 'inbox-7', qty, '2099-01-09', 'normal', 'manual', '${BUYER}',
+        '{"kind":"received","unit":"件","evidence":"合成收货凭据","disposition":"normal","reviewReason":null}'::jsonb
+      from (values (60), (40)) parts(qty);
+    `);
+    await checkUnassigned(scenario, []);
+    await exec("update delivery_notes set voided_at = now() where batch_id = 'inbox-7'");
+    for (const status of ['awaiting_date', 'confirmed', 'closed', 'cancelled', 'shipped', 'partially_received', 'received']) {
+      await exec(`update delivery_batches set status = '${status}' where id = 'inbox-7'`);
+      const shouldHaveNote = ['shipped', 'partially_received', 'received'].includes(status);
+      const detail = await checkUnassigned(scenario, shouldHaveNote ? ['batch:inbox-7'] : []);
+      if (shouldHaveNote) expect(detail.items[0]?.reasons).toEqual(['note_missing', 'unassigned']);
+    }
+    await exec(`
+      insert into shipments (id, created_at, updated_at, batch_id, qty, shipped_on, source, created_by)
+      select 'legacy-' || id, now(), now(), batch_id, qty, shipped_on, source, created_by
+      from shipments where batch_id = 'inbox-7';
+    `);
+    const mixed = await checkUnassigned(scenario, ['batch:inbox-7']);
+    expect(mixed.items[0]?.reasons).toEqual(expect.arrayContaining(['note_missing', 'fulfillment_review']));
+    await exec(`
+      update shipments set voided_at = now() where batch_id = 'inbox-7' and fulfillment is null;
+      update delivery_notes set voided_at = null where batch_id = 'inbox-7';
+    `);
+    await checkUnassigned(scenario, []);
+    await exec("update delivery_batches set status = 'shipped' where id = 'inbox-7'; update receipts set qty = 39.9999 where id = 'part-40'");
+    const short = await checkUnassigned(scenario, ['batch:inbox-7']);
+    expect(short.items[0]?.batch?.fulfillment?.inTransitQty).toBe(0.0001);
+  } finally {
+    await scenario.close();
+  }
+});
+
 it('旧账收发只计一条待核，已核验收货和在途批次仍按明细判断', async () => {
   const scenario = await fixture();
   try {
