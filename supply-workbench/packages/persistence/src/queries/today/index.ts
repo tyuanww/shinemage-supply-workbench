@@ -45,15 +45,12 @@ async function loadCatalog(db: AppDatabase, { today, scope, rows }: {
   const reminders = await latestReminders(db, reminderIds);
   const orderOf = new Map(orders.map((row) => [row.id, row]));
   const child = await deliveries(db, forBatch);
-  const viewRows = heads.map((head) => ({
-    head,
-    fulfillment: fulfillmentOf(head, child),
-  }));
+  const viewRows = heads.map((head) => batchFacts(head, child));
   return {
     exceptions: openExceptions,
-    sources: viewRows.flatMap((batch) => batchSource({ ...batch, lineOf, orderOf, child, today, nextFollowUpAt: reminders.get(batch.head.id) })),
+    sources: viewRows.flatMap((batch) => batchSource(batch, { lineOf, orderOf, today, nextFollowUpAt: reminders.get(batch.head.id) })),
     lines: lines.flatMap((line) => lineView({ line, order: orderOf.get(line.purchaseOrderId) })),
-    batches: viewRows.flatMap((batch) => batchView({ ...batch, child })),
+    batches: viewRows.flatMap(batchView),
     parties: names,
   };
 }
@@ -173,32 +170,36 @@ async function deliveries(db: AppDatabase, forBatch: (column: AnyPgColumn) => SQ
   return { shipped: rowsByBatch(sent), received: rowsByBatch(received), notes: rowsByBatch(notes) };
 }
 
-function fulfillmentOf(head: CatalogRows['heads'][number], child: ChildRows) {
-  return batchFulfillmentOf({ batch: head, sent: rowsOf(child.shipped, head.id), received: rowsOf(child.received, head.id) });
+function batchFacts(head: CatalogRows['heads'][number], child: ChildRows) {
+  const sent = rowsOf(child.shipped, head.id);
+  const received = rowsOf(child.received, head.id);
+  return {
+    head,
+    fulfillment: batchFulfillmentOf({ batch: head, sent, received }),
+    noteStatus: batchNoteStatus(rowsOf(child.notes, head.id)),
+    shipments: activeShipments(sent),
+    receipts: activeReceipts(received),
+  };
 }
 
-function batchView(input: {
-  readonly head: CatalogRows['heads'][number];
-  readonly child: ChildRows;
-  readonly fulfillment: TodoBatchSource['fulfillment'];
-}): TodoBatchView[] {
+type BatchFacts = ReturnType<typeof batchFacts>;
+
+function batchView(input: BatchFacts): TodoBatchView[] {
   const status = known(BATCH_STATUSES, input.head.status);
   if (status === null) return [];
-  const shipped = activeShipments(rowsOf(input.child.shipped, input.head.id));
-  const received = activeReceipts(rowsOf(input.child.received, input.head.id));
   return [{
     id: input.head.id,
     seq: input.head.seq,
     plannedQty: Number(input.head.plannedQty),
     status,
-    noteStatus: batchNoteStatus(rowsOf(input.child.notes, input.head.id)),
+    noteStatus: input.noteStatus,
     dateBuyerConfirmed: dayOrNull(input.head.dateBuyerConfirmed),
     firstConfirmedDate: dayOrNull(input.head.firstConfirmedDate),
     dateFactoryRequired: dayOrNull(input.head.dateFactoryRequired),
     dateSupplierPromised: dayOrNull(input.head.dateSupplierPromised),
-    shippedQty: qtySum(shipped),
-    receivedQty: qtySum(received),
-    lastShippedOn: latestDay(shipped),
+    shippedQty: qtySum(input.shipments),
+    receivedQty: qtySum(input.receipts),
+    lastShippedOn: latestDay(input.shipments),
     fulfillment: input.fulfillment,
   }];
 }
@@ -219,41 +220,37 @@ function latestDay(rows: readonly { readonly shippedOn: LocalDate }[]): LocalDat
   }, null);
 }
 
-function batchSource(input: {
-  readonly head: CatalogRows['heads'][number];
+function batchSource(batch: BatchFacts, input: {
   readonly lineOf: ReadonlyMap<string, CatalogRows['lines'][number]>;
   readonly orderOf: ReadonlyMap<string, CatalogRows['orders'][number]>;
-  readonly child: ChildRows;
   readonly today: LocalDate;
-  readonly fulfillment: TodoBatchSource['fulfillment'];
   readonly nextFollowUpAt: string | undefined;
 }): TodoBatchSource[] {
-  const line = input.lineOf.get(input.head.orderLineId);
+  const line = input.lineOf.get(batch.head.orderLineId);
   if (line === undefined) return [];
-  const note = batchNoteStatus(rowsOf(input.child.notes, input.head.id));
-  if (!listed(input.head.status)) return [];
-  const confirmed = dayOrNull(input.head.dateBuyerConfirmed);
-  const factory = dayOrNull(input.head.dateFactoryRequired);
-  const promised = dayOrNull(input.head.dateSupplierPromised);
+  if (!listed(batch.head.status)) return [];
+  const confirmed = dayOrNull(batch.head.dateBuyerConfirmed);
+  const factory = dayOrNull(batch.head.dateFactoryRequired);
+  const promised = dayOrNull(batch.head.dateSupplierPromised);
   return [{
-    id: input.head.id,
-    orderLineId: input.head.orderLineId,
+    id: batch.head.id,
+    orderLineId: batch.head.orderLineId,
     isLineCancelled: line.cancelledAt !== null,
     ownerUserId: line.buyerUserId,
-    status: oneStatus(input.head.status),
-    plannedQty: Number(input.head.plannedQty),
+    status: oneStatus(batch.head.status),
+    plannedQty: Number(batch.head.plannedQty),
     dateBuyerConfirmed: confirmed,
     dateFactoryRequired: factory,
     dateSupplierPromised: promised,
-    receiverPartyId: input.head.receiverPartyId,
+    receiverPartyId: batch.head.receiverPartyId,
     supplierPartyId: input.orderOf.get(line.purchaseOrderId)?.supplierPartyId ?? null,
-    overdueDays: overdueDays({ status: oneStatus(input.head.status), dateBuyerConfirmed: confirmed }, input.today),
-    noteStatus: note,
-    shipments: activeShipments(rowsOf(input.child.shipped, input.head.id)),
-    receipts: activeReceipts(rowsOf(input.child.received, input.head.id)),
+    overdueDays: overdueDays({ status: oneStatus(batch.head.status), dateBuyerConfirmed: confirmed }, input.today),
+    noteStatus: batch.noteStatus,
+    shipments: batch.shipments,
+    receipts: batch.receipts,
     earliestHintDate: earliest(factory, promised),
     ...(input.nextFollowUpAt === undefined ? {} : { nextFollowUpAt: input.nextFollowUpAt }),
-    fulfillment: input.fulfillment,
+    fulfillment: batch.fulfillment,
   }];
 }
 

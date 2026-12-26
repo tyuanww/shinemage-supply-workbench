@@ -14,7 +14,6 @@ export type TodayRead = {
   readonly settings: Settings;
   readonly catalog: TodayCatalog;
   readonly sources: readonly TodoBatchSource[];
-  readonly exceptions: TodayCatalog['exceptions'];
   readonly pending: readonly PendingBatchRow[] | undefined;
   readonly projected: ReturnType<typeof filterTodosForUser>;
   readonly lines: ReadonlyMap<string, TodoLineView>;
@@ -60,7 +59,7 @@ export async function withToday<T>({ deps, input, actor, mode }: {
     const batches = indexById(catalog.batches);
     const names = new Map(catalog.parties.map((party) => [party.id, party.displayName]));
     const pending = candidates === undefined ? undefined : pendingBatch({ candidates, actor, scope: access.buyerScope, warehouseId: settings.ownWarehousePartyId });
-    return read({ asOf, now, settings, catalog, sources, exceptions, pending, projected, lines, batches, names, actor, scope, loadFollowUps });
+    return read({ asOf, now, settings, catalog, sources, pending, projected, lines, batches, names, actor, scope, loadFollowUps });
   });
 }
 

@@ -10,7 +10,10 @@ export async function itemViews({ read, shown, reminderOf }: {
   readonly shown: readonly Projected[];
   readonly reminderOf: (item: Projected) => Projected['reminderWaitingOn'];
 }): Promise<readonly TodoItemView[]> {
-  const { lines, batches, names, exceptions } = read;
+  const { lines, batches, names } = read;
+  const exceptions = shown.some((item) => item.refs.exceptionId !== undefined)
+    ? new Map(read.catalog.exceptions.map((row) => [row.id, row]))
+    : undefined;
   const batchIds = shown.flatMap(({ refs: { batchId } }) => batchId !== undefined && batches.has(batchId) ? [batchId] : []);
   const history = await read.loadFollowUps(batchIds);
   return shown.map((item) => toView({ item, lines, batches, names, exceptions, history, reminder: reminderOf(item) }));
@@ -23,9 +26,9 @@ function toView(input: {
   readonly history: ReadonlyMap<string, TodayFollowUps>;
   readonly names: ReadonlyMap<string, string>;
   readonly reminder: Projected['reminderWaitingOn'];
-  readonly exceptions: readonly { readonly id: string; readonly type: string; readonly note: string }[];
+  readonly exceptions: ReadonlyMap<string, NonNullable<TodoItemView['exception']>> | undefined;
 }): TodoItemView {
-  const exception = input.exceptions.find((row) => row.id === input.item.refs.exceptionId);
+  const exception = input.item.refs.exceptionId === undefined ? undefined : input.exceptions?.get(input.item.refs.exceptionId);
   const batch = lookup(input.item.refs.batchId, input.batches);
   const { nextFollowUpAt } = input.item;
   const { reminder, names } = input;
