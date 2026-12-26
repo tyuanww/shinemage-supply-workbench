@@ -1,5 +1,6 @@
 import type { TodoReason } from '@sw/domain';
 import type { Actor } from '../../shared/actor.js';
+import { authorize } from '../../shared/authorize.js';
 import type { GetToday, GetTodayDeps } from '../boundary.js';
 import { calendarOf, inboxCandidates, inboxFocus, isScheduled, projectInboxes } from '../policies/inboxes.js';
 import type { PersonalTodayQuery, PersonalTodayResponse, TodayChaseQuery, TodayChaseRow, TodayFactory, TodayPageQuery, TodayPageResponse, TodayPaging, TodayQuery, TodayResponse, TodoBatchView, TodoLineView } from '../views.js';
@@ -22,7 +23,10 @@ export function makeGetToday(deps: GetTodayDeps): GetToday {
       deps, input: { scope: 'mine' }, actor, mode: 'personal',
     }, (read) => personalPage({ read, input, timeZone: deps.timeZone })),
     chase: async (input: TodayChaseQuery, actor: Actor): Promise<readonly TodayChaseRow[]> => {
-      if (input.inbox !== undefined && input.inbox !== 'today') return [];
+      if (input.inbox !== undefined && input.inbox !== 'today') {
+        authorize(actor, 'today.read');
+        return [];
+      }
       return withToday({
         deps, input: { scope: 'mine' }, actor, ...(input.inbox === undefined ? {} : { mode: 'inbox' }),
       }, (read) => {

@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {batchFulfillment, localDate, entityId} from '../../packages/domain/src/index.js';
 import { makeGetToday } from '../../packages/application/src/today/index.js';
 import type { TodayReadModel, TodaySnapshot } from '../../packages/application/src/ports/today-read-model.js';
@@ -210,4 +210,21 @@ it('异常可以指向未列入来源、但仍在批次目录里的批次', asyn
   const item = result.items.find((row) => row.subject === 'exception');
   expect(item?.line?.nameRaw).toBe('面膜');
   expect(item?.batch).toMatchObject({ id: 'closed-1', status: 'closed', latestFollowUp: { id: 'closed-history' } });
+});
+
+it('缺少今日读取权限的调用方在读取设置和快照前被拒绝', async () => {
+  const actor = aUser({ roles: [] });
+  const memory = createMemory();
+  const settings = vi.spyOn(memory.stores.settings, 'get');
+  const model = readModel();
+  const snapshot = vi.spyOn(model, 'withSnapshot');
+  const get = makeGetToday({ timeZone, today: model, settings: memory.stores.settings, clock: new FixedClock('2026-10-12T00:00:00.000Z') });
+  const forbidden = { code: 'FORBIDDEN', details: { action: 'today.read' } };
+  await expect(get({ scope: 'all' }, actor)).rejects.toMatchObject(forbidden);
+  await expect(get.page({ scope: 'mine', inbox: 'today', page: { number: 1, size: 10 }, sort: { kind: 'urgency' } }, actor)).rejects.toMatchObject(forbidden);
+  await expect(get.personal({ scope: 'all', page: 1, pageSize: 10 }, actor)).rejects.toMatchObject(forbidden);
+  await expect(get.chase({ sort: { kind: 'urgency' } }, actor)).rejects.toMatchObject(forbidden);
+  await expect(get.chase({ sort: { kind: 'urgency' }, inbox: 'scheduled' }, actor)).rejects.toMatchObject(forbidden);
+  expect(settings).not.toHaveBeenCalled();
+  expect(snapshot).not.toHaveBeenCalled();
 });

@@ -14,10 +14,11 @@ export interface ReviewQueueCounts {
   readonly multiName: number;
 }
 
-export interface TodayCatalogScope {
-  readonly kind: 'all' | 'mine' | 'inbox' | 'personal';
-  readonly actorId: string;
-}
+export type TodayCatalogScope = { readonly actorId: string } & (
+  | { readonly kind: 'personal'; readonly buyerScope: 'mine'; readonly includeReview: false; readonly includePending: false }
+  | { readonly kind: 'mine' | 'inbox'; readonly buyerScope: 'mine'; readonly includeReview: boolean; readonly includePending: boolean }
+  | { readonly kind: 'all'; readonly buyerScope: 'mine' | 'all'; readonly includeReview: boolean; readonly includePending: boolean }
+);
 
 export type TodayFollowUps = Pick<TodoBatchView, 'latestFollowUp' | 'latestPromise'>;
 
@@ -33,7 +34,5 @@ export interface TodayReadModel {
   withSnapshot<T>(input: {
     readonly today: LocalDate;
     readonly scope: TodayCatalogScope;
-    readonly includeReview: boolean;
-    readonly pendingBuyerId?: string | null;
   }, read: (snapshot: TodaySnapshot) => T | Promise<T>): Promise<T>;
 }

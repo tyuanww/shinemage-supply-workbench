@@ -15,7 +15,7 @@ it('按批次分组后仍排除作废行，并且两个批次的数量不混', a
     db: handle.db,
     timeZone: 'Asia/Shanghai',
   }).withSnapshot(
-    { today: localDate('2026-11-17'), scope: { kind: 'all', actorId: BUYER }, includeReview: false },
+    { today: localDate('2026-11-17'), scope: { kind: 'all', actorId: BUYER, buyerScope: 'mine', includeReview: false, includePending: false } },
     (snapshot) => snapshot.catalog,
   );
   const left = catalog.sources.find((source) => source.id === 'grp-batch-a');
