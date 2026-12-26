@@ -82,6 +82,7 @@ it.each([
 ])('授权书签 %s 替换为协调总览地址，不请求已退场数据', async (address) => {
   const requests = stubFetch();
   await mount(address, ['lead']);
+  await act(() => vi.dynamicImportSettled());
   await vi.waitFor(() => {
     const location = document.querySelector('#path');
     expect(location?.getAttribute('data-address')).toBe('/dashboard');
