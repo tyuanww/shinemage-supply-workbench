@@ -15,6 +15,12 @@ function env(overrides: Record<string, string | undefined> = {}): Record<string,
   };
 }
 
+it('原生本机运行可只监听回环地址，未配置时沿用容器监听地址', () => {
+  expect(loadConfig(env()).WORKBENCH_LISTEN_HOST).toBe('0.0.0.0');
+  expect(loadConfig(env({ WORKBENCH_LISTEN_HOST: '127.0.0.1' })).WORKBENCH_LISTEN_HOST).toBe('127.0.0.1');
+  expect(() => loadConfig(env({ WORKBENCH_LISTEN_HOST: '127.0.0.1:8080' }))).toThrow(/127\.0\.0\.1/);
+});
+
 it('在配置边界拒绝非法业务时区', () => {
   expect(() => loadConfig(env({ TZ_BUSINESS: 'Mars/Phobos' }))).toThrow(/时区|time zone|timezone/i);
 });

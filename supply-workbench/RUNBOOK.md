@@ -50,6 +50,10 @@ node --import ./docker/register.mts scripts/issue-factory-report-attestation.ts 
 
 ## 切换本机端口
 
+在 macOS 上直接运行 Node 服务时，启动前设置 `WORKBENCH_LISTEN_HOST=127.0.0.1`，用 `PORT` 指定端口，默认是 `8080`。仅本机可访问时，`lsof -nP -iTCP:8080 -sTCP:LISTEN` 应显示 `127.0.0.1:8080`。直接运行时还要单独准备数据库、上传目录和登录配置。
+
+Compose 容器内保留默认监听地址 `0.0.0.0`，由宿主机端口映射限制访问范围。不要在容器内设置回环监听，否则端口映射无法到达服务。
+
 如果 `8080` 已占用，把环境变量 `SUPPLY_DEV_PORT` 设为一个空闲端口，例如 `18080`。在每条 Compose 命令的 `-f docker/compose.yml` 后加 `-f docker/compose.local.yml`。该覆盖文件需要 Docker Compose 2.24.4 或更高版本。用新端口打开登录页和健康接口。 [Compose 端口覆盖规则](https://docs.docker.com/reference/compose-file/merge/#replace-value)
 
 同一台机器同时运行多套环境时，为每套环境指定自己的 `-p` 项目名和端口。项目名不同的环境使用各自的数据库和上传卷。
