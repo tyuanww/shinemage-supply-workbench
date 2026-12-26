@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import type { measurePostgres } from './metrics.js';
 import { PersonalTodayResponseSchema, TodayPageResponseSchema } from '../../packages/contracts/src/today-views.js';
 
 export const todayFixture = { buyer: '0199f0a0-0000-7000-8000-000000000002', accessCode: 'test', ownOrders: 500 };
 
+export const inboxUrl = '/api/v1/today?scope=mine&includePending=true&inbox=today&page=1&pageSize=10';
 export const urls = [
   '/api/v1/today?scope=mine&includePending=true&pageSize=50&page=1&reasons=unshipped',
   '/api/v1/today/personal?page=1&pageSize=50',
@@ -21,6 +23,29 @@ export async function readTodayResponses(read: Read) {
   const { ownOrders } = todayFixture;
   assert.deepEqual([today.paging.total, personal.total, today.items.length, personal.items.length], [ownOrders, ownOrders, 50, 50]);
   return expected;
+}
+
+export async function checkInbox(read: Read, scenario: { readonly measure: ReturnType<typeof measurePostgres> } & (
+  | { readonly expected: string }
+  | { readonly unassigned: number }
+)) {
+  const isClustered = 'expected' in scenario;
+  const label = isClustered ? 'inbox-clustered' : 'inbox-unassigned';
+  const sample = await scenario.measure(label, async () => {
+    const body = await read(inboxUrl);
+    if (isClustered) assert.equal(body === scenario.expected, true, 'other buyers changed the inbox');
+    const { paging, items } = TodayPageResponseSchema.parse(JSON.parse(body));
+    const scheduled = isClustered ? 0 : todayFixture.ownOrders / 2;
+    const today = 2 * todayFixture.ownOrders - scheduled;
+    assert.deepEqual(paging.inboxCounts, { today, scheduled, unassigned: isClustered ? 0 : scenario.unassigned });
+    assert.equal(paging.total, today);
+    assert.equal(items.length, 10);
+  });
+  assert.ok(sample.calls <= 15, label + ': too many SQL calls');
+  if (isClustered) {
+    assert.equal(sample.seq_rows, 0, 'sequential scan for inbox with clustered orders');
+    assert.ok(sample.shared_blocks <= 2 * todayFixture.ownOrders, 'too many shared block accesses for inbox');
+  }
 }
 
 export function responseDigest(body: string) {
