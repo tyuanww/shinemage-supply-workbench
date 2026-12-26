@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { load, requests, urls } from './today-load.js';
+import { benchmarkTodayHttp } from './today-http.js';
+import { load, readTodayResponses, requests, todayFixture, urls } from './today-load.js';
 import { measurePostgres } from './metrics.js';
 import { composeToday } from '../../apps/server/src/composition/today.js';
 import { buildHttpApp, type HttpApp } from '../../apps/server/src/http/app.js';
@@ -12,16 +13,19 @@ import {
   type AppHandle,
 } from '../../packages/persistence/src/index.js';
 import { FixedClock } from '../../packages/testkit/src/index.js';
+import { catalogScope } from '../../packages/persistence/src/queries/today/catalog-scope.js';
 import { actor, commitWith, preview, previewRow } from '../../test/persistence/bulk-import-fixture.js';
 
-const buyer = '0199f0a0-0000-7000-8000-000000000002';
+const { buyer, accessCode, ownOrders } = todayFixture;
 const otherBuyer = '0199f0a0-0000-7000-8000-000000000003';
 const mediumOrders = 5000;
 const largeOrders = 50000;
 const clock = new FixedClock('2099-01-10T04:00:00.000Z');
-const ownOrders = 500;
+const isHttpBenchmark = process.argv[2] === 'today-http';
+assert.equal(process.argv.length, isHttpBenchmark ? 3 : 2, 'Use pnpm verify:scale or pnpm bench:today');
 const socket = process.env.PGHOST;
-assert.ok(socket && /^\/tmp\/sw-scale\.[A-Za-z0-9]{8}$/.test(socket), 'Run pnpm verify:scale');
+const prefix = isHttpBenchmark ? 'bench-today' : 'scale';
+assert.ok(socket && new RegExp(`^/tmp/sw-${prefix}\\.[A-Za-z0-9]{8}$`).test(socket), 'Use pnpm verify:scale or pnpm bench:today');
 const handle = await createDb({ driver: 'pg', url: `postgresql://scale@localhost/scale?host=${encodeURIComponent(socket)}` });
 
 function postgres(db: AppHandle['db']) {
@@ -38,32 +42,43 @@ try {
   await handle.exec('create extension pg_stat_statements');
   await migrate(handle);
   await seed(handle.exec);
-  await checkToday();
-  await checkDecisions();
-  await checkConfirmation();
+  if (isHttpBenchmark) {
+    await orders(buyer, { first: 1, last: ownOrders });
+    const app = await buildTodayApp();
+    try {
+      await benchmarkTodayHttp({ app, measure });
+    } finally {
+      await app.close();
+    }
+  } else {
+    await checkToday();
+    await checkDecisions();
+    await checkConfirmation();
+  }
 } finally {
   await handle.close();
 }
 
-async function checkToday() {
+function buildTodayApp() {
   const timeZone = 'Asia/Shanghai';
   const api = composeToday({ db: handle.db, timeZone, clock });
-  const app = await buildHttpApp({
-    auth: devAuth({ directory: userDirectory(handle.db), accessCode: 'test', secret: 'synthetic'.repeat(8) }),
+  return buildHttpApp({
+    auth: devAuth({ directory: userDirectory(handle.db), accessCode, secret: 'synthetic'.repeat(8) }),
     register: (server) => registerTodayRoutes(server, api),
   });
+}
+
+async function checkToday() {
+  const app = await buildTodayApp();
   try {
-    const login = await app.inject({ method: 'POST', url: '/api/v1/auth/dev/login', payload: { userId: buyer, accessCode: 'test' } });
+    const login = await app.inject({ method: 'POST', url: '/api/v1/auth/dev/login', payload: { userId: buyer, accessCode } });
     assert.equal(login.statusCode, 200);
     const raw = login.headers['set-cookie'];
     const cookie = (Array.isArray(raw) ? raw[0] : raw)?.split(';')[0];
     assert.ok(cookie);
     await orders(buyer, { first: 1, last: ownOrders });
     const read = (url: string) => request(app, { url, cookie });
-    const expected = await Promise.all(urls.map(read));
-    const today = TodayPageResponseSchema.parse(JSON.parse(expected[0] ?? ''));
-    const personal = PersonalTodayResponseSchema.parse(JSON.parse(expected[1] ?? ''));
-    assert.deepEqual([today.paging.total, personal.total, today.items.length, personal.items.length], [ownOrders, ownOrders, 50, 50]);
+    const expected = await readTodayResponses(read);
     const large = await checkGrowth(() => load({ read, expected, pool }));
     const history = await checkHistory(read);
     const clusteredPersonal = await read(urls[1]);
@@ -148,6 +163,8 @@ async function interleaveBuyers() {
 }
 
 async function checkUnassigned(read: (url: string) => Promise<string>, expected: string) {
+  // 禁用自动清理，保留批量取消分派留下的旧索引项。
+  await handle.exec('alter table order_lines set (autovacuum_enabled = false)');
   const released = await pool.query('update order_lines set buyer_user_id = null where buyer_user_id = $1', [otherBuyer]);
   assert.equal(released.rowCount, largeOrders);
   await handle.exec('analyze order_lines');
@@ -155,6 +172,14 @@ async function checkUnassigned(read: (url: string) => Promise<string>, expected:
     assert.equal(await read(urls[1]) === expected, true, 'unassigned orders changed personal work');
   });
   assert.equal(sample.seq_rows, 0, 'sequential scan for unassigned orders');
+  const mine = await measure('mine-unassigned', async () => {
+    const { lines } = await catalogScope(handle.db, {
+      kind: 'mine', buyerScope: 'mine', actorId: buyer, includeReview: false, includePending: false,
+    });
+    assert.equal(lines.length, ownOrders + largeOrders);
+    assert.equal(lines.filter((line) => line.buyerUserId === null).length, largeOrders);
+  });
+  assert.ok(mine.order_line_index_entries <= ownOrders, 'too many order line index entries after unassignment');
 }
 
 async function measureHistory(read: (url: string) => Promise<string>, label: string) {

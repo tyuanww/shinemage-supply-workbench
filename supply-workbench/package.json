@@ -15,6 +15,7 @@
     "build": "tsc -b --pretty false && node --experimental-strip-types scripts/copy-migrations.ts",
     "verify": "pnpm typecheck && pnpm lint && pnpm lint:deps && pnpm check:conventions && pnpm test && pnpm build",
     "verify:scale": "bash tools/verify-isolated.sh scale",
+    "bench:today": "bash tools/verify-isolated.sh bench-today",
     "verify:recovery": "bash tools/verify-isolated.sh recovery",
     "verify:pg": "node --experimental-strip-types scripts/verify-pg.ts",
     "db:migrate": "node --experimental-strip-types scripts/db-lifecycle.ts migrate",
