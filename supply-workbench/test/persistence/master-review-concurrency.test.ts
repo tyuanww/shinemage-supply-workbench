@@ -6,7 +6,7 @@ import { makeGenerateBatchesFromDemand } from '../../packages/application/src/fo
 import { entityId, type EntityId, type ItemCode } from '../../packages/domain/src/index.js';
 import {
   auditRepository, codeLinkRepository, createUnitOfWork, factoryReportRepository, factoryLinkQueries, itemCodeRepository,
-  itemNameRepository, itemRepository, orderLineRepository, placeholderStores, purchaseOrderRepository,
+  itemNameRepository, itemRepository, orderLineRepository, procurementRepository, purchaseOrderRepository,
   requireDatabase, deliveryBatchRepository, type AppDatabase,
 } from '../../packages/persistence/src/index.js';
 import { aFactoryStockRow, anItem } from '../../packages/testkit/src/index.js';
@@ -213,9 +213,9 @@ function reviewWrites(db: AppDatabase, { nextId, afterAudit }: { readonly nextId
     const tx = requireDatabase(transaction);
     const audit = auditRepository(tx);
     return {
-      ...placeholderStores(), itemCodes: itemCodeRepository(tx), items: itemRepository(tx), itemNames: itemNameRepository(tx),
+      itemCodes: itemCodeRepository(tx), items: itemRepository(tx), itemNames: itemNameRepository(tx),
       codeLinks: codeLinkRepository(tx), factoryReports: factoryReportRepository(tx), purchaseOrders: purchaseOrderRepository(tx),
-      orderLines: orderLineRepository(tx), batches: deliveryBatchRepository(tx),
+      orderLines: orderLineRepository(tx), batches: deliveryBatchRepository(tx), procurement: procurementRepository(tx),
       audit: { ...audit, async record(entry: Parameters<typeof audit.record>[0]) { await audit.record(entry); await afterAudit?.(); } },
     };
   });

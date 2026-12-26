@@ -1,12 +1,14 @@
-import { beforeAll, expect, it } from 'vitest';
-import type { User } from '../../packages/domain/src/entities/records.js';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { entityId } from '../../packages/domain/src/index.js';
 import { createDb, type AppHandle } from '../../packages/persistence/src/client.js';
 import { migrate } from '../../packages/persistence/src/migrate.js';
+import { requireDatabase } from '../../packages/persistence/src/require-database.js';
+import { auditRepository, countAudit } from '../../packages/persistence/src/repositories/audit-log.js';
 import { deliveryBatchRepository } from '../../packages/persistence/src/repositories/delivery-batches.js';
-import { placeholderStores } from '../../packages/persistence/src/repositories/index.js';
+import { userRepository } from '../../packages/persistence/src/repositories/users.js';
 import { seed } from '../../packages/persistence/src/seed.js';
-import { createUnitOfWork, type RollbackJournal } from '../../packages/persistence/src/unit-of-work.js';
-import { describeUnitOfWorkContract } from '../../packages/testkit/src/index.js';
+import { createUnitOfWork } from '../../packages/persistence/src/unit-of-work.js';
+import { aUser } from '../../packages/testkit/src/index.js';
 
 let handle: AppHandle;
 
@@ -15,15 +17,47 @@ beforeAll(async () => {
   await migrate(handle.exec);
 });
 
-describeUnitOfWorkContract(() => {
-  const users = new Map<string, User>();
-  const audits: unknown[] = [];
-  const uow = createUnitOfWork(handle.db, (_tx, journal) => journalingStores({ users, audits, journal }));
-  return {
-    ...uow,
-    readUser: async (id: string) => users.get(id),
-    auditCount: () => audits.length,
-  };
+afterAll(async () => {
+  await handle.close();
+});
+
+it('事务成功后可回读用户和审计，失败后回滚数据库写入及外部状态', async () => {
+  const isolated = await createDb({ driver: 'pglite' });
+  try {
+    await migrate(isolated.exec);
+    const uow = createUnitOfWork(isolated.db, (tx, journal) => {
+      const db = requireDatabase(tx);
+      return { users: userRepository(db), audit: auditRepository(db), journal };
+    });
+    const user = aUser({ id: entityId('transaction-user') });
+    const entry = { actorUserId: user.id, entityId: user.id, entity: '用户', before: null, after: null, at: user.createdAt };
+    let status = 'initial';
+    await uow.run(async ({ users, audit, journal }) => {
+      await users.save(user);
+      await audit.record({ ...entry, action: 'user.create' });
+      journal.undo(() => { status = 'initial'; });
+      status = 'committed';
+    });
+    expect(await userRepository(isolated.db).find(user.id)).toEqual(user);
+    expect(await countAudit(isolated.db, user.id)).toBe(1);
+    expect(status).toBe('committed');
+
+    const error = new Error('撤销写入');
+    await expect(uow.run(async ({ users, audit, journal }) => {
+      await users.save({ ...user, name: '待撤销' });
+      await audit.record({ ...entry, action: 'user.update' });
+      journal.undo(() => { status = 'committed'; });
+      status = 'first';
+      journal.undo(() => { status = 'first'; });
+      status = 'second';
+      throw error;
+    })).rejects.toBe(error);
+    expect(await userRepository(isolated.db).find(user.id)).toEqual(user);
+    expect(await countAudit(isolated.db, user.id)).toBe(1);
+    expect(status).toBe('committed');
+  } finally {
+    await isolated.close();
+  }
 });
 
 it('迁移跑两次不失败，并记下版本', async () => {
@@ -63,33 +97,6 @@ it('业务日期列是 date，创建时间是 timestamptz', async () => {
   expect(await columnType('weekly_reports', 'week_start')).toBe('date');
   expect(await columnType('users', 'created_at')).toBe('timestamp with time zone');
 });
-
-function journalingStores({ users, audits, journal }: { readonly users: Map<string, User>; readonly audits: unknown[]; readonly journal: RollbackJournal }) {
-  const stores = placeholderStores();
-  return {
-    ...stores,
-    users: {
-      ...stores.users,
-      async save(user: User) {
-        const previous = users.get(user.id);
-        journal.undo(() => {
-          if (previous === undefined) users.delete(user.id);
-          else users.set(user.id, previous);
-        });
-        users.set(user.id, user);
-      },
-    },
-    audit: {
-      ...stores.audit,
-      async record(entry: unknown) {
-        journal.undo(() => {
-          audits.pop();
-        });
-        audits.push(entry);
-      },
-    },
-  };
-}
 
 async function scalar(statement: string): Promise<number> {
   const row = await one(statement);

@@ -1,6 +1,6 @@
 import type { UnitOfWorkStores } from '../../ports/unit-of-work.js';
 import type { FactoryRef, SetLineFactoryLink, SetLineFactoryLinkDeps } from '../boundary.js';
-import { lineFactoryLinksOf, linkIdOf, linkOf } from '../../shared/factory-link.js';
+import { linkIdOf, linkOf } from '../../shared/factory-link.js';
 import { auditOf } from '../../shared/audit.js';
 import { authorize } from '../../shared/authorize.js';
 import { ValidationFailedError } from '../../shared/errors.js';
@@ -12,7 +12,7 @@ export const makeSetLineFactoryLink =
     const at = deps.clock.now();
     return deps.uow.run(async (tx) => {
       const line = await tx.orderLines.get(input.orderLineId);
-      const links = lineFactoryLinksOf(tx);
+      const links = tx.factoryLinks;
       const previous = await links.find(line.id);
       const factory = input.factoryPartyId === null ? null : await getFactory(tx, input.factoryPartyId);
       const next = linkOf({
@@ -28,7 +28,7 @@ export const makeSetLineFactoryLink =
     });
   };
 
-async function getFactory(tx: UnitOfWorkStores, partyId: string): Promise<FactoryRef> {
+async function getFactory(tx: Pick<UnitOfWorkStores, 'parties'>, partyId: string): Promise<FactoryRef> {
   const party = await tx.parties.get(partyId);
   if (!party.isFactory) throw new ValidationFailedError('不是代工厂主体');
   return { id: party.id, displayName: party.displayName };

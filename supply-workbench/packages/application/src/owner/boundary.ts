@@ -1,11 +1,12 @@
 import type { Clock } from '../ports/clock.js';
 import type { IdGenerator } from '../ports/id-generator.js';
-import type { UnitOfWork } from '../ports/unit-of-work.js';
+import type { UnitOfWork, UnitOfWorkStores } from '../ports/unit-of-work.js';
 import type { Actor } from '../shared/actor.js';
 import type { NoInput } from '../shared/refs.js';
 import type { AssignOwnerInput, OwnerCoverage, OwnerCoverageQueries, OwnerCoverageQuery, PendingOwnerView, ResolvePendingOwnerInput } from './views.js';
 
-type Write = { readonly uow: UnitOfWork; readonly clock: Clock; readonly ids: IdGenerator };
+type OwnerWriteStores = Required<Pick<UnitOfWorkStores, 'users' | 'orderLines' | 'audit' | 'ownerAssignments'>>;
+type Write = { readonly uow: UnitOfWork<OwnerWriteStores>; readonly clock: Clock; readonly ids: IdGenerator };
 
 export type AssignOwnerDeps = Write;
 export type AssignOwner = (input: AssignOwnerInput, actor: Actor) => Promise<{ readonly updated: number }>;

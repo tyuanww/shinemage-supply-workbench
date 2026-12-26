@@ -18,7 +18,7 @@ export const makeApproveAlias =
     authorize(actor, 'master.review');
     const at = deps.clock.now();
     await deps.uow.run(async (tx) => {
-      await tx.procurement?.lockReview();
+      await tx.procurement.lockReview();
       const alias = await tx.aliases.lock(input.aliasId);
       const partyId = await partyFor(tx, { ids: deps.ids, input, at });
       const party = await tx.parties.get(partyId);
@@ -32,14 +32,13 @@ export const makeApproveAlias =
     return { aliasId: input.aliasId };
   };
 
-async function partyFor(tx: UnitOfWorkStores, ctx: { readonly ids: IdGenerator; readonly input: ApproveAliasInput; readonly at: string }): Promise<EntityId> {
-  if (ctx.input.createParty !== undefined) return saveParty(tx, { ids: ctx.ids, input: ctx.input.createParty, at: ctx.at });
-  if (ctx.input.partyId === undefined) throw new ValidationFailedError('要指定主体或新建主体');
-  return ctx.input.partyId;
-}
-
-async function saveParty(tx: UnitOfWorkStores, ctx: { readonly ids: IdGenerator; readonly input: NonNullable<ApproveAliasInput['createParty']>; readonly at: string }): Promise<EntityId> {
-  const id = ctx.ids.next();
-  await tx.parties.save(partyDraft({ id, at: ctx.at, input: ctx.input }));
+async function partyFor({ parties }: Pick<UnitOfWorkStores, 'parties'>, { ids, input, at }: { readonly ids: IdGenerator; readonly input: ApproveAliasInput; readonly at: string }): Promise<EntityId> {
+  const { createParty, partyId } = input;
+  if (createParty === undefined) {
+    if (partyId === undefined) throw new ValidationFailedError('要指定主体或新建主体');
+    return partyId;
+  }
+  const id = ids.next();
+  await parties.save(partyDraft({ id, at, input: createParty }));
   return id;
 }

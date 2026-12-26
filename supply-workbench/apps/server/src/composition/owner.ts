@@ -10,7 +10,6 @@ import {
   orderLineRepository,
   ownerAssignmentRepository,
   ownerQueries,
-  placeholderStores,
   requireDatabase,
   userRepository,
   type AppDatabase,
@@ -25,7 +24,6 @@ export function composeOwner(input: { readonly db: AppDatabase; readonly timeZon
   const uow = createUnitOfWork(input.db, (tx) => {
     const db = requireDatabase(tx);
     return {
-      ...placeholderStores(),
       users: userRepository(db),
       orderLines: orderLineRepository(db),
       audit: auditRepository(db),

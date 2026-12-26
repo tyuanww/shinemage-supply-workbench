@@ -3,7 +3,8 @@ import type { NoInput } from '../shared/refs.js';
 import type { Clock } from '../ports/clock.js';
 import type { IdGenerator } from '../ports/id-generator.js';
 import type { MasterDataQueries } from '../ports/master-data-queries.js';
-import type { UnitOfWork } from '../ports/unit-of-work.js';
+import type { ProcurementRepository } from '../ports/procurement-repository.js';
+import type { UnitOfWork, UnitOfWorkStores } from '../ports/unit-of-work.js';
 import type { ListResult, PageQuery } from '../shared/page.js';
 import type {
   AliasListQuery,
@@ -43,36 +44,44 @@ import type {
 
 export type * from './views.js';
 
-type ReviewWrite = { readonly uow: UnitOfWork; readonly clock: Clock; readonly ids: IdGenerator };
+type ReviewWrite<Stores extends object> = {
+  readonly uow: UnitOfWork<Stores & Pick<UnitOfWorkStores, 'audit'>>;
+  readonly clock: Clock;
+  readonly ids: IdGenerator;
+};
+type ReviewLockStores = { readonly procurement: Pick<ProcurementRepository, 'lockReview'> };
+type ItemApprovalStores = Pick<UnitOfWorkStores, 'batches' | 'itemCodes' | 'items' | 'orderLines'>;
+export type CodeRelinkStores = Pick<UnitOfWorkStores, 'codeLinks' | 'factoryReports' | 'itemCodes' | 'itemNames' | 'items' | 'orderLines' | 'purchaseOrders'>;
+type CodeRelinkWrite = ReviewWrite<CodeRelinkStores & Pick<UnitOfWorkStores, 'batches'>>;
 type Read = { readonly master: MasterDataQueries };
 
 export type ListFactoryReviewCandidates = (input: FactoryReviewQuery, actor: Actor) => Promise<FactoryReviewCandidates>;
 
-export type ApproveAliasDeps = ReviewWrite;
+export type ApproveAliasDeps = ReviewWrite<ReviewLockStores & Pick<UnitOfWorkStores, 'aliases' | 'batches' | 'orderLines' | 'parties' | 'purchaseOrders'>>;
 export type ApproveAlias = (input: ApproveAliasInput, actor: Actor) => Promise<{ readonly aliasId: string }>;
-export type RejectAliasDeps = ReviewWrite;
+export type RejectAliasDeps = ReviewWrite<ReviewLockStores & Pick<UnitOfWorkStores, 'aliases'>>;
 export type RejectAlias = (input: RejectAliasInput, actor: Actor) => Promise<{ readonly aliasId: string }>;
-export type ApproveCodeDeps = ReviewWrite;
+export type ApproveCodeDeps = ReviewWrite<ItemApprovalStores>;
 export type ApproveCode = (input: ApproveCodeInput, actor: Actor) => Promise<{ readonly codeId: string }>;
-export type RejectCodeDeps = ReviewWrite;
+export type RejectCodeDeps = ReviewWrite<Pick<UnitOfWorkStores, 'itemCodes'>>;
 export type RejectCode = (input: RejectCodeInput, actor: Actor) => Promise<{ readonly codeId: string }>;
-export type BulkCreateItemsDeps = ReviewWrite;
+export type BulkCreateItemsDeps = ReviewWrite<ReviewLockStores & ItemApprovalStores>;
 export type BulkCreateItems = (input: BulkCreateItemsInput, actor: Actor) => Promise<{ readonly created: number }>;
-export type ApproveCodeLinkDeps = ReviewWrite;
+export type ApproveCodeLinkDeps = CodeRelinkWrite;
 export type ApproveCodeLink = (input: ReviewLinkInput, actor: Actor) => Promise<{ readonly linkId: string }>;
-export type RejectCodeLinkDeps = ReviewWrite;
+export type RejectCodeLinkDeps = CodeRelinkWrite;
 export type RejectCodeLink = (input: ReviewLinkInput, actor: Actor) => Promise<{ readonly linkId: string }>;
-export type ResolveMultiNameDeps = ReviewWrite;
+export type ResolveMultiNameDeps = CodeRelinkWrite;
 export type ResolveMultiName = (input: ResolveMultiNameInput, actor: Actor) => Promise<{ readonly codeId: string }>;
-export type LinkFactoryRowDeps = ReviewWrite;
+export type LinkFactoryRowDeps = ReviewWrite<Pick<UnitOfWorkStores, 'batches' | 'codeLinks' | 'factoryReports' | 'itemCodes' | 'orderLines'>>;
 export type LinkedFactoryRow = {
   readonly rowId: string;
   readonly kind: Exclude<FactoryReportRowView['kind'], 'customer_supplied'>;
 };
 export type LinkFactoryRow = (input: LinkFactoryRowInput, actor: Actor) => Promise<LinkedFactoryRow>;
-export type CreatePartyDeps = ReviewWrite;
+export type CreatePartyDeps = ReviewWrite<Pick<UnitOfWorkStores, 'parties'>>;
 export type CreateParty = (input: CreatePartyInput, actor: Actor) => Promise<{ readonly partyId: string }>;
-export type UpdatePartyDeps = ReviewWrite;
+export type UpdatePartyDeps = CreatePartyDeps;
 export type UpdateParty = (input: UpdatePartyInput, actor: Actor) => Promise<{ readonly partyId: string }>;
 
 export type GetReviewCountsDeps = Read;

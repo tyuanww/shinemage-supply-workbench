@@ -41,7 +41,7 @@ export interface WorkItemDependencyRepository {
   listByItem(workItemId: string): Promise<readonly WorkItemDependency[]>;
 }
 
-export type PlanStores = UnitOfWorkStores & {
+export type PlanStores = Pick<UnitOfWorkStores, 'batches' | 'orderLines' | 'audit'> & {
   readonly procurementDates: (query: ProcurementScheduleQuery) => Promise<{ readonly dates: ProcurementScheduleDates; readonly buyerUserId: string | null }>;
   readonly workItems: WorkItemRepository;
   readonly workItemEvents: WorkItemEventRepository;

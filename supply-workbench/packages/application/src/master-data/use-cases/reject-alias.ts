@@ -11,7 +11,7 @@ export const makeRejectAlias =
     const reason = requireText(input.reason, '驳回要写原因');
     const at = deps.clock.now();
     await deps.uow.run(async (tx) => {
-      await tx.procurement?.lockReview();
+      await tx.procurement.lockReview();
       const alias = await tx.aliases.lock(input.aliasId);
       const after = { ...reviewed(alias, { actorId: actor.id, at, status: 'rejected' }), partyId: null };
       await tx.aliases.save(after);

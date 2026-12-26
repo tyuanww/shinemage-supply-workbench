@@ -23,7 +23,11 @@ import type {
 
 export type * from './views.js';
 
-type Maintain = { readonly uow: UnitOfWork; readonly clock: Clock; readonly ids: IdGenerator };
+type Maintain<Store extends keyof UnitOfWorkStores = never> = {
+  readonly uow: UnitOfWork<Pick<UnitOfWorkStores, 'products' | 'audit' | Store>>;
+  readonly clock: Clock;
+  readonly ids: IdGenerator;
+};
 type Read = { readonly products: ProductQueries };
 
 export type ListProductsDeps = Read;
@@ -36,18 +40,18 @@ export type GetProductStockDeps = Read;
 export type GetProductStock = (input: ProductIdInput, actor: Actor) => Promise<ProductStock>;
 export type GetProductMaterialsDeps = Read;
 export type GetProductMaterials = (input: ProductIdInput, actor: Actor) => Promise<ProductMaterials>;
-export type CreateProductDeps = Maintain & {
+export type CreateProductDeps = Maintain<'productImages'> & {
   readonly files: FileStore;
   readonly imageMime: (bytes: Uint8Array) => string | null;
 };
 export type CreateProduct = (input: CreateProductInput, actor: Actor) => Promise<{ readonly id: string }>;
 export type UpdateProductDeps = Maintain;
 export type UpdateProduct = (input: UpdateProductInput, actor: Actor) => Promise<{ readonly productId: string }>;
-export type AddProductImageDeps = Maintain & { readonly files: FileStore };
+export type AddProductImageDeps = Maintain<'productImages'> & { readonly files: FileStore };
 export type AddProductImage = (input: AddProductImageInput, actor: Actor) => Promise<{ readonly imageId: string }>;
-export type HideProductImageDeps = Maintain;
+export type HideProductImageDeps = Maintain<'productImages'>;
 export type HideProductImage = (input: HideProductImageInput, actor: Actor) => Promise<{ readonly imageId: string }>;
-export type SetProductContactsDeps = Maintain;
+export type SetProductContactsDeps = Maintain<'productContacts'>;
 export type SetProductContacts = (input: SetProductContactsInput, actor: Actor) => Promise<{ readonly productId: string }>;
 
 export interface ProductArchiveOwnerRepository {
@@ -55,6 +59,8 @@ export interface ProductArchiveOwnerRepository {
   set(input: Omit<SetProductOwnerInput, 'partCodeRaw'> & { readonly partCodeRaw: string }): Promise<void>;
 }
 
-type OwnerStores = UnitOfWorkStores & { readonly productOwners: ProductArchiveOwnerRepository };
+type OwnerStores = Pick<UnitOfWorkStores, 'users' | 'products' | 'productContacts' | 'audit'> & {
+  readonly productOwners: ProductArchiveOwnerRepository;
+};
 export type SetProductOwnerDeps = { readonly uow: UnitOfWork<OwnerStores>; readonly clock: Clock };
 export type SetProductOwner = (input: SetProductOwnerInput, actor: Actor) => Promise<Pick<SetProductOwnerInput, 'ownerName'>>;

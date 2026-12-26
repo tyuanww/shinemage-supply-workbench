@@ -3,7 +3,7 @@ import type { OrderLineRepository } from '../../ports/order-line-repository.js';
 import type { UnitOfWorkStores } from '../../ports/unit-of-work.js';
 import { lockOrderLines } from '../../shared/locked-order-lines.js';
 
-export async function backfillSupplier(tx: UnitOfWorkStores, input: { readonly normName: string; readonly partyId: EntityId; readonly at: string }): Promise<string[]> {
+export async function backfillSupplier(tx: Pick<UnitOfWorkStores, 'orderLines' | 'purchaseOrders'>, input: { readonly normName: string; readonly partyId: EntityId; readonly at: string }): Promise<string[]> {
   const orderIds = await tx.purchaseOrders.backfillMissingSupplier(input);
   const lineIds: string[] = [];
   for (const orderId of orderIds) {
@@ -17,7 +17,7 @@ export type ItemBackfill = { readonly codeNorm: string; readonly itemId: EntityI
 
 type OrderedItem = { readonly itemId: EntityId; readonly order: number };
 
-export async function backfillItems(tx: UnitOfWorkStores, { items, at }: { readonly items: readonly ItemBackfill[]; readonly at: string }): Promise<string[]> {
+export async function backfillItems(tx: Pick<UnitOfWorkStores, 'orderLines'>, { items, at }: { readonly items: readonly ItemBackfill[]; readonly at: string }): Promise<string[]> {
   const byCode = new Map<string, OrderedItem>();
   items.forEach(({ codeNorm, itemId }, order) => {
     if (codeNorm !== '' && !byCode.has(codeNorm)) byCode.set(codeNorm, { itemId, order });

@@ -1,5 +1,4 @@
-import { and, desc, eq, isNotNull, isNull, notExists, sql, type SQL } from 'drizzle-orm';
-import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+import { and, desc, eq, isNotNull, notExists, sql } from 'drizzle-orm';
 import { BATCH_STATUSES, LANES, LINE_STAGES, PO_FORMATS, businessDay, compareDates, countsInRecordedQuantity, isOpenBatch, localDate, overdueDays, type LocalDate } from '@sw/domain';
 import type { PendingBatchSource, TodayCatalog, TodoBatchSource, TodoBatchView, TodoLineView } from '../../../../application/src/today/views.js';
 import type { TodayCatalogScope, TodayFollowUps, TodayReadModel, UncommittedImport } from '../../../../application/src/ports/today-read-model.js';
@@ -37,14 +36,12 @@ async function loadCatalog(db: AppDatabase, { today, scope, rows }: {
   readonly rows: CatalogRows;
 }): Promise<TodayCatalog> {
   const { lines, heads, orders, names, openExceptions } = rows;
-  const batchIds = scope.kind === 'all' ? undefined : sql.param(heads.map(({ id }) => id));
-  const forBatch = (column: AnyPgColumn) => batchIds === undefined ? undefined : sql`${column} = any(${batchIds}::text[])`;
   const lineOf = new Map(lines.map((row) => [row.id, row]));
   const reminderIds = scope.buyerScope === 'all' ? undefined : heads
     .filter((head) => lineOf.get(head.orderLineId)?.buyerUserId === scope.actorId).map(({ id }) => id);
   const reminders = await latestReminders(db, reminderIds);
   const orderOf = new Map(orders.map((row) => [row.id, row]));
-  const child = await deliveries(db, forBatch);
+  const child = await deliveries(db, scope.kind === 'all' ? undefined : heads.map(({ id }) => id));
   const sources: TodoBatchSource[] = [];
   const batches: TodoBatchView[] = [];
   for (const head of heads) {
@@ -55,6 +52,7 @@ async function loadCatalog(db: AppDatabase, { today, scope, rows }: {
     if (view !== null) batches.push(view);
   }
   return {
+    summarizedUnassigned: rows.summarizedUnassigned,
     exceptions: openExceptions,
     sources,
     lines: lines.flatMap((line) => lineView({ line, order: orderOf.get(line.purchaseOrderId) })),
@@ -163,19 +161,31 @@ function lineView(input: {
 
 type ChildRows = Awaited<ReturnType<typeof deliveries>>;
 
-async function deliveries(db: AppDatabase, forBatch: (column: AnyPgColumn) => SQL | undefined) {
-  const sent = await db.select({
-    batchId: shipments.batchId, id: shipments.id, qty: shipments.qty,
-    fulfillment: shipments.fulfillment, voidedAt: shipments.voidedAt, shippedOn: shipments.shippedOn,
-  }).from(shipments).where(and(isNull(shipments.voidedAt), forBatch(shipments.batchId)));
-  const received = await db.select({
-    batchId: receipts.batchId, qty: receipts.qty, fulfillment: receipts.fulfillment,
-    voidedAt: receipts.voidedAt, receivedOn: receipts.receivedOn,
-  }).from(receipts).where(and(isNull(receipts.voidedAt), forBatch(receipts.batchId)));
-  const notes = await db.select({
-    batchId: deliveryNotes.batchId, status: deliveryNotes.status, voidedAt: deliveryNotes.voidedAt,
-  }).from(deliveryNotes).where(and(isNull(deliveryNotes.voidedAt), forBatch(deliveryNotes.batchId)));
-  return { shipped: rowsByBatch(sent), received: rowsByBatch(received), notes: rowsByBatch(notes) };
+type DeliveryEvidence =
+  | ({ kind: 'shipment' } & Pick<typeof shipments.$inferSelect, 'batchId' | 'id' | 'qty' | 'fulfillment' | 'voidedAt' | 'shippedOn'>)
+  | ({ kind: 'receipt' } & Pick<typeof receipts.$inferSelect, 'batchId' | 'qty' | 'fulfillment' | 'voidedAt' | 'receivedOn'>)
+  | ({ kind: 'note' } & Pick<typeof deliveryNotes.$inferSelect, 'batchId' | 'status' | 'voidedAt'>);
+
+async function deliveries(db: AppDatabase, batchIds: readonly string[] | undefined) {
+  const filter = batchIds === undefined ? sql`` : sql`where "batchId" = any ((select ${sql.param(batchIds)}::text[])::text[])`;
+  const { rows } = await db.execute<DeliveryEvidence>(sql`
+    select * from (
+      select 'shipment' as kind, batch_id as "batchId", id, qty, fulfillment, voided_at as "voidedAt",
+        shipped_on as "shippedOn", null::date as "receivedOn", null::text as status
+      from ${shipments} where voided_at is null
+      union all
+      select 'receipt', batch_id, id, qty, fulfillment, voided_at, null, received_on, null
+      from ${receipts} where voided_at is null
+      union all
+      select 'note', batch_id, id, null, null, voided_at, null, null, status
+      from ${deliveryNotes} where voided_at is null
+    ) evidence ${filter}
+  `);
+  return {
+    shipped: rowsByBatch(rows.filter((row) => row.kind === 'shipment')),
+    received: rowsByBatch(rows.filter((row) => row.kind === 'receipt')),
+    notes: rowsByBatch(rows.filter((row) => row.kind === 'note')),
+  };
 }
 
 function batchFacts(head: CatalogRows['heads'][number], child: ChildRows) {
@@ -185,8 +195,8 @@ function batchFacts(head: CatalogRows['heads'][number], child: ChildRows) {
     head,
     fulfillment: batchFulfillmentOf({ batch: head, sent, received }),
     noteStatus: batchNoteStatus(rowsOf(child.notes, head.id)),
-    shipments: activeShipments(sent),
-    receipts: activeReceipts(received),
+    shipments: recordedMovements(sent, (row, qty) => ({ qty, shippedOn: localDate(row.shippedOn) })),
+    receipts: recordedMovements(received, (row, qty) => ({ qty, receivedOn: localDate(row.receivedOn) })),
   };
 }
 
@@ -263,26 +273,23 @@ function batchSource(batch: BatchFacts, input: {
   };
 }
 
+const empty: readonly never[] = [];
+
 function rowsOf<T>(grouped: ReadonlyMap<string, readonly T[]>, batchId: string): readonly T[] {
-  return grouped.get(batchId) ?? [];
+  return grouped.get(batchId) ?? empty;
 }
 
-function activeShipments(rows: readonly Pick<typeof shipments.$inferSelect, 'qty' | 'fulfillment' | 'voidedAt' | 'shippedOn'>[]) {
-  return rows.flatMap((row) => {
-    if (!countsInRecordedQuantity(row)) return [];
+function recordedMovements<Row extends Exclude<DeliveryEvidence, { kind: 'note' }>, View>(
+  rows: readonly Row[], project: (row: Row, qty: number) => View,
+): readonly View[] {
+  if (rows.length === 0) return empty;
+  const recorded: View[] = [];
+  for (const row of rows) {
+    if (!countsInRecordedQuantity(row)) continue;
     const qty = numberOrNull(row.qty);
-    if (qty === null) return [];
-    return [{ qty, shippedOn: localDate(row.shippedOn) }];
-  });
-}
-
-function activeReceipts(rows: readonly Pick<typeof receipts.$inferSelect, 'qty' | 'fulfillment' | 'voidedAt' | 'receivedOn'>[]) {
-  return rows.flatMap((row) => {
-    if (!countsInRecordedQuantity(row)) return [];
-    const qty = numberOrNull(row.qty);
-    if (qty === null) return [];
-    return [{ qty, receivedOn: localDate(row.receivedOn) }];
-  });
+    if (qty !== null) recorded.push(project(row, qty));
+  }
+  return recorded;
 }
 
 function earliest(left: LocalDate | null, right: LocalDate | null): LocalDate | null {

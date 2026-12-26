@@ -16,7 +16,8 @@ export interface ReviewQueueCounts {
 
 export type TodayCatalogScope = { readonly actorId: string } & (
   | { readonly kind: 'personal'; readonly buyerScope: 'mine'; readonly includeReview: false; readonly includePending: false }
-  | { readonly kind: 'mine' | 'inbox'; readonly buyerScope: 'mine'; readonly includeReview: boolean; readonly includePending: boolean }
+  | { readonly kind: 'inbox'; readonly unassigned?: 'counts'; readonly buyerScope: 'mine'; readonly includeReview: boolean; readonly includePending: boolean }
+  | { readonly kind: 'mine'; readonly buyerScope: 'mine'; readonly includeReview: boolean; readonly includePending: boolean }
   | { readonly kind: 'all'; readonly buyerScope: 'mine' | 'all'; readonly includeReview: boolean; readonly includePending: boolean }
 );
 

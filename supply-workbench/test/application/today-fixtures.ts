@@ -30,6 +30,7 @@ export function source(patch: Partial<TodoBatchSource> = {}): TodoBatchSource {
 
 export function catalog(patch: Partial<TodayCatalog> = {}): TodayCatalog {
   return {
+    summarizedUnassigned: 0,
     exceptions: [],
     sources: [source(), source({ id: 'free', orderLineId: 'line-2', ownerUserId: null })],
     lines: [],

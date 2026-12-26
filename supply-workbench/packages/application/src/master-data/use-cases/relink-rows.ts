@@ -11,8 +11,9 @@ import {
 } from '@sw/domain';
 import type { UnitOfWorkStores } from '../../ports/unit-of-work.js';
 import { compareFactoryReportWrites } from '../../shared/factory-report-order.js';
+import type { CodeRelinkStores } from '../boundary.js';
 
-export async function prepareCodeRelink(tx: UnitOfWorkStores, codeNorms: readonly string[]): Promise<readonly FactoryReportRow[]> {
+export async function prepareCodeRelink(tx: Pick<UnitOfWorkStores, 'factoryReports'>, codeNorms: readonly string[]): Promise<readonly FactoryReportRow[]> {
   const sources = new Set<string>();
   for (;;) {
     const rows = (await rowsFor(tx, codeNorms)).filter((row) => linkFacts(row) !== null);
@@ -26,7 +27,7 @@ export async function prepareCodeRelink(tx: UnitOfWorkStores, codeNorms: readonl
   }
 }
 
-export async function relinkPreparedRows(tx: UnitOfWorkStores, rows: readonly FactoryReportRow[]): Promise<string[]> {
+export async function relinkPreparedRows(tx: CodeRelinkStores, rows: readonly FactoryReportRow[]): Promise<string[]> {
   if (rows.length === 0) return [];
   const links = await approvedLinks(tx);
   const lineIds: string[] = [];
@@ -36,7 +37,7 @@ export async function relinkPreparedRows(tx: UnitOfWorkStores, rows: readonly Fa
   return lineIds;
 }
 
-async function rowsFor(tx: UnitOfWorkStores, norms: readonly string[]): Promise<FactoryReportRow[]> {
+async function rowsFor(tx: Pick<UnitOfWorkStores, 'factoryReports'>, norms: readonly string[]): Promise<FactoryReportRow[]> {
   const seen = new Map<string, FactoryReportRow>();
   for (const norm of norms) {
     if (norm === '') continue;
@@ -48,7 +49,7 @@ async function rowsFor(tx: UnitOfWorkStores, norms: readonly string[]): Promise<
   return [...seen.values()];
 }
 
-async function approvedLinks(tx: UnitOfWorkStores): Promise<ApprovedCodeLink[]> {
+async function approvedLinks(tx: Pick<UnitOfWorkStores, 'codeLinks' | 'itemCodes'>): Promise<ApprovedCodeLink[]> {
   const links = await tx.codeLinks.listApproved();
   const result: ApprovedCodeLink[] = [];
   for (const link of links) {
@@ -58,14 +59,14 @@ async function approvedLinks(tx: UnitOfWorkStores): Promise<ApprovedCodeLink[]> 
   return result;
 }
 
-async function linkPair({ tx, fromId, toId }: { readonly tx: UnitOfWorkStores; readonly fromId: string; readonly toId: string }): Promise<ApprovedCodeLink | null> {
+async function linkPair({ tx, fromId, toId }: { readonly tx: Pick<UnitOfWorkStores, 'itemCodes'>; readonly fromId: string; readonly toId: string }): Promise<ApprovedCodeLink | null> {
   const left = await tx.itemCodes.find(fromId);
   const right = await tx.itemCodes.find(toId);
   if (left === undefined || right === undefined) return null;
   return { leftNorm: left.codeNorm, rightNorm: right.codeNorm };
 }
 
-async function affectedLines({ tx, row, links }: { readonly tx: UnitOfWorkStores; readonly row: FactoryReportRow; readonly links: readonly ApprovedCodeLink[] }): Promise<string[]> {
+async function affectedLines({ tx, row, links }: { readonly tx: Omit<CodeRelinkStores, 'codeLinks' | 'itemCodes'>; readonly row: FactoryReportRow; readonly links: readonly ApprovedCodeLink[] }): Promise<string[]> {
   const facts = linkFacts(row);
   if (facts === null) return [];
   const result = linkFactoryRow({ row: facts, lines: await linesFor(tx, facts.poNorm), approvedLinks: links });
@@ -86,7 +87,7 @@ function linkFacts(row: FactoryReportRow): FactoryLinkRow | null {
   return null;
 }
 
-async function linesFor(tx: UnitOfWorkStores, poNorm: string): Promise<FactoryLinkLine[]> {
+async function linesFor(tx: Pick<UnitOfWorkStores, 'purchaseOrders' | 'orderLines' | 'items' | 'itemNames'>, poNorm: string): Promise<FactoryLinkLine[]> {
   const orders = await tx.purchaseOrders.listByPoNorm(poNorm);
   const lines: FactoryLinkLine[] = [];
   for (const order of orders) {
@@ -97,7 +98,7 @@ async function linesFor(tx: UnitOfWorkStores, poNorm: string): Promise<FactoryLi
   return lines;
 }
 
-async function linkLine({ tx, line, poNorm }: { readonly tx: UnitOfWorkStores; readonly line: { readonly id: OrderLineId; readonly itemId: EntityId | null; readonly itemCodeRaw: string | null; readonly barcodeRaw: string | null; readonly nameRaw: string | null }; readonly poNorm: string }): Promise<FactoryLinkLine> {
+async function linkLine({ tx, line, poNorm }: { readonly tx: Pick<UnitOfWorkStores, 'items' | 'itemNames'>; readonly line: { readonly id: OrderLineId; readonly itemId: EntityId | null; readonly itemCodeRaw: string | null; readonly barcodeRaw: string | null; readonly nameRaw: string | null }; readonly poNorm: string }): Promise<FactoryLinkLine> {
   return {
     id: line.id,
     poNorm,
@@ -108,7 +109,7 @@ async function linkLine({ tx, line, poNorm }: { readonly tx: UnitOfWorkStores; r
   };
 }
 
-async function decisionOf(tx: UnitOfWorkStores, itemId: string | null): Promise<CodeDecision> {
+async function decisionOf(tx: Pick<UnitOfWorkStores, 'items' | 'itemNames'>, itemId: string | null): Promise<CodeDecision> {
   if (itemId === null) return 'undecided';
   const item = await tx.items.find(itemId);
   if (item === undefined) return 'undecided';

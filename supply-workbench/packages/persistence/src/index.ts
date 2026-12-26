@@ -8,7 +8,6 @@ export { claimCommand, completeCommand, importCommandUnitOfWork, lockCommand, re
 export { seed } from './seed.js';
 export { createUnitOfWork } from './unit-of-work.js';
 export type { RollbackJournal, StoreBuilder } from './unit-of-work.js';
-export { placeholderStores } from './repositories/index.js';
 export { partyRepository, aliasRepository } from './repositories/parties.js';
 export { itemRepository } from './repositories/items.js';
 export { itemCodeRepository, itemNameRepository, codeLinkRepository } from './repositories/identity.js';

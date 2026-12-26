@@ -18,7 +18,6 @@ import {
   weeklyReportSnapshot,
   managementMeetingRepository,
   type LoadManagementMeetingDevelopment,
-  placeholderStores,
   reportingQueries,
   requireDatabase,
   userRepository,
@@ -132,7 +131,8 @@ async function generateScheduled({ db, generate, weekStart }: { readonly db: App
 function stores(input: Parameters<typeof managementMeetingRepository>[0]) {
   const { db } = input;
   return {
-    ...placeholderStores(), weeklyReports: reportingQueries(db), audit: auditRepository(db),
+    weeklyReports: reportingQueries(db),
+    audit: auditRepository(db),
     managementMeeting: managementMeetingRepository(input),
   };
 }

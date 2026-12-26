@@ -60,3 +60,24 @@ it.skipIf(!url)('读取今日提醒后并发撤销，个人页计数和跟进正
     }
   }
 });
+
+it('未分派计数和明细对超出业务日范围的日期都报错', async () => {
+  const handle = await createDb({ driver: 'pglite' });
+  try {
+    await migrate(handle.exec);
+    const key = randomUUID();
+    await handle.exec(fixture(key));
+    await handle.exec(`
+      update order_lines set buyer_user_id = null where id = '${key}';
+      update delivery_batches set first_confirmed_date = 'infinity' where id = '${key}';
+    `);
+    const { getToday } = composeToday({ db: handle.db, clock: new FixedClock('2099-01-10T04:00:00.000Z'), timeZone: 'Asia/Shanghai' });
+    for (const inbox of ['unassigned', 'today'] as const) {
+      await expect(getToday.page({
+        scope: 'mine', inbox, page: { number: 1, size: 10 }, sort: { kind: 'urgency' },
+      }, aUser())).rejects.toThrow('不是合法业务日');
+    }
+  } finally {
+    await handle.close();
+  }
+});

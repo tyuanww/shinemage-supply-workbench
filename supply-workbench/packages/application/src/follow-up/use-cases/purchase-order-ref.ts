@@ -1,6 +1,8 @@
 import { parsePoCell, type EntityId, type Lane, type PurchaseOrder } from '@sw/domain';
 import type { UnitOfWorkStores } from '../../ports/unit-of-work.js';
 
+type PurchaseOrderStore = Pick<UnitOfWorkStores, 'purchaseOrders'>;
+
 type PoKey =
   | { readonly kind: 'none'; readonly poNorm: null }
   | {
@@ -19,7 +21,7 @@ type ResolveInput = {
 };
 
 export async function findPurchaseOrders(
-  tx: UnitOfWorkStores,
+  tx: PurchaseOrderStore,
   input: { readonly poRaw: string | null; readonly lane: Lane },
 ): Promise<{ readonly orders: readonly PurchaseOrder[] } | { readonly reason: string }> {
   const key = purchaseOrderKey(input.poRaw);
@@ -30,7 +32,7 @@ export async function findPurchaseOrders(
 }
 
 export async function createPurchaseOrder(
-  tx: UnitOfWorkStores,
+  tx: PurchaseOrderStore,
   input: ResolveInput,
 ): Promise<EntityId> {
   const id = input.nextId();
@@ -38,7 +40,7 @@ export async function createPurchaseOrder(
   return id;
 }
 
-async function existingOrders({ tx, key, lane }: { readonly tx: UnitOfWorkStores; readonly key: PoKey; readonly lane: Lane }): Promise<readonly PurchaseOrder[]> {
+async function existingOrders({ tx, key, lane }: { readonly tx: PurchaseOrderStore; readonly key: PoKey; readonly lane: Lane }): Promise<readonly PurchaseOrder[]> {
   if (key.kind === 'none') return tx.purchaseOrders.listNoNumber(lane);
   return (await tx.purchaseOrders.listByPoNorm(key.poNorm)).filter((order) => order.lane === lane);
 }

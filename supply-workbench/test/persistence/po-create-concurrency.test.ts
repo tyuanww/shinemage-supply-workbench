@@ -4,12 +4,12 @@ import { makeCreateLine, makeCreateLineFromInTransit } from '../../packages/appl
 import type { PoMasterPayload } from '../../packages/application/src/ports/parsed-rows.js';
 import { entityId, parsePoCell, type EntityId, type ImportRow, type OrderLine } from '../../packages/domain/src/index.js';
 import {
-  auditRepository, createUnitOfWork, deliveryBatchRepository, importBatchRepository, orderLineRepository,
-  placeholderStores, procurementRepository, purchaseOrderRepository, requireDatabase, seed, type AppHandle,
+  createUnitOfWork, importBatchRepository, orderLineRepository, purchaseOrderRepository, requireDatabase, seed, type AppHandle,
 } from '../../packages/persistence/src/index.js';
 import { makeCommitImport } from '../application/commit-import-fixture.js';
 import { transit } from './transit-fixture.js';
 import { blockedOnPostgres, clock, gate, settled, url, wait, writes } from './factory-demand-generation-fixture.js';
+import { repositoryStores } from './repository-stores.js';
 
 it.skipIf(url === undefined)('采购总表写入期间手工创建同单号时复用手工采购单', async () => {
   await withProcurementFixture('allowOtherImports', async ({ main, competing, sample }) => {
@@ -25,17 +25,15 @@ it.skipIf(url === undefined)('采购总表写入期间手工创建同单号时�
     const uow = createUnitOfWork(main.db, (transaction) => {
       attempts += 1;
       if (attempts > 2) throw new Error('采购总表提交只应重试一次');
-      const db = requireDatabase(transaction);
-      const lines = orderLineRepository(db);
-      const imports = importBatchRepository(db);
+      const stores = repositoryStores(requireDatabase(transaction));
+      const { orderLines: lines, imports } = stores;
       return {
-        ...placeholderStores(), audit: auditRepository(db), batches: deliveryBatchRepository(db),
+        ...stores,
         imports: { ...imports, async listPoMasterPresence() {
           if (imports.listPoMasterPresence === undefined) throw new Error('需要真实的采购来源查询');
           const candidates = await imports.listPoMasterPresence();
           return candidates.filter(({ id }) => id === first.id + ':line' || id === second.id + ':line');
         } },
-        procurement: procurementRepository(db), purchaseOrders: purchaseOrderRepository(db),
         orderLines: {
           ...lines,
           async insertImportedMany(entities: readonly OrderLine[]) {
@@ -151,15 +149,14 @@ it.skipIf(!url)('在途转单尚未提交时，总表确认等待并复用同一
     });
     await imports.saveRow(row);
     const uow = createUnitOfWork(competing.db, (transaction) => {
-      const db = requireDatabase(transaction);
-      const source = importBatchRepository(db);
+      const stores = repositoryStores(requireDatabase(transaction));
+      const { imports: source } = stores;
       return {
-        ...placeholderStores(), audit: auditRepository(db), batches: deliveryBatchRepository(db),
+        ...stores,
         imports: { ...source, async listPoMasterPresence() {
           if (!source.listPoMasterPresence) throw new Error('需要采购来源查询');
           return (await source.listPoMasterPresence()).filter(({ id }) => id === row.id + ':line');
         } },
-        procurement: procurementRepository(db), purchaseOrders: purchaseOrderRepository(db), orderLines: orderLineRepository(db),
       };
     });
     const hold = gate();

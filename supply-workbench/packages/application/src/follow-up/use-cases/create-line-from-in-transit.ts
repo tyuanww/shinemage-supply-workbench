@@ -52,7 +52,7 @@ function inTransitOf(row: FactoryReportRow): NonNullable<FactoryReportRow['inTra
   return { ...row.inTransit, nameRaw: name, qtyRequired: qty };
 }
 
-async function ownWarehouse(tx: UnitOfWorkStores): Promise<EntityId> {
+async function ownWarehouse(tx: Pick<UnitOfWorkStores, 'settings'>): Promise<EntityId> {
   const warehouseId = (await tx.settings.get()).ownWarehousePartyId;
   if (warehouseId === null)
     throw new ValidationFailedError('没有设置我方仓库', { field: 'ownWarehousePartyId' });
@@ -60,7 +60,7 @@ async function ownWarehouse(tx: UnitOfWorkStores): Promise<EntityId> {
 }
 
 async function purchaseOrderIdOf(
-  tx: UnitOfWorkStores,
+  tx: Pick<UnitOfWorkStores, 'purchaseOrders'>,
   input: {
     readonly poRaw: string | null;
     readonly supplierPartyId: EntityId;

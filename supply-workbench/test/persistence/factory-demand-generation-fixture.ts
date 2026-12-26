@@ -6,25 +6,15 @@ import { createDb, type AppDatabase, type AppHandle } from '../../packages/persi
 import { migrate } from '../../packages/persistence/src/migrate.js';
 import { followUpQueries } from '../../packages/persistence/src/queries/follow-up/index.js';
 import { requireDatabase } from '../../packages/persistence/src/require-database.js';
-import { auditRepository } from '../../packages/persistence/src/repositories/audit-log.js';
-import { deliveryBatchRepository } from '../../packages/persistence/src/repositories/delivery-batches.js';
 import { factoryReportRepository } from '../../packages/persistence/src/repositories/factory-reports.js';
-import { codeLinkRepository, itemCodeRepository } from '../../packages/persistence/src/repositories/identity.js';
 import { importBatchRepository } from '../../packages/persistence/src/repositories/import-batches.js';
-import { lineFactoryLinkRepository } from '../../packages/persistence/src/repositories/line-factory-links.js';
-import { exceptionRepository } from '../../packages/persistence/src/repositories/notes.js';
-import { placeholderStores } from '../../packages/persistence/src/repositories/index.js';
-import { itemRepository } from '../../packages/persistence/src/repositories/items.js';
-import { aliasRepository, partyRepository } from '../../packages/persistence/src/repositories/parties.js';
-import { ownerAssignmentRepository } from '../../packages/persistence/src/repositories/owner-assignments.js';
+import { partyRepository } from '../../packages/persistence/src/repositories/parties.js';
 import { orderLineRepository } from '../../packages/persistence/src/repositories/order-lines.js';
-import { procurementRepository } from '../../packages/persistence/src/repositories/procurement.js';
 import { purchaseOrderRepository } from '../../packages/persistence/src/repositories/purchase-orders.js';
-import { settingsRepository } from '../../packages/persistence/src/repositories/settings.js';
-import { userRepository } from '../../packages/persistence/src/repositories/users.js';
 import { createUnitOfWork } from '../../packages/persistence/src/unit-of-work.js';
 import { aFactoryStockRow, anActor, anOrderLine, aParty, aPurchaseOrder, FixedClock } from '../../packages/testkit/src/index.js';
 import { clearSample } from './factory-demand-generation-cleanup.js';
+import { repositoryStores } from './repository-stores.js';
 
 export const url = process.env.SW_PG_URL;
 export const clock = new FixedClock('2026-11-28T00:00:00.000Z');
@@ -65,15 +55,14 @@ type Hooks = {
 
 export function writes(db: AppDatabase, hooks: Hooks = {}) {
   const uow = createUnitOfWork(db, (transaction) => {
-    const tx = requireDatabase(transaction);
-    const factoryLinks = lineFactoryLinkRepository(tx);
+    const stores = repositoryStores(requireDatabase(transaction));
+    const { factoryLinks } = stores;
     return {
-      ...placeholderStores(),
-      batches: batchesWithHooks(tx, hooks),
-      factoryReports: reportsWithHooks(tx, hooks),
-      codeLinks: codeLinksWithHooks(tx, hooks),
-      itemCodes: itemCodesWithHooks(tx, hooks),
-      items: itemRepository(tx),
+      ...stores,
+      batches: batchesWithHooks(stores.batches, hooks),
+      factoryReports: reportsWithHooks(stores.factoryReports, hooks),
+      codeLinks: codeLinksWithHooks(stores.codeLinks, hooks),
+      itemCodes: itemCodesWithHooks(stores.itemCodes, hooks),
       factoryLinks: {
         ...factoryLinks,
         async save(row: Parameters<typeof factoryLinks.save>[0]) {
@@ -82,24 +71,16 @@ export function writes(db: AppDatabase, hooks: Hooks = {}) {
           return isSaved;
         },
       },
-      parties: partyRepository(tx),
-      aliases: aliasRepository(tx),
-      procurement: procurementRepository(tx),
-      orderLines: orderLinesWithHooks(tx, hooks),
-      ownerAssignments: ownerAssignmentRepository(tx),
-      exceptions: exceptionRepository(tx),
-      users: userRepository(tx),
-      settings: settingsRepository(tx),
-      purchaseOrders: purchaseOrderRepository(tx),
-      imports: importBatchRepository(tx),
-      audit: auditWithHooks(tx, hooks),
+      orderLines: orderLinesWithHooks(stores.orderLines, hooks),
+      audit: auditWithHooks(stores.audit, hooks),
     };
   });
   return { uow, clock, ids: systemIds() };
 }
 
-function reportsWithHooks(tx: AppDatabase, hooks: Hooks) {
-  const repo = factoryReportRepository(tx);
+type Stores = ReturnType<typeof repositoryStores>;
+
+function reportsWithHooks(repo: Stores['factoryReports'], hooks: Hooks) {
   return {
     ...repo,
     async save(row: Parameters<typeof repo.save>[0]) {
@@ -118,8 +99,7 @@ function reportsWithHooks(tx: AppDatabase, hooks: Hooks) {
   };
 }
 
-function codeLinksWithHooks(tx: AppDatabase, hooks: Hooks) {
-  const repo = codeLinkRepository(tx);
+function codeLinksWithHooks(repo: Stores['codeLinks'], hooks: Hooks) {
   return {
     ...repo,
     async save(link: Parameters<typeof repo.save>[0]) {
@@ -129,8 +109,7 @@ function codeLinksWithHooks(tx: AppDatabase, hooks: Hooks) {
   };
 }
 
-function itemCodesWithHooks(tx: AppDatabase, hooks: Hooks) {
-  const repo = itemCodeRepository(tx);
+function itemCodesWithHooks(repo: Stores['itemCodes'], hooks: Hooks) {
   return {
     ...repo,
     async listByNorm(norm: string) {
@@ -146,8 +125,7 @@ function itemCodesWithHooks(tx: AppDatabase, hooks: Hooks) {
   };
 }
 
-function auditWithHooks(tx: AppDatabase, hooks: Hooks) {
-  const audit = auditRepository(tx);
+function auditWithHooks(audit: Stores['audit'], hooks: Hooks) {
   return {
     ...audit,
     async record(entry: Parameters<typeof audit.record>[0]) {
@@ -158,8 +136,7 @@ function auditWithHooks(tx: AppDatabase, hooks: Hooks) {
   };
 }
 
-function batchesWithHooks(tx: AppDatabase, hooks: Hooks) {
-  const batches = deliveryBatchRepository(tx);
+function batchesWithHooks(batches: Stores['batches'], hooks: Hooks) {
   return {
     ...batches,
     async lockDemandGeneration(scope: Parameters<typeof batches.lockDemandGeneration>[0]) {
@@ -178,8 +155,7 @@ function batchesWithHooks(tx: AppDatabase, hooks: Hooks) {
   };
 }
 
-function orderLinesWithHooks(tx: AppDatabase, hooks: Hooks) {
-  const orders = orderLineRepository(tx);
+function orderLinesWithHooks(orders: Stores['orderLines'], hooks: Hooks) {
   return {
     ...orders,
     async lock(...args: Parameters<typeof orders.lock>) {

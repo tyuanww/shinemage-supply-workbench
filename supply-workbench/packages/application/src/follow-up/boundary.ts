@@ -8,7 +8,7 @@ import type { LatestNoteQueries } from '../ports/latest-note-queries.js';
 import type { LineQueries } from '../ports/line-queries.js';
 import type { SpreadsheetWriter } from '../ports/spreadsheet-writer.js';
 import type { TimelineQueries } from '../ports/timeline-queries.js';
-import type { UnitOfWork } from '../ports/unit-of-work.js';
+import type { UnitOfWork, UnitOfWorkStores } from '../ports/unit-of-work.js';
 import type {
   AdoptFactoryShipmentInput,
   AssignLinesInput,
@@ -125,5 +125,6 @@ export type AdoptFactoryShipmentDeps = Write;
 export type AdoptFactoryShipment = (input: AdoptFactoryShipmentInput, actor: Actor) => Promise<{ readonly shipmentId: string }>;
 export type GenerateBatchesFromDemandDeps = Write;
 export type GenerateBatchesFromDemand = (input: GenerateBatchesInput, actor: Actor) => Promise<GeneratedBatchResult>;
-export type CreateLineFromInTransitDeps = Write;
+type TransitLineStores = Required<Pick<UnitOfWorkStores, 'audit' | 'factoryReports' | 'orderLines' | 'ownerAssignments' | 'purchaseOrders' | 'settings' | 'users'>>;
+export type CreateLineFromInTransitDeps = Omit<Write, 'uow'> & { readonly uow: UnitOfWork<TransitLineStores> };
 export type CreateLineFromInTransit = (input: CreateLineFromInTransitInput, actor: Actor) => Promise<{ readonly lineId: OrderLineId }>;

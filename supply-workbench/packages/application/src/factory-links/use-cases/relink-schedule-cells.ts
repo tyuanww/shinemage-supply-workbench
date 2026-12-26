@@ -1,6 +1,5 @@
 import { orderLineId as brandOrderLineId, type FactoryReportRow } from '@sw/domain';
-import type { UnitOfWorkStores } from '../../ports/unit-of-work.js';
-import type { RelinkScheduleCells, RelinkScheduleCellsDeps } from '../boundary.js';
+import type { FactoryReportStores, RelinkScheduleCells, RelinkScheduleCellsDeps } from '../boundary.js';
 import { planScheduleCell, SCHEDULE_LINK_REVIEW, type ScheduleDecision } from '../schedule-plan.js';
 import type { FactoryRowMatchRef } from '../views.js';
 import { authorize } from '../../shared/authorize.js';
@@ -19,7 +18,7 @@ export const makeRelinkScheduleCells =
     return { scheduleCells: cells.length, ...counters };
   };
 
-async function applyCell(input: { readonly tx: UnitOfWorkStores; readonly cell: FactoryRowMatchRef; readonly lines: Parameters<typeof planScheduleCell>[1]; readonly counters: Counters }): Promise<void> {
+async function applyCell(input: { readonly tx: FactoryReportStores; readonly cell: FactoryRowMatchRef; readonly lines: Parameters<typeof planScheduleCell>[1]; readonly counters: Counters }): Promise<void> {
   const decision = planScheduleCell(input.cell, input.lines);
   if (decision.kind === 'skip') {
     input.counters.manual += 1;
@@ -36,7 +35,7 @@ async function applyCell(input: { readonly tx: UnitOfWorkStores; readonly cell: 
   await writeDecision({ tx: input.tx, found, decision, counters: input.counters });
 }
 
-async function writeDecision(input: { readonly tx: UnitOfWorkStores; readonly found: FactoryReportRow; readonly decision: Extract<ScheduleDecision, { readonly kind: 'write' }>; readonly counters: Counters }): Promise<void> {
+async function writeDecision(input: { readonly tx: FactoryReportStores; readonly found: FactoryReportRow; readonly decision: Extract<ScheduleDecision, { readonly kind: 'write' }>; readonly counters: Counters }): Promise<void> {
   const lineId = input.decision.lineId === null ? null : brandOrderLineId(input.decision.lineId);
   if (input.found.linkStatus === input.decision.status && input.found.linkedOrderLineId === lineId && input.found.linkReason === input.decision.reason) {
     countWrite(input.counters, input.decision.status);

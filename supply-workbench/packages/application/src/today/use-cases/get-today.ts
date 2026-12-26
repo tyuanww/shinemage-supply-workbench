@@ -18,7 +18,7 @@ export function makeGetToday(deps: GetTodayDeps): GetToday {
   });
   return Object.assign(get, {
     page: (input: TodayPageQuery, actor: Actor) => withToday({
-      deps, input, actor, ...(input.inbox === undefined ? {} : { mode: 'inbox' }),
+      deps, input, actor,
     }, (read) => pageOf({ read, input, timeZone: deps.timeZone })),
     personal: (input: PersonalTodayQuery, actor: Actor) => withToday({
       deps, input: { scope: 'mine' }, actor, mode: 'personal',
@@ -29,7 +29,7 @@ export function makeGetToday(deps: GetTodayDeps): GetToday {
         return [];
       }
       return withToday({
-        deps, input: { scope: 'mine' }, actor, ...(input.inbox === undefined ? {} : { mode: 'inbox' }),
+        deps, input: { ...input, scope: 'mine' }, actor,
       }, (read) => {
         const items = input.inbox === undefined ? read.projected : readInboxes({ read, inbox: input.inbox, work: input.work }).items;
         const candidates = input.itemId === undefined ? items : items.filter((item) => item.id === input.itemId);
@@ -145,7 +145,7 @@ function pageScope({ read, input, timeZone }: { readonly read: TodayRead; readon
   const inboxes = readInboxes({ read, inbox, work: input.work, memos: arrivals });
   const { today, scheduled, unassigned } = inboxes.rows;
   const extras: Pick<TodayPaging, 'inboxCounts' | 'unassignedReviewCount' | 'pendingCount' | 'arrivalCount' | 'focusInbox' | 'focusDay' | 'focusWork'> = {
-    inboxCounts: { today: today.length, scheduled: scheduled.length, unassigned: unassigned.length }, arrivalCount: arrivals.length,
+    inboxCounts: { today: today.length, scheduled: scheduled.length, unassigned: unassigned.length + read.catalog.summarizedUnassigned }, arrivalCount: arrivals.length,
     unassignedReviewCount: unassigned.filter((item) => item.subject === 'review').length,
     ...(read.pending === undefined ? {} : { pendingCount: read.pending.length }),
     ...inboxFocus({ current: inbox, rows: inboxes.rows, projected: read.projected, actorId: read.actor.id,

@@ -14,7 +14,7 @@ export function assertProductImageUpload(file: AddProductImageInput['file']): vo
 
 type NewImage = Pick<ProductImage, 'id' | 'productId' | 'fileId' | 'slot' | 'order'>;
 
-export async function saveProductImageUpload(tx: UnitOfWorkStores, input: { readonly image: NewImage; readonly actor: Actor; readonly at: string }): Promise<void> {
+export async function saveProductImageUpload(tx: Pick<UnitOfWorkStores, 'productImages' | 'audit'>, input: { readonly image: NewImage; readonly actor: Actor; readonly at: string }): Promise<void> {
   const { actor, at } = input;
   const image: ProductImage = {
     ...input.image,

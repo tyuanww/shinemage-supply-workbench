@@ -1,6 +1,6 @@
 import { normalizeText } from '@sw/domain';
 import type { ResolvePendingOwner, ResolvePendingOwnerDeps } from '../boundary.js';
-import { applyOwnerAssignment, assertCanAssignOwner, ownerAssignmentsOf, requireOwnerAccount } from '../../shared/owner-assignment.js';
+import { applyOwnerAssignment, assertCanAssignOwner, requireOwnerAccount } from '../../shared/owner-assignment.js';
 import { auditOf } from '../../shared/audit.js';
 import { authorize } from '../../shared/authorize.js';
 import { NotFoundError } from '../../shared/errors.js';
@@ -15,7 +15,7 @@ export const makeResolvePendingOwner =
     let updated = 0;
     await deps.uow.run(async (tx) => {
       const user = await requireOwnerAccount(tx.users, input.ownerUserId);
-      const pending = (await ownerAssignmentsOf(tx).listPending()).filter((item) => normalizeText(item.ownerNameRaw ?? '') === normName);
+      const pending = (await tx.ownerAssignments.listPending()).filter((item) => normalizeText(item.ownerNameRaw ?? '') === normName);
       if (pending.length === 0) throw new NotFoundError('待审核负责人', input.ownerNameRaw);
       for (const item of pending) {
         const before = await tx.orderLines.get(item.subjectId);
