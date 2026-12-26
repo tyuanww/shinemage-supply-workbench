@@ -190,8 +190,8 @@ export type TodoBatchSource = {
   readonly supplierPartyId: string | null;
   readonly overdueDays: number | null;
   readonly noteStatus: NoteStatus;
-  readonly shipments: readonly { readonly qty: number; readonly shippedOn: LocalDate }[];
-  readonly receipts: readonly { readonly qty: number; readonly receivedOn: LocalDate }[];
+  readonly lastShippedOn: LocalDate | null;
+  readonly lastReceivedOn: LocalDate | null;
   readonly earliestHintDate: LocalDate | null;
   readonly nextFollowUpAt?: string;
   readonly fulfillment: BatchFulfillment;

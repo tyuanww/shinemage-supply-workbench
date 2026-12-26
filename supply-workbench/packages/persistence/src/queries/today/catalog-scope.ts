@@ -5,7 +5,7 @@ import type { AppDatabase } from '../../client.js';
 import { importBatches } from '../../schema/archive.js';
 import { deliveryBatches, exceptions, orderLines, purchaseOrders } from '../../schema/orders.js';
 import { parties } from '../../schema/platform.js';
-import { unassignedSummary } from './unassigned.js';
+import { unassignedProbe, unassignedSummary, type UnassignedScope } from './unassigned.js';
 
 function mineOrUnassigned(actorId: string) {
   return sql`(${orderLines.buyerUserId} = ${actorId} or ${orderLines.buyerUserId} is null)`;
@@ -101,18 +101,16 @@ type ImportRow = Pick<typeof importBatches.$inferSelect, 'id' | 'createdAt'>;
 async function catalogContext(db: AppDatabase, scope: TodayCatalogScope) {
   const imports: ImportRow[] = [];
   if (scope.kind === 'personal') return { imports, summary: undefined };
-  const probe = needsUnassignedCounts(scope)
-    ? sql`union all (select null, null from ${orderLines} where ${orderLines.buyerUserId} is null limit 1)`
-    : sql``;
-  const { rows } = await db.execute<ImportRow | { id: null; createdAt: null }>(sql`
-    select ${importBatches.id}, ${importBatches.createdAt} as "createdAt" from ${importBatches}
+  const probe = needsUnassignedCounts(scope) ? unassignedProbe() : sql``;
+  const { rows } = await db.execute<ImportRow | ({ id: null } & UnassignedScope)>(sql`
+    select ${importBatches.id}, ${importBatches.createdAt} as "createdAt", null::text[] as ids, false as dense from ${importBatches}
     where ${importBatches.createdBy} = ${scope.actorId} and ${importBatches.status} = 'parsed'
     ${probe}
   `);
   let summary: LineSelection['summary'];
   for (const row of rows) {
-    if (row.id === null) summary = unassignedSummary(db, scope.actorId);
-    else imports.push(row);
+    if (row.id === null) summary = unassignedSummary(db, { actorId: scope.actorId, scope: row });
+    else imports.push({ id: row.id, createdAt: row.createdAt });
   }
   return { imports, summary };
 }

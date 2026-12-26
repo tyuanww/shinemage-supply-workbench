@@ -106,22 +106,9 @@ function isSoon(batch: TodoBatchSource, ctx: TodoContext): boolean {
   return ahead <= ctx.settings.upcomingDays;
 }
 
-function lastShipped(batch: TodoBatchSource): LocalDate | null {
-  return latest(batch.shipments.map((row) => row.shippedOn));
-}
-
 function noteAge(batch: TodoBatchSource, today: LocalDate): number | null {
-  const date = batch.status === 'received' ? latest(batch.receipts.map((row) => row.receivedOn)) : lastShipped(batch);
-  return daysSince(date, today);
-}
-
-function latest(dates: readonly LocalDate[]): LocalDate | null {
-  return dates.reduce<LocalDate | null>((current, date) => (current === null || compareDates(date, current) > 0 ? date : current), null);
-}
-
-function daysSince(date: LocalDate | null, today: LocalDate): number | null {
-  if (date === null) return null;
-  return diffDays(today, date);
+  const date = batch.status === 'received' ? batch.lastReceivedOn : batch.lastShippedOn;
+  return date === null ? null : diffDays(today, date);
 }
 
 function exceeds(days: number | null, limit: number | null): boolean {

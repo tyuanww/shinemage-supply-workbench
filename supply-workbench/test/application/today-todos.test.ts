@@ -34,8 +34,8 @@ function batch(patch: Partial<TodoBatchSource> = {}): TodoBatchSource {
     supplierPartyId: 'supplier',
     overdueDays: 2,
     noteStatus: 'missing',
-    shipments: [],
-    receipts: [],
+    lastShippedOn: null,
+    lastReceivedOn: null,
     earliestHintDate: null,
     fulfillment: fulfillment({ plannedQty: 10, unit: '件' }),
     ...patch,
@@ -104,16 +104,27 @@ it('单位待核时不把历史发货登记当作可催量或待收量', () => {
 });
 
 it('已收货但送货单未回只带 note_missing', () => {
-  const items = projectTodos({ input: input([batch({ status: 'received', overdueDays: 5, noteStatus: 'missing', receipts: [{ qty: 10, receivedOn: localDate('2026-10-09') }] })]), today, now, settings: settings() });
+  const items = projectTodos({ input: input([batch({ status: 'received', overdueDays: 5, noteStatus: 'missing', lastReceivedOn: localDate('2026-10-09') })]), today, now, settings: settings() });
   expect(items).toHaveLength(1);
   expect(items[0]?.reasons).toEqual(['note_missing']);
 });
 
 it('送货单未回在阈值为空时是 1，超过阈值升到 2', () => {
-  const source = batch({ status: 'received', overdueDays: null, dateBuyerConfirmed: null, noteStatus: 'missing', receipts: [{ qty: 10, receivedOn: localDate('2026-10-08') }] });
+  const source = batch({ status: 'received', overdueDays: null, dateBuyerConfirmed: null, noteStatus: 'missing', lastReceivedOn: localDate('2026-10-08') });
   expect(projectTodos({ input: input([source]), today, now, settings: settings({ deliveryNoteAlertDays: null }) })[0]?.severity).toBe(1);
   expect(projectTodos({ input: input([source]), today, now, settings: settings({ deliveryNoteAlertDays: 2 }) })[0]?.severity).toBe(2);
   expect(reasonsOf(batch({ status: 'received', noteStatus: 'returned', overdueDays: null, dateBuyerConfirmed: null }))).not.toContain('note_missing');
+});
+
+it('在途缺单按最近发货日计龄，已收货转用最近收货日', () => {
+  const dates = { lastShippedOn: localDate('2026-10-02'), lastReceivedOn: localDate('2026-10-10') };
+  const severity = (status: 'shipped' | 'received') => projectTodos({
+    input: input([batch({ ...dates, status, overdueDays: null, dateBuyerConfirmed: null,
+      fulfillment: fulfillment({ plannedQty: 10, unit: '件', shippedQty: 10 }) })]),
+    today, now, settings: settings({ deliveryNoteAlertDays: 2 }),
+  })[0]?.severity;
+  expect(severity('shipped')).toBe(2);
+  expect(severity('received')).toBe(1);
 });
 
 it('确认日在提前期内算即将到期，当天和更远不算', () => {

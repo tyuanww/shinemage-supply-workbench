@@ -22,17 +22,17 @@ it('按批次分组后仍排除作废行，并且两个批次的数量不混', a
   const right = catalog.sources.find((source) => source.id === 'grp-batch-b');
   const leftView = catalog.batches.find((batch) => batch.id === 'grp-batch-a');
   const rightView = catalog.batches.find((batch) => batch.id === 'grp-batch-b');
-  expect(left?.shipments.map((row) => row.qty)).toEqual([2, 3]);
-  expect(left?.receipts.map((row) => row.qty)).toEqual([4]);
-  expect(left?.noteStatus).toBe('missing');
-  expect(right?.shipments.map((row) => row.qty)).toEqual([5]);
-  expect(right?.noteStatus).toBe('returned');
+  expect(left).toMatchObject({
+    lastShippedOn: '2026-11-13', lastReceivedOn: '2026-11-13', noteStatus: 'missing', fulfillment: { reviewCount: 3 },
+  });
+  expect(right).toMatchObject({
+    lastShippedOn: '2026-11-12', lastReceivedOn: null, noteStatus: 'returned', fulfillment: { reviewCount: 1 },
+  });
   expect(leftView).toMatchObject({ shippedQty: 5, receivedQty: 4, noteStatus: 'missing' });
   expect(rightView).toMatchObject({ shippedQty: 5, receivedQty: 0, noteStatus: 'returned' });
   const empty = catalog.sources.find((source) => source.id === 'grp-batch-c');
   const emptyView = catalog.batches.find((batch) => batch.id === 'grp-batch-c');
-  expect(empty?.shipments).toEqual([]);
-  expect(empty?.noteStatus).toBe('missing');
+  expect(empty).toMatchObject({ lastShippedOn: null, lastReceivedOn: null, noteStatus: 'missing', fulfillment: { reviewCount: 0 } });
   expect(emptyView).toMatchObject({ shippedQty: 0, receivedQty: 0, noteStatus: 'missing' });
   await handle.close();
 });
