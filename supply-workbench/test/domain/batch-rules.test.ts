@@ -5,7 +5,7 @@ import { localDate } from '../../packages/domain/src/values/local-date.js';
 import { addDays, businessDay, compareDates, diffDays, weekStart } from '../../packages/domain/src/dates.js';
 import { isDueToday, isUpcoming, overdueDays } from '../../packages/domain/src/overdue.js';
 import { deriveBatchStatus, noteStatus, qtyVariance } from '../../packages/domain/src/batch/status.js';
-import { batchFulfillment, roundQuantity, sumQuantities } from '../../packages/domain/src/batch/fulfillment.js';
+import { batchFulfillment, roundQuantity, sumQuantities, type ShipmentEvidence } from '../../packages/domain/src/batch/fulfillment.js';
 import {
   addReceipt,
   addShipment,
@@ -208,4 +208,24 @@ it('作废后的发货不参与状态', () => {
 it('计划数量舍入为零时，没有实收仍等待发货', () => {
   const facts = { cancelledAt: null, closedAt: null, plannedQty: 0.00001, dateBuyerConfirmed: day('2026-10-01'), receipts: [], shipments: [] };
   expect(deriveBatchStatus(facts)).toBe('confirmed');
+});
+
+it('没有发货和实收时保留计划余额，未知单位不推断实物数量', () => {
+  const empty = (plannedUnit: string | null) => batchFulfillment({
+    batch: { plannedQty: 8.125, plannedUnit }, shipments: [], receipts: [],
+  });
+  expect(empty('件')).toMatchObject({ unshippedQty: 8.125, inTransitQty: 0, receivedQty: 0, reviewCount: 0 });
+  expect(empty(null)).toMatchObject({ unshippedQty: null, inTransitQty: null, receivedQty: null, reviewCount: 0 });
+});
+
+it('核实早于报发行出现时仍消除待核提示，作废核实不能消除提示', () => {
+  const reported: ShipmentEvidence = { kind: 'reported', unit: '件', evidence: '工厂报发' };
+  const verified: ShipmentEvidence = { kind: 'verified', unit: '件', evidence: '出库凭据', reportId: 'report', reviewReason: null };
+  const read = (voidedAt: string | null) => batchFulfillment({
+    batch: { plannedQty: 10, plannedUnit: '件' },
+    shipments: [{ id: 'proof', qty: 2, fulfillment: verified, voidedAt }, { id: 'report', qty: 2, fulfillment: reported }],
+    receipts: [],
+  });
+  expect(read(null)).toMatchObject({ unshippedQty: 8, reviewCount: 0 });
+  expect(read('2026-12-01T00:00:00Z')).toMatchObject({ unshippedQty: 10, reviewCount: 1 });
 });

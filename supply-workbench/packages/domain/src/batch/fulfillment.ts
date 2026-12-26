@@ -109,7 +109,6 @@ export function batchFulfillment({ batch, shipments, receipts }: {
   const plan = roundQuantity(batch.plannedQty);
   const isReceiptUnknown = unit === null || receipts.some((row) => needsReview(row) && row.fulfillment?.reviewReason !== 'receipt_disposition');
   const isMovementUnknown = isReceiptUnknown || shipments.some((row) => needsReview(row) && row.fulfillment?.kind !== 'reported');
-  const verifiedReports = new Set(shipments.flatMap((row) => row.fulfillment?.kind === 'verified' && countsInRecordedQuantity(row) ? [row.fulfillment.reportId] : []));
   return {
     unit,
     unshippedQty: isMovementUnknown ? null : difference(plan, Math.max(sent, received)),
@@ -120,7 +119,7 @@ export function batchFulfillment({ batch, shipments, receipts }: {
     overShippedQty: difference(sent, plan),
     overReceivedQty: difference(received, plan),
     receiptWithoutShipmentQty: difference(received, sent),
-    reviewCount: shipments.filter((row) => needsReview(row) && !verifiedReports.has(row.id)).length + receipts.filter(needsReview).length,
+    reviewCount: reviewCount(shipments, receipts),
   };
 }
 
@@ -148,7 +147,15 @@ function needsReview(record: FulfillmentRecord): boolean {
   return active(record) && (record.fulfillment == null || !countsInRecordedQuantity(record));
 }
 
+function reviewCount(shipments: readonly ShipmentRecord[], receipts: readonly ReceiptRecord[]): number {
+  if (shipments.length === 0 && receipts.length === 0) return 0;
+  const verifiedReports = new Set(shipments.flatMap((row) =>
+    row.fulfillment?.kind === 'verified' && countsInRecordedQuantity(row) ? [row.fulfillment.reportId] : []));
+  return shipments.filter((row) => needsReview(row) && !verifiedReports.has(row.id)).length + receipts.filter(needsReview).length;
+}
+
 function verifiedQty(rows: readonly QuantifiedRecord[]): number {
+  if (rows.length === 0) return 0;
   return sumQuantities(rows.filter((row) => row.fulfillment != null && countsInRecordedQuantity(row)));
 }
 
