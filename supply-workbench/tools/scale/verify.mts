@@ -73,8 +73,14 @@ async function checkToday() {
     const large = await checkGrowth(() => load(read, expected));
     const history = await checkHistory(read);
     for (const sample of [large, history]) {
-      assert.ok(sample.calls <= 14 * requests, 'too many SQL calls per request');
+      assert.ok(sample.calls <= 14 * requests, sample.label + ': too many SQL calls per request');
+      assert.equal(sample.follow_up_seq_rows, 0, sample.label + ': sequential scan of follow-up history');
+      assert.ok(sample.seq_rows <= 2.5 * (ownOrders + largeOrders) * requests, sample.label + ': too many sequentially scanned rows');
     }
+    assert.ok(large.shared_blocks <= 6 * ownOrders * requests, 'too many shared block accesses');
+    assert.ok(history.shared_blocks <= 11 * ownOrders * requests, 'too many shared block accesses with long history');
+    assert.ok(large.rows <= 4 * ownOrders * requests, 'too many returned rows');
+    assert.ok(history.rows <= 5 * ownOrders * requests, 'too many returned rows with long history');
   } finally {
     await app.close();
   }
@@ -90,8 +96,6 @@ async function checkGrowth(run: () => Promise<void>) {
     assert.equal(calls, small.calls);
     assert.equal(rows, small.rows);
   }
-  assert.ok(large.seq_rows <= 4 * (ownOrders + largeOrders) * requests, 'too many sequentially scanned rows');
-  assert.ok(large.shared_blocks <= 12 * ownOrders * requests, 'too many shared block accesses');
   return large;
 }
 
