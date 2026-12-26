@@ -2,7 +2,7 @@ import { and, desc, eq, isNotNull, isNull, notExists, sql, type SQL } from 'driz
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { BATCH_STATUSES, LANES, LINE_STAGES, PO_FORMATS, businessDay, compareDates, countsInRecordedQuantity, isOpenBatch, localDate, overdueDays, type LocalDate } from '@sw/domain';
 import type { PendingBatchSource, TodayCatalog, TodoBatchSource, TodoBatchView, TodoLineView } from '../../../../application/src/today/views.js';
-import type { TodayCatalogScope, TodayReadModel, UncommittedImport } from '../../../../application/src/ports/today-read-model.js';
+import type { TodayCatalogScope, TodayFollowUps, TodayReadModel, UncommittedImport } from '../../../../application/src/ports/today-read-model.js';
 import type { AppDatabase } from '../../client.js';
 import { numberOrNull } from '../../mappers/number.js';
 import { reportedOrderStatus } from '../../mappers/reported-order-status.js';
@@ -16,17 +16,17 @@ import { byId, catalogScope, type CatalogRows } from './catalog-scope.js';
 
 export function todayQueries({ db, timeZone }: { readonly db: AppDatabase; readonly timeZone: string }): TodayReadModel {
   return {
-    load: (input) => readSnapshot(db, async (tx) => {
-      const { scope, pendingBuyerId } = input;
+    withSnapshot: (input, read) => readSnapshot(db, async (tx) => {
+      const { scope } = input;
       const rows = await catalogScope(tx, scope);
       const catalog = await loadCatalog(tx, { today: input.today, scope, rows });
-      const unbatchedIds = pendingBuyerId === scope.actorId ? unbatchedLineIds(rows, pendingBuyerId) : undefined;
-      return {
+      return read({
         catalog,
-        candidates: pendingBuyerId === undefined ? undefined : await loadPendingBatch(tx, { buyerId: pendingBuyerId, unbatchedIds }),
-        reviewCounts: input.includeReview ? await loadReviewCounts(tx) : { aliases: 0, codes: 0, links: 0, multiName: 0 },
+        candidates: scope.includePending ? await loadPendingBatch(tx, { scope, rows }) : undefined,
+        reviewCounts: scope.includeReview ? await loadReviewCounts(tx) : { aliases: 0, codes: 0, links: 0, multiName: 0 },
         uncommittedImports: scope.kind === 'personal' ? [] : await loadUncommittedImports({ db: tx, actorId: scope.actorId, timeZone }),
-      };
+        loadFollowUps: (batchIds) => latestFollowUps(tx, batchIds),
+      });
     }),
   };
 }
@@ -39,28 +39,18 @@ async function loadCatalog(db: AppDatabase, { today, scope, rows }: {
   const { lines, heads, orders, names, openExceptions } = rows;
   const batchIds = scope.kind === 'all' ? undefined : sql.param(heads.map(({ id }) => id));
   const forBatch = (column: AnyPgColumn) => batchIds === undefined ? undefined : sql`${column} = any(${batchIds}::text[])`;
-  const { messages, promises } = await latestFollowUps(db, forBatch(followUps.batchId));
-  const reminders = await latestReminders(db, batchIds === undefined
-    ? undefined
-    : sql`${followUps.batchId} in (select unnest(${batchIds}::text[]))`);
   const lineOf = new Map(lines.map((row) => [row.id, row]));
+  const reminderIds = scope.buyerScope === 'all' ? undefined : heads
+    .filter((head) => lineOf.get(head.orderLineId)?.buyerUserId === scope.actorId).map(({ id }) => id);
+  const reminders = await latestReminders(db, reminderIds);
   const orderOf = new Map(orders.map((row) => [row.id, row]));
-  const child = {
-    shipped: rowsByBatch(await db.select().from(shipments).where(and(isNull(shipments.voidedAt), forBatch(shipments.batchId)))),
-    received: rowsByBatch(await db.select().from(receipts).where(and(isNull(receipts.voidedAt), forBatch(receipts.batchId)))),
-    notes: rowsByBatch(await db.select().from(deliveryNotes).where(and(isNull(deliveryNotes.voidedAt), forBatch(deliveryNotes.batchId)))),
-  };
-  const viewRows = heads.map((head) => ({
-    head,
-    fulfillment: fulfillmentOf(head, child),
-    latestFollowUp: messages.get(head.id),
-    latestPromise: promises.get(head.id),
-  }));
+  const child = await deliveries(db, forBatch);
+  const viewRows = heads.map((head) => batchFacts(head, child));
   return {
     exceptions: openExceptions,
-    sources: viewRows.flatMap((batch) => batchSource({ ...batch, lineOf, orderOf, child, today, nextFollowUpAt: reminders.get(batch.head.id) })),
+    sources: viewRows.flatMap((batch) => batchSource(batch, { lineOf, orderOf, today, nextFollowUpAt: reminders.get(batch.head.id) })),
     lines: lines.flatMap((line) => lineView({ line, order: orderOf.get(line.purchaseOrderId) })),
-    batches: viewRows.flatMap((batch) => batchView({ ...batch, child })),
+    batches: viewRows.flatMap(batchView),
     parties: names,
   };
 }
@@ -70,10 +60,11 @@ function unbatchedLineIds({ lines, heads }: CatalogRows, buyerId: string): strin
   return lines.filter((line) => line.buyerUserId === buyerId && !batched.has(line.id)).map(({ id }) => id);
 }
 
-async function loadPendingBatch(db: AppDatabase, { buyerId, unbatchedIds }: {
-  readonly buyerId: string | null;
-  readonly unbatchedIds: readonly string[] | undefined;
+async function loadPendingBatch(db: AppDatabase, { scope, rows: catalog }: {
+  readonly scope: TodayCatalogScope;
+  readonly rows: CatalogRows;
 }): Promise<readonly PendingBatchSource[]> {
+  const unbatchedIds = scope.buyerScope === 'mine' ? unbatchedLineIds(catalog, scope.actorId) : undefined;
   if (unbatchedIds?.length === 0) return [];
   const hasBatch = db.select({ id: deliveryBatches.id }).from(deliveryBatches).where(eq(deliveryBatches.orderLineId, orderLines.id));
   const rows = await db.select({
@@ -93,7 +84,7 @@ async function loadPendingBatch(db: AppDatabase, { buyerId, unbatchedIds }: {
     .leftJoin(orderLineSnapshots, eq(orderLineSnapshots.id, orderLines.currentSnapshotId))
     .leftJoin(parties, eq(parties.id, orderLines.receiverPartyId))
     .where(unbatchedIds === undefined
-      ? and(isNotNull(orderLines.buyerUserId), buyerId === null ? undefined : eq(orderLines.buyerUserId, buyerId), notExists(hasBatch))
+      ? and(isNotNull(orderLines.buyerUserId), notExists(hasBatch))
       : byId(orderLines.id, unbatchedIds))
     .orderBy(purchaseOrders.poRaw, orderLines.nameRaw, orderLines.id);
   return rows.flatMap(({ buyerUserId, stage: stageRaw, qtyOrdered, receiverIsOwnWarehouse, ...row }) => {
@@ -105,23 +96,26 @@ async function loadPendingBatch(db: AppDatabase, { buyerId, unbatchedIds }: {
   });
 }
 
-async function latestFollowUps(db: AppDatabase, batch: SQL | undefined) {
+async function latestFollowUps(db: AppDatabase, batchIds: readonly string[]): Promise<ReadonlyMap<string, TodayFollowUps>> {
+  const history = new Map<string, TodayFollowUps>();
+  if (batchIds.length === 0) return history;
   const isPromise = sql<boolean>`${followUps.kind} = 'promise'`;
   const rows = await db.selectDistinctOn([followUps.batchId, isPromise], {
     batchId: followUps.batchId, isPromise, id: followUps.id, text: followUps.text, createdAt: followUps.createdAt,
   }).from(followUps)
-    .where(and(batch, isNotNull(followUps.batchId)))
+    .where(and(byId(followUps.batchId, batchIds), isNotNull(followUps.batchId)))
     .orderBy(followUps.batchId, isPromise, desc(followUps.createdAt), desc(followUps.id));
-  const messages = new Map<string, NonNullable<TodoBatchView['latestFollowUp']>>();
-  const promises = new Map<string, NonNullable<TodoBatchView['latestPromise']>>();
   for (const { batchId, isPromise, createdAt, ...row } of rows) {
     if (batchId === null) continue;
-    (isPromise ? promises : messages).set(batchId, { ...row, createdAt: instant(createdAt) });
+    const field = isPromise ? 'latestPromise' : 'latestFollowUp';
+    history.set(batchId, { ...history.get(batchId), [field]: { ...row, createdAt: instant(createdAt) } });
   }
-  return { messages, promises };
+  return history;
 }
 
-async function latestReminders(db: AppDatabase, batch: SQL | undefined): Promise<ReadonlyMap<string, string>> {
+async function latestReminders(db: AppDatabase, ids: readonly string[] | undefined): Promise<ReadonlyMap<string, string>> {
+  if (ids?.length === 0) return new Map();
+  const batch = ids === undefined ? undefined : sql`${followUps.batchId} in (select unnest(${sql.param(ids)}::text[]))`;
   const rows = await db.selectDistinctOn([followUps.batchId], { batchId: followUps.batchId, reminder: followUps.reminder })
     .from(followUps)
     .where(and(batch, isNotNull(followUps.batchId), isNotNull(followUps.reminder)))
@@ -140,8 +134,8 @@ function rowsByBatch<T extends { readonly batchId: string }>(rows: readonly T[])
 }
 
 function lineView(input: {
-  readonly line: typeof orderLines.$inferSelect;
-  readonly order: typeof purchaseOrders.$inferSelect | undefined;
+  readonly line: CatalogRows['lines'][number];
+  readonly order: CatalogRows['orders'][number] | undefined;
 }): TodoLineView[] {
   const lane = known(LANES, input.line.lane);
   if (lane === null) return [];
@@ -159,43 +153,54 @@ function lineView(input: {
   }];
 }
 
-type ChildRows = {
-  readonly shipped: ReadonlyMap<string, readonly (typeof shipments.$inferSelect)[]>;
-  readonly received: ReadonlyMap<string, readonly (typeof receipts.$inferSelect)[]>;
-  readonly notes: ReadonlyMap<string, readonly (typeof deliveryNotes.$inferSelect)[]>;
-};
+type ChildRows = Awaited<ReturnType<typeof deliveries>>;
 
-function fulfillmentOf(head: typeof deliveryBatches.$inferSelect, child: ChildRows) {
-  return batchFulfillmentOf({ batch: head, sent: rowsOf(child.shipped, head.id), received: rowsOf(child.received, head.id) });
+async function deliveries(db: AppDatabase, forBatch: (column: AnyPgColumn) => SQL | undefined) {
+  const sent = await db.select({
+    batchId: shipments.batchId, id: shipments.id, qty: shipments.qty,
+    fulfillment: shipments.fulfillment, voidedAt: shipments.voidedAt, shippedOn: shipments.shippedOn,
+  }).from(shipments).where(and(isNull(shipments.voidedAt), forBatch(shipments.batchId)));
+  const received = await db.select({
+    batchId: receipts.batchId, qty: receipts.qty, fulfillment: receipts.fulfillment,
+    voidedAt: receipts.voidedAt, receivedOn: receipts.receivedOn,
+  }).from(receipts).where(and(isNull(receipts.voidedAt), forBatch(receipts.batchId)));
+  const notes = await db.select({
+    batchId: deliveryNotes.batchId, status: deliveryNotes.status, voidedAt: deliveryNotes.voidedAt,
+  }).from(deliveryNotes).where(and(isNull(deliveryNotes.voidedAt), forBatch(deliveryNotes.batchId)));
+  return { shipped: rowsByBatch(sent), received: rowsByBatch(received), notes: rowsByBatch(notes) };
 }
 
-function batchView(input: {
-  readonly head: typeof deliveryBatches.$inferSelect;
-  readonly child: ChildRows;
-  readonly fulfillment: TodoBatchSource['fulfillment'];
-  readonly latestFollowUp: TodoBatchView['latestFollowUp'];
-  readonly latestPromise: TodoBatchView['latestPromise'];
-}): TodoBatchView[] {
+function batchFacts(head: CatalogRows['heads'][number], child: ChildRows) {
+  const sent = rowsOf(child.shipped, head.id);
+  const received = rowsOf(child.received, head.id);
+  return {
+    head,
+    fulfillment: batchFulfillmentOf({ batch: head, sent, received }),
+    noteStatus: batchNoteStatus(rowsOf(child.notes, head.id)),
+    shipments: activeShipments(sent),
+    receipts: activeReceipts(received),
+  };
+}
+
+type BatchFacts = ReturnType<typeof batchFacts>;
+
+function batchView(input: BatchFacts): TodoBatchView[] {
   const status = known(BATCH_STATUSES, input.head.status);
   if (status === null) return [];
-  const shipped = activeShipments(rowsOf(input.child.shipped, input.head.id));
-  const received = activeReceipts(rowsOf(input.child.received, input.head.id));
   return [{
     id: input.head.id,
     seq: input.head.seq,
     plannedQty: Number(input.head.plannedQty),
     status,
-    noteStatus: batchNoteStatus(rowsOf(input.child.notes, input.head.id)),
+    noteStatus: input.noteStatus,
     dateBuyerConfirmed: dayOrNull(input.head.dateBuyerConfirmed),
     firstConfirmedDate: dayOrNull(input.head.firstConfirmedDate),
     dateFactoryRequired: dayOrNull(input.head.dateFactoryRequired),
     dateSupplierPromised: dayOrNull(input.head.dateSupplierPromised),
-    shippedQty: qtySum(shipped),
-    receivedQty: qtySum(received),
-    lastShippedOn: latestDay(shipped),
+    shippedQty: qtySum(input.shipments),
+    receivedQty: qtySum(input.receipts),
+    lastShippedOn: latestDay(input.shipments),
     fulfillment: input.fulfillment,
-    ...(input.latestFollowUp === undefined ? {} : { latestFollowUp: input.latestFollowUp }),
-    ...(input.latestPromise === undefined ? {} : { latestPromise: input.latestPromise }),
   }];
 }
 
@@ -215,41 +220,37 @@ function latestDay(rows: readonly { readonly shippedOn: LocalDate }[]): LocalDat
   }, null);
 }
 
-function batchSource(input: {
-  readonly head: typeof deliveryBatches.$inferSelect;
-  readonly lineOf: ReadonlyMap<string, typeof orderLines.$inferSelect>;
-  readonly orderOf: ReadonlyMap<string, typeof purchaseOrders.$inferSelect>;
-  readonly child: ChildRows;
+function batchSource(batch: BatchFacts, input: {
+  readonly lineOf: ReadonlyMap<string, CatalogRows['lines'][number]>;
+  readonly orderOf: ReadonlyMap<string, CatalogRows['orders'][number]>;
   readonly today: LocalDate;
-  readonly fulfillment: TodoBatchSource['fulfillment'];
   readonly nextFollowUpAt: string | undefined;
 }): TodoBatchSource[] {
-  const line = input.lineOf.get(input.head.orderLineId);
+  const line = input.lineOf.get(batch.head.orderLineId);
   if (line === undefined) return [];
-  const note = batchNoteStatus(rowsOf(input.child.notes, input.head.id));
-  if (!listed(input.head.status)) return [];
-  const confirmed = dayOrNull(input.head.dateBuyerConfirmed);
-  const factory = dayOrNull(input.head.dateFactoryRequired);
-  const promised = dayOrNull(input.head.dateSupplierPromised);
+  if (!listed(batch.head.status)) return [];
+  const confirmed = dayOrNull(batch.head.dateBuyerConfirmed);
+  const factory = dayOrNull(batch.head.dateFactoryRequired);
+  const promised = dayOrNull(batch.head.dateSupplierPromised);
   return [{
-    id: input.head.id,
-    orderLineId: input.head.orderLineId,
+    id: batch.head.id,
+    orderLineId: batch.head.orderLineId,
     isLineCancelled: line.cancelledAt !== null,
     ownerUserId: line.buyerUserId,
-    status: oneStatus(input.head.status),
-    plannedQty: Number(input.head.plannedQty),
+    status: oneStatus(batch.head.status),
+    plannedQty: Number(batch.head.plannedQty),
     dateBuyerConfirmed: confirmed,
     dateFactoryRequired: factory,
     dateSupplierPromised: promised,
-    receiverPartyId: input.head.receiverPartyId,
+    receiverPartyId: batch.head.receiverPartyId,
     supplierPartyId: input.orderOf.get(line.purchaseOrderId)?.supplierPartyId ?? null,
-    overdueDays: overdueDays({ status: oneStatus(input.head.status), dateBuyerConfirmed: confirmed }, input.today),
-    noteStatus: note,
-    shipments: activeShipments(rowsOf(input.child.shipped, input.head.id)),
-    receipts: activeReceipts(rowsOf(input.child.received, input.head.id)),
+    overdueDays: overdueDays({ status: oneStatus(batch.head.status), dateBuyerConfirmed: confirmed }, input.today),
+    noteStatus: batch.noteStatus,
+    shipments: batch.shipments,
+    receipts: batch.receipts,
     earliestHintDate: earliest(factory, promised),
     ...(input.nextFollowUpAt === undefined ? {} : { nextFollowUpAt: input.nextFollowUpAt }),
-    fulfillment: input.fulfillment,
+    fulfillment: batch.fulfillment,
   }];
 }
 
@@ -261,7 +262,7 @@ function rowsOf<T>(grouped: ReadonlyMap<string, readonly T[]>, batchId: string):
   return grouped.get(batchId) ?? [];
 }
 
-function activeShipments(rows: readonly (typeof shipments.$inferSelect)[]) {
+function activeShipments(rows: readonly Pick<typeof shipments.$inferSelect, 'qty' | 'fulfillment' | 'voidedAt' | 'shippedOn'>[]) {
   return rows.flatMap((row) => {
     if (!countsInRecordedQuantity(row)) return [];
     const qty = numberOrNull(row.qty);
@@ -270,7 +271,7 @@ function activeShipments(rows: readonly (typeof shipments.$inferSelect)[]) {
   });
 }
 
-function activeReceipts(rows: readonly (typeof receipts.$inferSelect)[]) {
+function activeReceipts(rows: readonly Pick<typeof receipts.$inferSelect, 'qty' | 'fulfillment' | 'voidedAt' | 'receivedOn'>[]) {
   return rows.flatMap((row) => {
     if (!countsInRecordedQuantity(row)) return [];
     const qty = numberOrNull(row.qty);

@@ -1,35 +1,40 @@
-import { TODO_REASONS, type TodoReason } from '@sw/domain';
+import type { TodoReason } from '@sw/domain';
 import type { Actor } from '../../shared/actor.js';
+import { authorize } from '../../shared/authorize.js';
 import type { GetToday, GetTodayDeps } from '../boundary.js';
 import { calendarOf, inboxCandidates, inboxFocus, isScheduled, projectInboxes } from '../policies/inboxes.js';
-import type { PersonalTodayQuery, PersonalTodayResponse, TodayChaseQuery, TodayChaseRow, TodayFactory, TodayPageQuery, TodayPageResponse, TodayPaging, TodayQuery, TodayResponse, TodoBatchView, TodoItemView, TodoLineView } from '../views.js';
-import { load, readArrivals, type TodayRead } from './read-today.js';
+import type { PersonalTodayQuery, PersonalTodayResponse, TodayChaseQuery, TodayChaseRow, TodayFactory, TodayPageQuery, TodayPageResponse, TodayPaging, TodayQuery, TodayResponse, TodoBatchView, TodoLineView } from '../views.js';
+import { withToday, readArrivals, type TodayRead } from './read-today.js';
+import { itemViews, knownReasons, lookup } from './today-items.js';
 
 const ITEM_LIMIT = 500;
 const HIGH_PRIORITY = 2;
 
 export function makeGetToday(deps: GetTodayDeps): GetToday {
-  const get = async (input: TodayQuery, actor: Actor): Promise<TodayResponse> => {
-    const read = await load({ deps, input, actor });
+  const get = (input: TodayQuery, actor: Actor): Promise<TodayResponse> => withToday({ deps, input, actor }, (read) => {
     const matched = matchReasons(read.projected, input.reasons);
     return responseOf({ read, matched, shown: matched.slice(0, ITEM_LIMIT) });
-  };
+  });
   return Object.assign(get, {
-    page: async (input: TodayPageQuery, actor: Actor): Promise<TodayPageResponse> => {
-      const read = await load({ deps, input, actor, ...(input.inbox === undefined ? {} : { mode: 'inbox' }) });
-      return pageOf({ read, input, timeZone: deps.timeZone });
-    },
-    personal: async (input: PersonalTodayQuery, actor: Actor): Promise<PersonalTodayResponse> => {
-      const read = await load({ deps, input: { scope: 'mine' }, actor, mode: 'personal' });
-      return personalPage({ read, input, timeZone: deps.timeZone });
-    },
+    page: (input: TodayPageQuery, actor: Actor) => withToday({
+      deps, input, actor, ...(input.inbox === undefined ? {} : { mode: 'inbox' }),
+    }, (read) => pageOf({ read, input, timeZone: deps.timeZone })),
+    personal: (input: PersonalTodayQuery, actor: Actor) => withToday({
+      deps, input: { scope: 'mine' }, actor, mode: 'personal',
+    }, (read) => personalPage({ read, input, timeZone: deps.timeZone })),
     chase: async (input: TodayChaseQuery, actor: Actor): Promise<readonly TodayChaseRow[]> => {
-      if (input.inbox !== undefined && input.inbox !== 'today') return [];
-      const read = await load({ deps, input: { scope: 'mine' }, actor, ...(input.inbox === undefined ? {} : { mode: 'inbox' }) });
-      const items = input.inbox === undefined ? read.projected : inboxCandidates(readInboxes(read), { ...input, inbox: input.inbox });
-      const candidates = input.itemId === undefined ? items : items.filter((item) => item.id === input.itemId);
-      const { matched } = matchPage({ items: candidates, input, read, timeZone: deps.timeZone });
-      return chaseRows({ items: matched, read, factoryId: input.factoryId });
+      if (input.inbox !== undefined && input.inbox !== 'today') {
+        authorize(actor, 'today.read');
+        return [];
+      }
+      return withToday({
+        deps, input: { scope: 'mine' }, actor, ...(input.inbox === undefined ? {} : { mode: 'inbox' }),
+      }, (read) => {
+        const items = input.inbox === undefined ? read.projected : inboxCandidates(readInboxes(read), { ...input, inbox: input.inbox });
+        const candidates = input.itemId === undefined ? items : items.filter((item) => item.id === input.itemId);
+        const { matched } = matchPage({ items: candidates, input, read, timeZone: deps.timeZone });
+        return chaseRows({ items: matched, read, factoryId: input.factoryId });
+      });
     },
   });
 }
@@ -59,26 +64,26 @@ function selectItems(items: readonly Projected[], { sort, inbox }: Pick<TodayPag
   }).sort((left, right) => inbox === 'scheduled' ? 0 : right.qty - left.qty).map(({ item }) => item);
 }
 
-function responseOf({ read, matched, shown, memos = readArrivals(read), includePending = true }: {
+async function responseOf({ read, matched, shown, memos = readArrivals(read), includePending = true }: {
   readonly read: TodayRead;
   readonly matched: readonly Projected[];
   readonly shown: readonly Projected[];
   readonly memos?: TodayResponse['arrivalMemos'];
   readonly includePending?: boolean;
-}): TodayResponse {
-  const { asOf, exceptions, pending, lines, batches, names } = read;
+}): Promise<TodayResponse> {
+  const { asOf, pending } = read;
   const reminderTargets = new Map(read.projected.map((item) => [item.id, item.reminderWaitingOn]));
   return {
     asOf,
     counts: countsOf(matched),
-    items: shown.map((item) => toView({ item, lines, batches, names, exceptions, reminder: reminderTargets.get(item.id) })),
+    items: await itemViews({ read, shown, reminderOf: (item) => reminderTargets.get(item.id) }),
     ...(!includePending || pending === undefined ? {} : { pendingBatch: pending }),
     arrivalMemos: memos,
     truncated: shown.length < matched.length,
   };
 }
 
-function pageOf({ read, input, timeZone }: { readonly read: TodayRead; readonly input: TodayPageQuery; readonly timeZone: string }): TodayPageResponse {
+async function pageOf({ read, input, timeZone }: { readonly read: TodayRead; readonly input: TodayPageQuery; readonly timeZone: string }): Promise<TodayPageResponse> {
   const { items, chaseScope, followUpCounts, extras, memos, scheduledForCalendar, internalNotes } = pageScope({ read, input, timeZone });
   const { candidates, matched, reasonCounts, calendar } = matchPage({ items, input, read, timeZone });
   const scheduledDays = calendar !== undefined && scheduledForCalendar !== undefined
@@ -91,7 +96,7 @@ function pageOf({ read, input, timeZone }: { readonly read: TodayRead; readonly 
   const shown = matched.slice(start, start + size);
   const chase = chaseSummary({ items: input.inbox === 'scheduled' ? [] : matched, read });
   return {
-    ...responseOf({ read, matched, shown, memos: memos(shown), includePending: showsPending(input, calendar === undefined || calendar.date === read.asOf) }),
+    ...await responseOf({ read, matched, shown, memos: memos(shown), includePending: showsPending(input, calendar === undefined || calendar.date === read.asOf) }),
     truncated: false,
     paging: {
       page, pageSize: size, total: matched.length,
@@ -160,7 +165,7 @@ function matchPage({ items, input, read, timeZone }: {
   return { candidates, matched: calendar.matched, reasonCounts: countsOf(forCounts), calendar: calendar.view };
 }
 
-function personalPage({ read, input, timeZone }: { readonly read: TodayRead; readonly input: PersonalTodayQuery; readonly timeZone: string }): PersonalTodayResponse {
+async function personalPage({ read, input, timeZone }: { readonly read: TodayRead; readonly input: PersonalTodayQuery; readonly timeZone: string }): Promise<PersonalTodayResponse> {
   const owned = read.projected.filter((item) => item.ownerUserId === read.actor.id && item.subject === 'batch' && item.reasons.includes('overdue'));
   const scheduled = owned.filter(isScheduled).length;
   const candidates = input.scope === 'all' ? owned : owned.filter((item) => isScheduled(item) === (input.scope === 'scheduled'));
@@ -171,7 +176,7 @@ function personalPage({ read, input, timeZone }: { readonly read: TodayRead; rea
   const start = (page - 1) * input.pageSize;
   return {
     asOf: read.asOf, counts: { pending: owned.length - scheduled, scheduled }, page, pageSize: input.pageSize, total: matched.length,
-    items: matched.slice(start, start + input.pageSize).map((item) => toView({ ...read, item, reminder: item.reminderWaitingOn })),
+    items: await itemViews({ read, shown: matched.slice(start, start + input.pageSize), reminderOf: (item) => item.reminderWaitingOn }),
     ...(calendar === undefined ? {} : { calendar: calendar.view }),
   };
 }
@@ -249,51 +254,6 @@ function chaseEligibility(item: Projected, read: TodayRead): ChaseEligibility | 
   const name = read.names.get(waitingOn.partyId)?.trim();
   if (name == null || name === '') return null;
   return { factory: { id: waitingOn.partyId, name }, unshippedQty: qty, unit: remaining.unit };
-}
-
-function toView(input: {
-  readonly item: Projected;
-  readonly lines: ReadonlyMap<string, TodoLineView>;
-  readonly batches: ReadonlyMap<string, TodoBatchView>;
-  readonly names: ReadonlyMap<string, string>;
-  readonly reminder: Projected['reminderWaitingOn'];
-  readonly exceptions: readonly { readonly id: string; readonly type: string; readonly note: string }[];
-}): TodoItemView {
-  const exception = input.exceptions.find((row) => row.id === input.item.refs.exceptionId);
-  const batch = lookup(input.item.refs.batchId, input.batches);
-  const { nextFollowUpAt } = input.item;
-  const { reminder, names } = input;
-  return {
-    id: input.item.id,
-    subject: input.item.subject,
-    reasons: knownReasons(input.item.reasons),
-    severity: input.item.severity,
-    ownerUserId: input.item.ownerUserId,
-    waitingOn: input.item.waitingOn,
-    dueDate: input.item.dueDate,
-    overdueDays: input.item.overdueDays,
-    refs: input.item.refs,
-    line: lookup(input.item.refs.orderLineId, input.lines),
-    batch: batch === null || nextFollowUpAt === undefined ? batch : { ...batch, nextFollowUpAt },
-    waitingOnParty: partyOf(input.item.waitingOn.partyId, input.names),
-    ...(nextFollowUpAt === undefined || reminder === undefined ? {} : {
-      reminderTarget: { kind: reminder.kind, name: reminder.partyId === null ? null : names.get(reminder.partyId) ?? null },
-    }),
-    exception: exception === undefined ? null : { id: exception.id, type: exception.type, note: exception.note },
-  };
-}
-
-function partyOf(id: string | null, names: ReadonlyMap<string, string>): TodoItemView['waitingOnParty'] {
-  return id === null ? null : { id, displayName: names.get(id) ?? null, rawName: null };
-}
-
-function lookup<T>(id: string | undefined, rows: ReadonlyMap<string, T>): T | null {
-  if (id === undefined) return null;
-  return rows.get(id) ?? null;
-}
-
-function knownReasons(reasons: readonly string[]): TodoReason[] {
-  return reasons.filter((reason): reason is TodoReason => TODO_REASONS.some((item) => item === reason));
 }
 
 function hasReason(reasons: readonly TodoReason[] | undefined, reason: string): boolean {

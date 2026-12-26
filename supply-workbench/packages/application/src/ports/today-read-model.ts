@@ -1,5 +1,5 @@
 import type { LocalDate } from '@sw/domain';
-import type { PendingBatchSource, TodayCatalog } from '../today/views.js';
+import type { PendingBatchSource, TodayCatalog, TodoBatchView } from '../today/views.js';
 
 export interface UncommittedImport {
   readonly id: string;
@@ -14,23 +14,25 @@ export interface ReviewQueueCounts {
   readonly multiName: number;
 }
 
-export interface TodayCatalogScope {
-  readonly kind: 'all' | 'mine' | 'inbox' | 'personal';
-  readonly actorId: string;
-}
+export type TodayCatalogScope = { readonly actorId: string } & (
+  | { readonly kind: 'personal'; readonly buyerScope: 'mine'; readonly includeReview: false; readonly includePending: false }
+  | { readonly kind: 'mine' | 'inbox'; readonly buyerScope: 'mine'; readonly includeReview: boolean; readonly includePending: boolean }
+  | { readonly kind: 'all'; readonly buyerScope: 'mine' | 'all'; readonly includeReview: boolean; readonly includePending: boolean }
+);
+
+export type TodayFollowUps = Pick<TodoBatchView, 'latestFollowUp' | 'latestPromise'>;
 
 export interface TodaySnapshot {
   readonly catalog: TodayCatalog;
   readonly candidates: readonly PendingBatchSource[] | undefined;
   readonly reviewCounts: ReviewQueueCounts;
   readonly uncommittedImports: readonly UncommittedImport[];
+  loadFollowUps(batchIds: readonly string[]): Promise<ReadonlyMap<string, TodayFollowUps>>;
 }
 
 export interface TodayReadModel {
-  load(input: {
+  withSnapshot<T>(input: {
     readonly today: LocalDate;
     readonly scope: TodayCatalogScope;
-    readonly includeReview: boolean;
-    readonly pendingBuyerId?: string | null;
-  }): Promise<TodaySnapshot>;
+  }, read: (snapshot: TodaySnapshot) => T | Promise<T>): Promise<T>;
 }

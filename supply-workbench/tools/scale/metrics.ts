@@ -13,6 +13,7 @@ type Statements = {
 
 type Counters = {
   seq_rows: number;
+  follow_up_seq_rows: number;
   version_checks: number;
   version_batches: number;
   snapshots: number;
@@ -30,6 +31,7 @@ async function counters(pool: Pool) {
   const result = await pool.query<Counters>(`
     select (select sum(seq_tup_read)::int from pg_stat_user_tables
       where schemaname = 'public' and relname in ('order_lines', 'purchase_orders', 'delivery_batches', 'follow_ups', 'exceptions')) as seq_rows,
+      (select seq_tup_read::int from pg_stat_user_tables where schemaname = 'public' and relname = 'follow_ups') as follow_up_seq_rows,
       coalesce(sum(calls) filter (where funcname = 'record_product_archive_version'), 0)::int as version_checks,
       coalesce(sum(calls) filter (where funcname = 'record_product_archive_versions'), 0)::int as version_batches,
       coalesce(sum(calls) filter (where funcname = 'product_archive_snapshot'), 0)::int as snapshots
@@ -64,6 +66,7 @@ export function measurePostgres(pool: Pool) {
     const stats = {
       label, ms, ...sql,
       seq_rows: after.seq_rows - before.seq_rows,
+      follow_up_seq_rows: after.follow_up_seq_rows - before.follow_up_seq_rows,
       version_checks: after.version_checks - before.version_checks,
       version_batches: after.version_batches - before.version_batches,
       snapshots: after.snapshots - before.snapshots,

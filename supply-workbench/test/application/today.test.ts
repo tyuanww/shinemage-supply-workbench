@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {batchFulfillment, localDate, entityId} from '../../packages/domain/src/index.js';
 import { makeGetToday } from '../../packages/application/src/today/index.js';
 import type { TodayReadModel, TodaySnapshot } from '../../packages/application/src/ports/today-read-model.js';
@@ -76,9 +76,10 @@ function batchView(patch: Partial<TodoBatchView> = {}): TodoBatchView {
 
 function readModel(patch: Partial<TodaySnapshot> = {}): TodayReadModel {
   return {
-    load: async () => ({
+    withSnapshot: async (_input, read) => read({
       catalog: catalog(), candidates: undefined,
       reviewCounts: { aliases: 1, codes: 0, links: 0, multiName: 0 }, uncommittedImports: [],
+      loadFollowUps: async () => new Map(),
       ...patch,
     }),
   };
@@ -198,6 +199,9 @@ it('异常可以指向未列入来源、但仍在批次目录里的批次', asyn
         batches: [batchView({ id: 'closed-1', status: 'closed' })],
         exceptions: [{ id: 'ex-1', orderLineId: 'line-1', batchId: 'closed-1', type: 'delay', note: '晚了', openedBy: 'buyer-1' }],
       }),
+      loadFollowUps: async (ids) => new Map(ids.filter((id) => id === 'closed-1').map((id) => [id, {
+        latestFollowUp: { id: 'closed-history', text: '合成跟进', createdAt: '2026-10-11T16:30:00.000Z' },
+      }])),
     }),
     settings: memory.stores.settings,
     clock: new FixedClock('2026-10-12T00:00:00.000Z'),
@@ -205,5 +209,22 @@ it('异常可以指向未列入来源、但仍在批次目录里的批次', asyn
   const result = await getToday({ scope: 'mine' }, aUser({ id: entityId('buyer-1'), roles: ['buyer'] }));
   const item = result.items.find((row) => row.subject === 'exception');
   expect(item?.line?.nameRaw).toBe('面膜');
-  expect(item?.batch).toMatchObject({ id: 'closed-1', status: 'closed' });
+  expect(item?.batch).toMatchObject({ id: 'closed-1', status: 'closed', latestFollowUp: { id: 'closed-history' } });
+});
+
+it('缺少今日读取权限的调用方在读取设置和快照前被拒绝', async () => {
+  const actor = aUser({ roles: [] });
+  const memory = createMemory();
+  const settings = vi.spyOn(memory.stores.settings, 'get');
+  const model = readModel();
+  const snapshot = vi.spyOn(model, 'withSnapshot');
+  const get = makeGetToday({ timeZone, today: model, settings: memory.stores.settings, clock: new FixedClock('2026-10-12T00:00:00.000Z') });
+  const forbidden = { code: 'FORBIDDEN', details: { action: 'today.read' } };
+  await expect(get({ scope: 'all' }, actor)).rejects.toMatchObject(forbidden);
+  await expect(get.page({ scope: 'mine', inbox: 'today', page: { number: 1, size: 10 }, sort: { kind: 'urgency' } }, actor)).rejects.toMatchObject(forbidden);
+  await expect(get.personal({ scope: 'all', page: 1, pageSize: 10 }, actor)).rejects.toMatchObject(forbidden);
+  await expect(get.chase({ sort: { kind: 'urgency' } }, actor)).rejects.toMatchObject(forbidden);
+  await expect(get.chase({ sort: { kind: 'urgency' }, inbox: 'scheduled' }, actor)).rejects.toMatchObject(forbidden);
+  expect(settings).not.toHaveBeenCalled();
+  expect(snapshot).not.toHaveBeenCalled();
 });

@@ -1,0 +1,79 @@
+import { assert, expect, it, vi } from 'vitest';
+import { PersonalTodayResponseSchema, TodayChaseResponseSchema } from '@sw/contracts';
+import { loginAs } from './helpers/server.js';
+import { fixture, MIXED_REMINDER } from './helpers/today-inboxes.js';
+
+const otherReminder = '2099-01-10T19:00:00.000Z';
+
+const roles = [
+  { role: 'buyer', canManage: false, canReview: false, pending: ['inbox-line-12'] },
+  { role: 'reviewer', canManage: false, canReview: true, pending: [] },
+  { role: 'manager', canManage: true, canReview: false, pending: ['inbox-line-12'] },
+  { role: 'lead', canManage: true, canReview: false, pending: ['inbox-line-12'] },
+  { role: 'admin', canManage: true, canReview: true, pending: ['inbox-line-12'] },
+] as const;
+
+type Scenario = Awaited<ReturnType<typeof fixture>>;
+
+function checkGlobal(all: Awaited<ReturnType<Scenario['page']>>, { role, canManage, canReview, pending }: typeof roles[number]) {
+  const foreign = all.items.find(({ id }) => id === 'batch:inbox-6');
+  assert.isDefined(foreign, role);
+  assert.isNotNull(foreign.batch, role);
+  expect(foreign.batch.latestFollowUp?.id, role).toBe('follow-inbox-6');
+  expect(foreign.batch.nextFollowUpAt, role).toBe(canManage ? otherReminder : undefined);
+  expect(foreign.reasons.includes('follow_up_scheduled'), role).toBe(canManage);
+  expect(all.items.some(({ subject }) => subject === 'review'), role).toBe(canReview);
+  expect(all.pendingBatch?.map(({ orderLineId }) => orderLineId), role).toEqual(pending);
+  if (canManage) expect(all.pendingBatch?.[0]?.action, role).toBe('detail');
+}
+
+it('通用全局待办、跨采购提醒、待建首批与审核按各自权限显示，个人入口和催单只认当前用户', async () => {
+  const scenario = await fixture();
+  try {
+    const { app, page, get } = scenario;
+    for (const expected of roles) {
+      const { role, canReview } = expected;
+      const cookie = await loginAs(app, role);
+      checkGlobal(await page('scope=all&focusId=batch:inbox-6', cookie), expected);
+      const inbox = await page('scope=all&inbox=today&focusId=batch:inbox-6', cookie);
+      expect(inbox.paging.focusInbox, role).toBeUndefined();
+      expect(inbox.paging.pendingCount, role).toBe(role === 'buyer' ? 1 : 0);
+      expect(inbox.paging.unassignedReviewCount, role).toBe(canReview ? 1 : 0);
+      expect(inbox.items.some(({ refs }) => refs.batchId === 'inbox-6'), role).toBe(false);
+      const personal = PersonalTodayResponseSchema.parse(await get('/api/v1/today/personal?scope=all&focusId=batch:inbox-1', cookie));
+      const chase = TodayChaseResponseSchema.parse(await get('/api/v1/today/chase?scope=all&itemId=batch:inbox-1', cookie));
+      for (const list of [personal.items, chase]) {
+        expect(list.map(({ id }) => id), role).toEqual(role === 'buyer' ? ['batch:inbox-1'] : []);
+      }
+    }
+  } finally {
+    await scenario.close();
+  }
+});
+
+it('跨采购可见的待办和本人登记的异常都不从数据库取回他人的提醒', async () => {
+  const scenario = await fixture();
+  try {
+    const { handle, page } = scenario;
+    const client = handle.db.$client;
+    if (!('exec' in client)) throw new Error('按 PGlite 的回传内容验证');
+    const transaction = client.transaction.bind(client);
+    const results: Promise<unknown>[] = [];
+    vi.spyOn(client, 'transaction').mockImplementation((run) => transaction(async (tx) => {
+      const query = vi.spyOn(tx, 'query');
+      const value = await run(tx);
+      results.push(...query.mock.results.map((result) => result.value));
+      return value;
+    }));
+    for (const scope of ['all', 'mine']) {
+      results.length = 0;
+      const data = await page('page=1&scope=' + scope);
+      expect(data.items.some(({ id }) => id === 'exception:inbox-foreign')).toBe(true);
+      const rows = JSON.stringify(await Promise.all(results));
+      expect(rows).toContain(MIXED_REMINDER);
+      expect(rows.includes(otherReminder), scope).toBe(false);
+    }
+  } finally {
+    await scenario.close();
+  }
+});
