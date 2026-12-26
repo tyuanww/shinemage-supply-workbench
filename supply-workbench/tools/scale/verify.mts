@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { benchmarkTodayHttp } from './today-http.js';
-import { checkInbox, checkSparseUnassigned, inboxUrl, load, readTodayResponses, requests, todayFixture, urls } from './today-load.js';
+import { checkInbox, checkUnassignedMovements, inboxUrl, load, readTodayResponses, requests, todayFixture, urls } from './today-load.js';
 import { measurePostgres } from './metrics.js';
 import { composeToday } from '../../apps/server/src/composition/today.js';
 import { buildHttpApp, type HttpApp } from '../../apps/server/src/http/app.js';
@@ -89,7 +89,7 @@ async function checkToday() {
     checkTodayCosts({ large, history, mixed });
     await interleaveBuyers();
     await checkUnassigned(read, clusteredPersonal);
-    await checkSparseUnassigned(read, { pool, measure, otherBuyer, largeOrders });
+    await checkUnassignedMovements(read, { pool, measure, otherBuyer, largeOrders });
   } finally {
     await app.close();
   }
@@ -103,7 +103,7 @@ function checkTodayCosts({ large, history, mixed }: {
   readonly mixed: Sample;
 }) {
   for (const sample of [large, history, mixed]) {
-    assert.ok(sample.calls <= 12 * requests, sample.label + ': too many SQL calls per request');
+    assert.ok(sample.calls <= 11 * requests, sample.label + ': too many SQL calls per request');
     assert.equal(sample.follow_up_seq_rows, 0, sample.label + ': sequential scan of follow-up history');
   }
   for (const sample of [large, history]) {

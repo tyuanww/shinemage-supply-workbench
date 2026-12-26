@@ -91,17 +91,30 @@ function hasExcludedLines(scope: TodayCatalogScope, shouldIncludeUnassigned: boo
     : sql<boolean | null>`case when bool_or(${buyer} is null) over () then null else ${excluded} end`;
 }
 
+function validBusinessDate(date: AnyPgColumn) {
+  return sql`${date} between date '0001-01-01' and date '9999-12-31'`;
+}
+
+function movementsNeedingDetail(db: AppDatabase, records: typeof shipments | typeof receipts) {
+  const date = 'shippedOn' in records ? records.shippedOn : records.receivedOn;
+  return db.select({ batchId: records.batchId }).from(records)
+    .innerJoin(deliveryBatches, eq(records.batchId, deliveryBatches.id))
+    .innerJoin(orderLines, eq(deliveryBatches.orderLineId, orderLines.id))
+    .where(sql`${orderLines.buyerUserId} is null and ${records.voidedAt} is null
+      and (${records.fulfillment} is not null or not (${validBusinessDate(date)}))`);
+}
+
 function unassignedSummary(db: AppDatabase, actorId: string) {
   const batch = deliveryBatches;
   const issues = db.selectDistinct({ line: exceptions.orderLineId }).from(exceptions)
     .where(and(eq(exceptions.status, 'open'), eq(exceptions.openedBy, actorId))).as('issues');
+  const movementIssues = movementsNeedingDetail(db, shipments)
+    .union(movementsNeedingDetail(db, receipts)).as('movement_issues');
   const countsAsOneUnassignedItem = and(
-    isNull(orderLines.cancelledAt), isNull(issues.line),
-    ...[shipments, receipts].map((records) => sql`(select 1 from ${records}
-      where ${records.batchId} = ${batch.id} and ${records.voidedAt} is null limit 1) is null`),
+    isNull(orderLines.cancelledAt), isNull(issues.line), isNull(movementIssues.batchId),
     inArray(batch.status, BATCH_STATUSES.filter(isOpenBatch)),
     ...[batch.dateBuyerConfirmed, batch.firstConfirmedDate, batch.dateFactoryRequired, batch.dateSupplierPromised]
-      .map((date) => sql`(${date} is null or ${date} between date '0001-01-01' and date '9999-12-31')`),
+      .map((date) => sql`(${date} is null or ${validBusinessDate(date)})`),
     sql`${batch.plannedQty} > 0 and ${batch.plannedQty} < 'Infinity'::numeric`,
   );
   return db.$with('unassigned').as(db.select({
@@ -109,6 +122,7 @@ function unassignedSummary(db: AppDatabase, actorId: string) {
     detailLineIds: sql<string[] | null>`array_agg(${orderLines.id}) filter (where (${countsAsOneUnassignedItem}) is not true)`.as('detail_ids'),
   }).from(orderLines).innerJoin(batch, eq(orderLines.id, batch.orderLineId))
     .leftJoin(issues, eq(orderLines.id, issues.line))
+    .leftJoin(movementIssues, eq(batch.id, movementIssues.batchId))
     .where(isNull(orderLines.buyerUserId)));
 }
 

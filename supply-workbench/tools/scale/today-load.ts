@@ -27,7 +27,7 @@ export async function readTodayResponses(read: Read) {
 
 export async function checkInbox(read: Read, scenario: { readonly measure: ReturnType<typeof measurePostgres> } & (
   | { readonly expected: string }
-  | { readonly unassigned: number; readonly label?: 'inbox-sparse' | 'inbox-sparse-repeat' }
+  | { readonly unassigned: number; readonly label?: 'inbox-sparse' | 'inbox-sparse-repeat' | 'inbox-legacy-movements' }
 )) {
   const isClustered = 'expected' in scenario;
   const label = isClustered ? 'inbox-clustered' : scenario.label ?? 'inbox-unassigned';
@@ -41,20 +41,23 @@ export async function checkInbox(read: Read, scenario: { readonly measure: Retur
     assert.equal(paging.total, today);
     assert.equal(items.length, 10);
   });
-  assert.ok(sample.calls <= 13, label + ': too many SQL calls');
+  assert.ok(sample.calls <= 12, label + ': too many SQL calls');
   assert.ok(sample.rows <= 6 * todayFixture.ownOrders, label + ': too many rows returned');
-  assert.equal(sample.movement_seq_rows, 0, label + ': sequential reads of shipment or receipt history');
+  const isLegacy = !isClustered && label === 'inbox-legacy-movements';
+  const movementBudget = isLegacy ? 2 * (scenario.unassigned - 1) : 0;
+  assert.ok(sample.movement_seq_rows <= movementBudget, label + ': too many sequential reads of shipment or receipt history');
   if (isClustered) {
     assert.equal(sample.seq_rows, 0, 'sequential scan for inbox with clustered orders');
     assert.ok(sample.shared_blocks <= 2 * todayFixture.ownOrders, 'too many shared block accesses for inbox');
   } else {
     assert.equal(sample.temp_blocks, 0, label + ': unassigned summary spilled to disk');
-    assert.ok(sample.shared_blocks <= 20 * todayFixture.ownOrders, label + ': too many shared block accesses');
+    const budget = (isLegacy ? 50 : 20) * todayFixture.ownOrders;
+    assert.ok(sample.shared_blocks <= budget, label + ': too many shared block accesses');
   }
   return sample;
 }
 
-export async function checkSparseUnassigned(read: Read, { pool, measure, otherBuyer, largeOrders }: {
+export async function checkUnassignedMovements(read: Read, { pool, measure, otherBuyer, largeOrders }: {
   readonly pool: Parameters<typeof measurePostgres>[0];
   readonly measure: ReturnType<typeof measurePostgres>;
   readonly otherBuyer: string;
@@ -74,6 +77,11 @@ export async function checkSparseUnassigned(read: Read, { pool, measure, otherBu
   const activeEntries = 6 * todayFixture.ownOrders;
   assert.ok(first.order_line_index_entries <= largeOrders + activeEntries, 'repeated probes of obsolete buyer index entries');
   assert.ok(repeat.order_line_index_entries <= activeEntries, 'sparse inbox revisited obsolete buyer index entries');
+
+  const released = await pool.query('update order_lines set buyer_user_id = null where buyer_user_id = $1', [otherBuyer]);
+  assert.equal(released.rowCount, largeOrders - 1);
+  await pool.query('analyze order_lines');
+  await checkInbox(read, { measure, unassigned: largeOrders, label: 'inbox-legacy-movements' });
 }
 
 export function responseDigest(body: string) {
