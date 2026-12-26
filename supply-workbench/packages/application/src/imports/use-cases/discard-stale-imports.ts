@@ -1,4 +1,4 @@
-import { IMPORT_STALE_DAYS, localDate, diffDays } from '@sw/domain';
+import { IMPORT_STALE_DAYS, businessDay, diffDays } from '@sw/domain';
 import type { DiscardStaleImports, DiscardStaleImportsDeps } from '../boundary.js';
 import { auditOf } from '../../shared/audit.js';
 import { authorize } from '../../shared/authorize.js';
@@ -9,11 +9,11 @@ export const makeDiscardStaleImports =
   async (_input, actor) => {
     authorize(actor, 'imports.write');
     const at = deps.clock.now();
-    const today = deps.clock.today();
+    const today = businessDay(at, deps.timeZone);
     let discarded = 0;
     await deps.uow.run(async (tx) => {
       for (const batch of await tx.imports.list('parsed')) {
-        if (batch.status !== 'parsed' || !isStale(batch.createdAt, today)) continue;
+        if (batch.status !== 'parsed' || diffDays(today, businessDay(batch.createdAt, deps.timeZone)) < IMPORT_STALE_DAYS) continue;
         const after = { ...batch, revision: revisionOf(batch.revision) + 1, status: 'discarded' as const, updatedAt: at };
         await saveImportRevision({ repo: tx.imports, next: after, expectedRevision: revisionOf(batch.revision) });
         await tx.audit.record(auditOf({ action: 'import.discard-stale', subject: after, ctx: { actor, at, entity: '导入批次' } }));
@@ -22,9 +22,3 @@ export const makeDiscardStaleImports =
     });
     return { discarded };
   };
-
-const ISO_DATE_LENGTH = 10;
-
-function isStale(createdAt: string, today: ReturnType<typeof localDate>): boolean {
-  return diffDays(today, localDate(createdAt.slice(0, ISO_DATE_LENGTH))) >= IMPORT_STALE_DAYS;
-}

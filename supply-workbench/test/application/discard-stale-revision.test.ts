@@ -5,6 +5,7 @@ import { makeDiscardStaleImports } from '../../packages/application/src/imports/
 import { aUser, createMemory, FixedClock } from '../../packages/testkit/src/index.js';
 import { makeCommitImport } from './commit-import-fixture.js';
 
+const timeZone = 'Asia/Shanghai';
 const at = '2026-10-12T00:00:00.000Z';
 const staleAt = '2026-10-01T00:00:00.000Z';
 
@@ -38,7 +39,7 @@ it('没满 7 天的已解析批次保持待提交，已提交的过期批次保�
   await memory.stores.imports.save({ ...batch(), id: entityId('young-batch'), createdAt: '2026-10-06T00:00:00.000Z' });
   await memory.stores.imports.save({ ...batch(), id: entityId('committed-old'), status: 'committed', revision: 1, committedAt: staleAt });
   expect((await memory.stores.imports.list('parsed')).map((item) => item.id)).toEqual(['young-batch']);
-  const result = await makeDiscardStaleImports({ uow: memory.unitOfWork, clock })({}, actor);
+  const result = await makeDiscardStaleImports({ uow: memory.unitOfWork, clock, timeZone })({}, actor);
   expect(result.discarded).toBe(0);
   expect((await memory.stores.imports.get('young-batch')).status).toBe('parsed');
   expect((await memory.stores.imports.get('committed-old')).status).toBe('committed');
@@ -47,7 +48,7 @@ it('没满 7 天的已解析批次保持待提交，已提交的过期批次保�
 it('刚好满 7 天的已解析批次放弃并推进修订号', async () => {
   const memory = createMemory();
   await memory.stores.imports.save({ ...batch(), createdAt: '2026-10-05T00:00:00.000Z' });
-  const result = await makeDiscardStaleImports({ uow: memory.unitOfWork, clock: new FixedClock(at) })({}, actor);
+  const result = await makeDiscardStaleImports({ uow: memory.unitOfWork, clock: new FixedClock(at), timeZone })({}, actor);
   expect(result.discarded).toBe(1);
   expect((await memory.stores.imports.get('stale-batch')).status).toBe('discarded');
   expect((await memory.stores.imports.get('stale-batch')).revision).toBe(1);
@@ -56,7 +57,7 @@ it('刚好满 7 天的已解析批次放弃并推进修订号', async () => {
 it('过期的已解析批次放弃后修订号加一', async () => {
   const memory = createMemory();
   await memory.stores.imports.save(batch());
-  const result = await makeDiscardStaleImports({ uow: memory.unitOfWork, clock: new FixedClock(at) })({}, actor);
+  const result = await makeDiscardStaleImports({ uow: memory.unitOfWork, clock: new FixedClock(at), timeZone })({}, actor);
   expect(result.discarded).toBe(1);
   const after = await memory.stores.imports.get('stale-batch');
   expect(after.status).toBe('discarded');
@@ -72,6 +73,7 @@ it('提交已经写上新修订号后，过期放弃不能把批次盖回已放�
   const committed = await memory.stores.imports.get(parsed.id);
   expect(committed.status).toBe('committed');
   const discard = makeDiscardStaleImports({
+    timeZone,
     uow: {
       async run(fn) {
         return memory.unitOfWork.run(async (tx) => fn({
@@ -93,7 +95,7 @@ it('过期放弃先占住修订号后，拿旧批次提交不能把它改回已�
   const parsed = batch();
   await memory.stores.imports.save(parsed);
   const clock = new FixedClock(at);
-  await makeDiscardStaleImports({ uow: memory.unitOfWork, clock })({}, actor);
+  await makeDiscardStaleImports({ uow: memory.unitOfWork, clock, timeZone })({}, actor);
   const discarded = await memory.stores.imports.get(parsed.id);
   expect(discarded.status).toBe('discarded');
   const commit = makeCommitImport({
@@ -111,4 +113,15 @@ it('过期放弃先占住修订号后，拿旧批次提交不能把它改回已�
   const after = await memory.stores.imports.get(parsed.id);
   expect(after.status).toBe('discarded');
   expect(after.revision).toBe(discarded.revision);
+});
+
+it('同一批次在各自业务时区跨过七个日期后才过期', async () => {
+  const createdAt = '2026-10-06T01:00:00.000Z';
+  for (const [timeZone, discarded] of [['Asia/Shanghai', 0], ['America/New_York', 1]] as const) {
+    const memory = createMemory();
+    await memory.stores.imports.save({ ...batch(), createdAt });
+    const clock = new FixedClock('2026-10-12T07:00:00.000Z', timeZone);
+    const discard = makeDiscardStaleImports({ uow: memory.unitOfWork, clock, timeZone });
+    expect(await discard({}, actor), timeZone).toEqual({ discarded });
+  }
 });

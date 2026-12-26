@@ -51,7 +51,7 @@ it('每日凌晨 3 点的任务放弃满 7 天的待提交导入，保留原件�
     const bytes = new TextEncoder().encode('采购单,数量\nPO-TEST,3\n');
     const file = await files.put({ bytes, originalName: 'synthetic.csv', mime: 'text/csv' });
     const staleAt = '2026-10-05T00:00:00.000Z';
-    const freshAt = '2026-10-06T00:00:00.000Z';
+    const freshAt = '2026-10-05T17:00:00.000Z';
     const imported = {
       template: 'po-master-v1', fileMeta: {}, decisions: {}, stats: {},
       createdBy: '0199f0a0-0000-7000-8000-000000000002', createdAt: staleAt, updatedAt: staleAt,

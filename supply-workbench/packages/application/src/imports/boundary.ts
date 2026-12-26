@@ -54,7 +54,7 @@ export type DiscardImportDeps = ImportWrite;
 export type DiscardImport = (input: ImportBatchIdInput, actor: Actor) => Promise<{ readonly importBatchId: string }>;
 
 
-export type DiscardStaleImportsDeps = ImportWrite;
+export type DiscardStaleImportsDeps = ImportWrite & { readonly timeZone: string };
 export type DiscardStaleImports = (input: NoInput, actor: Actor) => Promise<{ readonly discarded: number }>;
 
 export type GetImportBatchDeps = { readonly imports: ImportQueries };

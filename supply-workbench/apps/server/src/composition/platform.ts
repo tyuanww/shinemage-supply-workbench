@@ -47,7 +47,7 @@ export function composePlatform(input: { readonly db: AppDatabase; readonly time
   const freshness = freshnessQueries(input.db);
   const uow = createUnitOfWork(input.db, (tx) => stores(requireDatabase(tx)));
   const write = { uow, clock, ids };
-  const discardStaleImports = makeDiscardStaleImports({ uow, clock });
+  const discardStaleImports = makeDiscardStaleImports({ uow, clock, timeZone: input.timeZone });
   return {
     api: {
       health: input.health,
