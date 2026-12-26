@@ -25,9 +25,14 @@ export async function readTodayResponses(read: Read) {
   return expected;
 }
 
+type UnassignedLoad =
+  | { readonly label?: 'inbox-sparse' | 'inbox-sparse-repeat'; readonly unassigned: number }
+  | { readonly label: 'inbox-legacy-movements' | 'inbox-settled' | 'inbox-missing-notes' | 'inbox-received';
+      readonly unassigned: number; readonly movements: number };
+
 export async function checkInbox(read: Read, scenario: { readonly measure: ReturnType<typeof measurePostgres> } & (
   | { readonly expected: string }
-  | { readonly unassigned: number; readonly label?: 'inbox-sparse' | 'inbox-sparse-repeat' | 'inbox-legacy-movements' }
+  | UnassignedLoad
 )) {
   const isClustered = 'expected' in scenario;
   const label = isClustered ? 'inbox-clustered' : scenario.label ?? 'inbox-unassigned';
@@ -43,26 +48,28 @@ export async function checkInbox(read: Read, scenario: { readonly measure: Retur
   });
   assert.ok(sample.calls <= 12, label + ': too many SQL calls');
   assert.ok(sample.rows <= 6 * todayFixture.ownOrders, label + ': too many rows returned');
-  const isLegacy = !isClustered && label === 'inbox-legacy-movements';
-  const movementBudget = isLegacy ? 2 * (scenario.unassigned - 1) : 0;
+  const movementBudget = 'movements' in scenario ? (label === 'inbox-legacy-movements' ? 2 : 4) * scenario.movements : 0;
   assert.ok(sample.movement_seq_rows <= movementBudget, label + ': too many sequential reads of shipment or receipt history');
   if (isClustered) {
     assert.equal(sample.seq_rows, 0, 'sequential scan for inbox with clustered orders');
     assert.ok(sample.shared_blocks <= 2 * todayFixture.ownOrders, 'too many shared block accesses for inbox');
   } else {
     assert.equal(sample.temp_blocks, 0, label + ': unassigned summary spilled to disk');
-    const budget = (isLegacy ? 50 : 20) * todayFixture.ownOrders;
+    const budget = label === 'inbox-legacy-movements' ? 25_000 : movementBudget > 0 ? 75_000 : 10_000;
     assert.ok(sample.shared_blocks <= budget, label + ': too many shared block accesses');
   }
   return sample;
 }
 
-export async function checkUnassignedMovements(read: Read, { pool, measure, otherBuyer, largeOrders }: {
+type MovementLoad = {
   readonly pool: Parameters<typeof measurePostgres>[0];
   readonly measure: ReturnType<typeof measurePostgres>;
   readonly otherBuyer: string;
   readonly largeOrders: number;
-}) {
+};
+
+export async function checkUnassignedMovements(read: Read, scenario: MovementLoad) {
+  const { pool, measure, otherBuyer, largeOrders } = scenario;
   const restored = await pool.query('update order_lines set buyer_user_id = $1 where buyer_user_id is null and id <> $2',
     [otherBuyer, otherBuyer + '-1']);
   assert.equal(restored.rowCount, largeOrders - 1);
@@ -81,7 +88,31 @@ export async function checkUnassignedMovements(read: Read, { pool, measure, othe
   const released = await pool.query('update order_lines set buyer_user_id = null where buyer_user_id = $1', [otherBuyer]);
   assert.equal(released.rowCount, largeOrders - 1);
   await pool.query('analyze order_lines');
-  await checkInbox(read, { measure, unassigned: largeOrders, label: 'inbox-legacy-movements' });
+  const movements = largeOrders - 1;
+  await checkInbox(read, { measure, unassigned: largeOrders, label: 'inbox-legacy-movements', movements });
+
+  await checkSettledBatches(read, scenario);
+}
+
+async function checkSettledBatches(read: Read, { pool, measure, largeOrders }: MovementLoad) {
+  const movements = largeOrders - 1;
+  await pool.query(`
+    update shipments set fulfillment = '{"kind":"verified","unit":"件","reviewReason":null,"evidence":"合成发货凭据"}';
+    update receipts set fulfillment = '{"kind":"received","unit":"件","reviewReason":null,"evidence":"合成收货凭据","disposition":"normal"}'`);
+  await pool.query('vacuum analyze shipments');
+  await pool.query('vacuum analyze receipts');
+  await checkInbox(read, { measure, unassigned: 1, label: 'inbox-settled', movements });
+
+  const received = await pool.query("update delivery_batches set status = 'received' where id in (select batch_id from receipts)");
+  assert.equal(received.rowCount, movements);
+  await pool.query('vacuum analyze delivery_batches');
+  await checkInbox(read, { measure, unassigned: largeOrders, label: 'inbox-missing-notes', movements });
+  const notes = await pool.query(`
+    insert into delivery_notes (id, created_at, updated_at, batch_id, status, returned_on, created_by)
+    select id, now(), now(), batch_id, 'returned', '2099-01-03', created_by from receipts`);
+  assert.equal(notes.rowCount, movements);
+  await pool.query('vacuum analyze delivery_notes');
+  await checkInbox(read, { measure, unassigned: 1, label: 'inbox-received', movements });
 }
 
 export function responseDigest(body: string) {
