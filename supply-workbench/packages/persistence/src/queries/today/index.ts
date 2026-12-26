@@ -39,15 +39,15 @@ async function loadCatalog(db: AppDatabase, { today, scope, rows }: {
   const lineOf = new Map(lines.map((row) => [row.id, row]));
   const reminderIds = scope.buyerScope === 'all' ? undefined : heads
     .filter((head) => lineOf.get(head.orderLineId)?.buyerUserId === scope.actorId).map(({ id }) => id);
-  const reminders = await latestReminders(db, reminderIds);
   const orderOf = new Map(orders.map((row) => [row.id, row]));
-  const child = await deliveries(db, scope.kind === 'all' ? undefined : heads.map(({ id }) => id));
+  const batchIds = scope.kind === 'all' ? undefined : heads.map(({ id }) => id);
+  const child = await deliveries(db, { batchIds, reminderIds });
   const sources: TodoBatchSource[] = [];
   const batches: TodoBatchView[] = [];
   for (const head of heads) {
     const batch = batchFacts(head, child);
     const view = batchView(batch);
-    const source = batchSource(batch, { view, lineOf, orderOf, today, nextFollowUpAt: reminders.get(head.id) });
+    const source = batchSource(batch, { view, lineOf, orderOf, today, nextFollowUpAt: child.reminders.get(head.id) });
     if (source !== null) sources.push(source);
     if (view !== null) batches.push(view);
   }
@@ -119,26 +119,6 @@ async function latestFollowUps(db: AppDatabase, batchIds: readonly string[]): Pr
   return history;
 }
 
-async function latestReminders(db: AppDatabase, ids: readonly string[] | undefined): Promise<ReadonlyMap<string, string>> {
-  if (ids?.length === 0) return new Map();
-  const batch = ids === undefined ? undefined : sql`${followUps.batchId} in (select unnest(${sql.param(ids)}::text[]))`;
-  const rows = await db.selectDistinctOn([followUps.batchId], { batchId: followUps.batchId, reminder: followUps.reminder })
-    .from(followUps)
-    .where(and(batch, isNotNull(followUps.batchId), isNotNull(followUps.reminder)))
-    .orderBy(followUps.batchId, desc(followUps.createdAt), desc(followUps.id));
-  return new Map(rows.flatMap(({ batchId, reminder }) => batchId === null || reminder?.nextAt == null ? [] : [[batchId, reminder.nextAt]]));
-}
-
-function rowsByBatch<T extends { readonly batchId: string }>(rows: readonly T[]): ReadonlyMap<string, readonly T[]> {
-  const grouped = new Map<string, T[]>();
-  for (const row of rows) {
-    const found = grouped.get(row.batchId);
-    if (found === undefined) grouped.set(row.batchId, [row]);
-    else found.push(row);
-  }
-  return grouped;
-}
-
 function lineView(input: {
   readonly line: CatalogRows['lines'][number];
   readonly order: CatalogRows['orders'][number] | undefined;
@@ -166,10 +146,33 @@ type DeliveryEvidence =
   | ({ kind: 'receipt' } & Pick<typeof receipts.$inferSelect, 'batchId' | 'qty' | 'fulfillment' | 'voidedAt' | 'receivedOn'>)
   | ({ kind: 'note' } & Pick<typeof deliveryNotes.$inferSelect, 'batchId' | 'status' | 'voidedAt'>);
 
-async function deliveries(db: AppDatabase, batchIds: readonly string[] | undefined) {
+type ReminderRow = { kind: 'reminder'; batchId: string; reminder: typeof followUps.$inferSelect['reminder'] };
+
+function reminderRows(ids: readonly string[] | undefined) {
+  if (ids?.length === 0) return sql``;
+  const filter = ids === undefined ? sql`` : sql`and ${followUps.batchId} in (select unnest(${sql.param(ids)}::text[]))`;
+  return sql`union all (
+    select distinct on (${followUps.batchId}) 'reminder', ${followUps.batchId},
+      null, null, null, null, null, null, null, ${followUps.reminder}
+    from ${followUps}
+    where ${followUps.batchId} is not null and ${followUps.reminder} is not null ${filter}
+    order by ${followUps.batchId}, ${followUps.createdAt} desc, ${followUps.id} desc
+  )`;
+}
+
+function addEvidence<Row extends DeliveryEvidence>(grouped: Map<string, Row[]>, row: Row) {
+  const found = grouped.get(row.batchId);
+  if (found === undefined) grouped.set(row.batchId, [row]);
+  else found.push(row);
+}
+
+async function deliveries(db: AppDatabase, { batchIds, reminderIds }: {
+  readonly batchIds: readonly string[] | undefined;
+  readonly reminderIds: readonly string[] | undefined;
+}) {
   const filter = batchIds === undefined ? sql`` : sql`where "batchId" = any ((select ${sql.param(batchIds)}::text[])::text[])`;
-  const { rows } = await db.execute<DeliveryEvidence>(sql`
-    select * from (
+  const { rows } = await db.execute<DeliveryEvidence | ReminderRow>(sql`
+    select evidence.*, null::jsonb as reminder from (
       select 'shipment' as kind, batch_id as "batchId", id, qty, fulfillment, voided_at as "voidedAt",
         shipped_on as "shippedOn", null::date as "receivedOn", null::text as status
       from ${shipments} where voided_at is null
@@ -179,22 +182,32 @@ async function deliveries(db: AppDatabase, batchIds: readonly string[] | undefin
       union all
       select 'note', batch_id, id, null, null, voided_at, null, null, status
       from ${deliveryNotes} where voided_at is null
-    ) evidence ${filter}
+    ) evidence ${filter} ${reminderRows(reminderIds)}
   `);
-  return {
-    shipped: rowsByBatch(rows.filter((row) => row.kind === 'shipment')),
-    received: rowsByBatch(rows.filter((row) => row.kind === 'receipt')),
-    notes: rowsByBatch(rows.filter((row) => row.kind === 'note')),
-  };
+  const shipped = new Map<string, Extract<DeliveryEvidence, { kind: 'shipment' }>[]>();
+  const received = new Map<string, Extract<DeliveryEvidence, { kind: 'receipt' }>[]>();
+  const notes = new Map<string, Extract<DeliveryEvidence, { kind: 'note' }>[]>();
+  const reminders = new Map<string, string>();
+  for (const row of rows) {
+    switch (row.kind) {
+      case 'shipment': addEvidence(shipped, row); break;
+      case 'receipt': addEvidence(received, row); break;
+      case 'note': addEvidence(notes, row); break;
+      case 'reminder':
+        if (row.reminder?.nextAt != null) reminders.set(row.batchId, row.reminder.nextAt);
+        break;
+    }
+  }
+  return { shipped, received, notes, reminders };
 }
 
 function batchFacts(head: CatalogRows['heads'][number], child: ChildRows) {
-  const sent = rowsOf(child.shipped, head.id);
-  const received = rowsOf(child.received, head.id);
+  const sent = child.shipped.get(head.id) ?? empty;
+  const received = child.received.get(head.id) ?? empty;
   return {
     head,
     fulfillment: batchFulfillmentOf({ batch: head, sent, received }),
-    noteStatus: batchNoteStatus(rowsOf(child.notes, head.id)),
+    noteStatus: batchNoteStatus(child.notes.get(head.id) ?? empty),
     shipments: recordedMovements(sent, (row, qty) => ({ qty, shippedOn: localDate(row.shippedOn) })),
     receipts: recordedMovements(received, (row, qty) => ({ qty, receivedOn: localDate(row.receivedOn) })),
   };
@@ -274,10 +287,6 @@ function batchSource(batch: BatchFacts, input: {
 }
 
 const empty: readonly never[] = [];
-
-function rowsOf<T>(grouped: ReadonlyMap<string, readonly T[]>, batchId: string): readonly T[] {
-  return grouped.get(batchId) ?? empty;
-}
 
 function recordedMovements<Row extends Exclude<DeliveryEvidence, { kind: 'note' }>, View>(
   rows: readonly Row[], project: (row: Row, qty: number) => View,

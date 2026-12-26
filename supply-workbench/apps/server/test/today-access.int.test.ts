@@ -139,3 +139,56 @@ it('未分派摘要与完整收件箱在混合履约、异常引用及本人没�
     await scenario.close();
   }
 });
+
+it('旧账收发只计一条待核，已核验收货和在途批次仍按明细判断', async () => {
+  const scenario = await fixture();
+  try {
+    const { page, exec } = scenario;
+    await exec(`
+      update order_lines set buyer_user_id = null where id in ('inbox-line-4', 'inbox-line-5');
+      insert into shipments (id, created_at, updated_at, batch_id, qty, shipped_on, source, created_by)
+      values ('legacy', now(), now(), 'inbox-4', 100, '2099-01-08', 'manual', '${BUYER}');
+      update shipments set qty = 50 where id = 'ship-inbox-7';
+      insert into shipments (id, created_at, updated_at, batch_id, qty, shipped_on, source, created_by, fulfillment)
+      select 'second-shipment', now(), now(), batch_id, qty, shipped_on, source, created_by, fulfillment
+      from shipments where id = 'ship-inbox-7';
+      insert into receipts (id, created_at, updated_at, batch_id, qty, received_on, category, source, created_by, fulfillment)
+      values ('partial', now(), now(), 'inbox-4', 40, '2099-01-09', 'normal', 'manual', '${BUYER}', null),
+             ('rest', now(), now(), 'inbox-4', 60, '2099-01-10', 'normal', 'manual', '${BUYER}', null),
+             ('verified', now(), now(), 'inbox-5', 40, '2099-01-09', 'normal', 'manual', '${BUYER}',
+              '{"kind":"received","unit":"件","evidence":"合成收货凭据","disposition":"normal","reviewReason":null}');
+      insert into receipts (id, created_at, updated_at, batch_id, qty, received_on, category, source, created_by, fulfillment)
+      select 'second', now(), now(), batch_id, 60, '2099-01-10', category, source, created_by, fulfillment from receipts where id = 'verified';
+    `);
+    const detail = await page('inbox=unassigned');
+    expect(detail.items.map(({ id }) => id).sort()).toEqual(['batch:inbox-4', 'batch:inbox-7']);
+    expect(detail.items.find(({ id }) => id === 'batch:inbox-4')?.reasons).toContain('fulfillment_review');
+    expect(detail.arrivalMemos.map(({ batchId }) => batchId)).toEqual(['inbox-7']);
+    for (const inbox of ['today', 'scheduled']) {
+      const summary = await page('inbox=' + inbox);
+      expect(summary.paging.inboxCounts?.unassigned).toBe(detail.paging.total);
+      expect(summary).toEqual(await page('inbox=' + inbox + '&focusId=batch:missing'));
+    }
+  } finally {
+    await scenario.close();
+  }
+});
+
+it('缺交期按较早的工厂需求日或供应商承诺日定级，首屏和焦点跳转一致', async () => {
+  const scenario = await fixture();
+  try {
+    const { exec, page } = scenario;
+    const soon = '2099-01-10';
+    const later = '2099-03-01';
+    for (const [factory, supplier, severity] of [[soon, later, 2], [later, soon, 2], [later, null, 1]] as const) {
+      await exec(`update delivery_batches set date_factory_required = '${factory}',
+        date_supplier_promised = ${supplier === null ? 'null' : `'${supplier}'`} where id = 'inbox-13'`);
+      for (const focus of ['', '&focusId=batch:inbox-13']) {
+        const { items } = await page('inbox=today&reasons=missing_date' + focus);
+        expect(items.find(({ id }) => id === 'batch:inbox-13')?.severity).toBe(severity);
+      }
+    }
+  } finally {
+    await scenario.close();
+  }
+});
