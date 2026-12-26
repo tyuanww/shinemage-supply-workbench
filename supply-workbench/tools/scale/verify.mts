@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { measurePostgres } from './metrics.js';
 import { composeToday } from '../../apps/server/src/composition/today.js';
 import { buildHttpApp, type HttpApp } from '../../apps/server/src/http/app.js';
@@ -69,7 +70,11 @@ async function checkToday() {
     const today = TodayPageResponseSchema.parse(JSON.parse(expected[0] ?? ''));
     const personal = PersonalTodayResponseSchema.parse(JSON.parse(expected[1] ?? ''));
     assert.deepEqual([today.paging.total, personal.total, today.items.length, personal.items.length], [ownOrders, ownOrders, 50, 50]);
-    await checkGrowth(() => load(read, expected));
+    const large = await checkGrowth(() => load(read, expected));
+    const history = await checkHistory(read);
+    for (const sample of [large, history]) {
+      assert.ok(sample.calls <= 14 * requests, 'too many SQL calls per request');
+    }
   } finally {
     await app.close();
   }
@@ -87,7 +92,34 @@ async function checkGrowth(run: () => Promise<void>) {
   }
   assert.ok(large.seq_rows <= 4 * (ownOrders + largeOrders) * requests, 'too many sequentially scanned rows');
   assert.ok(large.shared_blocks <= 12 * ownOrders * requests, 'too many shared block accesses');
-  assert.ok(large.calls <= 14 * requests, 'too many SQL calls per request');
+  return large;
+}
+
+async function checkHistory(read: (url: string) => Promise<string>) {
+  await handle.exec(`
+    insert into follow_ups(id,created_at,updated_at,order_line_id,batch_id,kind,text,reminder,created_by)
+    select 'history-' || n || '-' || b.id, stamp, stamp, b.order_line_id, b.id,
+      case when n%3 = 0 then 'promise' else 'message' end, '跟进 ' || n,
+      case when n = 3 then '{"nextAt":"2099-01-11T03:00:00.000Z"}'::jsonb
+        when n = 6 and right(b.id, 1) in ('0','2','4','6','8') then '{"nextAt":null}'::jsonb end,
+      l.buyer_user_id
+    from delivery_batches b join order_lines l on l.id = b.order_line_id
+    cross join (select n, timestamptz '2099-01-02 03:00:00+00' + n * interval '1 minute' as stamp
+      from generate_series(1,12) n) history
+    where l.buyer_user_id = '${buyer}' or right(b.id, 1) = '0';
+    analyze follow_ups`);
+  const expected = await Promise.all(urls.map(read));
+  const today = TodayPageResponseSchema.parse(JSON.parse(expected[0] ?? ''));
+  const personal = PersonalTodayResponseSchema.parse(JSON.parse(expected[1] ?? ''));
+  assert.deepEqual(personal.counts, { pending: ownOrders / 2, scheduled: ownOrders / 2 });
+  for (const page of [today, personal]) {
+    assert.equal(page.items.length, 50);
+    for (const { batch } of page.items) {
+      assert.equal(batch?.latestFollowUp?.text, '跟进 11');
+      assert.equal(batch?.latestPromise?.text, '跟进 12');
+    }
+  }
+  return measure('today-long-history', () => load(read, expected));
 }
 
 async function request(app: HttpApp, { url, cookie }: { url: string; cookie: string }) {
@@ -124,7 +156,8 @@ async function load(read: (url: string) => Promise<string>, expected: readonly s
   latency.sort((a, b) => a - b);
   const percentile = (p: number) => Math.round(latency[Math.ceil(p * requests) - 1] ?? 0);
   const rps = Math.round(requests * 1000 / (performance.now() - started));
-  console.log(JSON.stringify({ workers, requests, rps, p50: percentile(0.5), p95: percentile(0.95), p99: percentile(0.99), peakRss, peakHeap, waiting }));
+  const responses = expected.map((body) => createHash('sha256').update(body).digest('hex'));
+  console.log(JSON.stringify({ workers, requests, rps, p50: percentile(0.5), p95: percentile(0.95), p99: percentile(0.99), peakRss, peakHeap, waiting, responses }));
 }
 
 async function orders(owner: string, { first, last }: { first: number; last: number }) {
@@ -143,7 +176,7 @@ async function orders(owner: string, { first, last }: { first: number; last: num
       returning id, order_line_id
     ), followed as (
       insert into follow_ups(id,created_at,updated_at,order_line_id,batch_id,kind,text,created_by)
-      select 'follow-'||id,now(),now(),order_line_id,id,'message','合成跟进','${owner}' from added
+      select 'follow-'||id,'2099-01-01','2099-01-01',order_line_id,id,'message','合成跟进','${owner}' from added
     )
     insert into exceptions(id,created_at,updated_at,order_line_id,batch_id,type,note,status,opened_by)
     select 'issue-'||id,now(),now(),order_line_id,id,'quality','合成异常','open','${owner}' from added;
