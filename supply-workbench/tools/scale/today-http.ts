@@ -143,4 +143,4 @@ async function runHttpLoad({ read, expected }: { readonly read: (url: string) =>
     successfulRequestsByRoute: Object.fromEntries(successes), clientCpuUs: cpu.user + cpu.system };
 }
 
-if (import.meta.main) await runClient();
+if (process.argv[1] === import.meta.filename) await runClient();
