@@ -67,16 +67,29 @@ it('未分派计数和明细对超出业务日范围的日期都报错', async (
     await migrate(handle.exec);
     const key = randomUUID();
     await handle.exec(fixture(key));
-    await handle.exec(`
-      update order_lines set buyer_user_id = null where id = '${key}';
-      update delivery_batches set first_confirmed_date = 'infinity' where id = '${key}';
-    `);
+    await handle.exec(`update order_lines set buyer_user_id = null where id = '${key}'`);
     const { getToday } = composeToday({ db: handle.db, clock: new FixedClock('2099-01-10T04:00:00.000Z'), timeZone: 'Asia/Shanghai' });
-    for (const inbox of ['unassigned', 'today'] as const) {
-      await expect(getToday.page({
-        scope: 'mine', inbox, page: { number: 1, size: 10 }, sort: { kind: 'urgency' },
-      }, aUser())).rejects.toThrow('不是合法业务日');
-    }
+    const expectInvalidDate = async () => {
+      for (const inbox of ['unassigned', 'today'] as const) {
+        await expect(getToday.page({
+          scope: 'mine', inbox, page: { number: 1, size: 10 }, sort: { kind: 'urgency' },
+        }, aUser())).rejects.toThrow('不是合法业务日');
+      }
+    };
+    await handle.exec(`update delivery_batches set first_confirmed_date = 'infinity' where id = '${key}'`);
+    await expectInvalidDate();
+    await handle.exec(`
+      update delivery_batches set first_confirmed_date = null where id = '${key}';
+      insert into shipments (id, created_at, updated_at, batch_id, qty, shipped_on, source, created_by)
+      values ('${key}', now(), now(), '${key}', 10, '10000-01-01', 'manual', '${key}');
+    `);
+    await expectInvalidDate();
+    await handle.exec(`
+      update shipments set voided_at = now() where id = '${key}';
+      insert into receipts (id, created_at, updated_at, batch_id, qty, received_on, category, source, created_by)
+      values ('${key}', now(), now(), '${key}', 10, '-infinity', 'normal', 'manual', '${key}');
+    `);
+    await expectInvalidDate();
   } finally {
     await handle.close();
   }
