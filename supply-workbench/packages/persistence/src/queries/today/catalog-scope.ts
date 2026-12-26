@@ -1,10 +1,11 @@
-import { BATCH_STATUSES, isOpenBatch } from '@sw/domain';
-import { and, eq, getTableName, inArray, isNull, sql, type GetColumnData, type SQL } from 'drizzle-orm';
+import { and, eq, getTableName, sql, type GetColumnData, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { TodayCatalogScope } from '../../../../application/src/ports/today-read-model.js';
 import type { AppDatabase } from '../../client.js';
-import { deliveryBatches, exceptions, orderLines, purchaseOrders, receipts, shipments } from '../../schema/orders.js';
+import { importBatches } from '../../schema/archive.js';
+import { deliveryBatches, exceptions, orderLines, purchaseOrders } from '../../schema/orders.js';
 import { parties } from '../../schema/platform.js';
+import { unassignedSummary } from './unassigned.js';
 
 function mineOrUnassigned(actorId: string) {
   return sql`(${orderLines.buyerUserId} = ${actorId} or ${orderLines.buyerUserId} is null)`;
@@ -91,60 +92,51 @@ function hasExcludedLines(scope: TodayCatalogScope, shouldIncludeUnassigned: boo
     : sql<boolean | null>`case when bool_or(${buyer} is null) over () then null else ${excluded} end`;
 }
 
-function validBusinessDate(date: AnyPgColumn) {
-  return sql`${date} between date '0001-01-01' and date '9999-12-31'`;
+function needsUnassignedCounts(scope: TodayCatalogScope) {
+  return scope.kind === 'inbox' && scope.unassigned === 'counts';
 }
 
-function movementsNeedingDetail(db: AppDatabase, records: typeof shipments | typeof receipts) {
-  const date = 'shippedOn' in records ? records.shippedOn : records.receivedOn;
-  return db.select({ batchId: records.batchId }).from(records)
-    .innerJoin(deliveryBatches, eq(records.batchId, deliveryBatches.id))
-    .innerJoin(orderLines, eq(deliveryBatches.orderLineId, orderLines.id))
-    .where(sql`${orderLines.buyerUserId} is null and ${records.voidedAt} is null
-      and (${records.fulfillment} is not null or not (${validBusinessDate(date)}))`);
+type ImportRow = Pick<typeof importBatches.$inferSelect, 'id' | 'createdAt'>;
+
+async function catalogContext(db: AppDatabase, scope: TodayCatalogScope) {
+  const imports: ImportRow[] = [];
+  if (scope.kind === 'personal') return { imports, summary: undefined };
+  const probe = needsUnassignedCounts(scope)
+    ? sql`union all (select null, null from ${orderLines} where ${orderLines.buyerUserId} is null limit 1)`
+    : sql``;
+  const { rows } = await db.execute<ImportRow | { id: null; createdAt: null }>(sql`
+    select ${importBatches.id}, ${importBatches.createdAt} as "createdAt" from ${importBatches}
+    where ${importBatches.createdBy} = ${scope.actorId} and ${importBatches.status} = 'parsed'
+    ${probe}
+  `);
+  let summary: LineSelection['summary'];
+  for (const row of rows) {
+    if (row.id === null) summary = unassignedSummary(db, scope.actorId);
+    else imports.push(row);
+  }
+  return { imports, summary };
 }
 
-function unassignedSummary(db: AppDatabase, actorId: string) {
-  const batch = deliveryBatches;
-  const issues = db.selectDistinct({ line: exceptions.orderLineId }).from(exceptions)
-    .where(and(eq(exceptions.status, 'open'), eq(exceptions.openedBy, actorId))).as('issues');
-  const movementIssues = movementsNeedingDetail(db, shipments)
-    .union(movementsNeedingDetail(db, receipts)).as('movement_issues');
-  const countsAsOneUnassignedItem = and(
-    isNull(orderLines.cancelledAt), isNull(issues.line), isNull(movementIssues.batchId),
-    inArray(batch.status, BATCH_STATUSES.filter(isOpenBatch)),
-    ...[batch.dateBuyerConfirmed, batch.firstConfirmedDate, batch.dateFactoryRequired, batch.dateSupplierPromised]
-      .map((date) => sql`(${date} is null or ${validBusinessDate(date)})`),
-    sql`${batch.plannedQty} > 0 and ${batch.plannedQty} < 'Infinity'::numeric`,
-  );
-  return db.$with('unassigned').as(db.select({
-    count: sql<number>`count(*)`.mapWith(Number).as('unassigned_count'),
-    detailLineIds: sql<string[] | null>`array_agg(${orderLines.id}) filter (where (${countsAsOneUnassignedItem}) is not true)`.as('detail_ids'),
-  }).from(orderLines).innerJoin(batch, eq(orderLines.id, batch.orderLineId))
-    .leftJoin(issues, eq(orderLines.id, issues.line))
-    .leftJoin(movementIssues, eq(batch.id, movementIssues.batchId))
-    .where(isNull(orderLines.buyerUserId)));
-}
+type LineSelection = {
+  readonly scope: TodayCatalogScope;
+  readonly summary: ReturnType<typeof unassignedSummary> | undefined;
+};
 
-async function scopedLineRows(db: AppDatabase, scope: TodayCatalogScope) {
-  if (scope.kind === 'all') return { lines: await db.select(lineFields).from(orderLines), lineRange: undefined, orderRange: undefined, unassignedBatchCount: 0 };
-  const summary = scope.kind === 'inbox' && scope.unassigned === 'counts' ? unassignedSummary(db, scope.actorId) : undefined;
+async function scopedLineRows(db: AppDatabase, { scope, summary }: LineSelection) {
+  if (scope.kind === 'all') return { lines: await db.select(lineFields).from(orderLines), lineRange: undefined, orderRange: undefined, summarizedUnassigned: 0 };
   const { fields, scoped } = lineSelection(db, { scope, summary });
   if (summary === undefined) {
     const rows = await db.select(fields).from(scoped);
-    return { ...boundedRows(rows), unassignedBatchCount: 0 };
+    return { ...boundedRows(rows), summarizedUnassigned: 0 };
   }
   const rows = await db.with(summary).select({ ...fields, count: summary.count }).from(scoped).rightJoin(summary, sql`true`);
   const [first] = rows;
   if (first === undefined) throw new Error('未返回未分派批次汇总');
-  return { ...boundedRows(rows), unassignedBatchCount: first.count };
+  return { ...boundedRows(rows), summarizedUnassigned: first.count };
 }
 
-function lineSelection(db: AppDatabase, { scope, summary }: {
-  readonly scope: TodayCatalogScope;
-  readonly summary: ReturnType<typeof unassignedSummary> | undefined;
-}) {
-  const shouldIncludeUnassigned = scope.kind !== 'personal' && summary === undefined;
+function lineSelection(db: AppDatabase, { scope, summary }: LineSelection) {
+  const shouldIncludeUnassigned = scope.kind !== 'personal' && !needsUnassignedCounts(scope);
   const owner = shouldIncludeUnassigned ? mineOrUnassigned(scope.actorId) : eq(orderLines.buyerUserId, scope.actorId);
   const source = summary === undefined ? orderLines : db.select(lineFields).from(orderLines).where(owner)
     .unionAll(db.select(lineFields).from(orderLines).where(sql`
@@ -211,7 +203,8 @@ export type CatalogRows = Awaited<ReturnType<typeof catalogScope>>;
 
 export async function catalogScope(db: AppDatabase, scope: TodayCatalogScope) {
   const isAll = scope.kind === 'all';
-  const scoped = await scopedLineRows(db, scope);
+  const { imports, summary } = await catalogContext(db, scope);
+  const scoped = await scopedLineRows(db, { scope, summary });
   const openExceptions = await exceptionRows(db, { scope, scoped });
   const { lines: scopedLines, lineRange, orderRange } = scoped;
   const exceptionLineIds = isAll ? [] : missingIds(scopedLines, openExceptions.map((row) => row.orderLineId));
@@ -236,21 +229,7 @@ export async function catalogScope(db: AppDatabase, scope: TodayCatalogScope) {
     .where(isAll ? undefined : byId(parties.id, [
       ...heads.map((head) => head.receiverPartyId), ...orders.map((order) => order.supplierPartyId),
     ]));
-  const summarizedUnassigned = countSummarizedBatches(scoped, scopedHeads);
-  return { lines, heads, orders, names, openExceptions, summarizedUnassigned };
-}
-
-function countSummarizedBatches(
-  { lines, unassignedBatchCount }: Awaited<ReturnType<typeof scopedLineRows>>,
-  heads: readonly { orderLineId: string }[],
-) {
-  if (unassignedBatchCount === 0) return 0;
-  const detailed = new Set<string>();
-  for (const line of lines) if (line.buyerUserId === null) detailed.add(line.id);
-  if (detailed.size === 0) return unassignedBatchCount;
-  let remaining = unassignedBatchCount;
-  for (const head of heads) if (detailed.has(head.orderLineId)) remaining--;
-  return remaining;
+  return { lines, heads, orders, names, openExceptions, imports, summarizedUnassigned: scoped.summarizedUnassigned };
 }
 
 function missingIds(rows: readonly { readonly id: string }[], references: readonly (string | null)[]): string[] {

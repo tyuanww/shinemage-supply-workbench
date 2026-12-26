@@ -78,6 +78,33 @@ it('跨采购可见的待办和本人登记的异常都不从数据库取回他�
   }
 });
 
+it('取消和恢复分派时，今日只显示本人跨过一个完整业务日的待提交导入', async () => {
+  const scenario = await fixture();
+  try {
+    await scenario.exec(`
+      insert into import_batches (id, created_at, updated_at, file_id, template, file_meta, created_by, status, stats, decisions)
+      select id, created_at, now(), id, 'po-master-v1', '{}', buyer, 'parsed', '{}', '{}'
+      from (values
+        ('mine', '2099-01-08T15:59:59Z'::timestamptz, '${BUYER}'),
+        ('recent', '2099-01-08T16:00:00Z', '${BUYER}'),
+        ('foreign', '2099-01-08T15:59:59Z', '${OTHER_BUYER}')
+      ) as imports(id, created_at, buyer);
+    `);
+    const check = async (unassigned: number) => {
+      const { items, paging } = await scenario.page('inbox=today&reasons=import_pending');
+      expect(items.map(({ id }) => id)).toEqual(['import:mine']);
+      expect(paging.inboxCounts?.unassigned).toBe(unassigned);
+    };
+    await check(1);
+    await scenario.exec(`update order_lines set buyer_user_id = '${OTHER_BUYER}' where id = 'inbox-line-7'`);
+    await check(0);
+    await scenario.exec("update order_lines set buyer_user_id = null where id = 'inbox-line-7'");
+    await check(1);
+  } finally {
+    await scenario.close();
+  }
+});
+
 it('订单行归属集中或交错时，收件箱都保留本人登记的未分派和缺行异常，排除他人负责的异常', async () => {
   const scenario = await fixture();
   try {
@@ -140,10 +167,62 @@ it('未分派摘要与完整收件箱在混合履约、异常引用及本人没�
   }
 });
 
+async function checkUnassigned({ page }: Scenario, expected: string[]) {
+  const detail = await page('inbox=unassigned');
+  expect(detail.items.map(({ id }) => id).sort()).toEqual(expected);
+  for (const inbox of ['today', 'scheduled']) {
+    const summary = await page('inbox=' + inbox);
+    expect(summary.paging.inboxCounts?.unassigned).toBe(detail.paging.total);
+    expect(summary).toEqual(await page('inbox=' + inbox + '&focusId=batch:missing'));
+  }
+  return detail;
+}
+
+it('未分派足量实收按送货单计数，同一行的在途批次、混合旧账和待核凭据独立判断', async () => {
+  const scenario = await fixture();
+  try {
+    const { exec } = scenario;
+    await exec(`
+      update order_lines set buyer_user_id = null where id in ('inbox-line-4', 'inbox-line-5');
+      update delivery_batches set status = 'received', planned_qty = 100.0001 where id in ('inbox-4', 'inbox-5');
+      update delivery_batches set order_line_id = 'inbox-line-4', seq = 2 where id = 'inbox-7';
+      insert into shipments (id, created_at, updated_at, batch_id, qty, shipped_on, source, created_by, fulfillment)
+      select id, now(), now(), id, planned_qty, '2099-01-08', 'manual', '${BUYER}',
+        '{"kind":"verified","unit":"件","evidence":"合成发货凭据","reviewReason":null}'::jsonb
+      from delivery_batches where id in ('inbox-4', 'inbox-5');
+      insert into receipts (id, created_at, updated_at, batch_id, qty, received_on, category, source, created_by, fulfillment)
+      select id, now(), now(), id, qty, '2099-01-09', 'normal', 'manual', created_by,
+        '{"kind":"received","unit":"件","evidence":"合成收货凭据","disposition":"normal","reviewReason":null}'::jsonb
+      from shipments where id in ('inbox-4', 'inbox-5');
+      insert into delivery_notes (id, created_at, updated_at, batch_id, status, returned_on, created_by)
+      values ('note-4', now(), now(), 'inbox-4', 'returned', '2099-01-09', '${BUYER}');
+    `);
+    const missing = await checkUnassigned(scenario, ['batch:inbox-5', 'batch:inbox-7']);
+    expect(missing.items.find(({ id }) => id === 'batch:inbox-5')?.reasons).toContain('note_missing');
+    expect(missing.arrivalMemos.map(({ batchId }) => batchId)).toEqual(['inbox-7']);
+    await exec(`
+      insert into delivery_notes (id, created_at, updated_at, batch_id, status, verified_on, created_by)
+      values ('note-5', now(), now(), 'inbox-5', 'verified', '2099-01-09', '${BUYER}');
+    `);
+    await checkUnassigned(scenario, ['batch:inbox-7']);
+    await exec(`
+      insert into receipts (id, created_at, updated_at, batch_id, qty, received_on, category, source, created_by)
+      select 'old', now(), now(), batch_id, 1, received_on, category, source, created_by from receipts where id = 'inbox-5';
+      update shipments set fulfillment = fulfillment || '{"evidence":"\u3000／"}'::jsonb where id = 'inbox-4';
+    `);
+    const review = await checkUnassigned(scenario, ['batch:inbox-4', 'batch:inbox-5', 'batch:inbox-7']);
+    expect(review.items.filter(({ reasons }) => reasons.includes('fulfillment_review'))).toHaveLength(2);
+    await exec("update receipts set voided_at = now() where id = 'old'");
+    await checkUnassigned(scenario, ['batch:inbox-4', 'batch:inbox-7']);
+  } finally {
+    await scenario.close();
+  }
+});
+
 it('旧账收发只计一条待核，已核验收货和在途批次仍按明细判断', async () => {
   const scenario = await fixture();
   try {
-    const { page, exec } = scenario;
+    const { exec } = scenario;
     await exec(`
       update order_lines set buyer_user_id = null where id in ('inbox-line-4', 'inbox-line-5');
       insert into shipments (id, created_at, updated_at, batch_id, qty, shipped_on, source, created_by)
@@ -160,15 +239,9 @@ it('旧账收发只计一条待核，已核验收货和在途批次仍按明细�
       insert into receipts (id, created_at, updated_at, batch_id, qty, received_on, category, source, created_by, fulfillment)
       select 'second', now(), now(), batch_id, 60, '2099-01-10', category, source, created_by, fulfillment from receipts where id = 'verified';
     `);
-    const detail = await page('inbox=unassigned');
-    expect(detail.items.map(({ id }) => id).sort()).toEqual(['batch:inbox-4', 'batch:inbox-7']);
+    const detail = await checkUnassigned(scenario, ['batch:inbox-4', 'batch:inbox-7']);
     expect(detail.items.find(({ id }) => id === 'batch:inbox-4')?.reasons).toContain('fulfillment_review');
     expect(detail.arrivalMemos.map(({ batchId }) => batchId)).toEqual(['inbox-7']);
-    for (const inbox of ['today', 'scheduled']) {
-      const summary = await page('inbox=' + inbox);
-      expect(summary.paging.inboxCounts?.unassigned).toBe(detail.paging.total);
-      expect(summary).toEqual(await page('inbox=' + inbox + '&focusId=batch:missing'));
-    }
   } finally {
     await scenario.close();
   }

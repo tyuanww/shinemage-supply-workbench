@@ -71,7 +71,7 @@ async function start(config: ReturnType<typeof loadConfig>, shutdown: ReturnType
   const unbind = bindShutdownSignals(shutdown.stop);
   try {
     await registerJobs(jobs.scheduler, composed.triggers);
-    await app.listen({ port: config.PORT, host: '0.0.0.0' });
+    await app.listen({ port: config.PORT, host: config.WORKBENCH_LISTEN_HOST });
   } catch (error) {
     unbind();
     throw error;

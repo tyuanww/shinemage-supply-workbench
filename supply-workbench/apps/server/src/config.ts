@@ -16,6 +16,7 @@ function requiredText(message: string) {
 const shared = {
   DATABASE_URL: z.string().min(1),
   PORT: z.coerce.number().default(8080),
+  WORKBENCH_LISTEN_HOST: z.enum(['127.0.0.1', '0.0.0.0']).default('0.0.0.0'),
   TZ_BUSINESS: z.string().default('Asia/Shanghai'),
   SESSION_SECRET: z.string({ error: sessionSecretMessage }).min(32, { error: 'SESSION_SECRET 至少 32 个字符' }),
   UPLOAD_DIR: z.string().default('/data/uploads'),
