@@ -37,6 +37,7 @@ it('没满 7 天的已解析批次保持待提交，已提交的过期批次保�
   const clock = new FixedClock(at);
   await memory.stores.imports.save({ ...batch(), id: entityId('young-batch'), createdAt: '2026-10-06T00:00:00.000Z' });
   await memory.stores.imports.save({ ...batch(), id: entityId('committed-old'), status: 'committed', revision: 1, committedAt: staleAt });
+  expect((await memory.stores.imports.list('parsed')).map((item) => item.id)).toEqual(['young-batch']);
   const result = await makeDiscardStaleImports({ uow: memory.unitOfWork, clock })({}, actor);
   expect(result.discarded).toBe(0);
   expect((await memory.stores.imports.get('young-batch')).status).toBe('parsed');

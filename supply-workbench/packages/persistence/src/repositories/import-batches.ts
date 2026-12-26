@@ -29,8 +29,9 @@ export function importBatchRepository(db: AppDatabase): ImportBatchRepository {
       return (result.rowCount === undefined || result.rowCount === null ? 0 : result.rowCount) > 0;
     },
     lockRevision: (id, revision) => lockRevision(db, { id, revision }),
-    async list() {
-      return (await db.select().from(importBatches)).map(toBatch);
+    async list(status) {
+      const filter = status === undefined ? undefined : eq(importBatches.status, status);
+      return (await db.select().from(importBatches).where(filter)).map(toBatch);
     },
     listCurrentPoMasterRows: (keys) => currentPoMasterRows(db, keys),
     async listAppliedPoMasterBatches() {

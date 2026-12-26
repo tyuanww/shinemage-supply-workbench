@@ -1,7 +1,13 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { DataSourcesResponseSchema } from '@sw/contracts';
-import { schema } from '@sw/persistence';
-import { expect, it } from 'vitest';
+import { createDb, fileStore, importBatchRepository, migrate, schema, seed } from '@sw/persistence';
+import { expect, it, vi } from 'vitest';
 import { LATEST_MIGRATION } from '../../../packages/persistence/src/migrate.js';
+import { composePlatform, platformHealth } from '../src/composition/platform.js';
+import { bossScheduler, type BossQueue } from '../src/jobs/boss.js';
+import { registerJobs } from '../src/jobs/runner.js';
 import { createTestServer } from './helpers/server.js';
 
 it('健康检查报告已应用的迁移，不是写死的成功', async () => {
@@ -23,19 +29,80 @@ it('PUT /settings 后审计日志多一条', async () => {
   await server.close();
 });
 
-it('定时任务调用对应用例，不会空成功', async () => {
+it('平台组装的周报任务能执行', async () => {
   const server = await createTestServer();
-  // U02 已接线。导入仓储还是 P02 占位，丢弃任务会失败，不会空成功。
-  await expect(trigger(server.triggers, 'discard-stale-imports').run()).rejects.toThrow(/P02/);
-  await expect(trigger(server.triggers, 'weekly-report-generate').run()).resolves.toBeUndefined();
-  await server.close();
+  try {
+    const weekly = server.triggers.find((trigger) => trigger.name === 'weekly-report-generate');
+    if (weekly === undefined) throw new Error('未注册周报任务');
+    await expect(weekly.run()).resolves.toBeUndefined();
+  } finally {
+    await server.close();
+  }
 });
 
-function trigger(triggers: readonly { readonly name: string; run(): Promise<void> }[], name: string) {
-  const found = triggers.find((item) => item.name === name);
-  if (found === undefined) throw new Error(`没有任务 ${name}`);
-  return found;
-}
+it('每日凌晨 3 点的任务放弃满 7 天的待提交导入，保留原件且重跑不重复记账', async () => {
+  const { db, exec, close } = await createDb({ driver: 'pglite' });
+  const uploadDir = await mkdtemp(path.join(tmpdir(), 'sw-expired-imports-'));
+  try {
+    await migrate(exec);
+    await seed(exec);
+    const timeZone = 'Asia/Shanghai';
+    const files = fileStore(uploadDir);
+    const bytes = new TextEncoder().encode('采购单,数量\nPO-TEST,3\n');
+    const file = await files.put({ bytes, originalName: 'synthetic.csv', mime: 'text/csv' });
+    const staleAt = '2026-10-05T00:00:00.000Z';
+    const freshAt = '2026-10-06T00:00:00.000Z';
+    const imported = {
+      template: 'po-master-v1', fileMeta: {}, decisions: {}, stats: {},
+      createdBy: '0199f0a0-0000-7000-8000-000000000002', createdAt: staleAt, updatedAt: staleAt,
+    };
+    await db.insert(schema.importBatches).values([
+      { ...imported, id: 'stale-parse', fileId: file.sha256, status: 'parsed', revision: 3 },
+      { ...imported, id: 'fresh-parse', fileId: 'fresh-file', status: 'parsed', createdAt: freshAt, updatedAt: freshAt },
+      { ...imported, id: 'committed', fileId: 'committed-file', status: 'committed', committedAt: staleAt, revision: 1 },
+    ]);
+
+    const pending = await importBatchRepository(db).list('parsed');
+    expect(pending.map((batch) => batch.id).sort()).toEqual(['fresh-parse', 'stale-parse']);
+    const { triggers } = composePlatform({ db, timeZone, weeklyCron: null, files, health: () => platformHealth(exec) });
+    const workers = new Map<string, () => Promise<void>>();
+    const schedules: Parameters<BossQueue['schedule']>[0][] = [];
+    await registerJobs(bossScheduler({
+      createQueue: async () => undefined,
+      work: async (name, run) => { workers.set(name, run); return name; },
+      schedule: async (schedule) => { schedules.push(schedule); },
+    }, timeZone), triggers);
+    expect(schedules).toEqual([{ name: 'discard-stale-imports', cron: '0 3 * * *', options: { tz: 'Asia/Shanghai' } }]);
+    const run = workers.get('discard-stale-imports');
+    if (run === undefined) throw new Error('未注册过期导入清理任务');
+
+    const readBatches = () => db.select().from(schema.importBatches).orderBy(schema.importBatches.id);
+    const readAudit = () => db.select().from(schema.auditLog);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-11T19:00:00.000Z'));
+    await run();
+    const batches = await readBatches();
+    expect(batches).toMatchObject([
+      { id: 'committed', status: 'committed', revision: 1 },
+      { id: 'fresh-parse', status: 'parsed', revision: 0 },
+      { id: 'stale-parse', status: 'discarded', revision: 4, fileId: file.sha256 },
+    ]);
+    const audit = await readAudit();
+    expect(audit).toMatchObject([{
+      actorUserId: '0199f0a0-0000-7000-8000-000000000001', action: 'import.discard-stale', entityId: 'stale-parse',
+      after: { status: 'discarded', revision: 4 },
+    }]);
+
+    await run();
+    expect(await readBatches()).toEqual(batches);
+    expect(await readAudit()).toEqual(audit);
+    expect(await files.read(file.sha256)).toEqual(bytes);
+  } finally {
+    vi.useRealTimers();
+    await close();
+    await rm(uploadDir, { recursive: true });
+  }
+});
 
 it('数据源仅管理员可读，最近发布忽略重放和没有有效成品行的采购回执', async () => {
   const server = await createTestServer();

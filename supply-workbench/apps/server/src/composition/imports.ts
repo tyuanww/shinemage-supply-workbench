@@ -47,13 +47,8 @@ import { systemIds } from '../system/ids.js';
 import type { ImportApi } from '../http/imports/routes.js';
 import { generateBlankTemplate } from '../../../../packages/importers/src/templates/factory-progress-v1/generate.js';
 import { parseFactoryProgress } from '../../../../packages/importers/src/templates/factory-progress-v1/parse.js';
-import { discardStaleImportsTrigger } from '../jobs/discard-stale-imports.js';
 import { hmacCoverageAttestation } from '../import-coverage-attestation.js';
 import { withImportWorkbookValidation } from '../import-workbook-validation.js';
-
-export function importTriggers(run: () => Promise<void>) {
-  return [discardStaleImportsTrigger(run)];
-}
 
 export function composeImports(input: { readonly db: AppDatabase; readonly uploadDir: string; readonly timeZone: string; readonly coverageAttestationSecret?: string; readonly coverageAttestationIssuers?: readonly string[] }): ImportApi {
   const clock = systemClock(input.timeZone);

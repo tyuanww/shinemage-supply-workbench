@@ -4,7 +4,7 @@ import type { NoInput } from '../shared/refs.js';
 import type { Clock } from '../ports/clock.js';
 import type { IdGenerator } from '../ports/id-generator.js';
 import type { SettingsRepository } from '../ports/settings-repository.js';
-import type { UnitOfWork } from '../ports/unit-of-work.js';
+import type { UnitOfWork, UnitOfWorkStores } from '../ports/unit-of-work.js';
 import type { UserRepository } from '../ports/user-repository.js';
 import type { AuditQueries } from '../ports/audit-queries.js';
 import type { FreshnessQueries } from '../ports/freshness-queries.js';
@@ -25,8 +25,8 @@ import type {
 
 export type * from './views.js';
 
-type AdminWrite = {
-  readonly uow: UnitOfWork;
+type AdminWrite<Store extends 'users' | 'settings'> = {
+  readonly uow: UnitOfWork<Pick<UnitOfWorkStores, Store | 'audit'>>;
   readonly clock: Clock;
   readonly ids: IdGenerator;
 };
@@ -34,16 +34,16 @@ type AdminWrite = {
 export type ListUsersDeps = { readonly users: UserRepository };
 export type ListUsers = (input: NoInput, actor: Actor) => Promise<readonly UserView[]>;
 
-export type CreateUserDeps = AdminWrite;
+export type CreateUserDeps = AdminWrite<'users'>;
 export type CreateUser = (input: CreateUserInput, actor: Actor) => Promise<{ readonly userId: string }>;
 
-export type UpdateUserDeps = AdminWrite;
+export type UpdateUserDeps = AdminWrite<'users'>;
 export type UpdateUser = (input: UpdateUserInput, actor: Actor) => Promise<{ readonly userId: string }>;
 
 export type GetSettingsDeps = { readonly settings: SettingsRepository };
 export type GetSettings = (input: NoInput, actor: Actor) => Promise<Settings>;
 
-export type UpdateSettingsDeps = AdminWrite & { readonly settings: SettingsRepository };
+export type UpdateSettingsDeps = AdminWrite<'settings'> & { readonly settings: SettingsRepository };
 export type UpdateSettings = (input: UpdateSettingsInput, actor: Actor) => Promise<{ readonly updated: true }>;
 
 export type ListAuditEntriesDeps = { readonly audit: AuditQueries };

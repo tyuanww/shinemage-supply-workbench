@@ -9,7 +9,7 @@ import { readXlsx } from '@sw/importers';
 import { createDb, importBatchRepository, importQueries, migrate, seed, userDirectory, type SqlExec } from '@sw/persistence';
 import { OPTIONAL_COLUMNS, REQUIRED_COLUMNS } from '../../../packages/importers/src/templates/po-master-v1/columns.js';
 import { template as poMaster } from '../../../packages/importers/src/templates/po-master-v1/index.js';
-import { composeImports, importTriggers } from '../src/composition/imports.js';
+import { composeImports } from '../src/composition/imports.js';
 import { buildHttpApp } from '../src/http/app.js';
 import { assertUpload, registerImportRoutes } from '../src/http/imports/routes.js';
 import { loginAs } from './helpers/server.js';
@@ -169,10 +169,6 @@ it('重导同一采购总表保留供应商审批，采购行不重复', async (
   } finally {
     await opened.close();
   }
-});
-
-it('过期导入的定时触发器在凌晨 3 点', () => {
-  expect(importTriggers(async () => {})[0]).toMatchObject({ name: 'discard-stale-imports', cron: '0 3 * * *' });
 });
 
 async function openHttp() {

@@ -139,19 +139,6 @@ it('开发登录关闭时当前用户带 false，登录体没有这个字段', a
   await app.close();
 });
 
-it('没有排期的任务不注册', async () => {
-  const scheduled: string[] = [];
-  await registerJobs({
-    schedule: async ({ name }) => {
-      scheduled.push(name);
-    },
-  }, [
-    { name: 'discard-stale-imports', cron: '0 3 * * *', run: async () => undefined },
-    { name: 'weekly-report-generate', cron: null, run: async () => undefined },
-  ]);
-  expect(scheduled).toEqual(['discard-stale-imports']);
-});
-
 it('周报任务传上一周的周一', async () => {
   let week = '';
   await registerJobs({

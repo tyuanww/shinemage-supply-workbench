@@ -12,7 +12,7 @@ export const makeDiscardStaleImports =
     const today = deps.clock.today();
     let discarded = 0;
     await deps.uow.run(async (tx) => {
-      for (const batch of await tx.imports.list()) {
+      for (const batch of await tx.imports.list('parsed')) {
         if (batch.status !== 'parsed' || !isStale(batch.createdAt, today)) continue;
         const after = { ...batch, revision: revisionOf(batch.revision) + 1, status: 'discarded' as const, updatedAt: at };
         await saveImportRevision({ repo: tx.imports, next: after, expectedRevision: revisionOf(batch.revision) });
