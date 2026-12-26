@@ -17,17 +17,14 @@ function positiveEvidence(value: SQL) {
 
 type Movements = typeof shipments | typeof receipts;
 
-function unassignedLines(db: AppDatabase, actorId: string) {
-  const buyer = orderLines.buyerUserId;
-  const hasMovements = sql`(select min(${shipments.id}) from ${shipments}) is not null
-    or (select min(${receipts.id}) from ${receipts}) is not null`;
-  const hasForeignOrders = sql`(select max(${buyer}) from ${orderLines}) > ${actorId}
-    or (select min(${buyer}) from ${orderLines}) < ${actorId}`;
+function sparseUnassignedLines(db: AppDatabase) {
+  const mostlyUnassigned = sql`(select null_frac > 0.5 from pg_catalog.pg_stats
+    where schemaname = current_schema() and tablename = 'order_lines' and attname = ${orderLines.buyerUserId.name} and not inherited)`;
   return db.$with('unassigned_ids').as(db.select({ id: orderLines.id }).from(orderLines)
-    .where(and(isNull(buyer), sql`case when ${hasMovements} then ${hasForeignOrders} end`)));
+    .where(and(isNull(orderLines.buyerUserId), sql`${mostlyUnassigned} is not true`)));
 }
 
-type ScopedLines = ReturnType<typeof unassignedLines>;
+type ScopedLines = ReturnType<typeof sparseUnassignedLines>;
 
 const movementPriority = { verified: sql`0`, legacy: sql`1`, detail: sql`2` };
 
@@ -121,7 +118,7 @@ function unassignedBatches(db: AppDatabase, { actorId, lines }: { readonly actor
 }
 
 export function unassignedSummary(db: AppDatabase, actorId: string) {
-  const ids = unassignedLines(db, actorId);
+  const ids = sparseUnassignedLines(db);
   const batches = unassignedBatches(db, { actorId, lines: ids });
   const lines = db.select({
     id: sql<string>`id`.as('line_id'),
