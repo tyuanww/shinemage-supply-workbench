@@ -15,7 +15,7 @@ export const makeBulkCreateItems =
     authorize(actor, 'master.review');
     const at = deps.clock.now();
     return deps.uow.run(async (tx) => {
-      await tx.procurement?.lockReview();
+      await tx.procurement.lockReview();
       const locked = await tx.itemCodes.lockMany(input.codeIds);
       const byId = new Map<string, ItemCode>(locked.map((code) => [code.id, code]));
       const items: ItemBackfill[] = [];
@@ -33,7 +33,7 @@ export const makeBulkCreateItems =
     });
   };
 
-async function createFor(tx: UnitOfWorkStores, ctx: { readonly ids: IdGenerator; readonly code: ItemCode; readonly at: string }): Promise<ItemBackfill | null> {
+async function createFor(tx: Pick<UnitOfWorkStores, 'items' | 'itemCodes'>, ctx: { readonly ids: IdGenerator; readonly code: ItemCode; readonly at: string }): Promise<ItemBackfill | null> {
   const { code } = ctx;
   if (code.status === 'rejected' || code.itemId !== null) return null;
   const itemId = ctx.ids.next();

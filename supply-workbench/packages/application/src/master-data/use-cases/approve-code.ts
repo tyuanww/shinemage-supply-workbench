@@ -26,13 +26,13 @@ export const makeApproveCode =
     return { codeId: input.codeId };
   };
 
-async function itemFor(tx: UnitOfWorkStores, ctx: { readonly ids: IdGenerator; readonly input: ApproveCodeInput; readonly at: string }): Promise<EntityId> {
+async function itemFor(tx: Pick<UnitOfWorkStores, 'items'>, ctx: { readonly ids: IdGenerator; readonly input: ApproveCodeInput; readonly at: string }): Promise<EntityId> {
   if (ctx.input.createItem !== undefined) return saveItem(tx, { ids: ctx.ids, input: ctx.input.createItem, at: ctx.at });
   if (ctx.input.itemId === undefined) throw new ValidationFailedError('要指定物料或新建物料');
   return ctx.input.itemId;
 }
 
-async function saveItem(tx: UnitOfWorkStores, ctx: { readonly ids: IdGenerator; readonly input: { readonly displayName: string; readonly kind: ItemKind }; readonly at: string }): Promise<EntityId> {
+async function saveItem(tx: Pick<UnitOfWorkStores, 'items'>, ctx: { readonly ids: IdGenerator; readonly input: { readonly displayName: string; readonly kind: ItemKind }; readonly at: string }): Promise<EntityId> {
   const id = ctx.ids.next();
   await tx.items.save(itemDraft({ id, at: ctx.at, displayName: ctx.input.displayName, kind: ctx.input.kind }));
   return id;

@@ -34,20 +34,16 @@ import {
   codeLinkRepository,
   createUnitOfWork,
   deliveryBatchRepository,
-  exceptionRepository,
   factoryReportRepository,
   followUpQueries,
-  followUpRepository,
   itemCodeRepository,
   itemNameRepository,
   itemRepository,
   masterDataQueries,
-  lineFactoryLinkRepository,
   orderLineRepository,
   ownerAssignmentRepository,
   partyRepository,
   procurementRepository,
-  placeholderStores,
   purchaseOrderRepository,
   requireDatabase,
   settingsRepository,
@@ -59,7 +55,7 @@ import { systemClock } from '../system/clock.js';
 import { systemIds } from '../system/ids.js';
 
 type Clock = { now(): string; today(): LocalDate };
-type Write = { readonly uow: ReturnType<typeof createUnitOfWork>; readonly clock: Clock; readonly ids: ReturnType<typeof systemIds> };
+type Write = { readonly uow: ReturnType<typeof createUnitOfWork<ReturnType<typeof stores>>>; readonly clock: Clock; readonly ids: ReturnType<typeof systemIds> };
 
 export function composeMasterData(input: { readonly db: AppDatabase; readonly timeZone: string; readonly clock?: Clock }): MasterApi {
   const clock = input.clock ?? systemClock(input.timeZone);
@@ -115,11 +111,12 @@ function catalogApi(input: { readonly db: AppDatabase; readonly timeZone: string
   };
 }
 
-function linkReport({ db, write, timeZone }: { readonly db: AppDatabase; readonly write: Write; readonly timeZone: string }): MasterApi['linkRow'] {
+function linkReport({ db, write, timeZone }: { readonly db: AppDatabase; readonly write: Pick<Write, 'clock' | 'ids'>; readonly timeZone: string }): MasterApi['linkRow'] {
   return (params, actor) => db.transaction(async (tx) => {
-    const link = makeLinkFactoryRow({ ...write, uow: { run: (effect) => effect(stores(tx)) } });
+    const transaction = requireDatabase(tx);
+    const link = makeLinkFactoryRow({ clock: write.clock, ids: write.ids, uow: { run: (effect) => effect(factoryRowStores(transaction)) } });
     const linked = await link(params, actor);
-    const row = await masterDataQueries({ db: requireDatabase(tx), clock: write.clock, timeZone }).linkedReport(linked);
+    const row = await masterDataQueries({ db: transaction, clock: write.clock, timeZone }).linkedReport(linked);
     return FactoryReportRowViewSchema.parse(row);
   });
 }
@@ -132,7 +129,7 @@ async function partyById(master: ReturnType<typeof masterDataQueries>, id: strin
 function stores(tx: unknown) {
   const db = requireDatabase(tx);
   return {
-    ...placeholderStores(),
+    ...factoryRowStores(db),
     users: userRepository(db),
     settings: settingsRepository(db),
     ownerAssignments: ownerAssignmentRepository(db),
@@ -140,16 +137,18 @@ function stores(tx: unknown) {
     procurement: procurementRepository(db),
     aliases: aliasRepository(db),
     items: itemRepository(db),
-    itemCodes: itemCodeRepository(db),
     itemNames: itemNameRepository(db),
-    codeLinks: codeLinkRepository(db),
     purchaseOrders: purchaseOrderRepository(db),
+  };
+}
+
+function factoryRowStores(db: AppDatabase) {
+  return {
+    itemCodes: itemCodeRepository(db),
+    codeLinks: codeLinkRepository(db),
     orderLines: orderLineRepository(db),
     batches: deliveryBatchRepository(db),
-    exceptions: exceptionRepository(db),
-    followUps: followUpRepository(db),
     factoryReports: factoryReportRepository(db),
     audit: auditRepository(db),
-    factoryLinks: lineFactoryLinkRepository(db),
   };
 }

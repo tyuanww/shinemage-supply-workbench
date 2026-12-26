@@ -31,7 +31,7 @@ export const makeResolveMultiName =
     return { codeId: input.codeId };
   };
 
-async function ensureItem(tx: UnitOfWorkStores, ctx: { readonly ids: IdGenerator; readonly itemId: EntityId | null; readonly codeRaw: string; readonly input: ResolveMultiNameInput; readonly at: string }): Promise<EntityId> {
+async function ensureItem(tx: Pick<UnitOfWorkStores, 'items'>, ctx: { readonly ids: IdGenerator; readonly itemId: EntityId | null; readonly codeRaw: string; readonly input: ResolveMultiNameInput; readonly at: string }): Promise<EntityId> {
   if (ctx.itemId !== null) return ctx.itemId;
   const id = ctx.ids.next();
   const name = ctx.input.mode === 'same_item' ? requireText(ctx.input.displayName, '要选一个显示名') : ctx.codeRaw;
@@ -39,7 +39,7 @@ async function ensureItem(tx: UnitOfWorkStores, ctx: { readonly ids: IdGenerator
   return id;
 }
 
-async function applyDecision(tx: UnitOfWorkStores, ctx: { readonly itemId: EntityId; readonly input: ResolveMultiNameInput; readonly at: string }): Promise<void> {
+async function applyDecision(tx: Pick<UnitOfWorkStores, 'items' | 'itemNames'>, ctx: { readonly itemId: EntityId; readonly input: ResolveMultiNameInput; readonly at: string }): Promise<void> {
   const item = await tx.items.lock(ctx.itemId);
   if (ctx.input.mode === 'shared_code') {
     await tx.items.save({ ...item, sharedCodeFlag: true, updatedAt: ctx.at });

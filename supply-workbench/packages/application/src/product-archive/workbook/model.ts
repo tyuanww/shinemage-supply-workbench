@@ -95,7 +95,7 @@ export interface ProductWorkbookRepository {
   target(barcode: string): Promise<WorkbookTarget>;
 }
 
-export type ProductWorkbookStores = UnitOfWorkStores & {
+export type ProductWorkbookStores = Pick<UnitOfWorkStores, 'products' | 'productContacts' | 'productImages' | 'bomLines' | 'audit'> & {
   readonly productOwners: ProductArchiveOwnerRepository;
   readonly productWorkbooks: ProductWorkbookRepository;
 };

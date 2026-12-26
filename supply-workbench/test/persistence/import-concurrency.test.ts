@@ -6,13 +6,13 @@ import { StateConflictError } from '../../packages/application/src/shared/errors
 import { createDb } from '../../packages/persistence/src/client.js';
 import { migrate } from '../../packages/persistence/src/migrate.js';
 import { requireDatabase } from '../../packages/persistence/src/require-database.js';
-import { placeholderStores } from '../../packages/persistence/src/repositories/index.js';
 import { auditRepository } from '../../packages/persistence/src/repositories/audit-log.js';
 import { importBatchRepository } from '../../packages/persistence/src/repositories/import-batches.js';
 import { bomLineRepository, productRepository } from '../../packages/persistence/src/repositories/products.js';
 import { createUnitOfWork } from '../../packages/persistence/src/unit-of-work.js';
 import { aUser, FixedClock } from '../../packages/testkit/src/index.js';
 import { gate } from './factory-demand-generation-fixture.js';
+import { repositoryStores } from './repository-stores.js';
 
 const url = process.env.DATABASE_URL;
 const pgIt = url === undefined ? it.skip : it;
@@ -40,10 +40,7 @@ describe.skipIf(url === undefined)('导入并发', () => {
       await migrate(handle.exec);
       await repo.save(batch);
       await repo.saveRow(row);
-      const uow = createUnitOfWork(handle.db, (tx) => {
-        const db = requireDatabase(tx);
-        return { ...placeholderStores(), imports: importBatchRepository(db), audit: auditRepository(db) };
-      });
+      const uow = createUnitOfWork(handle.db, (tx) => repositoryStores(requireDatabase(tx)));
       const decisionUow = createUnitOfWork(handle.db, (tx) => {
         const db = requireDatabase(tx);
         const imports = importBatchRepository(db);
@@ -100,7 +97,7 @@ describe.skipIf(url === undefined)('导入并发', () => {
       await clean(handle.exec);
       const uow = createUnitOfWork(handle.db, (tx) => {
         const db = requireDatabase(tx);
-        return { ...placeholderStores(), bomLines: bomLineRepository(db), products: productRepository(db) };
+        return { bomLines: bomLineRepository(db) };
       });
       const barrier = makeBarrier();
       const submit = (parts: readonly string[]) => uow.run(async (tx) => {
@@ -126,7 +123,7 @@ describe.skipIf(url === undefined)('导入并发', () => {
       await clean(handle.exec);
       const uow = createUnitOfWork(handle.db, (tx) => {
         const db = requireDatabase(tx);
-        return { ...placeholderStores(), bomLines: bomLineRepository(db), products: productRepository(db) };
+        return { products: productRepository(db) };
       });
       const barrier = makeBarrier();
       const submit = (id: string) => uow.run(async (tx) => {

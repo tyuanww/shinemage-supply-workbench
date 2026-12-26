@@ -25,7 +25,6 @@ import {
   createUnitOfWork,
   fileStore,
   productWorkbookImageStore,
-  placeholderStores,
   productContactRepository,
   productArchiveOwnerRepository,
   productImageRepository,
@@ -89,7 +88,6 @@ export function composeProductArchive(input: { readonly db: AppDatabase; readonl
 function stores(tx: unknown) {
   const db = requireDatabase(tx);
   return {
-    ...placeholderStores(),
     users: userRepository(db),
     products: productRepository(db),
     productVersions: productVersionRepository(db),

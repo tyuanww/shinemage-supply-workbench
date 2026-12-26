@@ -73,7 +73,7 @@ import { systemClock } from '../system/clock.js';
 import { systemIds } from '../system/ids.js';
 
 type Clock = { now(): string; today(): LocalDate };
-type Write = { readonly uow: ReturnType<typeof createUnitOfWork>; readonly clock: Clock; readonly ids: ReturnType<typeof systemIds>; readonly files: ReturnType<typeof fileStore> };
+type Write = { readonly uow: ReturnType<typeof createUnitOfWork<ReturnType<typeof stores>>>; readonly clock: Clock; readonly ids: ReturnType<typeof systemIds>; readonly files: ReturnType<typeof fileStore> };
 type Lines = ReturnType<typeof followUpQueries>;
 
 export function followUpAttachmentMaxBytes(): number {

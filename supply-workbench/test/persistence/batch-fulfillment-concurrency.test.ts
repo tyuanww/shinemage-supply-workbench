@@ -8,12 +8,12 @@ import { batchFulfillment, createBatch, deliveryBatchId, entityId, localDate, or
 import { createDb, type AppDatabase, type AppHandle } from '../../packages/persistence/src/client.js';
 import { migrate } from '../../packages/persistence/src/migrate.js';
 import { requireDatabase } from '../../packages/persistence/src/require-database.js';
-import { auditRepository, countAudit } from '../../packages/persistence/src/repositories/audit-log.js';
+import { countAudit } from '../../packages/persistence/src/repositories/audit-log.js';
 import { deliveryBatchRepository } from '../../packages/persistence/src/repositories/delivery-batches.js';
-import { placeholderStores } from '../../packages/persistence/src/repositories/index.js';
 import { orderLineRepository } from '../../packages/persistence/src/repositories/order-lines.js';
 import { createUnitOfWork } from '../../packages/persistence/src/unit-of-work.js';
 import { anOrderLine, FixedClock } from '../../packages/testkit/src/index.js';
+import { repositoryStores } from './repository-stores.js';
 
 const url = process.env.DATABASE_URL;
 const clock = new FixedClock('2026-11-19T00:00:00.000Z');
@@ -83,10 +83,10 @@ it.skipIf(url === undefined).each(['promise', 'receipt'] as const)('真实 Postg
 
 function writes(db: AppDatabase, locked?: () => Promise<void>) {
   const uow = createUnitOfWork(db, (transaction) => {
-    const tx = requireDatabase(transaction);
-    const batches = deliveryBatchRepository(tx);
+    const stores = repositoryStores(requireDatabase(transaction));
+    const { batches } = stores;
     return {
-      ...placeholderStores(),
+      ...stores,
       batches: {
         ...batches,
         async lockWithRecords(id: string) {
@@ -95,8 +95,6 @@ function writes(db: AppDatabase, locked?: () => Promise<void>) {
           return latest;
         },
       },
-      orderLines: orderLineRepository(tx),
-      audit: auditRepository(tx),
     };
   });
   return {

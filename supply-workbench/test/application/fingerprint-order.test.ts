@@ -3,18 +3,10 @@ import { entityId, type ImportBatch, type ImportRow } from '../../packages/domai
 import { expect, it } from 'vitest';
 import { makeCommitImport } from './commit-import-fixture.js';
 import { aUser, FixedClock } from '../../packages/testkit/src/index.js';
-import { createDb } from '../../packages/persistence/src/client.js';
-import { migrate } from '../../packages/persistence/src/migrate.js';
-import { auditRepository } from '../../packages/persistence/src/repositories/audit-log.js';
-import { factoryReportRepository } from '../../packages/persistence/src/repositories/factory-reports.js';
-import { importBatchRepository } from '../../packages/persistence/src/repositories/import-batches.js';
-import { placeholderStores } from '../../packages/persistence/src/repositories/index.js';
-import { requireDatabase } from '../../packages/persistence/src/require-database.js';
-import { createUnitOfWork } from '../../packages/persistence/src/unit-of-work.js';
 import { createPgFixture, type PgFixture } from './pg-fixtures.js';
 
 const AT = '2026-10-12T00:00:00.000Z';
-const EVIDENCE = new URL('./fingerprint-order.json', import.meta.url);
+const EVIDENCE = process.env.SW_FINGERPRINT_ORDER_EVIDENCE ?? new URL('./fingerprint-order.json', import.meta.url);
 const serverUrl = process.env.SW_PG_URL;
 
 it('真实 PG 反序读取时，日期格仍按自己的指纹继承 linked 和 manual', async () => {
@@ -28,19 +20,11 @@ it('真实 PG 反序读取时，日期格仍按自己的指纹继承 linked 和 
 
 it.skipIf(serverUrl === undefined)('PostgreSQL 16 反序读取时，日期格仍按自己的指纹继承 linked 和 manual', async () => {
   if (serverUrl === undefined) return;
-  const handle = await createDb({ driver: 'pg', url: serverUrl });
-  await migrate(handle.exec);
-  const fixture: PgFixture = {
-    handle,
-    uow: createUnitOfWork(handle.db, (tx) => {
-      const db = requireDatabase(tx);
-      return { ...placeholderStores(), imports: importBatchRepository(db), factoryReports: factoryReportRepository(db), audit: auditRepository(db) };
-    }),
-  };
+  const fixture = await createPgFixture({ url: serverUrl });
   try {
     await prove(fixture, true);
   } finally {
-    await handle.close();
+    await fixture.handle.close();
   }
 });
 
@@ -104,13 +88,13 @@ async function prove(fixture: PgFixture, writeEvidence: boolean): Promise<void> 
     if (writeEvidence) writeFileSync(EVIDENCE, `${JSON.stringify(evidence, null, 2)}\n`);
 }
 
-async function saveBatch(fixture: Awaited<ReturnType<typeof createPgFixture>>, input: { readonly id: string; readonly file: string; readonly party: string; readonly fingerprints: readonly string[] }): Promise<void> {
+async function saveBatch(fixture: PgFixture, input: { readonly id: string; readonly file: string; readonly party: string; readonly fingerprints: readonly string[] }): Promise<void> {
   await fixture.uow.run(async (tx) => {
     await tx.imports.save(batch(input));
   });
 }
 
-async function saveCell(fixture: Awaited<ReturnType<typeof createPgFixture>>, input: { readonly id: string; readonly batchId: string; readonly rowNo?: number; readonly day: string; readonly qty: number; readonly fingerprint: string; readonly action?: ImportRow['action'] }): Promise<void> {
+async function saveCell(fixture: PgFixture, input: { readonly id: string; readonly batchId: string; readonly rowNo?: number; readonly day: string; readonly qty: number; readonly fingerprint: string; readonly action?: ImportRow['action'] }): Promise<void> {
   await fixture.uow.run(async (tx) => {
     await tx.imports.saveRow(cell(input));
   });

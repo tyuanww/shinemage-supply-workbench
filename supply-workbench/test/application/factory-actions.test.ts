@@ -4,13 +4,11 @@ import type { FactoryReportRow } from '../../packages/domain/src/entities/record
 import { localDate } from '../../packages/domain/src/values/local-date.js';
 import { makeAdoptFactoryShipment } from '../../packages/application/src/follow-up/use-cases/adopt-factory-shipment.js';
 import { makeCreateBatch } from '../../packages/application/src/follow-up/use-cases/create-batch.js';
-import { makeCreateLineFromInTransit } from '../../packages/application/src/follow-up/use-cases/create-line-from-in-transit.js';
 import { makeGenerateBatchesFromDemand } from '../../packages/application/src/follow-up/use-cases/generate-batches-from-demand.js';
 import { StateConflictError } from '../../packages/application/src/shared/errors.js';
 import {
   anActor,
   anOrderLine,
-  aUser,
   createMemory,
   FixedClock,
   SequentialIds,
@@ -27,7 +25,6 @@ function app() {
     memory,
     generate: makeGenerateBatchesFromDemand(write),
     adopt: makeAdoptFactoryShipment(write),
-    createLine: makeCreateLineFromInTransit(write),
     createBatch: makeCreateBatch(write),
   };
 }
@@ -116,47 +113,4 @@ it('采纳出货行生成的发货记录来源是代工厂上报', async () => {
   await expect(
     box.adopt({ rowId: row.id, batchId: created.batchId, qty: 1 }, buyer),
   ).rejects.toBeInstanceOf(StateConflictError);
-});
-
-it('从在途行新建订单行，并挂上这条上报', async () => {
-  const box = app();
-  const buyer = anActor('buyer');
-  await box.memory.stores.users.save(aUser({ id: buyer.id }));
-  const settings = await box.memory.stores.settings.get();
-  await box.memory.stores.settings.save({ ...settings, ownWarehousePartyId: entityId('wh-1') });
-  const row = report({
-    id: entityId('transit-1'),
-    kind: 'in_transit',
-    sheetName: '在途订单汇总',
-    inTransit: {
-      poRaw: 'PO20260827000032',
-      poNorm: 'PO20260827000032',
-      nameRaw: '海葡萄',
-      itemCodeRaw: '70007022',
-      barcodeRaw: null,
-      qtyRequired: 18,
-    },
-  });
-  const at = '2026-10-12T00:00:00.000Z';
-  await box.memory.stores.imports.save({
-    id: row.importBatchId, createdAt: at, updatedAt: at, fileId: entityId('factory-report-file'),
-    template: 'factory-progress-v1', factoryPartyId: row.factoryPartyId, status: 'committed',
-    fileMeta: {}, stats: {}, decisions: {}, createdBy: buyer.id, committedBy: buyer.id, committedAt: at,
-    rolledBackBy: null, rolledBackAt: null, error: null,
-  });
-  await box.memory.stores.factoryReports.save(row);
-  await expect(box.createLine({ rowId: row.id, buyerUserId: entityId('未注册采购') }, buyer)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
-  expect((await box.memory.stores.factoryReports.get(row.id)).linkedOrderLineId).toBeNull();
-  const created = await box.createLine({ rowId: row.id, buyerUserId: buyer.id }, buyer);
-  const line = await box.memory.stores.orderLines.get(created.lineId);
-  expect(line.origin).toBe('from_factory_in_transit');
-  expect(line.nameRaw).toBe('海葡萄');
-  expect(line.qtyOrdered).toBe(18);
-  expect(line.receiverPartyId).toBe('wh-1');
-  expect(line.buyerUserId).toBe(buyer.id);
-  expect((await box.memory.stores.factoryReports.get(row.id)).linkStatus).toBe('manual');
-  expect((await box.memory.stores.factoryReports.get(row.id)).linkedOrderLineId).toBe(
-    created.lineId,
-  );
-  await expect(box.createLine({ rowId: row.id }, buyer)).rejects.toBeInstanceOf(StateConflictError);
 });

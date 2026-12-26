@@ -8,7 +8,7 @@ import type { ParsedRow, PoMasterPayload } from '../../packages/application/src/
 import { makeSetLineFactoryLink } from '../../packages/application/src/factory-links/index.js';
 import { makeCommitImport } from './commit-import-fixture.js';
 import type { Actor } from '../../packages/application/src/shared/actor.js';
-import { aParty, aUser, FixedClock, SequentialIds } from '../../packages/testkit/src/index.js';
+import { aParty, aUser, FixedClock } from '../../packages/testkit/src/index.js';
 import { createPgFixture, queriesOf, type PgFixture } from './pg-fixtures.js';
 
 const at = '2026-11-09T00:00:00.000Z';
@@ -107,7 +107,7 @@ it('更新 PO 总表保留人工取消工厂关联的决定', async () => {
     await seed(fixture);
     await commitWith(fixture, { fields: { 工厂: '宜侬' } });
     const clock = new FixedClock(at);
-    await makeSetLineFactoryLink({ uow: fixture.uow, clock, ids: new SequentialIds() })({ orderLineId: 'row-2:line', factoryPartyId: null, reason: '人工取消' }, admin());
+    await makeSetLineFactoryLink({ uow: fixture.uow, clock })({ orderLineId: 'row-2:line', factoryPartyId: null, reason: '人工取消' }, admin());
     await commitWith(fixture, { fields: { 工厂: '宜侬' }, targetId: 'row-2:line' });
     expect(await queriesOf(fixture).links.getView('row-2:line')).toMatchObject({ factory: null, status: 'unlinked', source: 'manual', reason: '人工取消' });
   } finally {

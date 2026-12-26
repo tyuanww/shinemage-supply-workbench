@@ -8,10 +8,11 @@ import { requireDatabase } from '../../packages/persistence/src/require-database
 import { auditRepository } from '../../packages/persistence/src/repositories/audit-log.js';
 import { factoryReportRepository } from '../../packages/persistence/src/repositories/factory-reports.js';
 import { importBatchRepository } from '../../packages/persistence/src/repositories/import-batches.js';
-import { placeholderStores } from '../../packages/persistence/src/repositories/index.js';
 import { orderLineRepository } from '../../packages/persistence/src/repositories/order-lines.js';
+import { ownerAssignmentRepository } from '../../packages/persistence/src/repositories/owner-assignments.js';
 import { purchaseOrderRepository } from '../../packages/persistence/src/repositories/purchase-orders.js';
 import { settingsRepository } from '../../packages/persistence/src/repositories/settings.js';
+import { userRepository } from '../../packages/persistence/src/repositories/users.js';
 import { seed } from '../../packages/persistence/src/seed.js';
 import { createUnitOfWork } from '../../packages/persistence/src/unit-of-work.js';
 import { systemIds } from '../../apps/server/src/system/ids.js';
@@ -68,7 +69,8 @@ function transitWrites(db: AppDatabase) {
     const tx = requireDatabase(transaction);
     const reports = factoryReportRepository(tx);
     return {
-      ...placeholderStores(),
+      users: userRepository(tx),
+      ownerAssignments: ownerAssignmentRepository(tx),
       orderLines: orderLineRepository(tx),
       purchaseOrders: purchaseOrderRepository(tx),
       settings: settingsRepository(tx),

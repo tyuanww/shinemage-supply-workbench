@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import {dueBatches, localDate, normalizeText, type CodeLink, type ItemCode, type KpiInput, type PartyAlias, entityId, orderLineId} from '../../packages/domain/src/index.js';
-import { makeApproveAlias, makeApproveCodeLink, makeGetPartyDetail } from '../../packages/application/src/master-data/index.js';
+import { makeApproveAlias, makeApproveCodeLink, makeGetPartyDetail, type ApproveAliasDeps } from '../../packages/application/src/master-data/index.js';
 import type { MasterDataQueries } from '../../packages/application/src/ports/master-data-queries.js';
 import type { KpiFigures, PartyDetail } from '../../packages/application/src/master-data/views.js';
 import { ForbiddenError } from '../../packages/application/src/shared/errors.js';
@@ -53,17 +53,20 @@ function link(patch: Partial<CodeLink> = {}): CodeLink {
 
 function deps() {
   const memory = createMemory();
-  return { memory, clock: new FixedClock(at), ids: new SequentialIds(), uow: memory.unitOfWork };
+  const reviewUow: ApproveAliasDeps['uow'] = {
+    run: (effect) => memory.unitOfWork.run((tx) => effect({ ...tx, procurement: { lockReview: async () => undefined } })),
+  };
+  return { memory, clock: new FixedClock(at), ids: new SequentialIds(), uow: memory.unitOfWork, reviewUow };
 }
 
 it('怡龙并到宜侬，不确认就拒绝，确认后回填供应商', async () => {
-  const { memory, clock, ids, uow } = deps();
+  const { memory, clock, ids, reviewUow } = deps();
   const party = aParty({ id: entityId('party-yn'), displayName: '宜侬' });
   const order = aPurchaseOrder({ id: entityId('po-1'), supplierRaw: '怡龙', supplierPartyId: null });
   await memory.stores.parties.save(party);
   await memory.stores.aliases.save(alias());
   await memory.stores.purchaseOrders.save(order);
-  const approve = makeApproveAlias({ uow, clock, ids });
+  const approve = makeApproveAlias({ uow: reviewUow, clock, ids });
   await expect(approve({ aliasId: 'alias-1', partyId: party.id }, anActor('reviewer'))).rejects.toMatchObject({ code: 'FORBIDDEN_PAIR_CONFIRM_REQUIRED' });
   expect((await memory.stores.purchaseOrders.get(order.id)).supplierPartyId).toBeNull();
   await approve({ aliasId: 'alias-1', partyId: party.id, confirmForbiddenPair: true }, anActor('reviewer'));
@@ -72,8 +75,8 @@ it('怡龙并到宜侬，不确认就拒绝，确认后回填供应商', async (
 });
 
 it('采购员不能审核', async () => {
-  const { clock, ids, uow } = deps();
-  const approve = makeApproveAlias({ uow, clock, ids });
+  const { clock, ids, reviewUow } = deps();
+  const approve = makeApproveAlias({ uow: reviewUow, clock, ids });
   await expect(approve({ aliasId: 'alias-1', partyId: entityId('party-yn') }, anActor('buyer'))).rejects.toBeInstanceOf(ForbiddenError);
 });
 

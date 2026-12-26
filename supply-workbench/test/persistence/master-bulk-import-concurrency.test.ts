@@ -8,10 +8,11 @@ import type { PoMasterPayload } from '../../packages/application/src/ports/parse
 import { entityId, orderLineId, parsePoCell, type ImportBatch, type ItemCode } from '../../packages/domain/src/index.js';
 import {
   auditRepository, createUnitOfWork, deliveryBatchRepository, importBatchRepository, itemCodeRepository, itemRepository, orderLineRepository,
-  placeholderStores, procurementRepository, purchaseOrderRepository, requireDatabase, type AppDatabase, type AppHandle,
+  procurementRepository, purchaseOrderRepository, requireDatabase, type AppDatabase, type AppHandle,
 } from '../../packages/persistence/src/index.js';
 import { anOrderLine, aPurchaseOrder } from '../../packages/testkit/src/index.js';
 import { blockedOnPostgres, clock, gate, settled, url, wait, writes, type Sample } from './factory-demand-generation-fixture.js';
+import { repositoryStores } from './repository-stores.js';
 
 const at = clock.now();
 
@@ -76,8 +77,8 @@ it.skipIf(url === undefined)('批量建物料不能使用拿锁之后由工厂�
         const db = requireDatabase(transaction);
         const itemCodes = itemCodeRepository(db);
         return {
-          ...placeholderStores(), audit: auditRepository(db), items: itemRepository(db), orderLines: orderLineRepository(db),
-          procurement: procurementRepository(db),
+          audit: auditRepository(db), items: itemRepository(db), orderLines: orderLineRepository(db),
+          batches: deliveryBatchRepository(db), procurement: procurementRepository(db),
           itemCodes: { ...itemCodes, async lockMany(ids) {
             const locked = await itemCodes.lockMany(ids);
             await paused.hold();
@@ -155,7 +156,7 @@ function observedBulk(db: AppDatabase, { waiting, scanned }: { readonly waiting:
     const tx = requireDatabase(transaction);
     const lines = orderLineRepository(tx);
     return {
-      ...placeholderStores(), audit: auditRepository(tx), batches: deliveryBatchRepository(tx), procurement: procurementRepository(tx),
+      audit: auditRepository(tx), batches: deliveryBatchRepository(tx), procurement: procurementRepository(tx),
       itemCodes: itemCodeRepository(tx), items: itemRepository(tx),
       orderLines: {
         ...lines,
@@ -188,17 +189,15 @@ function rowsFrom(result: unknown): readonly Record<string, unknown>[] {
 
 function procurementImport(db: AppDatabase, { paused, high }: { readonly paused: ReturnType<typeof gate>; readonly high: string }) {
   return createUnitOfWork(db, (transaction) => {
-    const tx = requireDatabase(transaction);
-    const lines = orderLineRepository(tx);
-    const imports = importBatchRepository(tx);
+    const stores = repositoryStores(requireDatabase(transaction));
+    const { orderLines: lines, imports } = stores;
     return {
-      ...placeholderStores(), audit: auditRepository(tx), batches: deliveryBatchRepository(tx), procurement: procurementRepository(tx),
+      ...stores,
       imports: { ...imports, async listRows(id: string) { return (await imports.listRows(id)).slice().sort((a, b) => a.rowNo - b.rowNo); } },
       orderLines: { ...lines, async updateImportedMany(changes: Parameters<typeof lines.updateImportedMany>[0]) {
         await lines.updateImportedMany(changes);
         if (changes.some(({ id }) => id === high) && !paused.hasEntered()) await paused.hold();
       } },
-      purchaseOrders: purchaseOrderRepository(tx),
     };
   });
 }

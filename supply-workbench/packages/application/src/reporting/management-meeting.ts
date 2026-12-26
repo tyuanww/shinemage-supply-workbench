@@ -129,7 +129,7 @@ export interface ManagementMeetingRepository {
   complete(id: string, completion: MeetingCompletion): Promise<void>;
 }
 
-export type ManagementMeetingStores = UnitOfWorkStores & { readonly managementMeeting: ManagementMeetingRepository };
+export type ManagementMeetingStores = Pick<UnitOfWorkStores, 'audit'> & { readonly managementMeeting: ManagementMeetingRepository };
 
 export function meetingPeriod(query: ManagementMeetingQuery): ManagementMeetingPeriod {
   if (weekStart(query.weekStart) !== query.weekStart) throw new ValidationFailedError('周会日期必须从周一开始');

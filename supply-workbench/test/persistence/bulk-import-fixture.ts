@@ -1,23 +1,14 @@
 import { entityId, type ImportBatch, type ImportRow } from '../../packages/domain/src/index.js';
-import {
-  auditRepository, createUnitOfWork, factoryReportRepository, importBatchRepository, placeholderStores,
-  productContactRepository, productImageRepository, productRepository, requireDatabase, type AppDatabase,
-} from '../../packages/persistence/src/index.js';
+import { createUnitOfWork, requireDatabase, type AppDatabase } from '../../packages/persistence/src/index.js';
 import { aUser, FixedClock } from '../../packages/testkit/src/index.js';
 import { makeCommitImport } from '../application/commit-import-fixture.js';
+import { repositoryStores } from './repository-stores.js';
 
 export const at = '2026-10-12T00:00:00.000Z';
 export const actor = aUser({ id: entityId('bulk-buyer'), roles: ['buyer'] });
 
 export function commitWith(db: AppDatabase) {
-  const uow = createUnitOfWork(db, (tx) => {
-    const txdb = requireDatabase(tx);
-    return {
-      ...placeholderStores(), imports: importBatchRepository(txdb), factoryReports: factoryReportRepository(txdb),
-      products: productRepository(txdb), productImages: productImageRepository(txdb),
-      productContacts: productContactRepository(txdb), audit: auditRepository(txdb),
-    };
-  });
+  const uow = createUnitOfWork(db, (tx) => repositoryStores(requireDatabase(tx)));
   const commit = makeCommitImport({ uow, clock: new FixedClock(at) });
   return (batch: ImportBatch) => commit({ importBatchId: batch.id, expectedRevision: 1 }, actor);
 }

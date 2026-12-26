@@ -42,13 +42,13 @@ export const makeLinkFactoryRow =
     return { rowId: input.rowId, kind: TABLE_KIND[input.table] };
   };
 
-async function rowInTable(tx: UnitOfWorkStores, input: LinkFactoryRowInput): Promise<FactoryReportRow> {
+async function rowInTable(tx: Pick<UnitOfWorkStores, 'factoryReports'>, input: LinkFactoryRowInput): Promise<FactoryReportRow> {
   const row = await tx.factoryReports.get(input.rowId);
   if (row.kind !== TABLE_KIND[input.table]) throw new NotFoundError('上报行', input.rowId);
   return row;
 }
 
-async function approvePair(tx: UnitOfWorkStores, ctx: { readonly ids: IdGenerator; readonly row: FactoryReportRow; readonly line: OrderLine; readonly actorId: EntityId; readonly at: string }): Promise<void> {
+async function approvePair(tx: Pick<UnitOfWorkStores, 'codeLinks' | 'itemCodes'>, ctx: { readonly ids: IdGenerator; readonly row: FactoryReportRow; readonly line: OrderLine; readonly actorId: EntityId; readonly at: string }): Promise<void> {
   const left = await onlyCode(tx, firstCode(ctx.row.inTransit?.barcodeRaw, ctx.row.inTransit?.itemCodeRaw));
   const right = await onlyCode(tx, firstCode(ctx.line.itemCodeRaw, ctx.line.barcodeRaw));
   if (left.id === right.id) throw new ValidationFailedError('对照需要两边不同的编码');
@@ -67,7 +67,7 @@ async function approvePair(tx: UnitOfWorkStores, ctx: { readonly ids: IdGenerato
   });
 }
 
-async function onlyCode(tx: UnitOfWorkStores, raw: string | null) {
+async function onlyCode(tx: Pick<UnitOfWorkStores, 'itemCodes'>, raw: string | null) {
   if (raw === null) throw new ValidationFailedError('对照两边的编码都要已经在编码表里');
   const found = await tx.itemCodes.listByNorm(normalizeText(raw));
   const code = found[0];

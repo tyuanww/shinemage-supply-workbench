@@ -97,7 +97,7 @@ interface DevelopmentRepository {
   isMaterial(input: { readonly store: ProductDevelopmentStore; readonly orderLineId: OrderLineId; readonly materialLineId: OrderLineId }): Promise<boolean>;
 }
 
-export type DevelopmentStores = UnitOfWorkStores & {
+export type DevelopmentStores = Pick<UnitOfWorkStores, 'users' | 'audit'> & {
   readonly development: DevelopmentRepository;
   readonly workItems: WorkItemRepository;
   readonly workItemEvents: WorkItemEventRepository;

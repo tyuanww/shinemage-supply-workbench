@@ -12,7 +12,6 @@ import { productDevelopmentNodes, productDevelopmentProjects } from '../schema/p
 import { workItemEvents } from '../schema/work-items.js';
 import { createUnitOfWork } from '../unit-of-work.js';
 import { auditRepository } from './audit-log.js';
-import { placeholderStores } from './index.js';
 import { toEvent, workItemEventRepository, workItemRepository } from './plan/work-items.js';
 import { userRepository } from './users.js';
 
@@ -20,7 +19,6 @@ export function productDevelopmentUnitOfWork(db: AppDatabase): DevelopmentUnitOf
   return createUnitOfWork(db, (raw) => {
     const tx = requireDatabase(raw);
     return {
-      ...placeholderStores(),
       development: developmentRepository(tx),
       workItems: workItemRepository(tx),
       workItemEvents: workItemEventRepository(tx),

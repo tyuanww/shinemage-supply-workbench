@@ -15,13 +15,11 @@ import {
   lineFactoryLinkRepository,
   orderLineRepository,
   partyRepository,
-  placeholderStores,
   purchaseOrderRepository,
   requireDatabase,
   type AppDatabase,
 } from '@sw/persistence';
 import { systemClock } from '../system/clock.js';
-import { systemIds } from '../system/ids.js';
 import type { FactoryLinkApi } from '../http/factory-links/api.js';
 
 export function composeFactoryLinks(input: { readonly db: AppDatabase; readonly timeZone: string }): FactoryLinkApi {
@@ -30,7 +28,6 @@ export function composeFactoryLinks(input: { readonly db: AppDatabase; readonly 
   const uow = createUnitOfWork(input.db, (tx) => {
     const db = requireDatabase(tx);
     return {
-      ...placeholderStores(),
       parties: partyRepository(db),
       purchaseOrders: purchaseOrderRepository(db),
       orderLines: orderLineRepository(db),
@@ -39,12 +36,12 @@ export function composeFactoryLinks(input: { readonly db: AppDatabase; readonly 
       audit: auditRepository(db),
     };
   });
-  const write = { uow, clock, ids: systemIds() };
+  const write = { uow, clock };
   return {
     counts: makeGetFactoryLinkCounts({ links }),
     unmatched: makeListUnmatchedFactoryRows({ links }),
     relink: makeRelinkFactoryRows({ ...write, links }),
-    relinkSchedule: makeRelinkScheduleCells({ ...write, links }),
+    relinkSchedule: makeRelinkScheduleCells({ uow, links }),
     backfillSuppliers: makeBackfillSupplierParties({ ...write, links }),
     getLine: makeGetLineFactoryLink({ links }),
     setLine: makeSetLineFactoryLink(write),

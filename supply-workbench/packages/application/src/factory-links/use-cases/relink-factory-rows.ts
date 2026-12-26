@@ -1,8 +1,7 @@
 import { orderLineId as brandOrderLineId } from '@sw/domain';
-import type { UnitOfWorkStores } from '../../ports/unit-of-work.js';
-import type { RelinkFactoryRows, RelinkFactoryRowsDeps } from '../boundary.js';
+import type { FactoryReportStores, RelinkFactoryRows, RelinkFactoryRowsDeps, RelinkFactoryRowsStores } from '../boundary.js';
 import { planFactoryLinks, type FactoryMatch } from '../matching.js';
-import { lineFactoryLinksOf, linkIdOf, linkOf } from '../../shared/factory-link.js';
+import { linkIdOf, linkOf } from '../../shared/factory-link.js';
 import type { LineFactoryLinkRepository } from '../repository.js';
 import type { FactoryRowMatchRef, OrderLineMatchRef } from '../views.js';
 import { compareFactoryReportWrites } from '../../shared/factory-report-order.js';
@@ -13,7 +12,7 @@ const DEFAULT_LIMIT = 20000;
 type Matched = Extract<FactoryMatch, { readonly kind: 'matched' }>;
 type Failure = Extract<FactoryMatch, { readonly kind: 'conflict' | 'none' }>;
 type Counters = { factoryLinked: number; factoryManual: number; factoryUnlinked: number; conflicts: number; byBasis: { po: number; item_code: number; barcode: number } };
-type Write = { readonly tx: UnitOfWorkStores; readonly at: string; readonly links: LineFactoryLinkRepository; readonly matchedLines: Set<string>; readonly counters: Counters };
+type Write = { readonly tx: RelinkFactoryRowsStores; readonly at: string; readonly matchedLines: Set<string>; readonly counters: Counters };
 
 export const makeRelinkFactoryRows =
   (deps: RelinkFactoryRowsDeps): RelinkFactoryRows =>
@@ -26,11 +25,11 @@ export const makeRelinkFactoryRows =
     const counters = emptyCounters();
     const matchedLines = new Set<string>();
     await deps.uow.run(async (tx) => {
-      const write = { tx, at, links: lineFactoryLinksOf(tx), matchedLines, counters };
+      const write = { tx, at, matchedLines, counters };
       const reports = plan.map(({ row }) => row);
       await tx.factoryReports.lockReportSources(reports.map((row) => row.factoryPartyId));
       const oldOwners = await tx.factoryReports.effectiveReportOwners(reports);
-      await write.links.lockOwnershipChanges([...oldOwners, ...ownershipTargets({ plan, orderLines })]);
+      await tx.factoryLinks.lockOwnershipChanges([...oldOwners, ...ownershipTargets({ plan, orderLines })]);
       await writeRecordedLinks(write, { plan, orderLines });
       for (const result of [...plan].sort(comparePlannedWrites)) await applyResult({ ...write, result });
     });
@@ -100,13 +99,13 @@ async function applyFailure(input: Write & { readonly result: Failure }): Promis
   await markNone({ tx: input.tx, row: input.result.row });
 }
 
-async function markNone(input: { readonly tx: UnitOfWorkStores; readonly row: FactoryRowMatchRef }): Promise<void> {
+async function markNone(input: { readonly tx: FactoryReportStores; readonly row: FactoryRowMatchRef }): Promise<void> {
   if (input.row.linkStatus === 'unlinked' && input.row.linkReason !== null) return;
   await markRow({ ...input, status: 'unlinked', reason: 'NO_CANDIDATE_LINE' });
 }
 
 async function markRow(input: {
-  readonly tx: UnitOfWorkStores;
+  readonly tx: FactoryReportStores;
   readonly row: FactoryRowMatchRef;
   readonly status: 'linked' | 'unlinked' | 'ambiguous';
   readonly reason: string | null;
@@ -125,11 +124,11 @@ async function writeRecordedLinks(write: Write, { plan, orderLines }: {
   const candidates = new Map(plan.flatMap((result) => result.kind === 'matched' ? [[result.line.orderLineId, result] as const] : []));
   for (const line of [...orderLines].sort((left, right) => left.orderLineId.localeCompare(right.orderLineId))) {
     const result = candidates.get(line.orderLineId);
-    if (result !== undefined && await saveLinked({ links: write.links, at: write.at, result })) {
+    if (result !== undefined && await saveLinked({ links: write.tx.factoryLinks, at: write.at, result })) {
       write.matchedLines.add(line.orderLineId);
       continue;
     }
-    await writeUnlinked({ links: write.links, at: write.at, line });
+    await writeUnlinked({ links: write.tx.factoryLinks, at: write.at, line });
   }
 }
 
