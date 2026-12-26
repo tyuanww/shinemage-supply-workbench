@@ -237,6 +237,9 @@ jobs:
       - *install
       - run: pnpm verify:pg
       - run: SW_PG_URL="$DATABASE_URL" pnpm exec vitest run test/persistence test/application/fingerprint-order.test.ts --sequence.shuffle
+      - name: Verify today API on scoped database changes
+        if: needs.plan.outputs.full != 'true'
+        run: pnpm exec vitest run apps/server/test/today --sequence.shuffle
 
   reports:
     needs: plan

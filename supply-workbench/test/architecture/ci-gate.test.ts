@@ -14,6 +14,11 @@ it('Linux 发布门禁执行工程检查、数据库校验、报表和 Chrome �
   expect(linux).toContain('refs/remotes/origin/main');
 });
 
+it('仅验证持久层时，数据库作业也覆盖今日接口的权限和分页', () => {
+  const database = linux.split('\n  db:\n')[1]?.split(/\n  [\w-]+:\n/)[0];
+  expect(database).toMatch(/if: needs\.plan\.outputs\.full != 'true'\s+run: pnpm exec vitest run apps\/server\/test\/today\b/);
+});
+
 it('Windows 门禁使用 Edge 和独立 PostgreSQL 执行合成链路', () => {
   for (const entry of [
     'runs-on: windows-', 'ACCEPT_BROWSER: msedge', 'PGBIN', 'e2e/native-acceptance.ts',

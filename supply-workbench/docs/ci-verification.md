@@ -60,6 +60,8 @@ gh workflow run windows-acceptance.yml --repo tyuanww/shinemage-supply-workbench
 
 ## 今日查询的权限与快照
 
+仅修改持久层时，`verify-pg` 还会执行 `pnpm exec vitest run apps/server/test/today --sequence.shuffle`，覆盖今日接口的权限、分页、催单和跟进明细。全量验证时，这些用例随 `code` 作业执行一次。
+
 [五角色接口测试](../apps/server/test/today-access.int.test.ts)覆盖通用待办、收件箱、个人工作台和催单。对同一批合成订单，检查以下边界。
 
 | 入口或信息 | 可见范围 |
