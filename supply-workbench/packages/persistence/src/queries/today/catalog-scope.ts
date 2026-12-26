@@ -98,21 +98,28 @@ function needsUnassignedCounts(scope: TodayCatalogScope) {
 
 type ImportRow = Pick<typeof importBatches.$inferSelect, 'id' | 'createdAt'>;
 
+// 未分派行少时，用这次探测拿到的完整 ID 集合走批次索引。达到上限就按批次聚合整表。
+const lineProbeLimit = 128;
+
 async function catalogContext(db: AppDatabase, scope: TodayCatalogScope) {
   const imports: ImportRow[] = [];
   if (scope.kind === 'personal') return { imports, summary: undefined };
   const probe = needsUnassignedCounts(scope)
-    ? sql`union all (select null, null from ${orderLines} where ${orderLines.buyerUserId} is null limit 1)`
+    ? sql`union all select null, null, array_agg(id)
+      from (select ${orderLines.id} from ${orderLines} where ${orderLines.buyerUserId} is null limit ${lineProbeLimit}) as probe
+      having count(*) > 0`
     : sql``;
-  const { rows } = await db.execute<ImportRow | { id: null; createdAt: null }>(sql`
-    select ${importBatches.id}, ${importBatches.createdAt} as "createdAt" from ${importBatches}
+  const { rows } = await db.execute<ImportRow | { id: null; lineIds: string[] }>(sql`
+    select ${importBatches.id}, ${importBatches.createdAt} as "createdAt", null::text[] as "lineIds" from ${importBatches}
     where ${importBatches.createdBy} = ${scope.actorId} and ${importBatches.status} = 'parsed'
     ${probe}
   `);
   let summary: LineSelection['summary'];
   for (const row of rows) {
-    if (row.id === null) summary = unassignedSummary(db, scope.actorId);
-    else imports.push(row);
+    if (row.id === null) {
+      const lineIds = row.lineIds.length < lineProbeLimit ? row.lineIds : undefined;
+      summary = unassignedSummary(db, { actorId: scope.actorId, lineIds });
+    } else imports.push(row);
   }
   return { imports, summary };
 }

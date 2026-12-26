@@ -27,7 +27,7 @@ export async function readTodayResponses(read: Read) {
 
 type UnassignedLoad =
   | { readonly label?: 'inbox-sparse' | 'inbox-sparse-repeat'; readonly unassigned: number }
-  | { readonly label: 'inbox-legacy-movements' | 'inbox-settled' | 'inbox-missing-notes' | 'inbox-received';
+  | { readonly label: 'inbox-legacy-movements' | 'inbox-settled' | 'inbox-missing-notes' | 'inbox-received' | 'inbox-mixed-history' | 'inbox-split';
       readonly unassigned: number; readonly movements: number };
 
 export async function checkInbox(read: Read, scenario: { readonly measure: ReturnType<typeof measurePostgres> } & (
@@ -93,6 +93,7 @@ export async function checkUnassignedMovements(read: Read, scenario: MovementLoa
   await checkInbox(read, { measure, unassigned: largeOrders, label: 'inbox-legacy-movements', movements });
 
   await checkSettledBatches(read, scenario);
+  await checkSplitBatches(read, scenario);
 }
 
 async function checkSettledBatches(read: Read, { pool, measure, largeOrders }: MovementLoad) {
@@ -114,6 +115,29 @@ async function checkSettledBatches(read: Read, { pool, measure, largeOrders }: M
   assert.equal(notes.rowCount, movements);
   await pool.query('vacuum analyze delivery_notes');
   await checkInbox(read, { measure, unassigned: 1, label: 'inbox-received', movements });
+}
+
+async function checkSplitBatches(read: Read, { pool, measure, largeOrders }: MovementLoad) {
+  const movements = largeOrders - 1;
+  const legacy = await pool.query(`
+    insert into receipts (id, created_at, updated_at, batch_id, qty, received_on, category, source, created_by)
+    select 'extra-' || id, now(), now(), batch_id, 40, '2099-01-03', category, source, created_by from receipts`);
+  assert.equal(legacy.rowCount, movements);
+  await pool.query('vacuum analyze receipts');
+  await checkInbox(read, { measure, unassigned: largeOrders, label: 'inbox-mixed-history', movements });
+
+  await pool.query(`
+    update receipts set qty = 60 where fulfillment is not null;
+    update receipts set fulfillment = '{"kind":"received","unit":"件","reviewReason":null,"evidence":"合成补收凭据","disposition":"normal"}'
+      where fulfillment is null;
+    update shipments set qty = 35`);
+  const split = await pool.query(`
+    insert into shipments (id, created_at, updated_at, batch_id, qty, shipped_on, source, created_by, fulfillment)
+    select 'extra-' || id, now(), now(), batch_id, 65, '2099-01-02', source, created_by, fulfillment from shipments`);
+  assert.equal(split.rowCount, movements);
+  await pool.query('vacuum analyze shipments');
+  await pool.query('vacuum analyze receipts');
+  await checkInbox(read, { measure, unassigned: 1, label: 'inbox-split', movements });
 }
 
 export function responseDigest(body: string) {
