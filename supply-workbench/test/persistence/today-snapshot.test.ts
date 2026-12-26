@@ -1,0 +1,62 @@
+import { randomUUID } from 'node:crypto';
+import { expect, it } from 'vitest';
+import { composeToday } from '../../apps/server/src/composition/today.js';
+import { entityId } from '../../packages/domain/src/index.js';
+import { createDb, migrate } from '../../packages/persistence/src/index.js';
+import { aUser, FixedClock } from '../../packages/testkit/src/index.js';
+import { commitAfterFirstSelect } from './read-interleave.js';
+
+const url = process.env.SW_PG_URL;
+const nextAt = '2099-01-11T03:00:00.000Z';
+
+function fixture(key: string) {
+  return `
+    insert into purchase_orders(id, created_at, updated_at, po_format, related_po_raws, lane)
+      values ('${key}', now(), now(), 'NONE', '{}', 'finished');
+    insert into order_lines(id, created_at, updated_at, purchase_order_id, buyer_user_id, lane, name_raw, origin,
+      missing_in_latest_import, stage, stage_changed_at)
+      values ('${key}', now(), now(), '${key}', '${key}', 'finished', '合成样品', 'manual', false, 'awaiting_shipment', now());
+    insert into delivery_batches(id, created_at, updated_at, order_line_id, seq, planned_qty, planned_unit, receiver_party_id,
+      date_buyer_confirmed, first_confirmed_date, status, status_changed_at, origin)
+      values ('${key}', now(), now(), '${key}', 1, 10, '件', '仓库', '2099-01-01', '2099-01-01', 'confirmed', now(), 'manual');
+    insert into follow_ups(id, created_at, updated_at, order_line_id, batch_id, kind, text, reminder, created_by)
+      values ('${key}', '2099-01-05', now(), '${key}', '${key}', 'message', '约定跟进', '{"nextAt":"${nextAt}"}', '${key}')`;
+}
+
+it.skipIf(!url)('读取今日提醒后并发撤销，个人页计数和跟进正文在下一请求一起更新', async () => {
+  if (!url) throw new Error('需要 SW_PG_URL');
+  const writer = await createDb({ driver: 'pg', url });
+  const reader = await createDb({ driver: 'pg', url });
+  const key = randomUUID();
+  try {
+    await migrate(writer);
+    await writer.exec(fixture(key));
+    const { getToday } = composeToday({ db: reader.db, clock: new FixedClock('2099-01-10T04:00:00.000Z'), timeZone: 'Asia/Shanghai' });
+    const actor = aUser({ id: entityId(key) });
+    const read = () => getToday.personal({ scope: 'all', page: 1, pageSize: 1 }, actor);
+    const changed = commitAfterFirstSelect(reader.db, {
+      table: 'follow_ups',
+      write: () => writer.exec(`
+        insert into follow_ups(id, created_at, updated_at, order_line_id, batch_id, kind, text, reminder, created_by)
+        values ('new-${key}', '2099-01-09', now(), '${key}', '${key}', 'message', '已撤销', '{"nextAt":null}', '${key}'),
+               ('promise-${key}', '2099-01-09', now(), '${key}', '${key}', 'promise', '新承诺', null, '${key}')`),
+    });
+    const before = await read();
+    expect(changed()).toBe(true);
+    expect(before.counts).toEqual({ pending: 0, scheduled: 1 });
+    expect(before.items[0]?.batch).toMatchObject({ nextFollowUpAt: nextAt, latestFollowUp: { text: '约定跟进' } });
+    expect(before.items[0]?.batch).not.toHaveProperty('latestPromise');
+    const after = await read();
+    expect(after.counts).toEqual({ pending: 1, scheduled: 0 });
+    expect(after.items[0]?.batch).toMatchObject({ latestFollowUp: { text: '已撤销' }, latestPromise: { text: '新承诺' } });
+    expect(after.items[0]?.batch).not.toHaveProperty('nextFollowUpAt');
+  } finally {
+    try {
+      await writer.exec(`
+        delete from follow_ups where batch_id = '${key}'; delete from delivery_batches where id = '${key}';
+        delete from order_lines where id = '${key}'; delete from purchase_orders where id = '${key}'`);
+    } finally {
+      await Promise.all([reader.close(), writer.close()]);
+    }
+  }
+});
