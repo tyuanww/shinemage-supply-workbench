@@ -51,6 +51,7 @@ export async function checkInbox(read: Read, scenario: { readonly measure: Retur
   const movementBudget = 'movements' in scenario ? (label === 'inbox-legacy-movements' ? 2 : 4) * scenario.movements : 0;
   assert.ok(sample.movement_seq_rows <= movementBudget, label + ': too many sequential reads of shipment or receipt history');
   if (isClustered) {
+    assert.equal(sample.movement_calls, 1, 'empty unassigned queue should only read fulfillment once');
     assert.equal(sample.seq_rows, 0, 'sequential scan for inbox with clustered orders');
     assert.ok(sample.shared_blocks <= 2 * todayFixture.ownOrders, 'too many shared block accesses for inbox');
   } else {

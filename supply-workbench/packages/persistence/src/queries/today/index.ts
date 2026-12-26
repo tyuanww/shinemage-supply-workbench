@@ -1,14 +1,13 @@
 import { and, desc, eq, isNotNull, notExists, sql } from 'drizzle-orm';
 import { BATCH_STATUSES, LANES, LINE_STAGES, PO_FORMATS, businessDay, compareDates, countsInRecordedQuantity, isOpenBatch, localDate, overdueDays, type LocalDate } from '@sw/domain';
 import type { PendingBatchSource, TodayCatalog, TodoBatchSource, TodoBatchView, TodoLineView } from '../../../../application/src/today/views.js';
-import type { TodayCatalogScope, TodayFollowUps, TodayReadModel, UncommittedImport } from '../../../../application/src/ports/today-read-model.js';
+import type { TodayCatalogScope, TodayFollowUps, TodayReadModel } from '../../../../application/src/ports/today-read-model.js';
 import type { AppDatabase } from '../../client.js';
 import { numberOrNull } from '../../mappers/number.js';
 import { reportedOrderStatus } from '../../mappers/reported-order-status.js';
 import { instant } from '../../mappers/time.js';
 import { parties, partyAliases, itemCodes, codeLinks } from '../../schema/platform.js';
 import { deliveryBatches, deliveryNotes, followUps, orderLines, orderLineSnapshots, purchaseOrders, receipts, shipments } from '../../schema/orders.js';
-import { importBatches } from '../../schema/archive.js';
 import { batchFulfillmentOf, batchNoteStatus } from '../batch-delivery.js';
 import { readSnapshot } from '../read-snapshot.js';
 import { byId, catalogScope, type CatalogRows } from './catalog-scope.js';
@@ -23,7 +22,9 @@ export function todayQueries({ db, timeZone }: { readonly db: AppDatabase; reado
         catalog,
         candidates: scope.includePending ? await loadPendingBatch(tx, { scope, rows }) : undefined,
         reviewCounts: scope.includeReview ? await loadReviewCounts(tx) : { aliases: 0, codes: 0, links: 0, multiName: 0 },
-        uncommittedImports: scope.kind === 'personal' ? [] : await loadUncommittedImports({ db: tx, actorId: scope.actorId, timeZone }),
+        uncommittedImports: rows.imports.map(({ id, createdAt }) => ({
+          id, createdBy: scope.actorId, createdAt: `${businessDay(instant(createdAt), timeZone)}T12:00:00.000Z`,
+        })),
         loadFollowUps: (batchIds) => latestFollowUps(tx, batchIds),
       });
     }),
@@ -316,10 +317,4 @@ async function loadReviewCounts(db: AppDatabase) {
   const codes = await db.$count(itemCodes, eq(itemCodes.status, 'pending'));
   const links = await db.$count(codeLinks, eq(codeLinks.status, 'pending'));
   return { aliases, codes, links, multiName: 0 };
-}
-
-async function loadUncommittedImports({ db, actorId, timeZone }: { readonly db: AppDatabase; readonly actorId: string; readonly timeZone: string }): Promise<readonly UncommittedImport[]> {
-  const rows = await db.select({ id: importBatches.id, createdAt: importBatches.createdAt }).from(importBatches)
-    .where(and(eq(importBatches.createdBy, actorId), eq(importBatches.status, 'parsed')));
-  return rows.map((row) => ({ id: row.id, createdBy: actorId, createdAt: `${businessDay(instant(row.createdAt), timeZone)}T12:00:00.000Z` }));
 }

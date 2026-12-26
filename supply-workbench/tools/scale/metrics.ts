@@ -4,6 +4,7 @@ import type { AppHandle } from '../../packages/persistence/src/index.js';
 type Pool = Extract<AppHandle['db']['$client'], { connect: unknown }>;
 type Statements = {
   calls: number;
+  movement_calls: number;
   rows: number;
   exec_ms: number;
   shared_blocks: number;
@@ -50,6 +51,7 @@ async function counters(pool: Pool) {
 async function statements(pool: Pool) {
   const result = await pool.query<Statements>(`
     select (sum(calls) filter (where query !~* '^select record_product_archive_version'))::int as calls,
+      coalesce(sum(calls) filter (where query ~* '\\m(shipments|receipts)\\M'), 0)::int as movement_calls,
       sum(rows)::int as rows, round(sum(total_exec_time))::int as exec_ms,
       sum(shared_blks_hit + shared_blks_read)::int as shared_blocks, sum(temp_blks_written)::int as temp_blocks,
       sum(wal_bytes)::float8 as wal_bytes

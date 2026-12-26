@@ -2,6 +2,7 @@ import { and, eq, getTableName, sql, type GetColumnData, type SQL } from 'drizzl
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { TodayCatalogScope } from '../../../../application/src/ports/today-read-model.js';
 import type { AppDatabase } from '../../client.js';
+import { importBatches } from '../../schema/archive.js';
 import { deliveryBatches, exceptions, orderLines, purchaseOrders } from '../../schema/orders.js';
 import { parties } from '../../schema/platform.js';
 import { unassignedSummary } from './unassigned.js';
@@ -91,9 +92,38 @@ function hasExcludedLines(scope: TodayCatalogScope, shouldIncludeUnassigned: boo
     : sql<boolean | null>`case when bool_or(${buyer} is null) over () then null else ${excluded} end`;
 }
 
-async function scopedLineRows(db: AppDatabase, scope: TodayCatalogScope) {
+function needsUnassignedCounts(scope: TodayCatalogScope) {
+  return scope.kind === 'inbox' && scope.unassigned === 'counts';
+}
+
+type ImportRow = Pick<typeof importBatches.$inferSelect, 'id' | 'createdAt'>;
+
+async function catalogContext(db: AppDatabase, scope: TodayCatalogScope) {
+  const imports: ImportRow[] = [];
+  if (scope.kind === 'personal') return { imports, summary: undefined };
+  const probe = needsUnassignedCounts(scope)
+    ? sql`union all (select null, null from ${orderLines} where ${orderLines.buyerUserId} is null limit 1)`
+    : sql``;
+  const { rows } = await db.execute<ImportRow | { id: null; createdAt: null }>(sql`
+    select ${importBatches.id}, ${importBatches.createdAt} as "createdAt" from ${importBatches}
+    where ${importBatches.createdBy} = ${scope.actorId} and ${importBatches.status} = 'parsed'
+    ${probe}
+  `);
+  let summary: LineSelection['summary'];
+  for (const row of rows) {
+    if (row.id === null) summary = unassignedSummary(db, scope.actorId);
+    else imports.push(row);
+  }
+  return { imports, summary };
+}
+
+type LineSelection = {
+  readonly scope: TodayCatalogScope;
+  readonly summary: ReturnType<typeof unassignedSummary> | undefined;
+};
+
+async function scopedLineRows(db: AppDatabase, { scope, summary }: LineSelection) {
   if (scope.kind === 'all') return { lines: await db.select(lineFields).from(orderLines), lineRange: undefined, orderRange: undefined, summarizedUnassigned: 0 };
-  const summary = scope.kind === 'inbox' && scope.unassigned === 'counts' ? unassignedSummary(db, scope.actorId) : undefined;
   const { fields, scoped } = lineSelection(db, { scope, summary });
   if (summary === undefined) {
     const rows = await db.select(fields).from(scoped);
@@ -105,11 +135,8 @@ async function scopedLineRows(db: AppDatabase, scope: TodayCatalogScope) {
   return { ...boundedRows(rows), summarizedUnassigned: first.count };
 }
 
-function lineSelection(db: AppDatabase, { scope, summary }: {
-  readonly scope: TodayCatalogScope;
-  readonly summary: ReturnType<typeof unassignedSummary> | undefined;
-}) {
-  const shouldIncludeUnassigned = scope.kind !== 'personal' && summary === undefined;
+function lineSelection(db: AppDatabase, { scope, summary }: LineSelection) {
+  const shouldIncludeUnassigned = scope.kind !== 'personal' && !needsUnassignedCounts(scope);
   const owner = shouldIncludeUnassigned ? mineOrUnassigned(scope.actorId) : eq(orderLines.buyerUserId, scope.actorId);
   const source = summary === undefined ? orderLines : db.select(lineFields).from(orderLines).where(owner)
     .unionAll(db.select(lineFields).from(orderLines).where(sql`
@@ -176,7 +203,8 @@ export type CatalogRows = Awaited<ReturnType<typeof catalogScope>>;
 
 export async function catalogScope(db: AppDatabase, scope: TodayCatalogScope) {
   const isAll = scope.kind === 'all';
-  const scoped = await scopedLineRows(db, scope);
+  const { imports, summary } = await catalogContext(db, scope);
+  const scoped = await scopedLineRows(db, { scope, summary });
   const openExceptions = await exceptionRows(db, { scope, scoped });
   const { lines: scopedLines, lineRange, orderRange } = scoped;
   const exceptionLineIds = isAll ? [] : missingIds(scopedLines, openExceptions.map((row) => row.orderLineId));
@@ -201,7 +229,7 @@ export async function catalogScope(db: AppDatabase, scope: TodayCatalogScope) {
     .where(isAll ? undefined : byId(parties.id, [
       ...heads.map((head) => head.receiverPartyId), ...orders.map((order) => order.supplierPartyId),
     ]));
-  return { lines, heads, orders, names, openExceptions, summarizedUnassigned: scoped.summarizedUnassigned };
+  return { lines, heads, orders, names, openExceptions, imports, summarizedUnassigned: scoped.summarizedUnassigned };
 }
 
 function missingIds(rows: readonly { readonly id: string }[], references: readonly (string | null)[]): string[] {

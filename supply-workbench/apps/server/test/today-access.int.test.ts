@@ -78,6 +78,33 @@ it('跨采购可见的待办和本人登记的异常都不从数据库取回他�
   }
 });
 
+it('取消和恢复分派时，今日只显示本人跨过一个完整业务日的待提交导入', async () => {
+  const scenario = await fixture();
+  try {
+    await scenario.exec(`
+      insert into import_batches (id, created_at, updated_at, file_id, template, file_meta, created_by, status, stats, decisions)
+      select id, created_at, now(), id, 'po-master-v1', '{}', buyer, 'parsed', '{}', '{}'
+      from (values
+        ('mine', '2099-01-08T15:59:59Z'::timestamptz, '${BUYER}'),
+        ('recent', '2099-01-08T16:00:00Z', '${BUYER}'),
+        ('foreign', '2099-01-08T15:59:59Z', '${OTHER_BUYER}')
+      ) as imports(id, created_at, buyer);
+    `);
+    const check = async (unassigned: number) => {
+      const { items, paging } = await scenario.page('inbox=today&reasons=import_pending');
+      expect(items.map(({ id }) => id)).toEqual(['import:mine']);
+      expect(paging.inboxCounts?.unassigned).toBe(unassigned);
+    };
+    await check(1);
+    await scenario.exec(`update order_lines set buyer_user_id = '${OTHER_BUYER}' where id = 'inbox-line-7'`);
+    await check(0);
+    await scenario.exec("update order_lines set buyer_user_id = null where id = 'inbox-line-7'");
+    await check(1);
+  } finally {
+    await scenario.close();
+  }
+});
+
 it('订单行归属集中或交错时，收件箱都保留本人登记的未分派和缺行异常，排除他人负责的异常', async () => {
   const scenario = await fixture();
   try {
