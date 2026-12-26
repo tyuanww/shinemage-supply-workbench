@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import {dueBatches, localDate, normalizeText, type CodeLink, type ItemCode, type KpiInput, type PartyAlias, entityId, orderLineId} from '../../packages/domain/src/index.js';
-import { makeApproveAlias, makeApproveCodeLink, makeGetPartyDetail, type ApproveAliasDeps } from '../../packages/application/src/master-data/index.js';
+import { makeApproveAlias, makeApproveCode, makeApproveCodeLink, makeGetPartyDetail, type ApproveAliasDeps } from '../../packages/application/src/master-data/index.js';
 import type { MasterDataQueries } from '../../packages/application/src/ports/master-data-queries.js';
 import type { KpiFigures, PartyDetail } from '../../packages/application/src/master-data/views.js';
 import { ForbiddenError } from '../../packages/application/src/shared/errors.js';
@@ -78,6 +78,31 @@ it('采购员不能审核', async () => {
   const { clock, ids, reviewUow } = deps();
   const approve = makeApproveAlias({ uow: reviewUow, clock, ids });
   await expect(approve({ aliasId: 'alias-1', partyId: entityId('party-yn') }, anActor('buyer'))).rejects.toBeInstanceOf(ForbiddenError);
+});
+
+it('审核编码可新建物料，已有物料可用于另一编码', async () => {
+  const { memory, clock, ids, uow } = deps();
+  const order = aPurchaseOrder();
+  const line = anOrderLine({ purchaseOrderId: order.id, itemCodeRaw: '70007019' });
+  const itemCode = code({ id: entityId('erp-code'), codeRaw: '70007019', codeType: 'erp_70' });
+  const barcode = code({ id: entityId('barcode'), codeRaw: '2000000003047', codeType: 'barcode_69' });
+  await memory.stores.purchaseOrders.save(order);
+  await memory.stores.orderLines.save(line);
+  await memory.stores.itemCodes.save(itemCode);
+  await memory.stores.itemCodes.save(barcode);
+  const approve = makeApproveCode({ uow, clock, ids });
+  const reviewer = anActor('reviewer');
+
+  await approve({ codeId: itemCode.id, createItem: { displayName: '合成泵头', kind: 'packaging' } }, reviewer);
+  const [item] = [...memory.box.current.items.values()];
+  if (item === undefined) throw new Error('审核编码后没有物料');
+  expect(item).toMatchObject({ displayName: '合成泵头', kind: 'packaging' });
+  expect(await memory.stores.itemCodes.get(itemCode.id)).toMatchObject({ itemId: item.id, status: 'approved' });
+  expect(await memory.stores.orderLines.get(line.id)).toMatchObject({ itemId: item.id });
+
+  await approve({ codeId: barcode.id, itemId: item.id }, reviewer);
+  expect(await memory.stores.itemCodes.get(barcode.id)).toMatchObject({ itemId: item.id, status: 'approved' });
+  expect(memory.box.current.items.size).toBe(1);
 });
 
 it('批准 69 码和品号的对照后，未关联上报行变成 linked', async () => {
