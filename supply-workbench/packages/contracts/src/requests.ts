@@ -24,12 +24,6 @@ export const PartyListQuerySchema: z.ZodType<PartyListQuery> = strictObject({
   role: optional(z.enum(['supplier', 'factory', 'own_warehouse'])),
 });
 
-export const DevLoginRequestSchema = strictObject({
-  userId: z.string(),
-  accessCode: z.string(),
-});
-export type DevLoginRequest = z.output<typeof DevLoginRequestSchema>;
-
 export const LinesQuerySchema = strictObject({
   lineIds: optional(z.array(OrderLineIdSchema).min(1).max(100)),
   store: optional(ProcurementStoreSchema),
