@@ -134,7 +134,7 @@ it('同日和未定日期的到货备忘按订单行、批次稳定排列，不�
   ];
   const lines = [lineView(), lineView({ id: 'line-2' })];
   const actor = aUser({ id: entityId('buyer-1'), roles: ['buyer'] });
-  for (const order of [sources, sources.toReversed()]) {
+  for (const order of [sources, [...sources].reverse()]) {
     const getToday = makeGetToday({
       timeZone, clock: new FixedClock('2026-10-12T00:00:00.000Z'), settings: createMemory().stores.settings,
       today: readModel({ catalog: catalog({ sources: order, lines }) }),
