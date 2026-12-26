@@ -1,4 +1,4 @@
-import { and, eq, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, eq, sql, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { TodayCatalogScope } from '../../../../application/src/ports/today-read-model.js';
 import type { AppDatabase } from '../../client.js';
@@ -6,12 +6,45 @@ import { deliveryBatches, exceptions, orderLines, purchaseOrders } from '../../s
 import { parties } from '../../schema/platform.js';
 
 function mineOrUnassigned(actorId: string) {
-  return or(eq(orderLines.buyerUserId, actorId), isNull(orderLines.buyerUserId));
+  return sql`(${orderLines.buyerUserId} = ${actorId} or ${orderLines.buyerUserId} is null)`;
 }
 
 export function byId(column: AnyPgColumn, values: readonly (string | null)[]): SQL {
   const ids = [...new Set(values.filter((id) => id !== null))];
   return sql`${column} = any(${sql.param(ids)}::text[])`;
+}
+
+type IdBounds = readonly [lower: string, upper: string];
+
+// 两列沿用数据库排序规则。只在一行携带边界，避免每个订单行重复传输。
+function idBounds(column: AnyPgColumn, name: string) {
+  return sql<IdBounds | null>`case when row_number() over () = 1
+    then array[min(${column}) over (), max(${column}) over ()] end`.as(name);
+}
+
+// 键交错时让原有 ANY 查询自主选择顺扫或点查。只有独占局部区间才提示范围。
+function exclusiveRange(key: AnyPgColumn, { bounds, owner }: {
+  readonly bounds: SQL.Aliased<IdBounds | null>;
+  readonly owner: SQL;
+}) {
+  return sql<IdBounds | null>`case
+    when ${bounds} is null or ${bounds}[1] = ${bounds}[2] then null
+    when ${bounds}[1] = (select min(${key}) from ${orderLines})
+      and ${bounds}[2] = (select max(${key}) from ${orderLines}) then null
+    when not exists (select 1 from ${orderLines}
+      where ${key} between ${bounds}[1] and ${bounds}[2] and (${owner}) is not true)
+    then ${bounds} end`;
+}
+
+function byScopedId(column: AnyPgColumn, { values, bounds }: {
+  readonly values: readonly string[];
+  readonly bounds: IdBounds | undefined;
+}): SQL {
+  if (bounds === undefined) return byId(column, values);
+  const ids = [...new Set(values)];
+  const [lower, upper] = bounds;
+  // 区间只优化查找，授权仍由完整的 ID 集限定。
+  return sql`${column} between ${lower} and ${upper} and ${column} in (select unnest(${sql.param(ids)}::text[]))`;
 }
 
 async function exceptionRows(db: AppDatabase, scope: TodayCatalogScope) {
@@ -32,6 +65,27 @@ const lineFields = {
   barcodeRaw: orderLines.barcodeRaw, cancelledAt: orderLines.cancelledAt,
 };
 
+async function scopedLineRows(db: AppDatabase, scope: TodayCatalogScope) {
+  if (scope.kind === 'all') return { lines: await db.select(lineFields).from(orderLines) };
+  const owner = scope.kind === 'personal' ? eq(orderLines.buyerUserId, scope.actorId) : mineOrUnassigned(scope.actorId);
+  const scoped = db.select({
+    line: lineFields,
+    lineKeys: idBounds(orderLines.id, 'line_keys'),
+    orderKeys: idBounds(orderLines.purchaseOrderId, 'order_keys'),
+  }).from(orderLines).where(owner).as('scoped');
+  const rows = await db.select({
+    line: scoped.line,
+    lineRange: exclusiveRange(orderLines.id, { bounds: scoped.lineKeys, owner }),
+    orderRange: exclusiveRange(orderLines.purchaseOrderId, { bounds: scoped.orderKeys, owner }),
+  }).from(scoped);
+  const bounds = rows.find(({ lineRange, orderRange }) => lineRange !== null || orderRange !== null);
+  return {
+    lines: rows.map(({ line }) => line),
+    lineRange: bounds?.lineRange ?? undefined,
+    orderRange: bounds?.orderRange ?? undefined,
+  };
+}
+
 const batchFields = {
   id: deliveryBatches.id, orderLineId: deliveryBatches.orderLineId, seq: deliveryBatches.seq,
   status: deliveryBatches.status, plannedQty: deliveryBatches.plannedQty, plannedUnit: deliveryBatches.plannedUnit,
@@ -49,20 +103,21 @@ export type CatalogRows = Awaited<ReturnType<typeof catalogScope>>;
 export async function catalogScope(db: AppDatabase, scope: TodayCatalogScope) {
   const isAll = scope.kind === 'all';
   const openExceptions = await exceptionRows(db, scope);
-  const owner = scope.kind === 'personal' ? eq(orderLines.buyerUserId, scope.actorId) : mineOrUnassigned(scope.actorId);
-  const scopedLines = await db.select(lineFields).from(orderLines).where(isAll ? undefined : owner);
+  const { lines: scopedLines, lineRange, orderRange } = await scopedLineRows(db, scope);
   const exceptionLineIds = isAll ? [] : missingIds(scopedLines, openExceptions.map((row) => row.orderLineId));
   const lines = exceptionLineIds.length === 0 ? scopedLines : scopedLines.concat(
     await db.select(lineFields).from(orderLines).where(byId(orderLines.id, exceptionLineIds)),
   );
   const scopedHeads = await db.select(batchFields).from(deliveryBatches)
-    .where(isAll ? undefined : byId(deliveryBatches.orderLineId, scopedLines.map((row) => row.id)));
+    .where(isAll ? undefined : byScopedId(deliveryBatches.orderLineId, { values: scopedLines.map((row) => row.id), bounds: lineRange }));
   const exceptionBatchIds = isAll ? [] : missingIds(scopedHeads, openExceptions.map((row) => row.batchId));
   const heads = exceptionBatchIds.length === 0 ? scopedHeads : scopedHeads.concat(
     await db.select(batchFields).from(deliveryBatches).where(byId(deliveryBatches.id, exceptionBatchIds)),
   );
+  // 本人登记的跨采购异常可能指向区间外的采购单。
+  const orderBounds = lines.length === scopedLines.length ? orderRange : undefined;
   const orders = await db.select(orderFields).from(purchaseOrders)
-    .where(isAll ? undefined : byId(purchaseOrders.id, lines.map((row) => row.purchaseOrderId)));
+    .where(isAll ? undefined : byScopedId(purchaseOrders.id, { values: lines.map((row) => row.purchaseOrderId), bounds: orderBounds }));
   const names = await db.select({ id: parties.id, displayName: parties.displayName }).from(parties)
     .where(isAll ? undefined : byId(parties.id, [
       ...heads.map((head) => head.receiverPartyId), ...orders.map((order) => order.supplierPartyId),
