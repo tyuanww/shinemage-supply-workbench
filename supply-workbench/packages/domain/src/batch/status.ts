@@ -15,6 +15,10 @@ export function isOpenBatch(status: BatchStatus): boolean {
   return OPEN_STATUSES.some((open) => open === status);
 }
 
+export function tracksBatchFulfillment(status: BatchStatus): boolean {
+  return isOpenBatch(status) || status === 'received';
+}
+
 export function hasUnshippedBatch(batch: {
   readonly status: BatchStatus;
   readonly isLineCancelled: boolean;

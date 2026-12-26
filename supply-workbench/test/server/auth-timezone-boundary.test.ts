@@ -44,6 +44,18 @@ it('partial coverage 配置必须同时有长密钥和 issuer allowlist', () => 
   expect(() => loadConfig(env({ IMPORT_COVERAGE_HMAC_SECRET: SECRET }))).toThrow(/issuer|allowlist/i);
 });
 
+it('导入覆盖声明将密钥和已清理的签发人名单一并交给导入服务', () => {
+  const config = loadConfig(env({ IMPORT_COVERAGE_HMAC_SECRET: SECRET, IMPORT_COVERAGE_ALLOWED_ISSUERS: ' factory-a, , factory-b, ' }));
+  expect(config.coverageAttestation).toEqual({ secret: SECRET, issuers: ['factory-a', 'factory-b'] });
+});
+
+it('覆盖签发名单去除空项后必须仍有签发人，且不能单独启用', () => {
+  const issuers = { IMPORT_COVERAGE_ALLOWED_ISSUERS: ' ,   , ' };
+  expect(() => loadConfig(env(issuers))).toThrow(/issuer|allowlist/i);
+  expect(() => loadConfig(env({ ...issuers, IMPORT_COVERAGE_HMAC_SECRET: SECRET }))).toThrow(/issuer|allowlist/i);
+  expect(() => loadConfig(env({ IMPORT_COVERAGE_ALLOWED_ISSUERS: 'factory-sync' }))).toThrow(/issuer|allowlist/i);
+});
+
 it('feishu 模式缺少登录应用凭证时在配置边界失败', () => {
   expect(() => loadConfig(env({ AUTH_MODE: 'feishu', DEV_ACCESS_CODE: undefined }))).toThrow(/FEISHU_APP_ID|FEISHU_APP_SECRET/);
 });
@@ -71,6 +83,23 @@ it('保留 Feishu 周报发布所需的目录令牌独立配置', () => {
     FEISHU_REPORT_FOLDER_TOKEN: 'folder-token',
   }));
   expect(feishuApp(config)).toEqual({ appId: 'app-id', appSecret: 'app-secret', folderToken: 'folder-token' });
+});
+
+it('周报发布使用独立的验收凭证，混入任意验收字段都阻止标准发布', () => {
+  const standard = { FEISHU_APP_ID: 'login', FEISHU_APP_SECRET: 'secret', FEISHU_REPORT_FOLDER_TOKEN: 'standard' };
+  const separate = {
+    WORKBENCH_ACCEPTANCE_FEISHU_REPORT_APP_ID: ' test-id ',
+    WORKBENCH_ACCEPTANCE_FEISHU_REPORT_APP_SECRET: ' test-secret ',
+    WORKBENCH_ACCEPTANCE_FEISHU_REPORT_FOLDER_TOKEN: ' test-folder ',
+  };
+  for (const [key, value] of Object.entries(separate)) {
+    expect(feishuApp({ ...standard, [key]: value })).toBeUndefined();
+    expect(feishuApp({ ...standard, [key]: '  ' })?.folderToken).toBe('standard');
+    expect(feishuApp({ ...separate, WORKBENCH_ACCEPTANCE_LABEL: 'enabled', [key]: '  ' })).toBeUndefined();
+  }
+  expect(feishuApp({ ...standard, ...separate, WORKBENCH_ACCEPTANCE_LABEL: 'enabled' })).toBeUndefined();
+  expect(feishuApp({ ...separate, WORKBENCH_ACCEPTANCE_LABEL: 'enabled' }))
+    .toEqual({ appId: 'test-id', appSecret: 'test-secret', folderToken: 'test-folder' });
 });
 
 const devCredentials = {
@@ -126,7 +155,7 @@ it('ALLOW_DEV_LOGIN=enabled 时生产环境可以 dev 登录，结果不含开�
 
 it('空的覆盖 issuer 不算已配置', () => {
   const config = loadConfig(env({ IMPORT_COVERAGE_ALLOWED_ISSUERS: '' }));
-  expect(config.IMPORT_COVERAGE_HMAC_SECRET).toBeUndefined();
+  expect(config.coverageAttestation).toBeUndefined();
   expect(() => loadConfig(env({ IMPORT_COVERAGE_HMAC_SECRET: SECRET, IMPORT_COVERAGE_ALLOWED_ISSUERS: '' }))).toThrow(/issuer|allowlist/i);
 });
 

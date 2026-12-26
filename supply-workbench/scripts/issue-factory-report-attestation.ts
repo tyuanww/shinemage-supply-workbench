@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { coverageIssuers } from '../apps/server/src/config.js';
 import { issueCoverageAttestation } from '../apps/server/src/import-coverage-attestation.js';
 import { FactoryAttestationApprovalSchema } from '../packages/contracts/src/factory-attestation-approval.js';
 import { factorySourceKey } from '../packages/domain/src/imports.js';
@@ -14,7 +15,7 @@ async function main(args: readonly string[]) {
   }
   const secret = process.env.IMPORT_COVERAGE_HMAC_SECRET;
   if (secret === undefined || secret.length < 32) throw new Error('IMPORT_COVERAGE_HMAC_SECRET 至少 32 个字符');
-  const approvedIssuers = process.env.IMPORT_COVERAGE_ALLOWED_ISSUERS?.split(',').map(issuer => issuer.trim()) ?? [];
+  const approvedIssuers = coverageIssuers(process.env.IMPORT_COVERAGE_ALLOWED_ISSUERS);
   const { factoryRevision, ...approval } = await readApproval(approvalFile);
   if (!approvedIssuers.includes(approval.issuer)) throw new Error('签发人未列入当前环境的批准名单');
   await confirmWorkbook(workbookFile, approval.payloadSha256);

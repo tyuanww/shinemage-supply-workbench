@@ -113,24 +113,24 @@ function authFor(input: { readonly config: ReturnType<typeof loadConfig>; readon
 }
 
 async function httpApp({ config, db, api }: { readonly config: ReturnType<typeof loadConfig>; readonly db: AppDatabase; readonly api: PlatformApi }) {
-  const coverageIssuers = config.IMPORT_COVERAGE_ALLOWED_ISSUERS?.split(',').map((issuer) => issuer.trim()).filter((issuer) => issuer !== '');
-  const imports = composeImports({ db, uploadDir: config.UPLOAD_DIR, timeZone: config.TZ_BUSINESS, ...(config.IMPORT_COVERAGE_HMAC_SECRET === undefined || coverageIssuers === undefined ? {} : { coverageAttestationSecret: config.IMPORT_COVERAGE_HMAC_SECRET, coverageAttestationIssuers: coverageIssuers }) });
-  const followUp = composeFollowUp({ db, uploadDir: config.UPLOAD_DIR, timeZone: config.TZ_BUSINESS });
-  const master = composeMasterData({ db, timeZone: config.TZ_BUSINESS });
-  const today = composeToday({ db, timeZone: config.TZ_BUSINESS });
-  const products = composeProductArchive({ db, uploadDir: config.UPLOAD_DIR, timeZone: config.TZ_BUSINESS });
+  const common = { db, timeZone: config.TZ_BUSINESS };
+  const files = { ...common, uploadDir: config.UPLOAD_DIR };
+  const imports = composeImports({ ...files, coverageAttestation: config.coverageAttestation });
+  const followUp = composeFollowUp(files);
+  const master = composeMasterData(common);
+  const today = composeToday(common);
+  const products = composeProductArchive(files);
   const feishu = feishuApp(config);
   const reporting = composeReporting({
-    db,
+    ...common,
     files: fileStore(config.UPLOAD_DIR),
     schedule: () => directorSchedule(config.DEVELOPMENT_SCHEDULE_DIR, workbookReader({ engine: 'sheetjs' })),
-    timeZone: config.TZ_BUSINESS,
     secret: config.SESSION_SECRET,
     printOrigin: () => `http://127.0.0.1:${config.PORT}`,
     ...(feishu === undefined ? {} : { feishu }),
   });
-  const performance = composePerformance({ db, timeZone: config.TZ_BUSINESS });
-  const relations = relationApis({ db, timeZone: config.TZ_BUSINESS, uploadDir: config.UPLOAD_DIR, workbookSecret: config.SESSION_SECRET });
+  const performance = composePerformance(common);
+  const relations = relationApis({ ...files, workbookSecret: config.SESSION_SECRET });
   const search = composeSearch({ db });
   const directory = userDirectory(db);
   const auth = authFor({ config, db, directory });
