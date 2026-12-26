@@ -2,7 +2,7 @@ import { and, desc, eq, isNotNull, isNull, notExists, sql, type SQL } from 'driz
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { BATCH_STATUSES, LANES, LINE_STAGES, PO_FORMATS, businessDay, compareDates, countsInRecordedQuantity, isOpenBatch, localDate, overdueDays, type LocalDate } from '@sw/domain';
 import type { PendingBatchSource, TodayCatalog, TodoBatchSource, TodoBatchView, TodoLineView } from '../../../../application/src/today/views.js';
-import type { TodayCatalogScope, TodayReadModel, UncommittedImport } from '../../../../application/src/ports/today-read-model.js';
+import type { TodayCatalogScope, TodayFollowUps, TodayReadModel, UncommittedImport } from '../../../../application/src/ports/today-read-model.js';
 import type { AppDatabase } from '../../client.js';
 import { numberOrNull } from '../../mappers/number.js';
 import { reportedOrderStatus } from '../../mappers/reported-order-status.js';
@@ -16,17 +16,18 @@ import { byId, catalogScope, type CatalogRows } from './catalog-scope.js';
 
 export function todayQueries({ db, timeZone }: { readonly db: AppDatabase; readonly timeZone: string }): TodayReadModel {
   return {
-    load: (input) => readSnapshot(db, async (tx) => {
+    withSnapshot: (input, read) => readSnapshot(db, async (tx) => {
       const { scope, pendingBuyerId } = input;
       const rows = await catalogScope(tx, scope);
       const catalog = await loadCatalog(tx, { today: input.today, scope, rows });
       const unbatchedIds = pendingBuyerId === scope.actorId ? unbatchedLineIds(rows, pendingBuyerId) : undefined;
-      return {
+      return read({
         catalog,
         candidates: pendingBuyerId === undefined ? undefined : await loadPendingBatch(tx, { buyerId: pendingBuyerId, unbatchedIds }),
         reviewCounts: input.includeReview ? await loadReviewCounts(tx) : { aliases: 0, codes: 0, links: 0, multiName: 0 },
         uncommittedImports: scope.kind === 'personal' ? [] : await loadUncommittedImports({ db: tx, actorId: scope.actorId, timeZone }),
-      };
+        loadFollowUps: (batchIds) => latestFollowUps(tx, batchIds),
+      });
     }),
   };
 }
@@ -39,7 +40,6 @@ async function loadCatalog(db: AppDatabase, { today, scope, rows }: {
   const { lines, heads, orders, names, openExceptions } = rows;
   const batchIds = scope.kind === 'all' ? undefined : sql.param(heads.map(({ id }) => id));
   const forBatch = (column: AnyPgColumn) => batchIds === undefined ? undefined : sql`${column} = any(${batchIds}::text[])`;
-  const { messages, promises } = await latestFollowUps(db, forBatch(followUps.batchId));
   const reminders = await latestReminders(db, batchIds === undefined
     ? undefined
     : sql`${followUps.batchId} in (select unnest(${batchIds}::text[]))`);
@@ -49,8 +49,6 @@ async function loadCatalog(db: AppDatabase, { today, scope, rows }: {
   const viewRows = heads.map((head) => ({
     head,
     fulfillment: fulfillmentOf(head, child),
-    latestFollowUp: messages.get(head.id),
-    latestPromise: promises.get(head.id),
   }));
   return {
     exceptions: openExceptions,
@@ -101,20 +99,21 @@ async function loadPendingBatch(db: AppDatabase, { buyerId, unbatchedIds }: {
   });
 }
 
-async function latestFollowUps(db: AppDatabase, batch: SQL | undefined) {
+async function latestFollowUps(db: AppDatabase, batchIds: readonly string[]): Promise<ReadonlyMap<string, TodayFollowUps>> {
+  const history = new Map<string, TodayFollowUps>();
+  if (batchIds.length === 0) return history;
   const isPromise = sql<boolean>`${followUps.kind} = 'promise'`;
   const rows = await db.selectDistinctOn([followUps.batchId, isPromise], {
     batchId: followUps.batchId, isPromise, id: followUps.id, text: followUps.text, createdAt: followUps.createdAt,
   }).from(followUps)
-    .where(and(batch, isNotNull(followUps.batchId)))
+    .where(and(byId(followUps.batchId, batchIds), isNotNull(followUps.batchId)))
     .orderBy(followUps.batchId, isPromise, desc(followUps.createdAt), desc(followUps.id));
-  const messages = new Map<string, NonNullable<TodoBatchView['latestFollowUp']>>();
-  const promises = new Map<string, NonNullable<TodoBatchView['latestPromise']>>();
   for (const { batchId, isPromise, createdAt, ...row } of rows) {
     if (batchId === null) continue;
-    (isPromise ? promises : messages).set(batchId, { ...row, createdAt: instant(createdAt) });
+    const field = isPromise ? 'latestPromise' : 'latestFollowUp';
+    history.set(batchId, { ...history.get(batchId), [field]: { ...row, createdAt: instant(createdAt) } });
   }
-  return { messages, promises };
+  return history;
 }
 
 async function latestReminders(db: AppDatabase, batch: SQL | undefined): Promise<ReadonlyMap<string, string>> {
@@ -180,8 +179,6 @@ function batchView(input: {
   readonly head: CatalogRows['heads'][number];
   readonly child: ChildRows;
   readonly fulfillment: TodoBatchSource['fulfillment'];
-  readonly latestFollowUp: TodoBatchView['latestFollowUp'];
-  readonly latestPromise: TodoBatchView['latestPromise'];
 }): TodoBatchView[] {
   const status = known(BATCH_STATUSES, input.head.status);
   if (status === null) return [];
@@ -201,8 +198,6 @@ function batchView(input: {
     receivedQty: qtySum(received),
     lastShippedOn: latestDay(shipped),
     fulfillment: input.fulfillment,
-    ...(input.latestFollowUp === undefined ? {} : { latestFollowUp: input.latestFollowUp }),
-    ...(input.latestPromise === undefined ? {} : { latestPromise: input.latestPromise }),
   }];
 }
 

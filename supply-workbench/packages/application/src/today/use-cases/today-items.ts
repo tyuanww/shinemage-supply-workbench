@@ -1,0 +1,63 @@
+import { TODO_REASONS, type TodoReason } from '@sw/domain';
+import type { TodayFollowUps } from '../../ports/today-read-model.js';
+import type { TodoBatchView, TodoItemView, TodoLineView } from '../views.js';
+import type { TodayRead } from './read-today.js';
+
+type Projected = TodayRead['projected'][number];
+
+export async function itemViews({ read, shown, reminderOf }: {
+  readonly read: TodayRead;
+  readonly shown: readonly Projected[];
+  readonly reminderOf: (item: Projected) => Projected['reminderWaitingOn'];
+}): Promise<readonly TodoItemView[]> {
+  const { lines, batches, names, exceptions } = read;
+  const batchIds = shown.flatMap(({ refs: { batchId } }) => batchId !== undefined && batches.has(batchId) ? [batchId] : []);
+  const history = await read.loadFollowUps(batchIds);
+  return shown.map((item) => toView({ item, lines, batches, names, exceptions, history, reminder: reminderOf(item) }));
+}
+
+function toView(input: {
+  readonly item: Projected;
+  readonly lines: ReadonlyMap<string, TodoLineView>;
+  readonly batches: ReadonlyMap<string, TodoBatchView>;
+  readonly history: ReadonlyMap<string, TodayFollowUps>;
+  readonly names: ReadonlyMap<string, string>;
+  readonly reminder: Projected['reminderWaitingOn'];
+  readonly exceptions: readonly { readonly id: string; readonly type: string; readonly note: string }[];
+}): TodoItemView {
+  const exception = input.exceptions.find((row) => row.id === input.item.refs.exceptionId);
+  const batch = lookup(input.item.refs.batchId, input.batches);
+  const { nextFollowUpAt } = input.item;
+  const { reminder, names } = input;
+  return {
+    id: input.item.id,
+    subject: input.item.subject,
+    reasons: knownReasons(input.item.reasons),
+    severity: input.item.severity,
+    ownerUserId: input.item.ownerUserId,
+    waitingOn: input.item.waitingOn,
+    dueDate: input.item.dueDate,
+    overdueDays: input.item.overdueDays,
+    refs: input.item.refs,
+    line: lookup(input.item.refs.orderLineId, input.lines),
+    batch: batch === null ? null : { ...batch, ...input.history.get(batch.id), ...(nextFollowUpAt === undefined ? {} : { nextFollowUpAt }) },
+    waitingOnParty: partyOf(input.item.waitingOn.partyId, input.names),
+    ...(nextFollowUpAt === undefined || reminder === undefined ? {} : {
+      reminderTarget: { kind: reminder.kind, name: reminder.partyId === null ? null : names.get(reminder.partyId) ?? null },
+    }),
+    exception: exception === undefined ? null : { id: exception.id, type: exception.type, note: exception.note },
+  };
+}
+
+function partyOf(id: string | null, names: ReadonlyMap<string, string>): TodoItemView['waitingOnParty'] {
+  return id === null ? null : { id, displayName: names.get(id) ?? null, rawName: null };
+}
+
+export function lookup<T>(id: string | undefined, rows: ReadonlyMap<string, T>): T | null {
+  if (id === undefined) return null;
+  return rows.get(id) ?? null;
+}
+
+export function knownReasons(reasons: readonly string[]): TodoReason[] {
+  return reasons.filter((reason): reason is TodoReason => TODO_REASONS.some((item) => item === reason));
+}
