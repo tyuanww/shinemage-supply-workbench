@@ -212,7 +212,7 @@ jobs:
     name: verify-pg
     needs: plan
     if: needs.plan.outputs.db == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16
