@@ -1,4 +1,5 @@
 import { can, normalizeUnit, type LocalDate, type Settings } from '@sw/domain';
+import { indexById } from '../policies/index-by-id.js';
 import type { TodayCatalogScope, TodaySnapshot } from '../../ports/today-read-model.js';
 import type { Actor } from '../../shared/actor.js';
 import { authorize } from '../../shared/authorize.js';
@@ -64,9 +65,10 @@ export async function withToday<T>({ deps, input, actor, mode }: {
 }
 
 function visibleReminder({ batch, actor, scope }: { readonly batch: TodoBatchSource; readonly actor: Actor; readonly scope: TodayQuery['scope'] }): TodoBatchSource {
-  if (scope === 'all' || batch.ownerUserId === actor.id) return batch;
-  const { nextFollowUpAt, ...fields } = batch;
-  return nextFollowUpAt === undefined ? batch : fields;
+  if (batch.nextFollowUpAt === undefined || scope === 'all' || batch.ownerUserId === actor.id) return batch;
+  const fields = { ...batch };
+  delete fields.nextFollowUpAt;
+  return fields;
 }
 
 export function readArrivals(read: TodayRead) {
@@ -95,8 +97,4 @@ function pendingBatch({ candidates, actor, scope, warehouseId }: {
       action: isOwner && canWrite ? readiness.kind : 'detail',
     }];
   });
-}
-
-function indexById<T extends { readonly id: string }>(rows: readonly T[]): ReadonlyMap<string, T> {
-  return new Map(rows.map((row) => [row.id, row]));
 }

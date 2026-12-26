@@ -1,60 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import {batchFulfillment, localDate, entityId} from '../../packages/domain/src/index.js';
 import { makeGetToday } from '../../packages/application/src/today/index.js';
-import type { TodayReadModel, TodaySnapshot } from '../../packages/application/src/ports/today-read-model.js';
-import type { TodayCatalog, TodoBatchSource, TodoBatchView, TodoLineView } from '../../packages/application/src/today/views.js';
+import type { TodoBatchView } from '../../packages/application/src/today/views.js';
 import { aUser, createMemory, FixedClock } from '../../packages/testkit/src/index.js';
-
-const today = localDate('2026-10-12');
-const timeZone = 'Asia/Shanghai';
-
-function source(patch: Partial<TodoBatchSource> = {}): TodoBatchSource {
-  return {
-    id: 'b1',
-    orderLineId: 'line-1',
-    isLineCancelled: false,
-    ownerUserId: 'buyer-1',
-    status: 'confirmed',
-    plannedQty: 10,
-    dateBuyerConfirmed: localDate('2026-10-10'),
-    dateFactoryRequired: null,
-    dateSupplierPromised: null,
-    receiverPartyId: 'warehouse',
-    supplierPartyId: 'supplier',
-    overdueDays: 2,
-    noteStatus: 'returned',
-    shipments: [],
-    receipts: [],
-    earliestHintDate: null,
-    fulfillment: batchFulfillment({ batch: { plannedQty: 10, plannedUnit: '件' }, shipments: [], receipts: [] }),
-    ...patch,
-  };
-}
-
-function catalog(patch: Partial<TodayCatalog> = {}): TodayCatalog {
-  return {
-    exceptions: [],
-    sources: [source(), source({ id: 'free', orderLineId: 'line-2', ownerUserId: null })],
-    lines: [],
-    batches: [],
-    parties: [],
-    ...patch,
-  };
-}
-
-function lineView(patch: Partial<TodoLineView> = {}): TodoLineView {
-  return {
-    id: 'line-1',
-    lane: 'finished',
-    poRaw: 'PO-9',
-    poFormat: 'OTHER',
-    nameRaw: '面膜',
-    itemCodeRaw: null,
-    barcodeRaw: null,
-    buyerName: null,
-    ...patch,
-  };
-}
+import { catalog, lineView, readModel, source, timeZone, today } from './today-fixtures.js';
 
 function batchView(patch: Partial<TodoBatchView> = {}): TodoBatchView {
   return {
@@ -71,17 +20,6 @@ function batchView(patch: Partial<TodoBatchView> = {}): TodoBatchView {
     receivedQty: 0,
     lastShippedOn: localDate('2026-10-09'),
     ...patch,
-  };
-}
-
-function readModel(patch: Partial<TodaySnapshot> = {}): TodayReadModel {
-  return {
-    withSnapshot: async (_input, read) => read({
-      catalog: catalog(), candidates: undefined,
-      reviewCounts: { aliases: 1, codes: 0, links: 0, multiName: 0 }, uncommittedImports: [],
-      loadFollowUps: async () => new Map(),
-      ...patch,
-    }),
   };
 }
 
