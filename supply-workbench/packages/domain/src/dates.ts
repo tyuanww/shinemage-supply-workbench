@@ -39,10 +39,10 @@ export function diffDays(later: LocalDate, earlier: LocalDate): number {
 }
 
 export function compareDates(left: LocalDate, right: LocalDate): -1 | 0 | 1 {
-  const difference = diffDays(left, right);
-  if (difference < 0) return -1;
-  if (difference > 0) return 1;
-  return 0;
+  requireCalendarYear(left);
+  requireCalendarYear(right);
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
 }
 
 export function weekStart(date: LocalDate): LocalDate {
@@ -95,8 +95,12 @@ function part(parts: Intl.DateTimeFormatPart[], type: Intl.DateTimeFormatPartTyp
   return found;
 }
 
-function toEpochDay(date: LocalDate): number {
+function requireCalendarYear(date: LocalDate): void {
   if (date.startsWith('0000-')) throw new Error('业务日超出范围');
+}
+
+function toEpochDay(date: LocalDate): number {
+  requireCalendarYear(date);
   return Date.parse(date) / MILLISECONDS_PER_DAY;
 }
 
