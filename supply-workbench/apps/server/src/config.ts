@@ -39,7 +39,7 @@ const base = z.object(shared);
 const devLogin = base.extend({
   AUTH_MODE: z.literal('dev'),
   DEV_ACCESS_CODE: requiredText(devAccessMessage),
-  ALLOW_DEV_LOGIN: z.literal('enabled', { error: devLoginMessage }),
+  ALLOW_DEV_LOGIN: z.literal('enabled', { error: devLoginMessage }).optional(),
   FEISHU_APP_ID: z.string().optional(),
   FEISHU_APP_SECRET: z.string().optional(),
   FEISHU_REDIRECT_URI: z.string().url().optional(),
@@ -54,13 +54,25 @@ const feishuLogin = base.extend({
   ALLOW_DEV_LOGIN: z.literal('enabled', { error: feishuLoginMessage }).optional(),
 });
 
-const devConfig = devLogin.omit({ ALLOW_DEV_LOGIN: true });
-const feishuConfig = feishuLogin.omit({ ALLOW_DEV_LOGIN: true });
+export function coverageIssuers(value: string | undefined): string[] {
+  return value?.split(',').map((issuer) => issuer.trim()).filter((issuer) => issuer !== '') ?? [];
+}
 
-const EnvSchema = z.discriminatedUnion('AUTH_MODE', [
-  devLogin.transform((value) => devConfig.parse(value)),
-  feishuLogin.transform((value) => feishuConfig.parse(value)),
-]).superRefine((env, ctx) => applyRuntime(env, ctx));
+const EnvSchema = z.discriminatedUnion('AUTH_MODE', [devLogin, feishuLogin]).transform(({
+  ALLOW_DEV_LOGIN, IMPORT_COVERAGE_HMAC_SECRET: secret, IMPORT_COVERAGE_ALLOWED_ISSUERS: raw, ...config
+}, ctx) => {
+  if (config.AUTH_MODE === 'dev' && ALLOW_DEV_LOGIN === undefined) {
+    ctx.addIssue({ code: 'custom', message: devLoginMessage, path: ['ALLOW_DEV_LOGIN'] });
+  }
+  if (!isValidTimeZone(config.TZ_BUSINESS)) {
+    ctx.addIssue({ code: 'custom', message: `无效业务时区 ${config.TZ_BUSINESS}`, path: ['TZ_BUSINESS'] });
+  }
+  const issuers = coverageIssuers(raw);
+  if (secret === undefined ? nonEmpty(raw) !== undefined : issuers.length === 0) {
+    ctx.addIssue({ code: 'custom', message: '导入覆盖声明必须同时设置 HMAC secret 和 issuer allowlist', path: ['IMPORT_COVERAGE_ALLOWED_ISSUERS'] });
+  }
+  return { ...config, coverageAttestation: secret === undefined ? undefined : { secret, issuers } };
+});
 
 export type AppConfig = z.output<typeof EnvSchema>;
 
@@ -83,12 +95,16 @@ type FeishuReportConfig = Partial<Pick<AppConfig,
   | 'WORKBENCH_ACCEPTANCE_FEISHU_REPORT_FOLDER_TOKEN'
 >>;
 
-export function feishuApp(config: FeishuReportConfig): FeishuApp | undefined {
-  const acceptance = {
+function acceptanceReport(config: FeishuReportConfig) {
+  return {
     appId: nonEmpty(config.WORKBENCH_ACCEPTANCE_FEISHU_REPORT_APP_ID?.trim()),
     appSecret: nonEmpty(config.WORKBENCH_ACCEPTANCE_FEISHU_REPORT_APP_SECRET?.trim()),
     folderToken: nonEmpty(config.WORKBENCH_ACCEPTANCE_FEISHU_REPORT_FOLDER_TOKEN?.trim()),
   };
+}
+
+export function feishuApp(config: FeishuReportConfig): FeishuApp | undefined {
+  const acceptance = acceptanceReport(config);
   if (config.WORKBENCH_ACCEPTANCE_LABEL === 'enabled') {
     if (nonEmpty(config.FEISHU_REPORT_FOLDER_TOKEN) !== undefined) return undefined;
     return configuredFeishuApp(acceptance);
@@ -127,23 +143,6 @@ export function isValidTimeZone(timeZone: string): boolean {
     return true;
   } catch {
     return false;
-  }
-}
-
-type RuntimeConfig = {
-  readonly TZ_BUSINESS: string;
-  readonly IMPORT_COVERAGE_HMAC_SECRET?: string | undefined;
-  readonly IMPORT_COVERAGE_ALLOWED_ISSUERS?: string | undefined;
-};
-
-function applyRuntime(env: RuntimeConfig, ctx: z.core.$RefinementCtx): void {
-  if (!isValidTimeZone(env.TZ_BUSINESS)) {
-    ctx.addIssue({ code: 'custom', message: `无效业务时区 ${env.TZ_BUSINESS}`, path: ['TZ_BUSINESS'] });
-  }
-  const hasSecret = nonEmpty(env.IMPORT_COVERAGE_HMAC_SECRET) !== undefined;
-  const hasIssuers = nonEmpty(env.IMPORT_COVERAGE_ALLOWED_ISSUERS) !== undefined;
-  if (hasSecret !== hasIssuers) {
-    ctx.addIssue({ code: 'custom', message: '导入覆盖声明必须同时设置 HMAC secret 和 issuer allowlist', path: ['IMPORT_COVERAGE_ALLOWED_ISSUERS'] });
   }
 }
 

@@ -35,10 +35,7 @@ export async function openProcurementImport(options?: {
   const app = await buildHttpApp({
     auth: devAuth({ directory: userDirectory(handle.db), accessCode: 'dev-code', secret: '0123456789abcdef0123456789abcdef' }),
     register: (server) => {
-      const attestation = options?.coverageAttestation;
-      registerImportRoutes(server, composeImports(attestation === undefined ? config : {
-        ...config, coverageAttestationSecret: attestation.secret, coverageAttestationIssuers: attestation.issuers,
-      }));
+      registerImportRoutes(server, composeImports({ ...config, coverageAttestation: options?.coverageAttestation }));
       registerFollowUpRoutes({ app: server, api: composeFollowUp(config), attachmentMaxBytes: 1024 * 1024 });
       registerMasterDataRoutes(server, composeMasterData(config));
       const platform = composePlatform({ ...config, weeklyCron: null, files: fileStore(uploadDir), health: () => platformHealth(handle.exec) });

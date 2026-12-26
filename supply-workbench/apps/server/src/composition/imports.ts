@@ -50,13 +50,22 @@ import { parseFactoryProgress } from '../../../../packages/importers/src/templat
 import { hmacCoverageAttestation } from '../import-coverage-attestation.js';
 import { withImportWorkbookValidation } from '../import-workbook-validation.js';
 
-export function composeImports(input: { readonly db: AppDatabase; readonly uploadDir: string; readonly timeZone: string; readonly coverageAttestationSecret?: string; readonly coverageAttestationIssuers?: readonly string[] }): ImportApi {
+export function composeImports(input: {
+  readonly db: AppDatabase;
+  readonly uploadDir: string;
+  readonly timeZone: string;
+  readonly coverageAttestation?: { readonly secret: string; readonly issuers: readonly string[] } | undefined;
+}): ImportApi {
   const clock = systemClock(input.timeZone);
   const ids = systemIds();
   const files = fileStore(input.uploadDir);
   const workbooks = workbookReader();
   const uow = createUnitOfWork(input.db, (tx) => stores(tx));
-  const parse = { uow, clock, ids, files, workbooks, templates, ...(input.coverageAttestationSecret === undefined || input.coverageAttestationIssuers === undefined ? {} : { coverageAttestation: hmacCoverageAttestation(input.coverageAttestationSecret, input.coverageAttestationIssuers) }) };
+  const attestation = input.coverageAttestation;
+  const parse = {
+    uow, clock, ids, files, workbooks, templates,
+    ...(attestation === undefined ? {} : { coverageAttestation: hmacCoverageAttestation(attestation.secret, attestation.issuers) }),
+  };
   const queries = importQueries(input.db);
   const executors = withImportWorkbookValidation(importCommitExecutors, { files, workbooks, verify: files.verify, parse: parseFactoryProgress });
   const commands = importCommands({ db: input.db, clock, uow, executors });

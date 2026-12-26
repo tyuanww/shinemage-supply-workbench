@@ -33,7 +33,7 @@ curl -fsS http://127.0.0.1:8080/api/v1/health
 
 ### 为已批准的完整厂报签发业务日声明
 
-由获准签发人使用对应环境的受控配置。环境提供 `IMPORT_COVERAGE_HMAC_SECRET` 和 `IMPORT_COVERAGE_ALLOWED_ISSUERS`。审批记录填写唯一的 `attestationId`、名单内的 `issuer`、`factoryPartyId`、`factoryReportDay` 和 `payloadSha256`。业务日使用 `YYYY-MM-DD`，摘要使用已批准原件的 64 位小写 SHA-256。
+由获准签发人使用对应环境的受控配置。环境提供 `IMPORT_COVERAGE_HMAC_SECRET` 和 `IMPORT_COVERAGE_ALLOWED_ISSUERS`。签发人用英文逗号分隔，签发脚本和服务端都会去除首尾空格并忽略空项。启用声明时须至少有一名有效签发人，否则服务拒绝启动。审批记录填写唯一的 `attestationId`、名单内的 `issuer`、`factoryPartyId`、`factoryReportDay` 和 `payloadSha256`。业务日使用 `YYYY-MM-DD`，摘要使用已批准原件的 64 位小写 SHA-256。
 
 整期修订另填 `factoryRevision` 对象，其中包含同一工厂同一期当前版本的 `replacesBatchId`、`approvedBy`、`reason` 和 `evidenceRef`。签发命令根据文件字节核对摘要，绑定工厂与完整快照，只输出 15 分钟内可使用的声明。批准记录继续保存在受控位置。
 
