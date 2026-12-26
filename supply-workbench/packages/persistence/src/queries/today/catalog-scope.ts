@@ -23,14 +23,13 @@ function idBounds(column: AnyPgColumn, name: string) {
 }
 
 // 键交错时让原有 ANY 查询自主选择顺扫或点查。只有独占局部区间才提示范围。
-function exclusiveRange(key: AnyPgColumn, { bounds, owner }: {
+function exclusiveRange(key: AnyPgColumn, { bounds, owner, partial }: {
+  readonly partial: SQL.Aliased<boolean>;
   readonly bounds: SQL.Aliased<IdBounds | null>;
   readonly owner: SQL;
 }) {
   return sql<IdBounds | null>`case
-    when ${bounds} is null or ${bounds}[1] = ${bounds}[2] then null
-    when ${bounds}[1] = (select min(${key}) from ${orderLines})
-      and ${bounds}[2] = (select max(${key}) from ${orderLines}) then null
+    when ${bounds} is null or not ${partial} or ${bounds}[1] = ${bounds}[2] then null
     when not exists (select 1 from ${orderLines}
       where ${key} between ${bounds}[1] and ${bounds}[2] and (${owner}) is not true)
     then ${bounds} end`;
@@ -65,19 +64,29 @@ const lineFields = {
   barcodeRaw: orderLines.barcodeRaw, cancelledAt: orderLines.cancelledAt,
 };
 
+function hasExcludedLines(scope: TodayCatalogScope) {
+  const buyer = orderLines.buyerUserId;
+  const upper = scope.kind === 'personal'
+    ? sql`(select ${buyer} is distinct from ${scope.actorId} from ${orderLines} order by ${buyer} desc nulls first limit 1)`
+    : sql`(select 1 from ${orderLines} where ${buyer} > ${scope.actorId} order by ${buyer} limit 1) is not null`;
+  return sql<boolean>`${upper}
+    or (select 1 from ${orderLines} where ${buyer} < ${scope.actorId} order by ${buyer} limit 1) is not null`;
+}
+
 async function scopedLineRows(db: AppDatabase, scope: TodayCatalogScope) {
   if (scope.kind === 'all') return { lines: await db.select(lineFields).from(orderLines) };
   const owner = scope.kind === 'personal' ? eq(orderLines.buyerUserId, scope.actorId) : mineOrUnassigned(scope.actorId);
   // 子查询沿用原表名，外层可直接用原列解码，省去逐行访问别名代理。
   const scoped = db.select({
     ...lineFields,
+    partial: hasExcludedLines(scope).as('partial_scope'),
     lineKeys: idBounds(orderLines.id, 'line_keys'),
     orderKeys: idBounds(orderLines.purchaseOrderId, 'order_keys'),
   }).from(orderLines).where(owner).as(getTableName(orderLines));
   const rows = await db.select({
     line: lineFields,
-    lineRange: exclusiveRange(orderLines.id, { bounds: scoped.lineKeys, owner }),
-    orderRange: exclusiveRange(orderLines.purchaseOrderId, { bounds: scoped.orderKeys, owner }),
+    lineRange: exclusiveRange(orderLines.id, { bounds: scoped.lineKeys, owner, partial: scoped.partial }),
+    orderRange: exclusiveRange(orderLines.purchaseOrderId, { bounds: scoped.orderKeys, owner, partial: scoped.partial }),
   }).from(scoped);
   const bounds = rows.find(({ lineRange, orderRange }) => lineRange !== null || orderRange !== null);
   return {

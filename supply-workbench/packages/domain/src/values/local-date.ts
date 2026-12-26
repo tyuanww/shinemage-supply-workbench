@@ -11,16 +11,13 @@ export type ParseLocalDateResult =
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export function parseLocalDate(input: string): ParseLocalDateResult {
-  const parts = dateParts(input);
-  if (parts === null) return { ok: false, reason: 'format' };
-  if (!isLocalDate(input)) return { ok: false, reason: 'not_a_date' };
-  return { ok: true, value: input };
+  if (isLocalDate(input)) return { ok: true, value: input };
+  return { ok: false, reason: ISO_DATE.test(input) ? 'not_a_date' : 'format' };
 }
 
 export function isLocalDate(input: string): input is LocalDate {
   const parts = dateParts(input);
-  if (parts === null) return false;
-  return isRealDate({ year: parts.year, month: parts.month, day: parts.day });
+  return parts !== null && isRealDate(parts);
 }
 
 function dateParts(input: string): { readonly year: number; readonly month: number; readonly day: number } | null {

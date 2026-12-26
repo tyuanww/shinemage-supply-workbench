@@ -45,12 +45,20 @@ async function loadCatalog(db: AppDatabase, { today, scope, rows }: {
   const reminders = await latestReminders(db, reminderIds);
   const orderOf = new Map(orders.map((row) => [row.id, row]));
   const child = await deliveries(db, forBatch);
-  const viewRows = heads.map((head) => batchFacts(head, child));
+  const sources: TodoBatchSource[] = [];
+  const batches: TodoBatchView[] = [];
+  for (const head of heads) {
+    const batch = batchFacts(head, child);
+    const view = batchView(batch);
+    const source = batchSource(batch, { view, lineOf, orderOf, today, nextFollowUpAt: reminders.get(head.id) });
+    if (source !== null) sources.push(source);
+    if (view !== null) batches.push(view);
+  }
   return {
     exceptions: openExceptions,
-    sources: viewRows.flatMap((batch) => batchSource(batch, { lineOf, orderOf, today, nextFollowUpAt: reminders.get(batch.head.id) })),
+    sources,
     lines: lines.flatMap((line) => lineView({ line, order: orderOf.get(line.purchaseOrderId) })),
-    batches: viewRows.flatMap(batchView),
+    batches,
     parties: names,
   };
 }
@@ -184,10 +192,10 @@ function batchFacts(head: CatalogRows['heads'][number], child: ChildRows) {
 
 type BatchFacts = ReturnType<typeof batchFacts>;
 
-function batchView(input: BatchFacts): TodoBatchView[] {
+function batchView(input: BatchFacts): TodoBatchView | null {
   const status = known(BATCH_STATUSES, input.head.status);
-  if (status === null) return [];
-  return [{
+  if (status === null) return null;
+  return {
     id: input.head.id,
     seq: input.head.seq,
     plannedQty: Number(input.head.plannedQty),
@@ -201,7 +209,7 @@ function batchView(input: BatchFacts): TodoBatchView[] {
     receivedQty: qtySum(input.receipts),
     lastShippedOn: latestDay(input.shipments),
     fulfillment: input.fulfillment,
-  }];
+  };
 }
 
 function known<T extends string>(values: readonly T[], value: string): T | null {
@@ -221,41 +229,38 @@ function latestDay(rows: readonly { readonly shippedOn: LocalDate }[]): LocalDat
 }
 
 function batchSource(batch: BatchFacts, input: {
+  readonly view: TodoBatchView | null;
   readonly lineOf: ReadonlyMap<string, CatalogRows['lines'][number]>;
   readonly orderOf: ReadonlyMap<string, CatalogRows['orders'][number]>;
   readonly today: LocalDate;
   readonly nextFollowUpAt: string | undefined;
-}): TodoBatchSource[] {
+}): TodoBatchSource | null {
   const line = input.lineOf.get(batch.head.orderLineId);
-  if (line === undefined) return [];
-  if (!listed(batch.head.status)) return [];
-  const confirmed = dayOrNull(batch.head.dateBuyerConfirmed);
-  const factory = dayOrNull(batch.head.dateFactoryRequired);
-  const promised = dayOrNull(batch.head.dateSupplierPromised);
-  return [{
+  if (line === undefined) return null;
+  const { view } = input;
+  if (view === null) throw new Error(`未知批次状态 ${batch.head.status}`);
+  const { status, plannedQty, dateBuyerConfirmed, dateFactoryRequired, dateSupplierPromised } = view;
+  if (status !== 'received' && !isOpenBatch(status)) return null;
+  return {
     id: batch.head.id,
     orderLineId: batch.head.orderLineId,
     isLineCancelled: line.cancelledAt !== null,
     ownerUserId: line.buyerUserId,
-    status: oneStatus(batch.head.status),
-    plannedQty: Number(batch.head.plannedQty),
-    dateBuyerConfirmed: confirmed,
-    dateFactoryRequired: factory,
-    dateSupplierPromised: promised,
+    status,
+    plannedQty,
+    dateBuyerConfirmed,
+    dateFactoryRequired,
+    dateSupplierPromised,
     receiverPartyId: batch.head.receiverPartyId,
     supplierPartyId: input.orderOf.get(line.purchaseOrderId)?.supplierPartyId ?? null,
-    overdueDays: overdueDays({ status: oneStatus(batch.head.status), dateBuyerConfirmed: confirmed }, input.today),
+    overdueDays: overdueDays(view, input.today),
     noteStatus: batch.noteStatus,
     shipments: batch.shipments,
     receipts: batch.receipts,
-    earliestHintDate: earliest(factory, promised),
+    earliestHintDate: earliest(dateFactoryRequired, dateSupplierPromised),
     ...(input.nextFollowUpAt === undefined ? {} : { nextFollowUpAt: input.nextFollowUpAt }),
     fulfillment: batch.fulfillment,
-  }];
-}
-
-function listed(status: string): boolean {
-  return status === 'received' || isOpenBatch(oneStatus(status));
+  };
 }
 
 function rowsOf<T>(grouped: ReadonlyMap<string, readonly T[]>, batchId: string): readonly T[] {
@@ -288,11 +293,6 @@ function earliest(left: LocalDate | null, right: LocalDate | null): LocalDate | 
 
 function dayOrNull(value: string | null): LocalDate | null {
   return value === null ? null : localDate(value);
-}
-
-function oneStatus(value: string): TodoBatchSource['status'] {
-  if (value === 'awaiting_date' || value === 'confirmed' || value === 'shipped' || value === 'partially_received' || value === 'received' || value === 'closed' || value === 'cancelled') return value;
-  throw new Error(`未知批次状态 ${value}`);
 }
 
 async function loadReviewCounts(db: AppDatabase) {
