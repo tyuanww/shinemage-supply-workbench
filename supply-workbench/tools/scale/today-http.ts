@@ -3,7 +3,7 @@ import { fork } from 'node:child_process';
 import { on } from 'node:events';
 import type { HttpApp } from '../../apps/server/src/http/app.js';
 import type { measurePostgres } from './metrics.js';
-import { readTodayResponses, requests, responseDigest, runLoad, todayFixture, urls } from './today-load.js';
+import { latencyPercentiles, readTodayResponses, requests, responseDigest, runLoad, todayFixture, urls } from './today-load.js';
 
 const warmupRounds = 2;
 const measuredRounds = 5;
@@ -35,21 +35,18 @@ export async function benchmarkTodayHttp({ app, measure }: { readonly app: HttpA
     assert.equal(ready.type, 'ready');
     const rounds = [];
     for (let round = 1; round <= measuredRounds; round++) {
-      const sample = await measureRound({ round, measure, runClient: async () => {
+      const { latency, ...report } = await measureRound({ round, measure, runClient: async () => {
         client.send('run');
         const message = await receive();
         assert.equal(message.type, 'round');
         return message.load;
       } });
-      rounds.push(sample);
-      console.log(JSON.stringify({ kind: 'today-http-round', round, responses: ready.responses, ...sample }));
+      rounds.push({ ...report, latency });
+      console.log(JSON.stringify({ kind: 'today-http-round', round, responses: ready.responses, ...report }));
     }
     if (client.connected) client.disconnect();
     assert.equal(await exited, 0, 'Today HTTP client failed to exit');
-    console.log(JSON.stringify({ kind: 'today-http-summary', warmupRounds, measuredRounds, latencyUnit: 'ms', memoryIntervalMs,
-      p50: range(rounds.map((round) => round.p50)), p95: range(rounds.map((round) => round.p95)),
-      p99: range(rounds.map((round) => round.p99)), serverCpuUs: range(rounds.map((round) => round.server.cpuUs)),
-    }));
+    console.log(JSON.stringify(summarizeRounds(rounds)));
   } finally {
     await messages.return?.();
     if (client.exitCode === null && client.signalCode === null) client.kill();
@@ -133,14 +130,32 @@ async function authenticate(origin: string) {
   };
 }
 
+function summarizeRounds(rounds: readonly Awaited<ReturnType<typeof measureRound>>[]) {
+  const latencyByRoute = urls.map((url) => {
+    const samples = rounds.flatMap((round) => round.latency[url] ?? []);
+    assert.equal(samples.length, measuredRounds * requests / urls.length);
+    return { url, requests: samples.length, ...latencyPercentiles(samples) };
+  });
+  return {
+    kind: 'today-http-summary', warmupRounds, measuredRounds, latencyUnit: 'ms', memoryIntervalMs, latencyByRoute,
+    p50: range(rounds.map((round) => round.p50)), p95: range(rounds.map((round) => round.p95)),
+    p99: range(rounds.map((round) => round.p99)), serverCpuUs: range(rounds.map((round) => round.server.cpuUs)),
+  };
+}
+
 async function runHttpLoad({ read, expected }: { readonly read: (url: string) => Promise<string>; readonly expected: readonly string[] }) {
-  const successes = new Map<string, number>();
+  const times = new Map<string, number[]>(urls.map((url) => [url, []]));
   const started = process.cpuUsage();
-  const load = await runLoad({ read, expected, sample: (url) => successes.set(url, (successes.get(url) ?? 0) + 1) });
+  const load = await runLoad({ read, expected, sample: (url, ms) => {
+    const samples = times.get(url);
+    assert.ok(samples);
+    samples.push(ms);
+  } });
   const cpu = process.cpuUsage(started);
-  assert.deepEqual(urls.map((url) => successes.get(url)), urls.map(() => requests / urls.length));
-  return { ...load, successfulRequests: [...successes.values()].reduce((a, b) => a + b, 0),
-    successfulRequestsByRoute: Object.fromEntries(successes), clientCpuUs: cpu.user + cpu.system };
+  const successfulRequestsByRoute = Object.fromEntries([...times].map(([url, samples]) => [url, samples.length]));
+  assert.deepEqual(urls.map((url) => successfulRequestsByRoute[url]), urls.map(() => requests / urls.length));
+  return { ...load, successfulRequests: load.requests, successfulRequestsByRoute,
+    latency: Object.fromEntries(times), clientCpuUs: cpu.user + cpu.system };
 }
 
 if (process.argv[1] === import.meta.filename) await runClient();

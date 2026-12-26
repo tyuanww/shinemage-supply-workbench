@@ -27,10 +27,10 @@ export async function readTodayResponses(read: Read) {
 
 export async function checkInbox(read: Read, scenario: { readonly measure: ReturnType<typeof measurePostgres> } & (
   | { readonly expected: string }
-  | { readonly unassigned: number }
+  | { readonly unassigned: number; readonly label?: 'inbox-sparse' | 'inbox-sparse-repeat' }
 )) {
   const isClustered = 'expected' in scenario;
-  const label = isClustered ? 'inbox-clustered' : scenario.unassigned === 1 ? 'inbox-sparse' : 'inbox-unassigned';
+  const label = isClustered ? 'inbox-clustered' : scenario.label ?? 'inbox-unassigned';
   const sample = await scenario.measure(label, async () => {
     const body = await read(inboxUrl);
     if (isClustered) assert.equal(body === scenario.expected, true, 'other buyers changed the inbox');
@@ -47,7 +47,11 @@ export async function checkInbox(read: Read, scenario: { readonly measure: Retur
   if (isClustered) {
     assert.equal(sample.seq_rows, 0, 'sequential scan for inbox with clustered orders');
     assert.ok(sample.shared_blocks <= 2 * todayFixture.ownOrders, 'too many shared block accesses for inbox');
+  } else {
+    assert.equal(sample.temp_blocks, 0, label + ': unassigned summary spilled to disk');
+    assert.ok(sample.shared_blocks <= 20 * todayFixture.ownOrders, label + ': too many shared block accesses');
   }
+  return sample;
 }
 
 export async function checkSparseUnassigned(read: Read, { pool, measure, otherBuyer, largeOrders }: {
@@ -65,14 +69,18 @@ export async function checkSparseUnassigned(read: Read, { pool, measure, otherBu
     insert into receipts(id, created_at, updated_at, batch_id, qty, received_on, category, source, created_by)
     select id, now(), now(), id, 100, '2099-01-02', 'normal', 'manual', '${otherBuyer}' from order_lines where buyer_user_id = '${otherBuyer}';
     analyze order_lines; analyze shipments; analyze receipts`);
-  await checkInbox(read, { measure, unassigned: 1 });
+  const first = await checkInbox(read, { measure, unassigned: 1, label: 'inbox-sparse' });
+  const repeat = await checkInbox(read, { measure, unassigned: 1, label: 'inbox-sparse-repeat' });
+  const activeEntries = 6 * todayFixture.ownOrders;
+  assert.ok(first.order_line_index_entries <= largeOrders + activeEntries, 'repeated probes of obsolete buyer index entries');
+  assert.ok(repeat.order_line_index_entries <= activeEntries, 'sparse inbox revisited obsolete buyer index entries');
 }
 
 export function responseDigest(body: string) {
   return createHash('sha256').update(body).digest('hex');
 }
 
-export async function runLoad({ read, expected, sample }: Workload & { readonly sample?: (url: string) => void }) {
+export async function runLoad({ read, expected, sample }: Workload & { readonly sample?: (url: string, ms: number) => void }) {
   const latency: number[] = [];
   const started = performance.now();
   let next = 0;
@@ -83,18 +91,24 @@ export async function runLoad({ read, expected, sample }: Workload & { readonly 
       assert.ok(url);
       const start = performance.now();
       const body = await read(url);
-      latency.push(performance.now() - start);
+      const ms = performance.now() - start;
+      latency.push(ms);
       assert.equal(body === expected[index], true, url);
-      sample?.(url);
+      sample?.(url, ms);
     }
   }
   const results = await Promise.allSettled(Array.from({ length: workers }, worker));
   for (const result of results) if (result.status === 'rejected') throw result.reason;
   assert.equal(latency.length, requests);
-  latency.sort((a, b) => a - b);
-  const percentile = (p: number) => Math.round(latency[Math.ceil(p * requests) - 1] ?? 0);
   const rps = Math.round(requests * 1000 / (performance.now() - started));
-  return { workers, requests, rps, p50: percentile(0.5), p95: percentile(0.95), p99: percentile(0.99) };
+  return { workers, requests, rps, ...latencyPercentiles(latency) };
+}
+
+export function latencyPercentiles(samples: readonly number[]) {
+  assert.ok(samples.length > 0);
+  const sorted = [...samples].sort((a, b) => a - b);
+  const percentile = (p: number) => Math.round(sorted[Math.ceil(p * sorted.length) - 1] ?? 0);
+  return { p50: percentile(0.5), p95: percentile(0.95), p99: percentile(0.99) };
 }
 
 export async function load({ read, expected, pool }: Workload & {
