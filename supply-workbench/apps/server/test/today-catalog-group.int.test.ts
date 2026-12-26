@@ -37,6 +37,40 @@ it('按批次分组后仍排除作废行，并且两个批次的数量不混', a
   await handle.close();
 });
 
+it('个人目录按确切归属取数，保留一单多行和一行多批，跳过穿插的其他采购及供应商', async () => {
+  const handle = await createDb({ driver: 'pglite' });
+  try {
+    await migrate(handle.exec);
+    await seed(handle.exec);
+    await handle.exec(twoBatchSql());
+    await handle.exec(`
+      insert into parties (id, created_at, updated_at, display_name, is_supplier, is_factory, is_own_warehouse)
+      values ('foreign-supplier', now(), now(), '其他采购的供应商', true, true, false);
+      update purchase_orders set supplier_party_id = 'foreign-supplier' where id = 'grp-po-b';
+      update order_lines set buyer_user_id = '0199f0a0-0000-7000-8000-000000000003' where id = 'grp-line-b';
+      insert into order_lines (id, created_at, updated_at, purchase_order_id, lane, name_raw, qty_ordered, buyer_user_id,
+        receiver_party_id, origin, missing_in_latest_import, latest_import_presence, stage, stage_changed_at)
+      values ('grp-line-甲', now(), now(), 'grp-po-a', 'finished', '同单另一行', 10, '${BUYER}', '${WAREHOUSE}',
+        'manual', false, 'not_applicable', 'awaiting_shipment', now());
+      insert into delivery_batches (id, created_at, updated_at, order_line_id, seq, planned_qty, receiver_party_id,
+        status, status_changed_at, origin)
+      values ('grp-batch-a2', now(), now(), 'grp-line-a', 2, 5, '${WAREHOUSE}', 'awaiting_date', now(), 'manual');
+    `);
+    const reader = todayQueries({ db: handle.db, timeZone: 'Asia/Shanghai' });
+    const catalog = await reader.withSnapshot({
+      today: localDate('2026-11-17'),
+      scope: { kind: 'personal', actorId: BUYER, buyerScope: 'mine', includeReview: false, includePending: false },
+    }, (snapshot) => snapshot.catalog);
+    expect(catalog.lines.map(({ id, poRaw }) => [id, poRaw]).sort()).toEqual([
+      ['grp-line-a', 'SYN-A'], ['grp-line-c', 'SYN-C'], ['grp-line-甲', 'SYN-A'],
+    ]);
+    expect(catalog.batches.map(({ id }) => id).sort()).toEqual(['grp-batch-a', 'grp-batch-a2', 'grp-batch-c']);
+    expect(catalog.parties.map(({ id }) => id)).not.toContain('foreign-supplier');
+  } finally {
+    await handle.close();
+  }
+});
+
 function twoBatchSql(): string {
   return `
     insert into purchase_orders (id, created_at, updated_at, po_raw, po_format, related_po_raws, lane)
