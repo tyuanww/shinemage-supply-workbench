@@ -99,8 +99,8 @@ async function checkRiskEntry(page: Page) {
   await risk.getByRole('status').filter({ hasText: '批交期风险' }).waitFor();
   assert.equal(page.url(), target);
   const resources = await resourcesOf(page);
-  assert.ok(!resources.some(({ pathname, searchParams }) => pathname.startsWith('/assets/TodayPage-') ||
-    pathname === '/api/v1/plan/daily' || (pathname === '/api/v1/today' && searchParams.has('page'))),
+  assert.ok(!resources.some(({ pathname }) => pathname.startsWith('/assets/TodayPage-') ||
+    pathname === '/api/v1/plan/daily' || pathname === '/api/v1/today'),
     'Risk deep links must not load the daily workspace');
   await risk.getByRole('link', { name: '查看今日事项' }).press('Enter');
   await page.locator('.today-action-rows[aria-busy=false]:not([inert])').first().waitFor();

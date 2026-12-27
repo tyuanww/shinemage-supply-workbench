@@ -1,16 +1,10 @@
 import type { MeResponse, TodayResponse } from '@sw/contracts';
 import type { ReadFamily } from './drops.js';
+import { invalidateTodayBadge } from './today-badge-slot.js';
 
 export type TodayScope = 'mine' | 'all';
 type TodaySlot = TodayScope | `${TodayScope}-pending`;
 type RetainedSlot = 'me' | TodaySlot;
-
-type ClearNotice = { readonly isSilent: boolean; readonly previous?: TodayResponse | null };
-
-type TodayListener = {
-  onValue: (value: TodayResponse) => void;
-  onClear: (notice: ClearNotice) => void;
-};
 
 const RETAIN_MS = 30_000;
 const generation: Record<'me' | 'lines' | 'plan', number> = { me: 0, lines: 0, plan: 0 };
@@ -19,7 +13,6 @@ const todayGeneration: Record<TodaySlot, number> = { mine: 0, all: 0, 'mine-pend
 const timers = new Map<RetainedSlot, ReturnType<typeof setTimeout>>();
 
 export { RETAIN_MS };
-const todayListeners: Record<TodaySlot, Set<TodayListener>> = { mine: new Set(), all: new Set(), 'mine-pending': new Set(), 'all-pending': new Set() };
 
 let me: MeResponse | null = null;
 const today = new Map<TodaySlot, TodayResponse>();
@@ -52,16 +45,16 @@ export function storeMe(value: MeResponse): void {
 export function storeToday(slot: TodaySlot, value: TodayResponse): void {
   today.set(slot, value);
   arm(slot);
-  todayListeners[slot].forEach((listener) => listener.onValue(value));
 }
 
-export function clearFamily(family: ReadFamily, notice: ClearNotice): void {
+export function clearFamily(family: ReadFamily, isSessionEnd = false): void {
   if (family === 'today') {
     for (const slot of TODAY_SLOTS) {
       disarm(slot);
       bumpToday(slot);
     }
-    clearToday(notice);
+    today.clear();
+    invalidateTodayBadge(isSessionEnd);
     return;
   }
   if (family === 'me') {
@@ -69,12 +62,6 @@ export function clearFamily(family: ReadFamily, notice: ClearNotice): void {
     me = null;
   }
   generation[family] += 1;
-}
-
-export function subscribeToday(scope: TodayScope, listener: TodayListener): () => void {
-  const listeners = todayListeners[scope];
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
 }
 
 export function emptySlots(): void {
@@ -87,8 +74,8 @@ export function emptySlots(): void {
   for (const slot of TODAY_SLOTS) {
     disarm(slot);
     bumpToday(slot);
-    todayListeners[slot].clear();
   }
+  invalidateTodayBadge(true);
 }
 
 function arm(slot: RetainedSlot): void {
@@ -106,20 +93,13 @@ function disarm(slot: RetainedSlot): void {
 function expire(slot: RetainedSlot): void {
   timers.delete(slot);
   if (slot === 'me') {
-    clearFamily('me', { isSilent: false });
+    clearFamily('me');
     return;
   }
-  const previous = peekToday(slot);
   today.delete(slot);
   bumpToday(slot);
-  todayListeners[slot].forEach((listener) => listener.onClear({ isSilent: false, previous }));
 }
 
 function bumpToday(slot: TodaySlot): void {
   todayGeneration[slot] += 1;
-}
-
-function clearToday(notice: ClearNotice): void {
-  today.clear();
-  for (const slot of TODAY_SLOTS) todayListeners[slot].forEach((listener) => listener.onClear(notice));
 }

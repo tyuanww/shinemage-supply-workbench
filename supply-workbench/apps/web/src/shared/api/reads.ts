@@ -13,13 +13,13 @@ import {
   planSchedulePath,
   fetchPlanWorkItem,
   fetchToday,
+  fetchTodayBadge,
   fetchTodayPage,
   type LinesPage,
   type PlanDaily,
   type PlanSchedule,
   type PlanWorkItem,
 } from './catalog.js';
-import { readFailureOf, type ReadFailure } from './failure.js';
 import { abortFlights, joinFlight, readLifetimeSignal, type Shared } from './flights.js';
 import {
   emptySlots,
@@ -29,12 +29,13 @@ import {
   peekToday,
   storeMe,
   storeToday,
-  subscribeToday,
   type TodayScope,
 } from './slots.js';
+import { observeTodayBadge } from './today-badge-slot.js';
 
 export { failureText, readFailureOf, type ReadFailure } from './failure.js';
 export { emptyReads };
+export { todayBadgeSnapshot } from './today-badge-slot.js';
 
 export type ReadRequest =
   | { readonly name: 'me'; readonly signal?: AbortSignal }
@@ -66,11 +67,6 @@ type ReadBody =
   | PlanSchedule
   | ProjectProgress
   | PlanWorkItem;
-
-export type ReadView<T> =
-  | { readonly status: 'loading'; readonly previous: T | null }
-  | { readonly status: 'ready'; readonly value: T }
-  | { readonly status: 'error'; readonly failure: ReadFailure; readonly previous: T | null };
 
 const meTable = new Map<string, Shared<MeResponse>>();
 const todayTable = new Map<string, Shared<TodayResponse>>();
@@ -121,36 +117,8 @@ async function readCatalog(input: Exclude<ReadRequest, { readonly name: 'me' | '
   }
 }
 
-export function listenToday({ scope, onChange }: {
-  readonly scope: TodayScope;
-  readonly onChange: (view: ReadView<TodayResponse>) => void;
-}): () => void {
-  let isActive = true;
-  function request() {
-    const generation = todayGenerationOf(scope);
-    void readToday({ scope }).catch((error: unknown) => {
-      if (!isActive || todayGenerationOf(scope) !== generation) return;
-      const failure = readFailureOf(error);
-      if (failure !== null) onChange({ status: 'error', failure, previous: peekToday(scope) });
-    });
-  }
-
-  const onValue = (value: TodayResponse) => onChange({ status: 'ready', value });
-  const stop = subscribeToday(scope, {
-    onValue,
-    onClear: (notice) => {
-      if (notice.isSilent) return;
-      onChange({ status: 'loading', previous: notice.previous ?? null });
-      request();
-    },
-  });
-  const current = peekToday(scope);
-  if (current === null) request();
-  else onValue(current);
-  return () => {
-    isActive = false;
-    stop();
-  };
+export function subscribeTodayBadge(userId: string, onChange: () => void): () => void {
+  return observeTodayBadge(userId, { onChange, load: fetchTodayBadge });
 }
 
 export function readTodayPage({ query, scope }: { readonly query: string; readonly scope: TodayScope }): Promise<TodayPageResponse> {

@@ -2,16 +2,15 @@ import { procurementCutoff } from '../../apps/web/src/features/shell/model/fresh
 import { NAV_ROUTES } from '../../apps/web/src/app/page-manifest.js';
 import { describe, expect, it } from 'vitest';
 import { roleLabel, type Role } from '../../packages/domain/src/index.js';
+import type { TodayBadgeSnapshot } from '../../apps/web/src/shared/api/today-badge-slot.js';
 import {
   shellHome,
   shellView,
-  todayScope,
   type BadgeMark,
   type HomePath,
   type NavPath,
   type QueueFacts,
   type ShellView,
-  type TodayFacts,
 } from '../../apps/web/src/features/shell/index.js';
 
 const HIDDEN = ['/home', '/master', '/settings', '/dashboard', '/reports', '/members'];
@@ -28,7 +27,7 @@ function viewOf(input: {
   readonly name?: string;
   readonly roles: readonly Role[];
   readonly queue: QueueFacts;
-  readonly today?: TodayFacts;
+  readonly today?: TodayBadgeSnapshot;
 }): ShellScenario {
   const view = shellView({
     user: { name: input.name ?? '用户', roles: input.roles },
@@ -50,7 +49,7 @@ function badgeAt(view: ShellView, path: NavPath): BadgeMark {
   return row.badge;
 }
 
-function todayBadge(today: TodayFacts): BadgeMark {
+function todayBadge(today: TodayBadgeSnapshot): BadgeMark {
   return badgeAt(viewOf({ roles: ['buyer'], queue: { kind: 'unknown' }, today }), '/today');
 }
 
@@ -171,36 +170,18 @@ describe('首页和主数据角标', () => {
 });
 
 describe('今日角标和范围', () => {
-  it('严重度不低于 2 的个数不看顺序', () => {
-    const first = todayBadge({ kind: 'complete', severities: [1, 3, 2] });
-    const second = todayBadge({ kind: 'complete', severities: [2, 3, 1] });
-    expect(first).toEqual({ kind: 'count', value: 2 });
-    expect(second).toEqual(first);
+  it.each(['mine', 'all'] as const)('使用 %s 角标响应里的紧急项数量', (scope) => {
+    expect(todayBadge({ kind: 'ready', value: { scope, urgent: 4 } })).toEqual({ kind: 'count', value: 4 });
   });
 
   it('没有紧急项时不显示角标', () => {
-    expect(todayBadge({ kind: 'complete', severities: [1] })).toEqual({ kind: 'none' });
-    expect(todayBadge({ kind: 'complete', severities: [] })).toEqual({ kind: 'none' });
+    expect(todayBadge({ kind: 'ready', value: { scope: 'mine', urgent: 0 } })).toEqual({ kind: 'none' });
   });
 
   it('失败和截断是缺失，未完成是 pending', () => {
     expect(todayBadge({ kind: 'failed' })).toEqual({ kind: 'missing' });
-    expect(todayBadge({ kind: 'truncated' })).toEqual({ kind: 'missing' });
+    expect(todayBadge({ kind: 'ready', value: { scope: 'mine', urgent: null } })).toEqual({ kind: 'missing' });
     expect(todayBadge({ kind: 'pending' })).toEqual({ kind: 'pending' });
-  });
-
-  it('管理层、负责人和管理员看全部，其余看自己的', () => {
-    const rows: readonly (readonly [readonly Role[], 'mine' | 'all'])[] = [
-      [['manager'], 'all'],
-      [['lead'], 'all'],
-      [['admin'], 'all'],
-      [['buyer', 'manager'], 'all'],
-      [['buyer'], 'mine'],
-      [['reviewer'], 'mine'],
-      [['reviewer', 'buyer'], 'mine'],
-      [[], 'mine'],
-    ];
-    for (const [roles, scope] of rows) expect(todayScope({ roles })).toBe(scope);
   });
 });
 

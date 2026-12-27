@@ -6,7 +6,7 @@ export function noteWrite(input: { readonly method: string; readonly path: strin
   const drop = dropFor({ path: input.path, sessionId: sessionId() });
   if (drop === null) return;
   if (drop.isSessionEnd) abortFlights();
-  drop.families.forEach((family) => clearFamily(family, { isSilent: drop.isSessionEnd }));
+  drop.families.forEach((family) => clearFamily(family, drop.isSessionEnd));
 }
 
 export type { ReadFamily };

@@ -65,7 +65,7 @@ const warehouse = '0199f0a0-0000-7000-8000-000000000010';
 const queuePath = '/api/v1/master/review-queue/counts';
 const loginPath = '/api/v1/auth/dev/login';
 const logoutPath = '/api/v1/auth/logout';
-const todayPath = '/api/v1/today';
+const todayReadPaths = new Set(['/api/v1/today', '/api/v1/today/badge']);
 const searchLabel = '搜索单号、品名、供应商';
 const headless = process.env.ACCEPT_HEADLESS !== '0';
 const browser = await chromium.launch({ headless, channel });
@@ -444,7 +444,7 @@ function unexpectedResponses(network: readonly ResponseRecord[]): ResponseRecord
       pending.splice(match, 1);
       return false;
     }
-    if (response.path === todayPath && response.status === 401 && response.startedWithSession === true) return false;
+    if (todayReadPaths.has(response.path) && response.status === 401 && response.startedWithSession === true) return false;
     if (response.path !== '/api/v1/me' || response.status !== 401 || signedOutSessionReads.has(response.session)) return true;
     signedOutSessionReads.add(response.session);
     return false;
@@ -465,7 +465,7 @@ async function open(role: Role, path: string, landing = path, options?: Paramete
   devtools.on('Network.requestWillBeSent', ({ requestId, request }) => {
     const url = new URL(request.url);
     if (url.origin !== origin.origin) return;
-    if (signedIn && url.pathname === todayPath && request.method === 'GET') signedInTodayReads.add(requestId);
+    if (signedIn && todayReadPaths.has(url.pathname) && request.method === 'GET') signedInTodayReads.add(requestId);
     if (/^\/api\/v1\/(?:dashboard\/management-meeting|reports)(?:\/|$)/u.test(url.pathname)) retiredReportRequests.push(url.pathname);
   });
   devtools.on('Network.loadingFailed', ({ requestId }) => { signedInTodayReads.delete(requestId); });

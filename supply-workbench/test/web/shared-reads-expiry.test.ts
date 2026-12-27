@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { emptyReads, listenToday, read } from '../../apps/web/src/shared/api/reads.js';
+import { emptyReads, read, subscribeTodayBadge, todayBadgeSnapshot } from '../../apps/web/src/shared/api/reads.js';
 import { clearFamily, RETAIN_MS } from '../../apps/web/src/shared/api/slots.js';
 
 it('一个今日范围的新数据不会延长另一个范围的保留', async () => {
@@ -56,71 +56,102 @@ it('mine 到期不会把在飞的 scope=all 再请求一次', async () => {
   }
 });
 
-it('今日被清掉之后，更早的失败不会盖住重读', async () => {
+it('两个角标订阅共享在途请求和缓存，30 秒刷新时只有变化才通知', async () => {
   vi.useFakeTimers();
   emptyReads();
-  const views: string[] = [];
-  let failAll: ((response: Response) => void) | undefined;
-  let allCalls = 0;
+  const user = 'buyer-1';
+  let urgent = 1;
   const previous = globalThis.fetch;
-  globalThis.fetch = (input) => {
-    if (!urlOf(input).includes('scope=all')) return Promise.resolve(json(todayOf(1)));
-    allCalls += 1;
-    if (allCalls === 1) return new Promise((resolve) => { failAll = resolve; });
-    return Promise.resolve(json(todayOf(0)));
-  };
+  const fetchBadge = vi.fn(async () => json({ scope: 'mine', urgent }));
+  globalThis.fetch = fetchBadge;
+  const first = vi.fn();
+  const second = vi.fn();
+  const later = vi.fn();
+  const stop = subscribeTodayBadge(user, first);
+  const stopSecond = subscribeTodayBadge(user, second);
   try {
-    const stop = listenToday({ scope: 'all', onChange: (view) => { views.push(view.status); } });
-    clearFamily('today', { isSilent: false });
     await vi.advanceTimersByTimeAsync(0);
-    failAll?.(denied());
-    await vi.advanceTimersByTimeAsync(0);
-    expect(views).toEqual(['loading', 'ready']);
-    stop();
-  } finally {
-    globalThis.fetch = previous;
-    emptyReads();
-    vi.useRealTimers();
-  }
-});
+    expect(fetchBadge).toHaveBeenCalledExactlyOnceWith('/api/v1/today/badge', expect.objectContaining({ credentials: 'include' }));
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(todayBadgeSnapshot(user)).toEqual({ kind: 'ready', value: { scope: 'mine', urgent: 1 } });
 
-it('今日订阅首读、缓存命中和到期各通知一次，退订后不再收到数据', async () => {
-  vi.useFakeTimers();
-  emptyReads();
-  const previous = globalThis.fetch;
-  const fetchToday = vi.fn(async () => json(todayOf(1)));
-  globalThis.fetch = fetchToday;
-  try {
-    const first: string[] = [];
-    const second: string[] = [];
-    const stop = listenToday({ scope: 'mine', onChange: (view) => { first.push(view.status); } });
-    await vi.advanceTimersByTimeAsync(0);
-    const stopSecond = listenToday({ scope: 'mine', onChange: (view) => { second.push(view.status); } });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(first).toEqual(['ready']);
-    expect(second).toEqual(['ready']);
-    expect(fetchToday).toHaveBeenCalledTimes(1);
+    const stopCached = subscribeTodayBadge(user, later);
+    expect(fetchBadge).toHaveBeenCalledTimes(1);
+    expect(todayBadgeSnapshot(user)).toEqual({ kind: 'ready', value: { scope: 'mine', urgent: 1 } });
+    stopCached();
+
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(fetchBadge).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchBadge).toHaveBeenCalledTimes(2);
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+
     stop();
-    await vi.advanceTimersByTimeAsync(RETAIN_MS);
-    expect(first).toEqual(['ready']);
-    expect(second).toEqual(['ready', 'loading', 'ready']);
-    expect(fetchToday).toHaveBeenCalledTimes(2);
+    urgent = 0;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(fetchBadge).toHaveBeenCalledTimes(3);
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(2);
+    expect(todayBadgeSnapshot(user)).toEqual({ kind: 'ready', value: { scope: 'mine', urgent: 0 } });
+    expect(later).not.toHaveBeenCalled();
     stopSecond();
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(fetchBadge).toHaveBeenCalledTimes(3);
+    expect(todayBadgeSnapshot(user)).toEqual({ kind: 'pending' });
   } finally {
+    stop();
+    stopSecond();
     globalThis.fetch = previous;
     emptyReads();
     vi.useRealTimers();
   }
 });
 
-it.each([200, 401])('今日请求进行中退订，返回 %s 时不通知旧订阅者', async (status) => {
+it('角标失效后忽略旧请求的失败，刷新可恢复暂时不可用状态', async () => {
+  vi.useFakeTimers();
+  emptyReads();
+  const user = 'buyer-1';
+  let failInitial: ((response: Response) => void) | undefined;
+  let calls = 0;
+  const previous = globalThis.fetch;
+  globalThis.fetch = () => {
+    calls += 1;
+    if (calls === 1) return new Promise((resolve) => { failInitial = resolve; });
+    if (calls === 2) return Promise.resolve(json({ scope: 'all', urgent: '0' }));
+    return Promise.resolve(json({ scope: 'all', urgent: null }));
+  };
+  const onChange = vi.fn();
+  const stop = subscribeTodayBadge(user, onChange);
+  try {
+    clearFamily('today');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(todayBadgeSnapshot(user)).toEqual({ kind: 'failed' });
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(todayBadgeSnapshot(user)).toEqual({ kind: 'ready', value: { scope: 'all', urgent: null } });
+    failInitial?.(denied());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(todayBadgeSnapshot(user)).toEqual({ kind: 'ready', value: { scope: 'all', urgent: null } });
+    expect(onChange).toHaveBeenCalledTimes(2);
+  } finally {
+    stop();
+    globalThis.fetch = previous;
+    emptyReads();
+    vi.useRealTimers();
+  }
+});
+
+it.each([200, 401])('角标请求进行中退订，返回 %s 时不通知旧订阅者', async (status) => {
   vi.useFakeTimers();
   emptyReads();
   const previous = globalThis.fetch;
-  globalThis.fetch = async () => status === 200 ? json(todayOf(1)) : denied();
+  globalThis.fetch = async () => status === 200 ? json({ scope: 'mine', urgent: 1 }) : denied();
   const onChange = vi.fn();
   try {
-    const stop = listenToday({ scope: 'mine', onChange });
+    const stop = subscribeTodayBadge('buyer-1', onChange);
     stop();
     await vi.advanceTimersByTimeAsync(0);
     expect(onChange).not.toHaveBeenCalled();

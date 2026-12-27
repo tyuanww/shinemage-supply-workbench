@@ -15,13 +15,13 @@ const calendarMonthInput = 'input[aria-label="选择日历月份"]';
 export async function checkFrontendCloseout({ page, buyer, manager, origin, out }: {
   readonly page: Page; readonly buyer: Page; readonly manager: Page; readonly origin: URL; readonly out: string;
 }) {
-  await page.route('**/api/v1/today?scope=all', async (route) => {
+  await page.route('**/api/v1/today/badge', async (route) => {
     const response = await route.fetch();
     assert.ok(response.ok());
-    const payload: { readonly items: readonly { readonly severity: number }[] } = await response.json();
-    const urgent = payload.items.find(({ severity }) => severity >= 2);
-    assert.ok(urgent);
-    await route.fulfill({ response, json: { ...payload, truncated: false, items: Array.from({ length: 1000 }, () => urgent) } });
+    const payload: { readonly scope: string; readonly urgent: number | null } = await response.json();
+    assert.equal(payload.scope, 'all');
+    assert.ok(payload.urgent !== null && payload.urgent > 0);
+    await route.fulfill({ response, json: { ...payload, urgent: 1000 } });
   }, { times: 1 });
   await page.setViewportSize({ width: 1288, height: 911 });
   await page.goto(new URL('/lines', origin).href);
