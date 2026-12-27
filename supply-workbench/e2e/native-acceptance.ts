@@ -3,7 +3,7 @@ import { execFileSync, fork, type ChildProcess, type ExecFileSyncOptions } from 
 import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createWriteStream } from 'node:fs';
-import { appendFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { release, tmpdir } from 'node:os';
@@ -153,6 +153,8 @@ try {
     assert.ok(isRecord(cold) && Array.isArray(cold.builds) && cold.builds.length === 1);
     assert.deepEqual(cold.builds[0]?.entry, { path: evidence.entry.file, hash: evidence.entry.sha256 });
     run(process.execPath, ['e2e/web-lazy-routes-acceptance.ts', origin], { env });
+    stage = '核对构建资源的压缩响应';
+    await verifyWebAssets(webDir, origin);
     evidence.suites.push({ suite: 'web-start', status: 0, signal: null, error: undefined });
   } else {
     stage = browserAcceptanceStage;
@@ -286,6 +288,22 @@ async function webEntry(directory: string) {
   assert.ok(file, 'Built HTML is missing its JavaScript entry');
   const bytes = await readFile(join(directory, file));
   return { file, sha256: createHash('sha256').update(bytes).digest('hex') };
+}
+
+async function verifyWebAssets(directory: string, origin: string): Promise<void> {
+  const assets = join(directory, 'assets');
+  for (const name of await readdir(assets)) {
+    if (!/\.(?:js|css)$/u.test(name)) continue;
+    const bytes = await readFile(join(assets, name));
+    const response = await fetch(`${origin}/assets/${encodeURIComponent(name)}`, {
+      headers: { 'Accept-Encoding': 'gzip' }, signal: globalThis.AbortSignal.timeout(8000),
+    });
+    assert.equal(response.status, 200, name);
+    const mime = name.endsWith('.css') ? 'text/css' : 'text/javascript';
+    assert.equal(response.headers.get('content-type')?.split(';')[0], mime, name);
+    assert.equal(response.headers.get('content-encoding'), bytes.length >= 1024 ? 'gzip' : null, name);
+    assert.ok(bytes.equals(new Uint8Array(await response.arrayBuffer())), `HTTP content differs from build: ${name}`);
+  }
 }
 
 async function verifyServedEntry(entry: Awaited<ReturnType<typeof webEntry>>): Promise<void> {

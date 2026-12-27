@@ -317,7 +317,7 @@ jobs:
           WEB_COLD_TRIALS: '1'
           EVENT_KIND: ${{ github.event_name }}
         run: |
-          if [ "$EVENT_KIND" = workflow_dispatch ] && [ ! -f e2e/performance/web-cold-start.ts ]; then
+          if [ "$EVENT_KIND" = workflow_dispatch ] && ! grep -q '"verify:web-start"' package.json; then
             echo 'Historical target predates web startup checks.' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi

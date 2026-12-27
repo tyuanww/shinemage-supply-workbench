@@ -58,7 +58,7 @@ gh workflow run windows-acceptance.yml --repo tyuanww/shinemage-supply-workbench
 
 首访传输量取浏览器记录的 `transferSize` 之和，包含响应头估算值。上限按登录约 31.5 万字节、已登录最多约 65 万字节留出约 14% 余量。同一轮从空白页再次进入时，脚本路径须一致，传输量须为 0。两次都要重新请求 `/api/v1/me` 并到达预期页面。随后验收键盘登录、带参数和片段的深链、刷新、详情返回与焦点恢复、越权拒绝、加载时离开及脚本失败重载。
 
-Vite 构建时为 `assets/` 下至少 1 KiB 的带指纹 JS 和 CSS 生成同名 `.gz` 副本。发布时保留整个 `dist/app`。工作台根据 `Accept-Encoding` 选择副本，副本缺失时仍可返回原文件。带指纹的静态资源可缓存一年，普通 HTML 每次重新验证，验收入口禁止存储。
+Vite 构建时为 `assets/` 下至少 1 KiB 的带指纹 JS 和 CSS 生成同名 `.gz` 副本。验收逐个请求构建出的 JS 和 CSS，核对 MIME、压缩方式及解压后的内容。发布时保留整个 `dist/app`。工作台根据 `Accept-Encoding` 选择副本，副本缺失时仍可返回原文件。带指纹的静态资源可缓存一年，普通 HTML 每次重新验证，验收入口禁止存储。
 
 `run.json` 记录提交、平台、浏览器和入口指纹。`web-cold-start.json` 保存首访请求、资源大小、复访脚本传输量和首屏可用后两帧的用时。用时受本机负载、网络和浏览器影响，只用于同环境对照。
 

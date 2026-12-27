@@ -18,6 +18,7 @@ it('前端作业在仅修改页面时也检查首屏和复访缓存', () => {
   const web = linux.split('\n  web:\n')[1]?.split(/\n  [\w-]+:\n/)[0];
   const startup = web?.split('      - name: ').find((step) => step.includes(' --web-start'));
   expect(startup).toContain('"$RUNNER_TEMP/linux-acceptance/web-start" --web-start');
+  expect(startup).toContain('"verify:web-start"');
   expect(startup).not.toContain("if: needs.plan.outputs.full");
 });
 
