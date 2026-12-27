@@ -3,9 +3,11 @@ import { NAV_ROUTES } from '../../apps/web/src/app/page-manifest.js';
 import { describe, expect, it } from 'vitest';
 import { roleLabel, type Role } from '../../packages/domain/src/index.js';
 import {
+  shellHome,
   shellView,
   todayScope,
   type BadgeMark,
+  type HomePath,
   type NavPath,
   type QueueFacts,
   type ShellView,
@@ -20,22 +22,25 @@ function counts(values: readonly [number, number, number, number]): QueueFacts {
   return { kind: 'known', aliases, codes, links, multiName };
 }
 
+type ShellScenario = ShellView & { readonly home: HomePath | undefined };
+
 function viewOf(input: {
   readonly name?: string;
   readonly roles: readonly Role[];
   readonly queue: QueueFacts;
   readonly today?: TodayFacts;
-}): ShellView {
-  return shellView({
+}): ShellScenario {
+  const view = shellView({
     user: { name: input.name ?? '用户', roles: input.roles },
     queue: input.queue,
     today: input.today ?? { kind: 'pending' },
     procurementDate: null,
     navRoutes: NAV_ROUTES,
   });
+  return { ...view, home: shellHome(input) };
 }
 
-function home(roles: readonly Role[], queue: QueueFacts): ShellView {
+function home(roles: readonly Role[], queue: QueueFacts): ShellScenario {
   return viewOf({ roles, queue });
 }
 

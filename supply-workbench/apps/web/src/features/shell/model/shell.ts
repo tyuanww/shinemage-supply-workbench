@@ -44,7 +44,6 @@ export type AccountEntry = {
 };
 
 export type ShellView = {
-  readonly home: HomePath | undefined;
   readonly nav: readonly NavRow[];
   readonly procurementDate: string | null;
   readonly account: { readonly entries: readonly AccountEntry[] };
@@ -62,7 +61,6 @@ export function shellView(input: {
   readonly navRoutes: readonly NavRoute[];
 }): ShellView {
   return {
-    home: homeOf({ roles: input.user.roles, queue: input.queue }),
     nav: navRows({ roles: input.user.roles, queue: input.queue, today: input.today, navRoutes: input.navRoutes }),
     procurementDate: input.procurementDate,
     account: accountOf(input.user),
@@ -83,7 +81,7 @@ function hasOversight(roles: readonly Role[]): boolean {
   return roles.includes('manager') || roles.includes('lead') || roles.includes('admin');
 }
 
-function homeOf(input: {
+export function shellHome(input: {
   readonly roles: readonly Role[];
   readonly queue: QueueFacts;
 }): HomePath | undefined {

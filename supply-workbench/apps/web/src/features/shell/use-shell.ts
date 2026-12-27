@@ -9,7 +9,7 @@ import {
 import { can, type Role } from '@sw/domain';
 import { procurementCutoff } from './model/freshness.js';
 import { apiGet, apiPostEmpty } from '../../shared/api/client.js';
-import { listenToday, read, type ReadView } from '../../shared/api/reads.js';
+import { listenToday, type ReadView } from '../../shared/api/reads.js';
 import {
   todayScope,
   type LoadedQueueFacts,
@@ -20,7 +20,7 @@ import {
 export type ShellLoadState = {
   readonly queue: QueueFacts;
   readonly today: TodayFacts;
-  readonly procurementDate: string | null;
+  readonly refreshReviewQueue: () => Promise<void>;
 };
 
 type ReviewQueue = { readonly queue: QueueFacts; readonly refresh: () => Promise<void> };
@@ -30,12 +30,10 @@ const ReviewQueueContext = createContext<ReviewQueue | null>(null);
 export function useShellLoad(input: {
   readonly name: string;
   readonly roles: readonly Role[];
-  readonly pathname: string;
-}): ShellLoadState & { readonly refreshReviewQueue: () => Promise<void> } {
+}): ShellLoadState {
   const canReadReviewQueue = can(input, 'master.read');
   const [queue, setQueue] = useState<QueueFacts>({ kind: 'pending' });
   const [today, setToday] = useState<TodayFacts>({ kind: 'pending' });
-  const procurementDate = useProcurementDate(input);
   const race = useRef(createQueueRace());
   const refreshReviewQueue = useCallback(async () => {
     if (!canReadReviewQueue) return;
@@ -43,7 +41,7 @@ export function useShellLoad(input: {
     if (next !== null) setQueue(next);
   }, [canReadReviewQueue]);
   useShellRequests({ name: input.name, roles: input.roles, refreshReviewQueue, setToday });
-  return { queue: canReadReviewQueue ? queue : { kind: 'unknown' }, today, procurementDate, refreshReviewQueue };
+  return { queue: canReadReviewQueue ? queue : { kind: 'unknown' }, today, refreshReviewQueue };
 }
 
 export function ReviewQueueProvider(props: ReviewQueue & { readonly children: ReactNode }): ReactNode {
@@ -119,10 +117,6 @@ export async function readQueue(): Promise<LoadedQueueFacts> {
   return factoryPending === null ? master : { ...master, factoryPending };
 }
 
-export function loadShellToday(scope: 'mine' | 'all'): Promise<TodayFacts> {
-  return read({ name: 'today', scope }).then(todayFacts, () => ({ kind: 'failed' }));
-}
-
 function factsOf(view: ReadView<TodayResponse>): TodayFacts {
   if (view.status === 'loading') return view.previous === null ? { kind: 'pending' } : todayFacts(view.previous);
   if (view.status === 'error') return { kind: 'failed' };
@@ -134,7 +128,7 @@ function todayFacts(today: TodayResponse): TodayFacts {
   return { kind: 'complete', severities: today.items.map((item) => item.severity) };
 }
 
-function useProcurementDate({ name, pathname }: { readonly name: string; readonly pathname: string }): string | null {
+export function useProcurementDate({ name, pathname }: { readonly name: string; readonly pathname: string }): string | null {
   const [date, setDate] = useState<string | null>(null);
   useEffect(() => {
     let isCurrent = true;
