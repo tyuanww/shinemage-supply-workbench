@@ -41,9 +41,9 @@ function errorChain(error: unknown): Error[] {
   return [...causes];
 }
 
-export function acceptanceSummary(summary: AcceptanceSummary): string {
+export function acceptanceSummary(summary: AcceptanceSummary, suite: 'procurement' | 'web-start' = 'procurement'): string {
   const lines = [
-    '### 采购浏览器验收',
+    suite === 'web-start' ? '### 首屏资源与路由验收' : '### 采购浏览器验收',
     '',
     `被测提交：\`${summary.sha}\``,
     '',

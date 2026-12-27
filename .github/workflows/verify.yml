@@ -290,14 +290,9 @@ jobs:
             echo 'Required web smoke is missing' >&2
             exit 1
           fi
-      - name: Build workspace for procurement browser acceptance
-        if: needs.plan.outputs.full == 'true'
+      - name: Build workspace for browser acceptance
         run: pnpm build
-      - name: Run procurement browser acceptance against isolated PostgreSQL
-        if: needs.plan.outputs.full == 'true'
-        env:
-          TESTED_SHA: ${{ needs.plan.outputs.sha }}
-          ACCEPT_BROWSER: chrome
+      - name: Locate PostgreSQL tools for isolated browsers
         run: |
           set -euo pipefail
           if ! pgbin=$(pg_config --bindir 2>/dev/null) || [ ! -x "$pgbin/initdb" ]; then
@@ -309,10 +304,26 @@ jobs:
             printf 'PostgreSQL initdb was not found in %s\n' "$pgbin" >&2
             exit 1
           fi
-          export PGBIN="$pgbin"
-          pnpm exec node --experimental-strip-types e2e/native-acceptance.ts "$TESTED_SHA" "$RUNNER_TEMP/linux-acceptance"
-      - name: Upload procurement browser and runner evidence
-        if: always() && needs.plan.outputs.full == 'true'
+          echo "PGBIN=$pgbin" >> "$GITHUB_ENV"
+      - name: Run procurement browser acceptance against isolated PostgreSQL
+        if: needs.plan.outputs.full == 'true'
+        env:
+          TESTED_SHA: ${{ needs.plan.outputs.sha }}
+          ACCEPT_BROWSER: chrome
+        run: pnpm exec node --experimental-strip-types e2e/native-acceptance.ts "$TESTED_SHA" "$RUNNER_TEMP/linux-acceptance"
+      - name: Check web startup, repeat visits and routing
+        env:
+          TESTED_SHA: ${{ needs.plan.outputs.sha }}
+          WEB_COLD_TRIALS: '1'
+          EVENT_KIND: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_KIND" = workflow_dispatch ] && ! grep -q '"verify:web-start"' package.json; then
+            echo 'Historical target predates web startup checks.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          pnpm exec node --experimental-strip-types e2e/native-acceptance.ts "$TESTED_SHA" "$RUNNER_TEMP/linux-acceptance/web-start" --web-start
+      - name: Upload browser and runner evidence
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: linux-acceptance-${{ github.run_id }}-${{ github.run_attempt }}

@@ -1,5 +1,4 @@
-import { createReadStream } from 'node:fs';
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { lstat, open, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import type { AuthProvider, RouteReply, RouteRequest } from '@sw/auth';
@@ -16,6 +15,7 @@ const MIME: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.woff2': 'font/woff2',
   '.json': 'application/json; charset=utf-8',
 };
 
@@ -95,15 +95,53 @@ async function sendWeb({ root, req, reply, acceptanceWebLabel }: {
   const url = req.url.split('?')[0] ?? '/';
   if (url.startsWith('/api/') || url.startsWith('/files/')) return reply.callNotFound();
   const file = await readableFile(root, url);
-  if (file === undefined) return reply.callNotFound();
-  reply.type(mimeOf(file));
+  if (file === undefined || path.extname(file).toLowerCase() === '.gz') return reply.callNotFound();
   if (acceptanceWebLabel && file === path.join(root, 'index.html')) {
     const html = await readFile(file, 'utf8');
     const marked = html.replace('<head>', '<head>\n    <meta name="workbench-environment" content="acceptance" />');
     if (marked === html) throw new Error('验收站无法标注前端入口环境');
-    return reply.header('Cache-Control', 'no-store').send(marked);
+    return reply.type(mimeOf(file)).header('Cache-Control', 'no-store').send(marked);
   }
-  return reply.send(createReadStream(file));
+  return sendWebAsset({ root, file, req, reply });
+}
+
+async function sendWebAsset({ root, file, req, reply }: {
+  readonly root: string; readonly file: string; readonly req: FastifyRequest; readonly reply: FastifyReply;
+}) {
+  const isFingerprinted = path.dirname(file) === path.join(root, 'assets') && /-[\w-]{8}\.(?:js|css|woff2)$/u.test(path.basename(file));
+  let compressed: string | undefined;
+  if (isFingerprinted && /\.(?:js|css)$/u.test(file)) {
+    reply.header('Vary', 'Accept-Encoding');
+    const accepted = acceptedEncodings(req.headers['accept-encoding']);
+    if (accepted.gzip) compressed = await fileAt(root, `${path.relative(root, file)}.gz`);
+    if (compressed === undefined && !accepted.identity) return reply.code(406).send();
+  }
+  const asset = await open(compressed ?? file, 'r');
+  reply.type(mimeOf(file));
+  reply.header('Cache-Control', isFingerprinted ? 'public, max-age=31536000, immutable' : 'no-cache');
+  if (compressed !== undefined) reply.header('Content-Encoding', 'gzip');
+  return reply.send(asset.createReadStream());
+}
+
+function encodingWeights(value: string | undefined) {
+  const preferences = new Map<string, number>();
+  for (const member of value?.split(',') ?? []) {
+    const match = /^\s*(gzip|identity|\*)\s*(?:;\s*q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)\s*)?$/iu.exec(member);
+    const coding = match?.[1];
+    if (coding !== undefined) preferences.set(coding.toLowerCase(), Number(match?.[2] ?? '1'));
+  }
+  return preferences;
+}
+
+function acceptedEncodings(value: string | undefined) {
+  const preferences = encodingWeights(value);
+  const wildcard = preferences.get('*');
+  const gzip = preferences.get('gzip') ?? wildcard ?? 0;
+  const identity = preferences.get('identity');
+  return {
+    gzip: gzip > 0 && gzip >= (identity ?? 0),
+    identity: identity === undefined ? wildcard !== 0 : identity > 0,
+  };
 }
 
 async function readableFile(root: string, url: string): Promise<string | undefined> {
@@ -135,7 +173,7 @@ function safeJoin(root: string, relative: string): string | undefined {
 
 async function isFile(file: string): Promise<boolean> {
   try {
-    return (await stat(file)).isFile();
+    return (await lstat(file)).isFile();
   } catch (error) {
     if (isMissing(error)) return false;
     throw error;

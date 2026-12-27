@@ -63,9 +63,12 @@ if (arms.length === 1) {
   for (const sample of samples) {
     const login = sample.scenario === 'signed-out-login';
     const bytes = login ? 1_200_000 : 2_300_000;
+    const transfer = login ? 360_000 : 740_000;
     const requests = login ? 2 : 12;
     const name = `${sample.scenario} trial ${sample.trial}`;
     assert.ok(sample.jsDecodedBytes <= bytes, `${name}: ${sample.jsDecodedBytes} JS bytes exceed ${bytes}`);
+    assert.ok(sample.jsTransferBytes <= transfer, `${name}: ${sample.jsTransferBytes} JS transfer bytes exceed ${transfer}`);
+    assert.equal(sample.warmJsTransferBytes, 0, `${name}: repeat visit fetched JS again`);
     assert.ok(sample.scripts.length <= requests, `${name}: ${sample.scripts.length} scripts exceed ${requests}`);
   }
 }
@@ -100,21 +103,31 @@ async function sample({ arm, scenario, trial }: {
     }
     const page = await context.newPage();
     const errors = observeErrors(page, arm.origin, scenario.userId === undefined);
-    const readableMs = await measureReady(page, arm.origin, scenario);
-    await page.waitForLoadState('networkidle');
+    const cold = await visit(page, arm, scenario);
+    assert.ok(cold.scripts.every(({ transferSize }) => transferSize > 0), 'Expected a cold cache');
+    await page.goto('about:blank');
+    const warm = await visit(page, arm, scenario);
     assert.deepEqual(errors, []);
-    const resources = await readResources(page);
-    const scripts = resources.filter(({ path }) => /\.js$/u.test(path));
-    assert.ok(scripts.some(({ path }) => path === '/' + arm.entry.path), 'Expected JS entry was not loaded');
-    assert.ok(scripts.every(({ decodedBodySize, transferSize }) => decodedBodySize > 0 && transferSize > 0), 'Expected a cold cache');
-    assert.ok(resources.some(({ path, transferSize }) => path === '/api/v1/me' && transferSize > 0), 'Session request missing');
-    return { label: arm.label, scenario: scenario.name, trial, readableMs,
-      scripts, jsDecodedBytes: scripts.reduce((total, value) => total + value.decodedBodySize, 0),
-      jsTransferBytes: scripts.reduce((total, value) => total + value.transferSize, 0),
-      api: resources.filter(({ path }) => path.startsWith('/api/v1/')).map(({ path }) => path) };
+    assert.deepEqual(warm.scripts.map(({ path }) => path).sort(), cold.scripts.map(({ path }) => path).sort(),
+      'Repeat visit loaded different scripts');
+    return { label: arm.label, scenario: scenario.name, trial, ...cold, warmJsTransferBytes: warm.jsTransferBytes };
   } finally {
     await context.close();
   }
+}
+
+async function visit(page: Page, arm: Awaited<ReturnType<typeof readBuild>>, scenario: typeof scenarios[number]) {
+  const readableMs = await measureReady(page, arm.origin, scenario);
+  await page.waitForLoadState('networkidle');
+  const resources = await readResources(page);
+  const scripts = resources.filter(({ path }) => /\.js$/u.test(path));
+  assert.ok(scripts.some(({ path }) => path === '/' + arm.entry.path), 'Expected JS entry was not loaded');
+  assert.ok(scripts.every(({ decodedBodySize }) => decodedBodySize > 0), 'Missing script body sizes');
+  assert.ok(resources.some(({ path, transferSize }) => path === '/api/v1/me' && transferSize > 0), 'Session request missing');
+  return { readableMs, scripts,
+    jsDecodedBytes: scripts.reduce((total, value) => total + value.decodedBodySize, 0),
+    jsTransferBytes: scripts.reduce((total, value) => total + value.transferSize, 0),
+    api: resources.filter(({ path }) => path.startsWith('/api/v1/')).map(({ path }) => path) };
 }
 
 async function measureReady(page: Page, origin: string, { entry, destination, ready }: typeof scenarios[number]) {
