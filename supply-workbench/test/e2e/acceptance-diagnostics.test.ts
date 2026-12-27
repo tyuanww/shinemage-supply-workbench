@@ -3,7 +3,7 @@ import { acceptanceSummary, browserFailureLocation, failureMessage } from '../..
 
 const sha = 'a'.repeat(40);
 
-describe('采购浏览器验收摘要', () => {
+describe('浏览器验收摘要', () => {
   it('失败时显示可定位的断言和最近完成的检查，不渲染错误里的 HTML', () => {
     const message = [
       'locator.waitFor: Error: expected a visible button',
@@ -50,6 +50,8 @@ describe('采购浏览器验收摘要', () => {
   it('通过时显示被测提交且不提示失败', () => {
     const summary = acceptanceSummary({ sha, result: 'pass' });
     expect(summary).toContain(`被测提交：\`${sha}\``);
+    expect(summary).toContain('### 采购浏览器验收');
+    expect(acceptanceSummary({ sha, result: 'pass' }, 'web-start')).toContain('### 首屏资源与路由验收');
     expect(summary).toContain('结果：通过');
     expect(summary).not.toContain('失败');
   });

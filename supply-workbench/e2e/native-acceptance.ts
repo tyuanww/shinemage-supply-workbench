@@ -246,7 +246,7 @@ async function stopApplication(app: ReturnType<typeof fork>, signal: 'SIGTERM' |
 
 async function writeSummary(summary: AcceptanceSummary): Promise<void> {
   const path = process.env.GITHUB_STEP_SUMMARY;
-  if (path) await appendFile(path, acceptanceSummary(summary)).catch(() => console.error('Unable to write the browser acceptance summary.'));
+  if (path) await appendFile(path, acceptanceSummary(summary, evidence.fixtureMode)).catch(() => console.error('Unable to write the browser acceptance summary.'));
 }
 
 function run(command: string, args: readonly string[], options: ExecFileSyncOptions = {}): void {

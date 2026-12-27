@@ -14,6 +14,13 @@ it('Linux 发布门禁执行工程检查、数据库校验、报表和 Chrome �
   expect(linux).toContain('refs/remotes/origin/main');
 });
 
+it('前端作业在仅修改页面时也检查首屏和复访缓存', () => {
+  const web = linux.split('\n  web:\n')[1]?.split(/\n  [\w-]+:\n/)[0];
+  const startup = web?.split('      - name: ').find((step) => step.includes(' --web-start'));
+  expect(startup).toContain('"$RUNNER_TEMP/linux-acceptance/web-start" --web-start');
+  expect(startup).not.toContain("if: needs.plan.outputs.full");
+});
+
 it('数据库作业检查规模预算，仅验证持久层时也覆盖今日接口的权限和分页', () => {
   const database = linux.split('\n  db:\n')[1]?.split(/\n  [\w-]+:\n/)[0];
   expect(database).toContain('pnpm verify:scale');
