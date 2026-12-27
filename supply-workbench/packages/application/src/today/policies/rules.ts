@@ -1,5 +1,5 @@
 import { addDays, compareDates, diffDays, hasUnshippedBatch, isBatchNoteMissing, isOpenBatch, needsBatchFulfillmentReview, tracksBatchFulfillment, type LocalDate, type Settings, type WaitingOnKind } from '@sw/domain';
-import type { TodoBatchSource } from '../views.js';
+import type { TodoBatchFacts, TodoBatchSource } from '../views.js';
 
 export type TodoContext = {
   readonly today: LocalDate;
@@ -18,8 +18,8 @@ export const HIGH_SEVERITY = 3;
 
 export type TodoRule = {
   readonly reason: string;
-  applies(batch: TodoBatchSource, ctx: TodoContext): boolean;
-  severity(batch: TodoBatchSource, ctx: TodoContext): 1 | typeof MID_SEVERITY | typeof HIGH_SEVERITY;
+  readonly applies: (batch: TodoBatchFacts, ctx: TodoContext) => boolean;
+  readonly severity: (batch: TodoBatchFacts, ctx: TodoContext) => 1 | typeof MID_SEVERITY | typeof HIGH_SEVERITY;
   waitingOn(batch: TodoBatchSource): WaitingOn;
 };
 
@@ -84,7 +84,7 @@ export const TODO_RULES: readonly TodoRule[] = [
   },
 ];
 
-function followUpTime(batch: TodoBatchSource): number {
+function followUpTime(batch: TodoBatchFacts): number {
   if (batch.isLineCancelled || !isOpenBatch(batch.status) || batch.nextFollowUpAt === undefined) return NaN;
   return Date.parse(batch.nextFollowUpAt);
 }
@@ -94,19 +94,19 @@ function isBefore(earlier: LocalDate | null, later: LocalDate | null): boolean {
   return compareDates(earlier, later) < 0;
 }
 
-function needsDateSoon(batch: TodoBatchSource, ctx: TodoContext): boolean {
+function needsDateSoon(batch: TodoBatchFacts, ctx: TodoContext): boolean {
   if (batch.earliestHintDate === null) return true;
   const limit = addDays(ctx.today, ctx.settings.missingDateHintWindowDays);
   return compareDates(batch.earliestHintDate, limit) <= 0;
 }
 
-function isSoon(batch: TodoBatchSource, ctx: TodoContext): boolean {
+function isSoon(batch: TodoBatchFacts, ctx: TodoContext): boolean {
   if (batch.dateBuyerConfirmed === null || batch.dateBuyerConfirmed <= ctx.today) return false;
   const ahead = diffDays(batch.dateBuyerConfirmed, ctx.today);
   return ahead <= ctx.settings.upcomingDays;
 }
 
-function noteAge(batch: TodoBatchSource, today: LocalDate): number | null {
+function noteAge(batch: TodoBatchFacts, today: LocalDate): number | null {
   const date = batch.status === 'received' ? batch.lastReceivedOn : batch.lastShippedOn;
   return date === null ? null : diffDays(today, date);
 }

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { TodayResponseSchema } from '@sw/contracts';
 import { loginAs } from './helpers/server.js';
-import { fixture } from './helpers/today-inboxes.js';
+import { fixture, OTHER_BUYER } from './helpers/today-inboxes.js';
 
 const path = '/api/v1/today/badge';
 
@@ -88,6 +88,37 @@ it('未分派的已收批次仍计逾期缺单，未分派的跟进提醒只计�
     `);
     expect(await get(path)).toEqual({ scope: 'mine', urgent: urgent(mine) + 1 });
     expect(await get(path, manager)).toEqual({ scope: 'all', urgent: urgent(all) + 2 });
+  } finally {
+    await close();
+  }
+});
+
+it('同一订单行分批按批次计数，改派后只保留本人登记的异常', async () => {
+  const { app, exec, get, close } = await fixture();
+  try {
+    const manager = await loginAs(app, 'manager');
+    const count = async (scope: 'mine' | 'all', cookie?: string) => {
+      const list = TodayResponseSchema.parse(await get('/api/v1/today?scope=' + scope, cookie));
+      const urgent = list.items.filter((item) => item.severity >= 2).length;
+      expect(await get(path, cookie)).toEqual({ scope, urgent });
+      return urgent;
+    };
+    const mine = await count('mine');
+    const all = await count('all', manager);
+    await exec(`
+      update order_lines set qty_ordered = 110, purchase_order_id = 'missing-po' where id = 'inbox-line-1';
+      insert into delivery_batches (id, created_at, updated_at, order_line_id, seq, planned_qty, planned_unit,
+        receiver_party_id, date_buyer_confirmed, first_confirmed_date, status, status_changed_at, origin)
+      select 'second-batch', now(), now(), order_line_id, 2, 10, planned_unit, receiver_party_id,
+        date_buyer_confirmed, first_confirmed_date, 'confirmed', now(), 'manual'
+      from delivery_batches where id = 'inbox-1';
+    `);
+    expect(await count('mine')).toBe(mine + 1);
+    await exec(`update order_lines set buyer_user_id = '${OTHER_BUYER}' where id = 'inbox-line-1'`);
+    expect(await count('mine')).toBe(mine - 1);
+    expect(await count('all', manager)).toBe(all + 1);
+    await exec("update order_lines set buyer_user_id = null where id = 'inbox-line-1'");
+    expect(await count('mine')).toBe(mine + 1);
   } finally {
     await close();
   }

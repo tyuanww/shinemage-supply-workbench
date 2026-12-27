@@ -24,7 +24,6 @@ function idBounds(column: AnyPgColumn, name: string) {
     then array[min(${column}) over (), max(${column}) over ()] end`.as(name);
 }
 
-// 键交错时让原有 ANY 查询自主选择顺扫或点查。只有独占局部区间才提示范围。
 function exclusiveRange(key: AnyPgColumn, { bounds, owner, partial, globalKey }: {
   readonly partial: SQL.Aliased<boolean | null>;
   readonly bounds: SQL.Aliased<IdBounds | null>;
@@ -88,7 +87,7 @@ const lineFields = {
   barcodeRaw: orderLines.barcodeRaw, cancelledAt: orderLines.cancelledAt,
 };
 
-function hasExcludedLines(scope: LineSelection['scope'], shouldIncludeUnassigned: boolean) {
+function hasExcludedLines(scope: Pick<TodayCatalogScope, 'actorId'>, shouldIncludeUnassigned: boolean) {
   const buyer = orderLines.buyerUserId;
   const upper = !shouldIncludeUnassigned
     ? sql`(select ${buyer} is distinct from ${scope.actorId} from ${orderLines} order by ${buyer} desc nulls first limit 1)`
@@ -132,7 +131,7 @@ async function catalogContext(db: AppDatabase, scope: TodayCatalogScope) {
 }
 
 type LineSelection = {
-  readonly scope: TodayCatalogScope | TodayBadgeScope;
+  readonly scope: TodayCatalogScope;
   readonly summary: ReturnType<typeof unassignedSummary> | undefined;
 };
 
@@ -193,43 +192,62 @@ function boundedRows<T>(rows: readonly { line: T | null; lineRange: IdBounds | n
 const batchProjectionFields = {
   id: deliveryBatches.id, orderLineId: deliveryBatches.orderLineId,
   status: deliveryBatches.status, plannedQty: deliveryBatches.plannedQty, plannedUnit: deliveryBatches.plannedUnit,
-  receiverPartyId: deliveryBatches.receiverPartyId, dateBuyerConfirmed: deliveryBatches.dateBuyerConfirmed,
+  dateBuyerConfirmed: deliveryBatches.dateBuyerConfirmed,
   dateFactoryRequired: deliveryBatches.dateFactoryRequired, dateSupplierPromised: deliveryBatches.dateSupplierPromised,
 };
 
-const batchFields = { ...batchProjectionFields, seq: deliveryBatches.seq, firstConfirmedDate: deliveryBatches.firstConfirmedDate };
+const batchFields = {
+  ...batchProjectionFields, receiverPartyId: deliveryBatches.receiverPartyId,
+  seq: deliveryBatches.seq, firstConfirmedDate: deliveryBatches.firstConfirmedDate,
+};
 
 export type BatchProjectionHead = { [Key in keyof typeof batchProjectionFields]: GetColumnData<typeof batchProjectionFields[Key]> };
 
 async function badgeBounds(db: AppDatabase, scope: TodayBadgeScope) {
-  const { fields: { lineRange, orderRange }, scoped } = lineSelection(db, { scope, summary: undefined });
-  const [bounds] = await db.select({ lineRange, orderRange }).from(scoped).where(sql`${scoped.lineKeys} is not null`);
+  const owner = mineOrUnassigned(scope.actorId);
+  const scoped = db.select({
+    partial: hasExcludedLines(scope, true).as('partial_scope'),
+    lineKeys: idBounds(orderLines.id, 'line_keys'),
+    lineCount: sql<number>`count(*) over ()`.as('line_count'),
+  }).from(orderLines).where(owner).as('badge_scope');
+  const lineRange = exclusiveRange(orderLines.id, {
+    bounds: scoped.lineKeys, owner, partial: scoped.partial, globalKey: orderLines.id,
+  });
+  // 点查按一个索引页和一个数据页估算。一行多批时只看批次表会把密集归属误判为稀疏。
+  const isSparse = sql<boolean>`(${scoped.partial} is not false and ${scoped.lineCount} * 2 < (
+    select min(relpages) from pg_catalog.pg_class
+      where oid in (to_regclass(${getTableName(orderLines)}), to_regclass(${getTableName(deliveryBatches)}))
+  )) is true`;
+  const [bounds] = await db.select({ lineRange, isSparse }).from(scoped).where(sql`${scoped.lineKeys} is not null`);
   return bounds;
 }
 
 export async function badgeBatchRows(db: AppDatabase, scope: TodayBadgeScope) {
   const bounds = scope.kind === 'mine' ? await badgeBounds(db, scope) : undefined;
   if (scope.kind === 'mine' && bounds === undefined) return [];
-  const { lineRange, orderRange } = bounds ?? {};
-  // OFFSET 0 保留独占区间的筛选边界，避免 PostgreSQL 按订单逐行点查。
+  const lineRange = bounds?.lineRange;
   const offset = sql.placeholder('offset');
   const lines = scope.kind === 'all' ? orderLines : db.select({
-    id: orderLines.id, purchaseOrderId: orderLines.purchaseOrderId, buyerUserId: orderLines.buyerUserId, cancelledAt: orderLines.cancelledAt,
+    id: orderLines.id, buyerUserId: orderLines.buyerUserId, cancelledAt: orderLines.cancelledAt,
   }).from(orderLines).where(mineOrUnassigned(scope.actorId)).offset(offset).as(getTableName(orderLines));
-  const batches = !lineRange ? deliveryBatches : db.select(batchProjectionFields).from(deliveryBatches)
-    .where(sql`${deliveryBatches.orderLineId} between ${lineRange[0]} and ${lineRange[1]}`)
-    .offset(offset).as(getTableName(deliveryBatches));
-  const orders = !orderRange ? purchaseOrders : db.select({ id: purchaseOrders.id, supplierPartyId: purchaseOrders.supplierPartyId }).from(purchaseOrders)
-    .where(sql`${purchaseOrders.id} between ${orderRange[0]} and ${orderRange[1]}`)
-    .offset(offset).as(getTableName(purchaseOrders));
-  return db.select({
+  const fields = {
     head: batchProjectionFields,
     ownerUserId: orderLines.buyerUserId,
     isLineCancelled: sql<boolean>`${orderLines.cancelledAt} is not null`,
-    supplierPartyId: purchaseOrders.supplierPartyId,
-  }).from(batches)
-    .innerJoin(lines, eq(orderLines.id, deliveryBatches.orderLineId))
-    .leftJoin(orders, eq(purchaseOrders.id, orderLines.purchaseOrderId))
+  };
+  const joinByLine = eq(orderLines.id, deliveryBatches.orderLineId);
+  if (!lineRange && bounds?.isSparse) {
+    // 保留关联条件，让键交错时也可以按订单行索引定位批次。
+    const batches = db.select(batchProjectionFields).from(deliveryBatches)
+      .where(joinByLine).offset(offset).as(getTableName(deliveryBatches));
+    return db.select(fields).from(lines).innerJoinLateral(batches, sql`true`).execute({ offset: 0 });
+  }
+  // 独占区间用 OFFSET 0 保留筛选边界，避免逐行点查。
+  const batches = !lineRange ? deliveryBatches : db.select(batchProjectionFields).from(deliveryBatches)
+    .where(sql`${deliveryBatches.orderLineId} between ${lineRange[0]} and ${lineRange[1]}`)
+    .offset(offset).as(getTableName(deliveryBatches));
+  return db.select(fields).from(batches)
+    .innerJoin(lines, joinByLine)
     .execute({ offset: 0 });
 }
 

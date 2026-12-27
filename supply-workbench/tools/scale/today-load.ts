@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import type { measurePostgres } from './metrics.js';
 import { PersonalTodayResponseSchema, TodayBadgeSchema, TodayPageResponseSchema } from '../../packages/contracts/src/today-views.js';
 
-export const todayFixture = { buyer: '0199f0a0-0000-7000-8000-000000000002', accessCode: 'test', ownOrders: 500, badgeLimitOrders: 250 };
+export const todayFixture = { buyer: '0199f0a0-0000-7000-8000-000000000002', accessCode: 'test', ownOrders: 500, badgeLimitOrders: 250, largeOrders: 50000 };
 
 export const inboxUrl = '/api/v1/today?scope=mine&includePending=true&inbox=today&page=1&pageSize=10';
 export const urls = [
@@ -25,22 +25,27 @@ export async function readTodayResponses(read: Read) {
   return expected;
 }
 
-export async function checkBadge(read: Read, { measure, orders, clustered }: {
+const { ownOrders, badgeLimitOrders, largeOrders } = todayFixture;
+const badgeLoads = {
+  'today-badge-500': { urgent: 2 * badgeLimitOrders, rows: 2 * badgeLimitOrders, blocks: undefined, isIndexed: false },
+  'today-badge-1000': { urgent: null, rows: 2 * ownOrders, blocks: 2 * ownOrders, isIndexed: true },
+  'today-badge-interleaved': { urgent: null, rows: 3 * ownOrders, blocks: 10 * ownOrders, isIndexed: true },
+  'today-badge-unassigned': { urgent: null, rows: 3 * ownOrders + largeOrders, blocks: largeOrders, isIndexed: false },
+};
+
+export async function checkBadge(read: Read, { measure, label }: {
   readonly measure: ReturnType<typeof measurePostgres>;
-  readonly orders: number;
-  readonly clustered: boolean;
+  readonly label: keyof typeof badgeLoads;
 }) {
-  const items = 2 * orders;
-  const sample = await measure('today-badge-' + items, async () => {
+  const { urgent, rows, blocks, isIndexed } = badgeLoads[label];
+  const sample = await measure(label, async () => {
     const badge = TodayBadgeSchema.parse(JSON.parse(await read('/api/v1/today/badge')));
-    assert.deepEqual(badge, { scope: 'mine', urgent: items > 500 ? null : items });
+    assert.deepEqual(badge, { scope: 'mine', urgent });
   });
-  assert.ok(sample.rows <= items + 10, sample.label + ': too many rows returned');
-  assert.ok(sample.calls <= 10, sample.label + ': too many SQL calls');
-  if (clustered) {
-    assert.equal(sample.seq_rows, 0, 'sequential scan for badge with clustered orders');
-    assert.ok(sample.shared_blocks <= 2 * orders, 'too many shared block accesses for badge');
-  }
+  assert.ok(sample.calls <= 10, label + ': too many SQL calls');
+  assert.ok(sample.rows <= rows + 10, label + ': too many rows returned');
+  if (isIndexed) assert.equal(sample.seq_rows, 0, label + ': sequential scan for badge');
+  if (blocks !== undefined) assert.ok(sample.shared_blocks <= blocks, label + ': too many shared block accesses');
 }
 
 type UnassignedLoad =

@@ -1,6 +1,6 @@
 import { and, desc, eq, isNotNull, notExists, sql } from 'drizzle-orm';
 import { BATCH_STATUSES, LANES, LINE_STAGES, PO_FORMATS, businessDay, compareDates, localDate, overdueDays, tracksBatchFulfillment, type LocalDate } from '@sw/domain';
-import type { PendingBatchSource, TodayCatalog, TodoBatchSource, TodoBatchView, TodoLineView } from '../../../../application/src/today/views.js';
+import type { PendingBatchSource, TodayCatalog, TodoBatchFacts, TodoBatchSource, TodoBatchView, TodoLineView } from '../../../../application/src/today/views.js';
 import type { TodayBadgeScope, TodayCatalogScope, TodayFollowUps, TodayReadModel } from '../../../../application/src/ports/today-read-model.js';
 import type { AppDatabase } from '../../client.js';
 import { numberOrNull } from '../../mappers/number.js';
@@ -36,7 +36,7 @@ export function todayQueries({ db, timeZone }: { readonly db: AppDatabase; reado
   };
 }
 
-async function loadBadgeBatches(db: AppDatabase, { today, scope }: { readonly today: LocalDate; readonly scope: TodayBadgeScope }): Promise<TodoBatchSource[]> {
+async function loadBadgeBatches(db: AppDatabase, { today, scope }: { readonly today: LocalDate; readonly scope: TodayBadgeScope }): Promise<TodoBatchFacts[]> {
   const rows = await badgeBatchRows(db, scope);
   if (rows.length === 0) return [];
   const isAll = scope.kind === 'all';
@@ -74,11 +74,13 @@ async function loadCatalog(db: AppDatabase, { today, scope, rows }: {
     const view = batchView(batch);
     const line = lineOf.get(head.orderLineId);
     if (line !== undefined) {
-      const source = batchSource(batch, {
+      const facts = batchSource(batch, {
         isLineCancelled: line.cancelledAt !== null, ownerUserId: line.buyerUserId,
-        supplierPartyId: orderOf.get(line.purchaseOrderId)?.supplierPartyId ?? null, today, nextFollowUpAt: child.reminders.get(head.id),
+        today, nextFollowUpAt: child.reminders.get(head.id),
       });
-      if (source !== null) sources.push(source);
+      if (facts !== null) sources.push({
+        ...facts, receiverPartyId: head.receiverPartyId, supplierPartyId: orderOf.get(line.purchaseOrderId)?.supplierPartyId ?? null,
+      });
     }
     if (view !== null) batches.push(view);
   }
@@ -209,10 +211,9 @@ function known<T extends string>(values: readonly T[], value: string): T | null 
 function batchSource(batch: ReturnType<typeof batchFacts>, input: {
   readonly isLineCancelled: boolean;
   readonly ownerUserId: string | null;
-  readonly supplierPartyId: string | null;
   readonly today: LocalDate;
   readonly nextFollowUpAt: string | undefined;
-}): TodoBatchSource | null {
+}): TodoBatchFacts | null {
   const { summary } = batch;
   if (summary === null) throw new Error(`未知批次状态 ${batch.head.status}`);
   const { status, dateFactoryRequired, dateSupplierPromised } = summary;
@@ -223,8 +224,6 @@ function batchSource(batch: ReturnType<typeof batchFacts>, input: {
     orderLineId: batch.head.orderLineId,
     isLineCancelled: input.isLineCancelled,
     ownerUserId: input.ownerUserId,
-    receiverPartyId: batch.head.receiverPartyId,
-    supplierPartyId: input.supplierPartyId,
     overdueDays: overdueDays(summary, input.today),
     noteStatus: batch.noteStatus,
     lastShippedOn: batch.lastShippedOn,
