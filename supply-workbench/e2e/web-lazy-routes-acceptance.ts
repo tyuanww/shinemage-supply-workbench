@@ -16,6 +16,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
   page.setDefaultTimeout(12_000);
   await checkDeepLink(page, accessCode);
+  await checkRiskEntry(page);
   await checkPermission(page);
   await checkPendingNavigation(page);
   await checkRouteRecovery(page);
@@ -57,6 +58,22 @@ async function checkDeepLink(page: Page, code: string) {
   await dialog.getByRole('combobox').and(page.locator(':focus')).waitFor();
   await page.keyboard.press('Escape');
   await trigger.and(page.locator(':focus')).waitFor();
+}
+
+async function checkRiskEntry(page: Page) {
+  const target = new URL('/today?view=risk&store=all#risk', origin).href;
+  await page.goto(target);
+  const risk = page.getByRole('region', { name: '交期风险待处理' });
+  await risk.getByRole('status').filter({ hasText: '批交期风险' }).waitFor();
+  assert.equal(page.url(), target);
+  const resources = await page.evaluate(() => performance.getEntriesByType('resource').map(({ name }) => new URL(name).pathname));
+  assert.ok(!resources.some((path) => path.startsWith('/assets/TodayPage-') || path === '/api/v1/plan/daily'),
+    'Risk deep links must not load the daily workspace');
+  await risk.getByRole('link', { name: '查看今日事项' }).press('Enter');
+  await page.locator('.today-action-rows[aria-busy=false]:not([inert])').first().waitFor();
+  await page.goBack();
+  await page.waitForURL(target);
+  await risk.waitFor();
 }
 
 async function checkPermission(page: Page) {
