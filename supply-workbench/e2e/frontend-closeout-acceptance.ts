@@ -18,10 +18,8 @@ export async function checkFrontendCloseout({ page, buyer, manager, origin, out 
   await page.route('**/api/v1/today/badge', async (route) => {
     const response = await route.fetch();
     assert.ok(response.ok());
-    const payload: { readonly scope: string; readonly urgent: number | null } = await response.json();
-    assert.equal(payload.scope, 'all');
-    assert.ok(payload.urgent !== null && payload.urgent > 0);
-    await route.fulfill({ response, json: { ...payload, urgent: 1000 } });
+    assert.deepEqual(await response.json(), { scope: 'all', urgent: null }, '催单样本已超过 500 条待办');
+    await route.fulfill({ response, json: { scope: 'all', urgent: 1000 } });
   }, { times: 1 });
   await page.setViewportSize({ width: 1288, height: 911 });
   await page.goto(new URL('/lines', origin).href);
