@@ -175,7 +175,7 @@ export type TodayChaseRow = Pick<TodoItem, 'id' | 'dueDate' | 'overdueDays' | 'r
 /** 02 第 8 节交给 projectTodos 的输入。展示摘要不在这里。 */
 export type TodoInput = {
   readonly batches: readonly TodoBatchSource[];
-  readonly exceptions: readonly TodoExceptionSource[];
+  readonly exceptions: readonly Pick<TodoExceptionSource, 'id' | 'orderLineId' | 'batchId' | 'openedBy'>[];
   readonly reviewCounts: { readonly aliases: number; readonly codes: number; readonly links: number; readonly multiName: number };
   readonly uncommittedImports: readonly { readonly id: string; readonly createdBy: string; readonly createdAt: string }[];
 };

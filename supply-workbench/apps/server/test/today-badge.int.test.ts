@@ -62,3 +62,33 @@ it('今日角标只返回实际范围和未筛选紧急数，沿用今日事项�
     await close();
   }
 });
+
+it('未分派的已收批次仍计逾期缺单，未分派的跟进提醒只计入全范围', async () => {
+  const { app, exec, get, close } = await fixture();
+  try {
+    const manager = await loginAs(app, 'manager');
+    await exec(`
+      update settings set delivery_note_alert_days = 2 where id = 'default';
+      update order_lines set buyer_user_id = null where id = 'inbox-line-5';
+      update delivery_batches set status = 'received' where id = 'inbox-7';
+      update shipments set shipped_on = '2099-01-04' where batch_id = 'inbox-7';
+      insert into receipts (id, created_at, updated_at, batch_id, qty, received_on, category, source, created_by, fulfillment)
+      select 'received-7', now(), now(), batch_id, qty, '2099-01-05', 'normal', source, created_by,
+        '{"kind":"received","unit":"件","evidence":"合成收货凭据","disposition":"normal","reviewReason":null}'::jsonb
+      from shipments where batch_id = 'inbox-7';
+    `);
+    const mine = TodayResponseSchema.parse(await get('/api/v1/today?scope=mine'));
+    const all = TodayResponseSchema.parse(await get('/api/v1/today?scope=all', manager));
+    const urgent = (list: typeof mine) => list.items.filter(({ severity }) => severity >= 2).length;
+    await exec(`
+      update delivery_notes set voided_at = now() where batch_id = 'inbox-7';
+      insert into follow_ups (id, created_at, updated_at, order_line_id, batch_id, kind, text, reminder, created_by)
+      select 'reminder-5', now(), now(), 'inbox-line-5', 'inbox-5', kind, text,
+        '{"nextAt":"2099-01-08T00:00:00.000Z"}', created_by from follow_ups where id = 'follow-inbox-4';
+    `);
+    expect(await get(path)).toEqual({ scope: 'mine', urgent: urgent(mine) + 1 });
+    expect(await get(path, manager)).toEqual({ scope: 'all', urgent: urgent(all) + 2 });
+  } finally {
+    await close();
+  }
+});

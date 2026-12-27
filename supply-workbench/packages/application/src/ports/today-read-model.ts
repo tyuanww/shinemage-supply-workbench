@@ -1,5 +1,5 @@
 import type { LocalDate } from '@sw/domain';
-import type { PendingBatchSource, TodayCatalog, TodoBatchView } from '../today/views.js';
+import type { PendingBatchSource, TodayCatalog, TodoBatchView, TodoInput } from '../today/views.js';
 
 export interface UncommittedImport {
   readonly id: string;
@@ -23,6 +23,8 @@ export type TodayCatalogScope = { readonly actorId: string } & (
 
 export type TodayFollowUps = Pick<TodoBatchView, 'latestFollowUp' | 'latestPromise'>;
 
+export type TodayBadgeScope = Pick<Extract<TodayCatalogScope, { kind: 'mine' | 'all' }>, 'actorId' | 'kind' | 'includeReview'>;
+
 export interface TodaySnapshot {
   readonly catalog: TodayCatalog;
   readonly candidates: readonly PendingBatchSource[] | undefined;
@@ -32,6 +34,7 @@ export interface TodaySnapshot {
 }
 
 export interface TodayReadModel {
+  loadBadgeInput(input: { readonly today: LocalDate; readonly scope: TodayBadgeScope }): Promise<TodoInput>;
   withSnapshot<T>(input: {
     readonly today: LocalDate;
     readonly scope: TodayCatalogScope;

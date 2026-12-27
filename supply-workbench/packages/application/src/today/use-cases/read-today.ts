@@ -7,9 +7,9 @@ import { firstBatchReadiness, isOpenForFirstBatch } from '../../shared/first-bat
 import type { GetTodayDeps } from '../boundary.js';
 import { filterTodosForUser, projectTodos } from '../policies/index.js';
 import { arrivalMemos } from '../policies/arrival-memos.js';
-import type { PendingBatchRow, PendingBatchSource, TodayCatalog, TodayPageQuery, TodayQuery, TodoBatchSource, TodoBatchView, TodoLineView } from '../views.js';
+import type { PendingBatchRow, PendingBatchSource, TodayCatalog, TodayPageQuery, TodayQuery, TodoBatchSource, TodoBatchView, TodoInput, TodoLineView } from '../views.js';
 
-type TodayProjection = {
+export type TodayRead = {
   readonly asOf: LocalDate;
   readonly now: string;
   readonly settings: Settings;
@@ -20,9 +20,6 @@ type TodayProjection = {
   readonly actor: Actor;
   readonly scope: TodayQuery['scope'];
   readonly loadFollowUps: TodaySnapshot['loadFollowUps'];
-};
-
-export type TodayRead = TodayProjection & {
   readonly lines: ReadonlyMap<string, TodoLineView>;
   readonly batches: ReadonlyMap<string, TodoBatchView>;
   readonly names: ReadonlyMap<string, string>;
@@ -50,11 +47,19 @@ type TodayRequest = {
   readonly mode?: 'personal';
 };
 
-export function withToday<T>(request: TodayRequest, read: (view: TodayRead) => T | Promise<T>): Promise<T> {
-  return withTodayProjection(request, (projection) => {
-    const { catalog } = projection;
+export async function withToday<T>(
+  { deps, input, actor, mode }: TodayRequest, read: (view: TodayRead) => T | Promise<T>,
+): Promise<T> {
+  const context = await readContext(deps, actor);
+  const access = catalogAccess(actor, { input, isPersonal: mode === 'personal' });
+  const scope = access.kind === 'all' ? 'all' : 'mine';
+  return deps.today.withSnapshot({ today: context.asOf, scope: access }, ({ catalog, reviewCounts, uncommittedImports, candidates, loadFollowUps }) => {
+    const available = access.kind === 'inbox' ? catalog.sources.filter((batch) => !batch.isLineCancelled) : catalog.sources;
+    const sources = visibleReminders(available, { actor, scope: access.buyerScope });
+    const projected = projectVisible({ ...context, actor, scope, input: { batches: sources, exceptions: catalog.exceptions, reviewCounts, uncommittedImports } });
+    const pending = candidates === undefined ? undefined : pendingBatch({ candidates, actor, scope: access.buyerScope, warehouseId: context.settings.ownWarehousePartyId });
     return read({
-      ...projection,
+      ...context, catalog, sources, pending, projected, actor, scope, loadFollowUps,
       lines: indexById(catalog.lines),
       batches: indexById(catalog.batches),
       names: new Map(catalog.parties.map((party) => [party.id, party.displayName])),
@@ -62,33 +67,36 @@ export function withToday<T>(request: TodayRequest, read: (view: TodayRead) => T
   });
 }
 
-export async function withTodayProjection<T>(
-  { deps, input, actor, mode }: TodayRequest, read: (projection: TodayProjection) => T | Promise<T>,
-): Promise<T> {
-  authorize(actor, 'today.read');
-  const access = catalogAccess(actor, { input, isPersonal: mode === 'personal' });
-  const now = deps.clock.now();
-  const asOf = deps.clock.today();
-  const settings = await deps.settings.get();
-  const scope = access.kind === 'all' ? 'all' : 'mine';
-  return deps.today.withSnapshot({ today: asOf, scope: access }, ({ catalog, reviewCounts, uncommittedImports, candidates, loadFollowUps }) => {
-    const available = access.kind === 'inbox' ? catalog.sources.filter((batch) => !batch.isLineCancelled) : catalog.sources;
-    const sources = available.map((batch) => visibleReminder({ batch, actor, scope: access.buyerScope }));
-    const { exceptions } = catalog;
-    const projected = filterTodosForUser({
-      todos: projectTodos({ input: { batches: sources, exceptions, reviewCounts, uncommittedImports }, today: asOf, now, settings }),
-      actor, scope,
-    });
-    const pending = candidates === undefined ? undefined : pendingBatch({ candidates, actor, scope: access.buyerScope, warehouseId: settings.ownWarehousePartyId });
-    return read({ asOf, now, settings, catalog, sources, pending, projected, actor, scope, loadFollowUps });
+export async function readBadgeProjection({ deps, actor }: Pick<TodayRequest, 'deps' | 'actor'>): Promise<Pick<TodayRead, 'scope' | 'projected'>> {
+  const context = await readContext(deps, actor);
+  const scope = can(actor, 'dashboard.read') ? 'all' : 'mine';
+  const input = await deps.today.loadBadgeInput({
+    today: context.asOf, scope: { kind: scope, actorId: actor.id, includeReview: can(actor, 'master.review') },
   });
+  const batches = visibleReminders(input.batches, { actor, scope });
+  return { scope, projected: projectVisible({ ...context, actor, scope, input: { ...input, batches } }) };
 }
 
-function visibleReminder({ batch, actor, scope }: { readonly batch: TodoBatchSource; readonly actor: Actor; readonly scope: TodayQuery['scope'] }): TodoBatchSource {
-  if (batch.nextFollowUpAt === undefined || scope === 'all' || batch.ownerUserId === actor.id) return batch;
-  const fields = { ...batch };
-  delete fields.nextFollowUpAt;
-  return fields;
+async function readContext(deps: GetTodayDeps, actor: Actor) {
+  authorize(actor, 'today.read');
+  const now = deps.clock.now();
+  const asOf = deps.clock.today();
+  return { asOf, now, settings: await deps.settings.get() };
+}
+
+function projectVisible({ input, asOf, now, settings, actor, scope }:
+Pick<TodayRead, 'asOf' | 'now' | 'settings' | 'actor' | 'scope'> & { readonly input: TodoInput }) {
+  return filterTodosForUser({ todos: projectTodos({ input, today: asOf, now, settings }), actor, scope });
+}
+
+function visibleReminders(batches: readonly TodoBatchSource[], { actor, scope }: Pick<TodayRead, 'actor' | 'scope'>): readonly TodoBatchSource[] {
+  if (scope === 'all') return batches;
+  return batches.map((batch) => {
+    if (batch.nextFollowUpAt === undefined || batch.ownerUserId === actor.id) return batch;
+    const fields = { ...batch };
+    delete fields.nextFollowUpAt;
+    return fields;
+  });
 }
 
 export function readArrivals(read: TodayRead) {

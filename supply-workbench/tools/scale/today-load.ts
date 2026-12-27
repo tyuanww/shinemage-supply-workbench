@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import type { measurePostgres } from './metrics.js';
-import { PersonalTodayResponseSchema, TodayPageResponseSchema } from '../../packages/contracts/src/today-views.js';
+import { PersonalTodayResponseSchema, TodayBadgeSchema, TodayPageResponseSchema } from '../../packages/contracts/src/today-views.js';
 
-export const todayFixture = { buyer: '0199f0a0-0000-7000-8000-000000000002', accessCode: 'test', ownOrders: 500 };
+export const todayFixture = { buyer: '0199f0a0-0000-7000-8000-000000000002', accessCode: 'test', ownOrders: 500, badgeLimitOrders: 250 };
 
 export const inboxUrl = '/api/v1/today?scope=mine&includePending=true&inbox=today&page=1&pageSize=10';
 export const urls = [
@@ -23,6 +23,24 @@ export async function readTodayResponses(read: Read) {
   const { ownOrders } = todayFixture;
   assert.deepEqual([today.paging.total, personal.total, today.items.length, personal.items.length], [ownOrders, ownOrders, 50, 50]);
   return expected;
+}
+
+export async function checkBadge(read: Read, { measure, orders, clustered }: {
+  readonly measure: ReturnType<typeof measurePostgres>;
+  readonly orders: number;
+  readonly clustered: boolean;
+}) {
+  const items = 2 * orders;
+  const sample = await measure('today-badge-' + items, async () => {
+    const badge = TodayBadgeSchema.parse(JSON.parse(await read('/api/v1/today/badge')));
+    assert.deepEqual(badge, { scope: 'mine', urgent: items > 500 ? null : items });
+  });
+  assert.ok(sample.rows <= items + 10, sample.label + ': too many rows returned');
+  assert.ok(sample.calls <= 10, sample.label + ': too many SQL calls');
+  if (clustered) {
+    assert.equal(sample.seq_rows, 0, 'sequential scan for badge with clustered orders');
+    assert.ok(sample.shared_blocks <= 2 * orders, 'too many shared block accesses for badge');
+  }
 }
 
 type UnassignedLoad =
@@ -117,6 +135,27 @@ export async function checkUnassignedMovements(read: Read, scenario: MovementLoa
   assert.equal(stale.seq_rows, 0, 'stale statistics caused a sequential scan of orders');
 
   await checkOwnerMovements(read, scenario);
+  await checkSparseBadge(read, scenario);
+}
+
+async function checkSparseBadge(read: Read, { pool, measure, otherBuyer }: MovementLoad) {
+  const { buyer, ownOrders } = todayFixture;
+  await pool.query(`update order_lines set buyer_user_id = $1 where buyer_user_id = $2 or buyer_user_id is null`, [otherBuyer, buyer]);
+  const assigned = await pool.query(`update order_lines set buyer_user_id = $1
+    where id = (select min(id) from order_lines) or id = (select max(id) from order_lines)`, [buyer]);
+  assert.equal(assigned.rowCount, 2);
+  await pool.query('update exceptions set opened_by = $1 where order_line_id in ($2, $3)', [otherBuyer, buyer + '-1', buyer + '-2']);
+  await pool.query(`update follow_ups set created_at = '2099-01-09', reminder = '{"nextAt":"2099-01-09T01:00:00.000Z"}'
+    where id = 'follow-' || (select min(id) from order_lines);
+    update settings set delivery_note_alert_days = 2 where id = 'default';
+    update delivery_notes set voided_at = now() where batch_id = (select max(id) from order_lines)`);
+  await pool.query('vacuum analyze order_lines');
+  const sample = await measure('today-badge-sparse', async () => {
+    const badge = TodayBadgeSchema.parse(JSON.parse(await read('/api/v1/today/badge')));
+    assert.deepEqual(badge, { scope: 'mine', urgent: ownOrders });
+  });
+  assert.equal(sample.seq_rows, 0, 'sparse badge scanned unrelated orders');
+  assert.ok(sample.rows <= ownOrders + 15, 'sparse badge loaded details for cross-buyer exceptions');
 }
 
 async function checkSettledBatches(read: Read, { pool, measure, largeOrders }: MovementLoad) {
