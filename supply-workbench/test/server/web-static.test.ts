@@ -26,6 +26,7 @@ beforeAll(async () => {
   await writeFile(path.join(assets, 'font-AbCd1234.woff2'), 'font data');
   await writeFile(path.join(assets, 'external-AbCd1234.js'), javascript);
   await writeFile(path.join(fixture, 'outside.gz'), gzipSync('outside web root'));
+  await symlink(path.join(assets, 'startup-CO_fBU-2.js.gz'), path.join(assets, 'alias.js'));
   await symlink(path.join(fixture, 'outside.gz'), path.join(assets, 'external-AbCd1234.js.gz'));
   app = await buildHttpApp({
     auth: { mode: 'dev', registerRoutes: () => undefined, resolve: async () => undefined },
@@ -51,7 +52,7 @@ it.each(['gzip', 'br, GZip ; q=0.5', 'br;q=0, *;q=0.2'])('接受 %s 时发送预
   expect(gunzipSync(result.rawPayload).toString('utf8')).toBe(javascript);
 });
 
-it.each([undefined, '', 'br', 'GZIP;q=0.000, *', 'br, *;q=0', 'gzip;q=invalid'])('接受 %s 时返回原始 JS', async (encoding) => {
+it.each([undefined, '', 'br', 'GZIP;q=0.000, *', 'identity, gzip;q=0.5', 'br, *;q=0, identity', 'gzip;q=invalid'])('接受 %s 时返回原始 JS', async (encoding) => {
   const headers = encoding === undefined ? {} : { 'accept-encoding': encoding };
   const result = await app.inject({ url: '/assets/startup-CO_fBU-2.js', headers });
   expect(result.statusCode).toBe(200);
@@ -59,6 +60,17 @@ it.each([undefined, '', 'br', 'GZIP;q=0.000, *', 'br, *;q=0', 'gzip;q=invalid'])
   expect(result.headers.vary).toBe('Accept-Encoding');
   expect(result.headers['cache-control']).toBe(immutableCache);
   expect(result.body).toBe(javascript);
+});
+
+it.each([
+  ['startup-CO_fBU-2.js', 'br, *;q=0'],
+  ['startup-CO_fBU-2.js', 'gzip;q=0, identity;q=0'],
+  ['previous-AbCd1234.js', 'gzip, identity;q=0'],
+])('没有可接受的编码时拒绝 %s (%s)', async (name, encoding) => {
+  const result = await app.inject({ url: `/assets/${name}`, headers: { 'accept-encoding': encoding } });
+  expect(result.statusCode).toBe(406);
+  expect(result.headers.vary).toBe('Accept-Encoding');
+  expect(result.headers['cache-control']).toBeUndefined();
 });
 
 it('预压 CSS 保留原 MIME 和内容', async () => {
@@ -94,6 +106,7 @@ it('只对 Vite 带指纹的文件设置一年强缓存', async () => {
 });
 
 it.each([
+  '/assets/alias.js',
   '/assets/startup-CO_fBU-2.js.gz',
   '/assets/startup-CO_fBU-2.js.GZ',
   '/assets/startup-CO_fBU-2.js%2egz',
