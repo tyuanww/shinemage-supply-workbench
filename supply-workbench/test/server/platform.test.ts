@@ -214,7 +214,7 @@ it.each([false, true])('托管前端构建产物，验收环境标识开启状�
     expect(page.statusCode).toBe(200);
     expect(page.headers['content-type']).toContain('text/html');
     expect(page.body).toBe(acceptanceWebLabel ? index.replace('<head>', `<head>\n    ${marker}`) : index);
-    if (acceptanceWebLabel) expect(page.headers['cache-control']).toBe('no-store');
+    expect(page.headers['cache-control']).toBe(acceptanceWebLabel ? 'no-store' : 'no-cache');
   }
   expect((await app.inject({ method: 'GET', url: '/app.js' })).body).toBe('console.log(1)');
   expect((await app.inject({ method: 'GET', url: '/missing.js' })).statusCode).toBe(404);

@@ -16,6 +16,7 @@ const MIME: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.woff2': 'font/woff2',
   '.json': 'application/json; charset=utf-8',
 };
 
@@ -95,15 +96,40 @@ async function sendWeb({ root, req, reply, acceptanceWebLabel }: {
   const url = req.url.split('?')[0] ?? '/';
   if (url.startsWith('/api/') || url.startsWith('/files/')) return reply.callNotFound();
   const file = await readableFile(root, url);
-  if (file === undefined) return reply.callNotFound();
-  reply.type(mimeOf(file));
+  if (file === undefined || path.extname(file).toLowerCase() === '.gz') return reply.callNotFound();
   if (acceptanceWebLabel && file === path.join(root, 'index.html')) {
     const html = await readFile(file, 'utf8');
     const marked = html.replace('<head>', '<head>\n    <meta name="workbench-environment" content="acceptance" />');
     if (marked === html) throw new Error('验收站无法标注前端入口环境');
-    return reply.header('Cache-Control', 'no-store').send(marked);
+    return reply.type(mimeOf(file)).header('Cache-Control', 'no-store').send(marked);
+  }
+  return sendWebAsset({ root, file, req, reply });
+}
+
+async function sendWebAsset({ root, file, req, reply }: {
+  readonly root: string; readonly file: string; readonly req: FastifyRequest; readonly reply: FastifyReply;
+}) {
+  const isFingerprinted = path.dirname(file) === path.join(root, 'assets') && /-[\w-]{8}\.\w+$/u.test(path.basename(file));
+  reply.type(mimeOf(file));
+  reply.header('Cache-Control', isFingerprinted ? 'public, max-age=31536000, immutable' : 'no-cache');
+  if (isFingerprinted && /\.(?:js|css)$/u.test(file)) {
+    reply.header('Vary', 'Accept-Encoding');
+    if (acceptsGzip(req.headers['accept-encoding'])) {
+      const compressed = await fileAt(root, `${path.relative(root, file)}.gz`);
+      if (compressed !== undefined) return reply.header('Content-Encoding', 'gzip').send(createReadStream(compressed));
+    }
   }
   return reply.send(createReadStream(file));
+}
+
+function acceptsGzip(value: string | undefined): boolean {
+  const preferences = new Map<string, number>();
+  for (const member of value?.split(',') ?? []) {
+    const match = /^\s*(gzip|\*)\s*(?:;\s*q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)\s*)?$/iu.exec(member);
+    const coding = match?.[1];
+    if (coding !== undefined) preferences.set(coding.toLowerCase(), Number(match?.[2] ?? '1'));
+  }
+  return (preferences.get('gzip') ?? preferences.get('*') ?? 0) > 0;
 }
 
 async function readableFile(root: string, url: string): Promise<string | undefined> {
