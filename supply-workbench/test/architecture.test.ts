@@ -48,3 +48,9 @@ it('内存事务只在 box 中允许导入 Node 异步上下文', () => {
   expect(report).toMatch(/r5-testkit-memory-transaction-context: .*memory\/box\.ts → (node:)?fs/);
   expect(report).not.toMatch(/memory\/box\.ts → (node:)?async_hooks/);
 });
+
+it('有依赖但从应用入口无法到达的模块也会被拦住', () => {
+  const report = violationReport('r12-unreachable');
+  expect(report).toContain('r12-app-reachable: apps/web/src/unused.ts');
+  expect(report).not.toContain('r12-app-reachable: apps/web/src/index.ts');
+});
