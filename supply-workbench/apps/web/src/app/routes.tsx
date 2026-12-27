@@ -4,7 +4,7 @@ import { Link, Navigate, Route, Routes, useLocation } from 'react-router';
 import { NAV_ROUTES, PAGE_MANIFEST, type PageManifestEntry } from './page-manifest.js';
 import type { SessionUser } from '@sw/contracts';
 import { ActorRoles } from '../shared/actor.js';
-import { ForbiddenPage, MissingPage, ReviewQueueProvider, routeAccess, shellView, useShellLoad, type ShellView } from '../features/shell/index.js';
+import { ForbiddenPage, MissingPage, ReviewQueueProvider, routeAccess, shellHome, shellView, useProcurementDate, useShellLoad, type ShellLoadState } from '../features/shell/index.js';
 import { Shell } from './Shell.js';
 import { SignedOutRoutes } from './signed-out-routes.js';
 import { RouteContent } from './route-content.js';
@@ -49,29 +49,32 @@ function pageRoute(entry: PageManifestEntry, roles: SessionUser['roles']) {
 
 function Workbench({ user }: { readonly user: SessionUser }) {
   const { pathname } = useLocation();
-  const loaded = useShellLoad({ name: user.name, roles: user.roles, pathname });
+  const loaded = useShellLoad(user);
+  if (pathname === '/' || pathname === '/login') {
+    const home = shellHome({ roles: user.roles, queue: loaded.queue });
+    return home === undefined ? null : <Navigate to={home} replace />;
+  }
+  return <WorkbenchShell user={user} loaded={loaded} pathname={pathname} />;
+}
+
+function WorkbenchShell({ user, loaded, pathname }: {
+  readonly user: SessionUser;
+  readonly loaded: ShellLoadState;
+  readonly pathname: string;
+}) {
+  const procurementDate = useProcurementDate({ name: user.name, pathname });
   const view = shellView({
     user,
     queue: loaded.queue,
     today: loaded.today,
-    procurementDate: loaded.procurementDate,
+    procurementDate,
     navRoutes: NAV_ROUTES,
   });
-  if (isHomeGate(pathname)) return <HomeGate home={view.home} />;
   return (
     <ReviewQueueProvider queue={loaded.queue} refresh={loaded.refreshReviewQueue}>
       <Shell view={{ ...view, userId: user.id }} />
     </ReviewQueueProvider>
   );
-}
-
-function isHomeGate(pathname: string): boolean {
-  return pathname === '/' || pathname === '/login';
-}
-
-function HomeGate({ home }: { readonly home: ShellView['home'] }) {
-  if (home === undefined) return null;
-  return <Navigate to={home} replace />;
 }
 
 function Blank(): null {

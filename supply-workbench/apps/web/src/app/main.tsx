@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { App as AntApp, Button, ConfigProvider, Result } from 'antd';
@@ -9,7 +9,7 @@ import { antdThemes, themePatchCss } from '../theme/antd.js';
 import { ColorModeProvider, useColorMode } from '../theme/color-mode.js';
 import { SessionMetaSchema, type MeResponse } from '@sw/contracts';
 import { ApiError, apiGet } from '../shared/api/client.js';
-import { failureText, read, readFailureOf, ReadError } from '../shared/api/reads.js';
+import { failureText, read, readFailureOf } from '../shared/api/reads.js';
 import { RouteImportFailure, RouteLoading } from './route-content.js';
 import { SignedOutRoutes } from './signed-out-routes.js';
 import { fontFamily } from '../theme/tokens.js';
@@ -25,9 +25,13 @@ async function boot(mount: Element): Promise<void> {
     const mocks = await import('../mocks/browser.js');
     await mocks.startMocks();
   }
-  createRoot(mount).render(
-    <ColorModeProvider><AppRoot /></ColorModeProvider>,
-  );
+  const session = loadSession();
+  const app = createRoot(mount);
+  function render(state: BootState) {
+    app.render(<ColorModeProvider><AppRoot state={state} /></ColorModeProvider>);
+  }
+  render({ kind: 'loading' });
+  render(await session);
 }
 
 function provideStaticMediaQueries(): void {
@@ -48,12 +52,8 @@ type BootState =
   | { readonly kind: 'route-import-failed' }
   | { readonly kind: 'failed'; readonly message: string };
 
-function AppRoot() {
+function AppRoot({ state }: { readonly state: BootState }) {
   const { mode } = useColorMode();
-  const [state, setState] = useState<BootState>({ kind: 'loading' });
-  useEffect(() => {
-    void loadSession().then((next) => setState(next));
-  }, []);
   return (
     <StrictMode>
       <ConfigProvider theme={antdThemes[mode]} locale={zhCN} button={{ autoInsertSpace: false }}>
@@ -96,10 +96,11 @@ async function loadSession(): Promise<BootState> {
     if (routes === null) return { kind: 'route-import-failed' };
     return { kind: 'signed-in', session, View: routes.AppRoutes };
   } catch (error) {
-    if (error instanceof ReadError && error.failure.kind === 'api') return { kind: 'signed-out' };
-    if (error instanceof ApiError) return { kind: 'signed-out' };
     const failure = readFailureOf(error);
     if (failure === null) throw error;
+    if (failure.kind === 'api' && (failure.code === 'UNAUTHENTICATED' || failure.code === 'FORBIDDEN')) {
+      return { kind: 'signed-out' };
+    }
     return { kind: 'failed', message: failureText(failure) };
   }
 }

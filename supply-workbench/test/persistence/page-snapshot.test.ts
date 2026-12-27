@@ -27,6 +27,11 @@ const order = `
     origin, missing_in_latest_import, stage, stage_changed_at)
   values ('KEY', now(), now(), 'KEY', 'finished', 'KEY', '合成订单', 'manual', false, 'awaiting_shipment', now())`;
 
+const orderWithBatch = `${order};
+  insert into delivery_batches(id, created_at, updated_at, order_line_id, seq, planned_qty, planned_unit,
+    receiver_party_id, date_buyer_confirmed, status, status_changed_at, origin)
+  values ('KEY', now(), now(), 'KEY', 1, 10, '件', '仓库', '2026-11-30', 'confirmed', now(), 'manual')`;
+
 const scenarios: Scenario[] = [
   {
     name: '预览的冲突行被跳过', table: 'import_rows',
@@ -50,10 +55,7 @@ const scenarios: Scenario[] = [
   },
   {
     name: '逾期批次取消', table: 'delivery_batches',
-    seed: `${order};
-      insert into delivery_batches(id, created_at, updated_at, order_line_id, seq, planned_qty, planned_unit,
-        receiver_party_id, date_buyer_confirmed, status, status_changed_at, origin)
-      values ('KEY', now(), now(), 'KEY', 1, 10, '件', '仓库', '2026-11-30', 'confirmed', now(), 'manual')`,
+    seed: orderWithBatch,
     change: "update delivery_batches set status = 'cancelled' where id = 'KEY'",
     read: (db, key) => listDeliveryRisks(db, { page: 1, store: 'all', buyerId: key, asOf: clock.today() }),
   },
@@ -111,6 +113,35 @@ it.skipIf(!url).each([...scenarios, appended])('PostgreSQL 分页中途发生 $n
         delete from import_rows where id = '${key}';
         delete from import_batches where id = '${key}';
       `);
+    } finally {
+      await Promise.all([writer.close(), reader.close()]);
+    }
+  }
+});
+
+it.skipIf(!url)('读取订单详情期间删除要货批次，本次仍返回原批次，刷新后批次消失', async () => {
+  if (!url) throw new Error('需要 SW_PG_URL');
+  const writer = await createDb({ driver: 'pg', url });
+  const reader = await createDb({ driver: 'pg', url });
+  const key = randomUUID();
+  try {
+    await migrate(writer);
+    await writer.exec(orderWithBatch.replaceAll('KEY', key));
+    const lines = followUpQueries({ db: reader.db, clock, timeZone });
+    const deleted = commitAfterFirstSelect(reader.db, {
+      table: 'order_lines',
+      write: () => writer.exec(`delete from delivery_batches where id = '${key}'`),
+    });
+    const first = await lines.getDetail(key);
+    expect(deleted()).toBe(true);
+    expect(first.batches).toMatchObject([{ id: key, seq: 1 }]);
+    expect((await lines.getDetail(key)).batches).toEqual([]);
+  } finally {
+    try {
+      await writer.exec(`
+        delete from delivery_batches where id = '${key}';
+        delete from order_lines where id = '${key}';
+        delete from purchase_orders where id = '${key}'`);
     } finally {
       await Promise.all([writer.close(), reader.close()]);
     }

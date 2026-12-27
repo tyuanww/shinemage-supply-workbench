@@ -27,7 +27,7 @@ export function followUpQueries({ db, clock, timeZone }: { readonly db: AppDatab
     summary: (query) => query.factoryPartyId === undefined && query.inTransitFactory === undefined
       ? summarizeLines(read, query)
       : readSnapshot(db, (session) => summarizeLines({ ...read, db: session }, query)),
-    getDetail: (lineId, store) => lineDetail(read, { lineId, store }),
+    getDetail: (lineId, store) => readSnapshot(db, (session) => lineDetail({ ...read, db: session }, { lineId, store })),
     getBatch: (batchId) => batchView(read, batchId),
     batchIdOf: (kind, recordId) => batchIdOf({ db, kind, recordId }),
     exceptionLineId: (exceptionId) => exceptionLineId(db, exceptionId),

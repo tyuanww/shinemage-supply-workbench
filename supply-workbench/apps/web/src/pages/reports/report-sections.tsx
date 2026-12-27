@@ -1,7 +1,8 @@
 import { Descriptions, Table, Typography } from 'antd';
 import type { WeeklyReport } from '@sw/contracts';
 import { LOW_SAMPLE_THRESHOLD, batchStatusLabel, type BatchStatus } from '@sw/domain';
-import { MeetingSections, meetingStoreLabels } from '../../features/reporting/index.js';
+import { MeetingSections } from '../../features/reporting/index.js';
+import { storeLabels } from '../../shared/store-labels.js';
 import { SectionGroup as WorkbenchSectionGroup } from '../../shared/ui/section.js';
 
 export function ReportSections(input: { readonly data: WeeklyReport['data']; readonly print?: boolean }) {
@@ -17,7 +18,7 @@ export function ReportSections(input: { readonly data: WeeklyReport['data']; rea
       <DueNextSection data={data} />
       <NotesSection data={data} />
       {data.managementMeeting?.filter((meeting) => meeting.materials.length + meeting.development.length + meeting.decisions.length > 0).map((meeting) =>
-        <WorkbenchSectionGroup key={meeting.store} title={`管理周会 · ${meetingStoreLabels[meeting.store]}`}>
+        <WorkbenchSectionGroup key={meeting.store} title={`管理周会 · ${storeLabels[meeting.store]}`}>
           <MeetingSections meeting={meeting} print={input.print === true} />
         </WorkbenchSectionGroup>,
       )}

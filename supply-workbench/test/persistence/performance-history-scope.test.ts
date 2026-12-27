@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { localDate, noteReturnDays, weeklyOnTime } from '../../packages/domain/src/index.js';
-import { createDb, migrate, performanceQueries, type AppHandle } from '../../packages/persistence/src/index.js';
+import { createDb, followUpQueries, migrate, performanceQueries, type AppHandle } from '../../packages/persistence/src/index.js';
 
 const at = '2026-11-02T00:00:00.000Z';
 const today = localDate('2026-11-09');
@@ -54,6 +54,23 @@ it('指标保留跨周的应到与回单，卡点只加载开放批次的活动�
   }
 });
 
+it('整单详情按批序返回各批次的完整履约记录，与逐批查看一致', async () => {
+  const handle = await createDb({ driver: 'pglite' });
+  try {
+    await migrate(handle.exec);
+    await seedHistory(handle);
+    const lines = followUpQueries({ db: handle.db, clock: { today: () => today, now: () => at }, timeZone: 'Asia/Shanghai' });
+    const detail = await lines.getDetail('line-history');
+    expect(detail.batches).toEqual([
+      await lines.getBatch('old'),
+      await lines.getBatch('previous-week'),
+      await lines.getBatch('open'),
+    ]);
+  } finally {
+    await handle.close();
+  }
+});
+
 async function seedHistory(handle: AppHandle): Promise<void> {
   await handle.exec(`
     insert into purchase_orders (id, created_at, updated_at, po_format, related_po_raws, lane)
@@ -65,9 +82,9 @@ async function seedHistory(handle: AppHandle): Promise<void> {
       ('previous-week', '${at}', '${at}', 'line-history', 2, 100, '件', 'warehouse', 'received', '${at}', 'manual', '2026-10-12'),
       ('open', '${at}', '${at}', 'line-history', 3, 100, '件', 'warehouse', 'shipped', '${at}', 'manual', '2026-11-02');
     insert into receipts (id, created_at, updated_at, batch_id, qty, received_on, category, source, created_by, voided_at)
-    values ('old-receipt', '${at}', '${at}', 'old', 100, '2024-01-01', 'normal', 'manual', 'buyer', null),
-      ('previous-receipt', '${at}', '${at}', 'previous-week', 100, '2026-10-11', 'normal', 'manual', 'buyer', null),
-      ('voided-receipt', '${at}', '${at}', 'open', 70, '2026-11-02', 'normal', 'manual', 'buyer', '${at}');
+    values ('old-receipt', '${at}', '${at}', 'old', 100, '2024-01-01', 'finished', 'workbench', 'buyer', null),
+      ('previous-receipt', '${at}', '${at}', 'previous-week', 100, '2026-10-11', 'finished', 'workbench', 'buyer', null),
+      ('voided-receipt', '${at}', '${at}', 'open', 70, '2026-11-02', 'finished', 'workbench', 'buyer', '${at}');
     insert into shipments (id, created_at, updated_at, batch_id, qty, shipped_on, source, created_by, fulfillment)
     values ('earlier-shipment', '${at}', '${at}', 'open', 20, '2026-10-29', 'manual', 'buyer', '{"kind":"verified","unit":"件","evidence":"合成交运单","reviewReason":null}');
     insert into delivery_notes (id, created_at, updated_at, batch_id, status, returned_on, created_by)
@@ -79,8 +96,8 @@ async function seedHistory(handle: AppHandle): Promise<void> {
       ('next-day', 'open', 'dateBuyerConfirmed', '2026-11-05', '2026-11-06', 'buyer', '2026-11-02T16:00:00.000Z'),
       ('initial-set', 'open', 'dateBuyerConfirmed', null, '2026-11-02', 'buyer', '2026-11-01T16:30:00.000Z');
     insert into follow_ups (id, created_at, updated_at, order_line_id, kind, text, created_by)
-    values ('history-old', '2025-01-01T00:00:00.000Z', '${at}', 'line-history', 'other', '历史跟进', 'historical-buyer'),
-      ('history-new', '2025-02-01T00:00:00.000Z', '${at}', 'line-history', 'other', '历史跟进', 'historical-buyer'),
-      ('inside-business-period', '2026-11-01T16:00:00.000Z', '${at}', 'line-history', 'other', '业务周跟进', 'period-buyer');
+    values ('history-old', '2025-01-01T00:00:00.000Z', '${at}', 'line-history', 'note', '历史跟进', 'historical-buyer'),
+      ('history-new', '2025-02-01T00:00:00.000Z', '${at}', 'line-history', 'note', '历史跟进', 'historical-buyer'),
+      ('inside-business-period', '2026-11-01T16:00:00.000Z', '${at}', 'line-history', 'note', '业务周跟进', 'period-buyer');
   `);
 }

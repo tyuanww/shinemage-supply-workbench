@@ -6,8 +6,8 @@ import { businessDay, type LocalDate } from '@sw/domain';
 import { useId, useMemo, useState } from 'react';
 import { apiGetWithSignal } from '../../shared/api/client.js';
 import { businessTimeZone } from '../../shared/business-time-zone.js';
+import { storeLabels } from '../../shared/store-labels.js';
 import { surfaceStyle, WorkbenchPage } from '../../shared/ui/page.js';
-import { meetingStoreLabels } from '../../features/reporting/index.js';
 import { space } from '../../theme/tokens.js';
 import { projectStyles } from './director-projects.styles.js';
 import { DirectorCard } from './DirectorCard.js';
@@ -102,7 +102,7 @@ function ProjectsSkeleton() {
 function brandNames({ reads, scope }: {
   readonly reads: HomeReads; readonly scope: BrandScope;
 }) {
-  const names = new Set([meetingStoreLabels.dafuyan, meetingStoreLabels.yiling]);
+  const names = new Set([storeLabels.dafuyan, storeLabels.yiling]);
   if (!reads.isPreparing) {
     reads.schedule.load?.value?.brands.forEach((brand) => names.add(brand));
     reads.brands.load?.value?.forEach(({ brand }) => { if (brand) names.add(brand); });
@@ -115,8 +115,8 @@ function BrandButtons({ names, scope, includeUnassigned, isPreparing, onChange }
   readonly names: string[]; readonly scope: BrandScope; readonly includeUnassigned: boolean; readonly isPreparing: boolean; readonly onChange: (value: BrandScope) => void;
 }) {
   const group = useId();
-  const choices: [BrandScope, string][] = [['all', '全部店铺'], ...names.map((name): [BrandScope, string] => [`brand:${name}`, name])];
-  if (includeUnassigned) choices.push(['unassigned', meetingStoreLabels.unassigned]);
+  const choices: [BrandScope, string][] = [['all', storeLabels.all], ...names.map((name): [BrandScope, string] => [`brand:${name}`, name])];
+  if (includeUnassigned) choices.push(['unassigned', storeLabels.unassigned]);
   return <div className="director-store-filters" style={surfaceStyle()}>
     <fieldset className="director-store-choices" disabled={isPreparing}>
       <legend>店铺范围</legend>

@@ -16,10 +16,14 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
   page.setDefaultTimeout(12_000);
   await checkDeepLink(page, accessCode);
+  await checkSessionDenied(page);
+  await checkSessionRecovery(page, 'network');
+  await checkSessionRecovery(page, 'server');
+  await checkRiskEntry(page);
   await checkPermission(page);
   await checkPendingNavigation(page);
   await checkRouteRecovery(page);
-  console.log('Chrome route acceptance passed: keyboard login, deep-link refresh, detail return and focus, permission, pending navigation, route failure recovery');
+  console.log('Chrome route acceptance passed: keyboard login, session recovery, risk entry, deep-link refresh, detail return and focus, permission, pending navigation, route failure recovery');
 } finally {
   await browser.close();
 }
@@ -57,6 +61,52 @@ async function checkDeepLink(page: Page, code: string) {
   await dialog.getByRole('combobox').and(page.locator(':focus')).waitFor();
   await page.keyboard.press('Escape');
   await trigger.and(page.locator(':focus')).waitFor();
+}
+
+async function resourcesOf(page: Page) {
+  const names = await page.evaluate(() => window.performance.getEntriesByType('resource').map(({ name }) => name));
+  return names.map((name) => new URL(name));
+}
+
+async function checkSessionDenied(page: Page) {
+  await page.route('**/api/v1/me', (route) => route.fulfill({
+    status: 403, json: { error: { code: 'FORBIDDEN', message: '当前角色不能读取这个资源', details: null } },
+  }), { times: 1 });
+  await page.goto(new URL('/today', origin).href);
+  await page.getByLabel('用户', { exact: true }).waitFor();
+  assert.equal(page.url(), new URL('/login', origin).href);
+}
+
+async function checkSessionRecovery(page: Page, failure: 'network' | 'server') {
+  const target = new URL('/today?view=risk&store=all#risk', origin).href;
+  await page.route('**/api/v1/me', (route) => failure === 'network' ? route.abort('failed') : route.fulfill({
+    status: 503, json: { error: { code: 'INTERNAL', message: '服务暂不可用', details: null } },
+  }), { times: 1 });
+  await page.goto(target);
+  await page.getByText('会话没有读出来', { exact: true }).waitFor();
+  const resources = await resourcesOf(page);
+  assert.ok(!resources.some(({ pathname }) => pathname.startsWith('/assets/workbench-')), 'Session failure loaded the workbench');
+  await page.getByRole('button', { name: '重试', exact: true }).press('Enter');
+  await page.getByRole('region', { name: '交期风险待处理' }).waitFor();
+  assert.equal(page.url(), target);
+  await page.goto('about:blank');
+}
+
+async function checkRiskEntry(page: Page) {
+  const target = new URL('/today?view=risk&store=all#risk', origin).href;
+  await page.goto(target);
+  const risk = page.getByRole('region', { name: '交期风险待处理' });
+  await risk.getByRole('status').filter({ hasText: '批交期风险' }).waitFor();
+  assert.equal(page.url(), target);
+  const resources = await resourcesOf(page);
+  assert.ok(!resources.some(({ pathname, searchParams }) => pathname.startsWith('/assets/TodayPage-') ||
+    pathname === '/api/v1/plan/daily' || (pathname === '/api/v1/today' && searchParams.has('page'))),
+    'Risk deep links must not load the daily workspace');
+  await risk.getByRole('link', { name: '查看今日事项' }).press('Enter');
+  await page.locator('.today-action-rows[aria-busy=false]:not([inert])').first().waitFor();
+  await page.goBack();
+  await page.waitForURL(target);
+  await risk.waitFor();
 }
 
 async function checkPermission(page: Page) {

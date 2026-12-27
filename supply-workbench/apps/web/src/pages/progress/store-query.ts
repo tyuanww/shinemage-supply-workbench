@@ -1,6 +1,9 @@
 import { ProcurementStoreSchema, type ProcurementStore, type StoreProgressLine } from '@sw/contracts';
 import { DAILY_DELIVERY_PAGE_SIZE, hasDeliveryCursor, LEGACY_DELIVERY_PAGE_SIZE } from '../../features/follow-up/index.js';
+import { storeLabels } from '../../shared/store-labels.js';
 import { PAGE_SIZE_OPTIONS } from '../../shared/ui/pagination.js';
+
+export { storeLabels };
 
 const defaultPageSizes = { 'daily-delivery': DAILY_DELIVERY_PAGE_SIZE, 'home-risk': LEGACY_DELIVERY_PAGE_SIZE };
 type ProgressPaginationView = keyof typeof defaultPageSizes;
@@ -34,13 +37,6 @@ export function withProgressPagination(params: URLSearchParams, { page, pageSize
   else next.set('pageSize', String(pageSize));
   return next;
 }
-
-export const storeLabels = {
-  all: '全部店铺',
-  dafuyan: '达肤妍',
-  yiling: '译龄',
-  unassigned: '未分店铺',
-} satisfies Record<ProcurementStore, string>;
 
 export function storeProgressLabel(progress: StoreProgressLine | undefined, unassignedLabel: string = storeLabels.unassigned): string {
   const store = progress?.store;

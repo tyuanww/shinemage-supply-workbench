@@ -3,7 +3,6 @@ import { fileURLToPath } from 'node:url';
 import { expect, it, vi } from 'vitest';
 import { loadDeskOwners } from '../../apps/web/src/pages/lines/list/owners.js';
 import { loadToday } from '../../apps/web/src/pages/today/today-load.js';
-import { loadShellToday } from '../../apps/web/src/features/shell/use-shell.js';
 import { apiSend } from '../../apps/web/src/shared/api/client.js';
 import { dropFor } from '../../apps/web/src/shared/api/drops.js';
 import { ReadCancelled } from '../../apps/web/src/shared/api/flights.js';
@@ -28,10 +27,10 @@ it('今日页和跟进台共享同一次 /me', async () => {
 
 it('壳层和带待建批次的今日各自缓存', async () => {
   const seen = await record(async () => {
-    await loadShellToday('mine');
+    await read({ name: 'today', scope: 'mine' });
     await read({ name: 'today', scope: 'mine', includePending: true });
     await read({ name: 'today', scope: 'mine', includePending: true });
-    await loadShellToday('mine');
+    await read({ name: 'today', scope: 'mine' });
   });
   expect(seen.filter((url) => url.startsWith('/api/v1/today'))).toEqual(['/api/v1/today?scope=mine', '/api/v1/today?scope=mine&includePending=true']);
 });
@@ -147,7 +146,7 @@ it('今日失败时今日页仍然失败', async () => {
 
 it('scope=all 和 scope=mine 不是同一份今日', async () => {
   const seen = await record(async () => {
-    await loadShellToday('all');
+    await read({ name: 'today', scope: 'all' });
     await loadToday();
   });
   expect(seen.filter((url) => url.startsWith('/api/v1/today'))).toEqual([

@@ -13,6 +13,13 @@ const trialCount = Number(process.env.WEB_COLD_TRIALS ?? '5');
 assert.ok(Number.isSafeInteger(trialCount) && trialCount > 0);
 const accessCode = process.env.DEV_ACCESS_CODE;
 assert.ok(accessCode, 'Set DEV_ACCESS_CODE for the isolated application');
+const decodedBudget = {
+  'signed-out-login': 1_100_000,
+  'buyer-default': 1_970_000,
+  'manager-default': 1_970_000,
+  'admin-default': 1_750_000,
+};
+
 const scenarios = [
   { name: 'signed-out-login', userId: undefined, entry: '/login', destination: '/login', ready: 'form button[type=submit]' },
   { name: 'buyer-default', userId: '0199f0a0-0000-7000-8000-000000000002', entry: '/', destination: '/today',
@@ -62,10 +69,15 @@ assert.equal(failures.length, 0, 'Cold start failures. See ' + output);
 if (arms.length === 1) {
   for (const sample of samples) {
     const login = sample.scenario === 'signed-out-login';
-    const bytes = login ? 1_200_000 : 2_300_000;
-    const transfer = login ? 360_000 : 740_000;
+    const bytes = decodedBudget[sample.scenario];
+    const transfer = login ? 360_000 : 680_000;
     const requests = login ? 2 : 12;
     const name = `${sample.scenario} trial ${sample.trial}`;
+    for (const api of [sample.api, sample.warmApi]) {
+      assert.equal(api.filter((path) => path === '/api/v1/me').length, 1, `${name}: expected a single session check`);
+      assert.equal(api.filter((path) => path === '/api/v1/meta/freshness').length, login ? 0 : 1,
+        `${name}: unexpected freshness request count`);
+    }
     assert.ok(sample.jsDecodedBytes <= bytes, `${name}: ${sample.jsDecodedBytes} JS bytes exceed ${bytes}`);
     assert.ok(sample.jsTransferBytes <= transfer, `${name}: ${sample.jsTransferBytes} JS transfer bytes exceed ${transfer}`);
     assert.equal(sample.warmJsTransferBytes, 0, `${name}: repeat visit fetched JS again`);
@@ -103,14 +115,22 @@ async function sample({ arm, scenario, trial }: {
     }
     const page = await context.newPage();
     const errors = observeErrors(page, arm.origin, scenario.userId === undefined);
+    const session = await context.newCDPSession(page);
+    await session.send('Performance.enable');
     const cold = await visit(page, arm, scenario);
+    const { metrics } = await session.send('Performance.getMetrics');
+    await session.detach();
+    const runtimeMs = Object.fromEntries(metrics
+      .filter(({ name }) => ['ScriptDuration', 'LayoutDuration', 'RecalcStyleDuration'].includes(name))
+      .map(({ name, value }) => [name, value * 1000]));
+    assert.ok((runtimeMs['ScriptDuration'] ?? 0) > 0, 'Chrome did not report script time');
     assert.ok(cold.scripts.every(({ transferSize }) => transferSize > 0), 'Expected a cold cache');
     await page.goto('about:blank');
     const warm = await visit(page, arm, scenario);
     assert.deepEqual(errors, []);
     assert.deepEqual(warm.scripts.map(({ path }) => path).sort(), cold.scripts.map(({ path }) => path).sort(),
       'Repeat visit loaded different scripts');
-    return { label: arm.label, scenario: scenario.name, trial, ...cold, warmJsTransferBytes: warm.jsTransferBytes };
+    return { label: arm.label, scenario: scenario.name, trial, ...cold, runtimeMs, warmJsTransferBytes: warm.jsTransferBytes, warmApi: warm.api };
   } finally {
     await context.close();
   }
@@ -123,8 +143,9 @@ async function visit(page: Page, arm: Awaited<ReturnType<typeof readBuild>>, sce
   const scripts = resources.filter(({ path }) => /\.js$/u.test(path));
   assert.ok(scripts.some(({ path }) => path === '/' + arm.entry.path), 'Expected JS entry was not loaded');
   assert.ok(scripts.every(({ decodedBodySize }) => decodedBodySize > 0), 'Missing script body sizes');
-  assert.ok(resources.some(({ path, transferSize }) => path === '/api/v1/me' && transferSize > 0), 'Session request missing');
-  return { readableMs, scripts,
+  const me = resources.find(({ path }) => path === '/api/v1/me');
+  assert.ok(me && me.transferSize > 0, 'Session request missing');
+  return { readableMs, sessionStartMs: me.startTime, scripts,
     jsDecodedBytes: scripts.reduce((total, value) => total + value.decodedBodySize, 0),
     jsTransferBytes: scripts.reduce((total, value) => total + value.transferSize, 0),
     api: resources.filter(({ path }) => path.startsWith('/api/v1/')).map(({ path }) => path) };
@@ -146,8 +167,8 @@ async function readResources(page: Page) {
   return page.evaluate(() => window.performance.getEntriesByType('resource')
     .filter((entry) => entry instanceof window.PerformanceResourceTiming)
     .filter(({ name }) => new URL(name).origin === location.origin)
-    .map(({ name, decodedBodySize, encodedBodySize, transferSize, duration }) => ({
-      path: new URL(name).pathname, decodedBodySize, encodedBodySize, transferSize, duration,
+    .map(({ name, startTime, decodedBodySize, encodedBodySize, transferSize, duration }) => ({
+      path: new URL(name).pathname, startTime, decodedBodySize, encodedBodySize, transferSize, duration,
     })));
 }
 

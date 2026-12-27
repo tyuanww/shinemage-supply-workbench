@@ -31,25 +31,22 @@ export async function lineDetail(read: Read, { lineId, store }: { readonly lineI
   if (line === undefined) throw new NotFoundError('订单行', lineId);
   const activeIds = await activeFactoryBatchIds(read.db);
   const world = await loadRelations(read.db, { lines: [line], activeFactoryBatchIds: activeIds });
-  const [codes, snapshot, batches, reports, exceptionRows, followRows, batchPromises, procurement, progress, procurementSchedule, pendingBuyerName] = await Promise.all([
-    codesOf(read.db, line.itemId),
-    snapshotOf({ db: read.db, snapshotId: line.currentSnapshotId, now: read.clock.now() }),
-    batchViews(read, lineId),
-    reportsOf(read.db, { lineId, activeIds: [...activeIds] }),
-    read.db.select().from(exceptions).where(eq(exceptions.orderLineId, lineId)),
-    read.db.select().from(followUps).where(eq(followUps.orderLineId, lineId))
-      .orderBy(desc(followUps.createdAt), desc(followUps.id)).limit(FOLLOW_UP_LIMIT),
-    latestBatchPromises(read.db, lineId),
-    procurementDetail(read.db, { line, store: store === 'all' ? undefined : store }),
-    store === undefined || line.lane !== 'finished' ? undefined : storeProgressOf(read.db, [lineId]),
-    scheduleOfLine(read.db, line),
-    pendingBuyerNameOf({ db: read.db, lineId, buyerId: line.buyerUserId, buyers: world.users }),
-  ]);
+  const codes = await codesOf(read.db, line.itemId);
+  const snapshot = await snapshotOf({ db: read.db, row: world.snapshots[0], now: read.clock.now() });
+  const batches = await batchViews(read, world);
+  const reports = await reportsOf(read.db, { lineId, activeIds: [...activeIds] });
+  const followRows = await read.db.select().from(followUps).where(eq(followUps.orderLineId, lineId))
+    .orderBy(desc(followUps.createdAt), desc(followUps.id)).limit(FOLLOW_UP_LIMIT);
+  const batchPromises = await latestBatchPromises(read.db, lineId);
+  const procurement = await procurementDetail(read.db, { line, store: store === 'all' ? undefined : store });
+  const progress = store === undefined || line.lane !== 'finished' ? undefined : await storeProgressOf(read.db, [lineId]);
+  const procurementSchedule = await scheduleOfLine(read.db, line);
+  const pendingBuyerName = await pendingBuyerNameOf({ db: read.db, lineId, buyerId: line.buyerUserId, buyers: world.users });
   const evidence = await sourceEvidence(read.db, { lineId, batches, snapshot, reports });
   const visibleShipmentIds = new Set([...reports.shipments, ...evidence.archivedShipmentSources].map(({ id }) => id));
   const batchDetails = batches.map((batch) => batchWithVisibleShipmentSources(batch, visibleShipmentIds));
   const storeProgress = progress?.get(lineId);
-  return { ...(pendingBuyerName === null ? {} : { pendingBuyerName }), line: { ...(storeProgress === undefined ? {} : { storeProgress }), ...toRow({ line, world, clock: read.clock, timeZone: read.timeZone }), unit: line.unit, purchaseOrderId: line.purchaseOrderId, itemId: line.itemId, cancelledAt: line.cancelledAt, cancelReason: line.cancelReason }, po: poOf(world, line.purchaseOrderId), codes, snapshot, batches: batchDetails, factoryReports: reports, ...evidence, exceptions: exceptionRows.map(exceptionView), followUps: followRows.map(followView), latestBatchPromises: batchPromises, ...(procurement === undefined ? {} : { procurement }), ...(procurementSchedule === undefined ? {} : { procurementSchedule }) };
+  return { ...(pendingBuyerName === null ? {} : { pendingBuyerName }), line: { ...(storeProgress === undefined ? {} : { storeProgress }), ...toRow({ line, world, clock: read.clock, timeZone: read.timeZone }), unit: line.unit, purchaseOrderId: line.purchaseOrderId, itemId: line.itemId, cancelledAt: line.cancelledAt, cancelReason: line.cancelReason }, po: poOf(world, line.purchaseOrderId), codes, snapshot, batches: batchDetails, factoryReports: reports, ...evidence, exceptions: world.exceptions.map(exceptionView), followUps: followRows.map(followView), latestBatchPromises: batchPromises, ...(procurement === undefined ? {} : { procurement }), ...(procurementSchedule === undefined ? {} : { procurementSchedule }) };
 }
 
 async function pendingBuyerNameOf(input: { readonly db: AppDatabase; readonly lineId: string; readonly buyerId: string | null; readonly buyers: ListWorld['users'] }): Promise<string | null> {
@@ -65,7 +62,8 @@ async function pendingBuyerNameOf(input: { readonly db: AppDatabase; readonly li
 async function scheduleOfLine(db: AppDatabase, line: Pick<typeof orderLines.$inferSelect, 'id' | 'lane' | 'origin'>) {
   if (line.lane !== 'finished' || line.origin !== 'import_po_master') return undefined;
   const lineId = line.id;
-  const [dates, items] = await Promise.all([procurementScheduleDates(db, lineId), procurementScheduleItems(db, lineId)]);
+  const dates = await procurementScheduleDates(db, lineId);
+  const items = await procurementScheduleItems(db, lineId);
   return { ...dates, items };
 }
 
@@ -81,9 +79,7 @@ function poOf(world: ListWorld, purchaseOrderId: string): OrderLineDetail['po'] 
   return { id: order.id, poRaw: order.poRaw, poFormat: oneOf(PO_FORMATS, order.poFormat), relatedPoRaws: order.relatedPoRaws };
 }
 
-async function snapshotOf({ db, snapshotId, now }: { readonly db: AppDatabase; readonly snapshotId: string | null; readonly now: string }): Promise<OrderLineDetail['snapshot']> {
-  if (snapshotId === null) return null;
-  const row = (await db.select().from(orderLineSnapshots).where(eq(orderLineSnapshots.id, snapshotId)))[0];
+async function snapshotOf({ db, row, now }: { readonly db: AppDatabase; readonly row: typeof orderLineSnapshots.$inferSelect | undefined; readonly now: string }): Promise<OrderLineDetail['snapshot']> {
   if (row === undefined) return null;
   const batch = (await db.select().from(importBatches).where(eq(importBatches.id, row.importBatchId)))[0];
   const importRow = (await db.select().from(importRows).where(eq(importRows.id, row.importRowId)))[0];
@@ -127,14 +123,12 @@ function fieldOf(value: unknown, provenance: Provenance) {
 }
 
 async function reportsOf(db: AppDatabase, { lineId, activeIds }: { readonly lineId: string; readonly activeIds: readonly string[] }): Promise<OrderLineDetail['factoryReports']> {
-  const [transit, shipment, stock, schedule, demand, combo] = await Promise.all([
-    db.select().from(factoryInTransitRows).where(linkedTo({ lineId, activeIds, table: factoryInTransitRows })),
-    db.select().from(factoryShipmentRows).where(linkedTo({ lineId, activeIds, table: factoryShipmentRows })),
-    db.select().from(factoryStockRows).where(linkedTo({ lineId, activeIds, table: factoryStockRows })),
-    db.select().from(factoryScheduleCells).where(linkedTo({ lineId, activeIds, table: factoryScheduleCells })),
-    db.select().from(factoryMaterialDemandRows).where(linkedTo({ lineId, activeIds, table: factoryMaterialDemandRows })),
-    db.select().from(factoryPackagingComboRows).where(linkedTo({ lineId, activeIds, table: factoryPackagingComboRows })),
-  ]);
+  const transit = await db.select().from(factoryInTransitRows).where(linkedTo({ lineId, activeIds, table: factoryInTransitRows }));
+  const shipment = await db.select().from(factoryShipmentRows).where(linkedTo({ lineId, activeIds, table: factoryShipmentRows }));
+  const stock = await db.select().from(factoryStockRows).where(linkedTo({ lineId, activeIds, table: factoryStockRows }));
+  const schedule = await db.select().from(factoryScheduleCells).where(linkedTo({ lineId, activeIds, table: factoryScheduleCells }));
+  const demand = await db.select().from(factoryMaterialDemandRows).where(linkedTo({ lineId, activeIds, table: factoryMaterialDemandRows }));
+  const combo = await db.select().from(factoryPackagingComboRows).where(linkedTo({ lineId, activeIds, table: factoryPackagingComboRows }));
   return {
     inTransit: transit.filter((row) => isAssociated(row.linkStatus)).map(transitSourceOf),
     shipments: shipment.filter((row) => isAssociated(row.linkStatus)).map(shipmentSourceOf),
@@ -156,10 +150,8 @@ async function sourceEvidence(db: AppDatabase, { lineId, batches, snapshot, repo
   readonly snapshot: OrderLineDetail['snapshot'];
   readonly reports: OrderLineDetail['factoryReports'];
 }) {
-  const [archivedShipmentSources, batchDemandSources] = await Promise.all([
-    archivedShipments(db, { lineId, batches, current: reports.shipments }),
-    batchDemandSourcesOf(db, { lineId, batches, current: reports.demand }),
-  ]);
+  const archivedShipmentSources = await archivedShipments(db, { lineId, batches, current: reports.shipments });
+  const batchDemandSources = await batchDemandSourcesOf(db, { lineId, batches, current: reports.demand });
   const sourceFiles = await sourceFileNames(db, [
     snapshot?.importBatchId,
     ...[...reports.demand, ...reports.inTransit, ...reports.shipments, ...archivedShipmentSources].map((row) => row.importBatchId),

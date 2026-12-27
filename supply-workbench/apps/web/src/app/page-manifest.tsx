@@ -11,7 +11,7 @@ import { COORDINATION_VIEW_LABELS, coordinationViewOf } from '../pages/dashboard
 import { masterBreadcrumb } from '../pages/master/master-tabs.js';
 import { destinations } from './navigation-destinations.js';
 import { deferredPage } from './route-content.js';
-import { isPlanGroupMode, readGroup } from '../features/today/index.js';
+import { isPlanGroupMode, readGroup, readRiskInbox } from '../features/today/index.js';
 
 const DashboardPage = deferredPage(() => import('../pages/dashboard/DashboardPage.js').then((page) => page.DashboardPage));
 const DirectorHomePage = deferredPage(() => import('../pages/director-home/DirectorHomePage.js').then((page) => page.DirectorHomePage));
@@ -30,6 +30,7 @@ const ReportDetailPage = deferredPage(() => import('../pages/reports/ReportPages
 const ReportPrintPage = deferredPage(() => import('../pages/reports/ReportPages.js').then((page) => page.ReportPrintPage));
 const SettingsPage = deferredPage(() => import('../pages/settings/SettingsPage.js').then((page) => page.SettingsPage));
 const TodayPage = deferredPage(() => import('../pages/today/TodayPage.js').then((page) => page.TodayPage));
+const TodayRiskInbox = deferredPage(() => import('../pages/today/TodayRiskInbox.js').then((page) => page.TodayRiskInbox));
 const PersonalWorkspacePage = deferredPage(() => import('../pages/personal-workspace/PersonalWorkspacePage.js').then((page) => page.PersonalWorkspacePage));
 
 type NavPageEntry = {
@@ -57,7 +58,7 @@ export type PageManifestEntry = (NavPageEntry | OtherPageEntry) & {
 
 export const PAGE_MANIFEST: readonly PageManifestEntry[] = [
   { path: '/home', nav: { label: '首页' }, gate: 'oversight', element: <DirectorHomePage /> },
-  { path: '/today', nav: { label: '今日事项' }, gate: 'always', breadcrumb: todayBreadcrumb, element: <TodayPage /> },
+  { path: '/today', nav: { label: '今日事项' }, gate: 'always', breadcrumb: todayBreadcrumb, element: <TodayEntry /> },
   { path: '/today/personal', nav: null, gate: 'always', menuParent: '/today', element: <PersonalWorkspacePage /> },
   { path: '/progress', nav: { label: planningLabels.orders }, gate: 'always', breadcrumb: progressBreadcrumb, element: <ProgressPage /> },
   { path: legacyCurrentProgressPath, nav: null, gate: 'always', element: <ProgressPage view="current" /> },
@@ -79,6 +80,11 @@ export const PAGE_MANIFEST: readonly PageManifestEntry[] = [
   { path: '/master', nav: null, gate: 'review', menuParent: '/imports', breadcrumb: masterBreadcrumb, element: <ProductOriginReturn><MasterPage /></ProductOriginReturn> },
   { path: SETTINGS_PATH, nav: null, breadcrumb: (params) => ['系统设置', settingsSectionLabels[settingsSection(params).activeKey]], gate: 'admin', element: <SettingsPage /> },
 ];
+
+function TodayEntry() {
+  const [params] = useSearchParams();
+  return params.get('view') === 'risk' ? <TodayRiskInbox location={readRiskInbox(params)} /> : <TodayPage />;
+}
 
 function DashboardEntry() {
   const [params] = useSearchParams();

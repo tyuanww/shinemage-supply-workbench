@@ -1,5 +1,5 @@
 import { OrderLineIdSchema, type ProcurementStore } from '@sw/contracts';
-import { meetingStoreLabels } from '../../features/reporting/index.js';
+import { storeLabels } from '../../shared/store-labels.js';
 import type { BrandScope } from './project-register.js';
 import { initialFilter, SIGNALS, VIEWS, type WorkFilter } from './work-register.js';
 
@@ -24,7 +24,7 @@ export function switchHomeScope(location: HomeWorkLocation, scope: BrandScope): 
 }
 
 const STORE_SCOPES = {
-  all: 'all', unassigned: 'unassigned', dafuyan: `brand:${meetingStoreLabels.dafuyan}`, yiling: `brand:${meetingStoreLabels.yiling}`,
+  all: 'all', unassigned: 'unassigned', dafuyan: `brand:${storeLabels.dafuyan}`, yiling: `brand:${storeLabels.yiling}`,
 } as const satisfies Record<ProcurementStore, BrandScope>;
 
 export function homeRiskStore(scope: BrandScope): ProcurementStore | null {
@@ -38,8 +38,7 @@ export function homeRiskInboxStore(scope: BrandScope): ProcurementStore | null {
 }
 
 export function homeScopeLabel(scope: BrandScope): string {
-  if (scope === 'all') return '全部店铺';
-  if (scope === 'unassigned') return meetingStoreLabels.unassigned;
+  if (scope === 'all' || scope === 'unassigned') return storeLabels[scope];
   return scope.slice('brand:'.length);
 }
 

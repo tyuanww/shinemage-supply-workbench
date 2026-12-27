@@ -1,3 +1,4 @@
+import { byBatch } from '../../mappers/by-batch.js';
 import { batchFulfillment, countsInRecordedQuantity, type OrderLineId, type Receipt, type Shipment } from '@sw/domain';
 import type { DevelopmentBatch } from '@sw/application';
 import type { AppDatabase } from '../../client.js';
@@ -43,14 +44,4 @@ function pendingReports(shipments: readonly Shipment[]): DevelopmentBatch['repor
     if (row.voidedAt !== null || row.fulfillment?.kind !== 'reported' || verified.has(row.id)) return [];
     return [{ quantity: row.qty, unit: row.fulfillment.unit, reportedOn: row.shippedOn, evidence: row.fulfillment.evidence }];
   }).sort((left, right) => right.reportedOn.localeCompare(left.reportedOn) || left.evidence.localeCompare(right.evidence));
-}
-
-function byBatch<T extends { readonly batchId: string }>(rows: readonly T[]): ReadonlyMap<string, readonly T[]> {
-  const groups = new Map<string, T[]>();
-  for (const row of rows) {
-    const values = groups.get(row.batchId) ?? [];
-    values.push(row);
-    groups.set(row.batchId, values);
-  }
-  return groups;
 }

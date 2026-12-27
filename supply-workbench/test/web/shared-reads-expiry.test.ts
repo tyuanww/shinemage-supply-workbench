@@ -75,9 +75,55 @@ it('今日被清掉之后，更早的失败不会盖住重读', async () => {
     await vi.advanceTimersByTimeAsync(0);
     failAll?.(denied());
     await vi.advanceTimersByTimeAsync(0);
-    expect(views.at(-1)).toBe('ready');
-    expect(views).not.toContain('error');
+    expect(views).toEqual(['loading', 'ready']);
     stop();
+  } finally {
+    globalThis.fetch = previous;
+    emptyReads();
+    vi.useRealTimers();
+  }
+});
+
+it('今日订阅首读、缓存命中和到期各通知一次，退订后不再收到数据', async () => {
+  vi.useFakeTimers();
+  emptyReads();
+  const previous = globalThis.fetch;
+  const fetchToday = vi.fn(async () => json(todayOf(1)));
+  globalThis.fetch = fetchToday;
+  try {
+    const first: string[] = [];
+    const second: string[] = [];
+    const stop = listenToday({ scope: 'mine', onChange: (view) => { first.push(view.status); } });
+    await vi.advanceTimersByTimeAsync(0);
+    const stopSecond = listenToday({ scope: 'mine', onChange: (view) => { second.push(view.status); } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(first).toEqual(['ready']);
+    expect(second).toEqual(['ready']);
+    expect(fetchToday).toHaveBeenCalledTimes(1);
+    stop();
+    await vi.advanceTimersByTimeAsync(RETAIN_MS);
+    expect(first).toEqual(['ready']);
+    expect(second).toEqual(['ready', 'loading', 'ready']);
+    expect(fetchToday).toHaveBeenCalledTimes(2);
+    stopSecond();
+  } finally {
+    globalThis.fetch = previous;
+    emptyReads();
+    vi.useRealTimers();
+  }
+});
+
+it.each([200, 401])('今日请求进行中退订，返回 %s 时不通知旧订阅者', async (status) => {
+  vi.useFakeTimers();
+  emptyReads();
+  const previous = globalThis.fetch;
+  globalThis.fetch = async () => status === 200 ? json(todayOf(1)) : denied();
+  const onChange = vi.fn();
+  try {
+    const stop = listenToday({ scope: 'mine', onChange });
+    stop();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onChange).not.toHaveBeenCalled();
   } finally {
     globalThis.fetch = previous;
     emptyReads();

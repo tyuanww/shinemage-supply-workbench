@@ -30,11 +30,10 @@ import {
   storeMe,
   storeToday,
   subscribeToday,
-  type ClearNotice,
   type TodayScope,
 } from './slots.js';
 
-export { failureText, readFailureOf, ReadError, type ReadFailure } from './failure.js';
+export { failureText, readFailureOf, type ReadFailure } from './failure.js';
 export { emptyReads };
 
 export type ReadRequest =
@@ -122,16 +121,36 @@ async function readCatalog(input: Exclude<ReadRequest, { readonly name: 'me' | '
   }
 }
 
-export function listenToday(input: {
+export function listenToday({ scope, onChange }: {
   readonly scope: TodayScope;
   readonly onChange: (view: ReadView<TodayResponse>) => void;
 }): () => void {
-  const stop = subscribeToday(input.scope, {
-    onValue: (value) => input.onChange({ status: 'ready', value }),
-    onClear: (notice) => { refillToday({ scope: input.scope, notice, onChange: input.onChange }); },
+  let isActive = true;
+  function request() {
+    const generation = todayGenerationOf(scope);
+    void readToday({ scope }).catch((error: unknown) => {
+      if (!isActive || todayGenerationOf(scope) !== generation) return;
+      const failure = readFailureOf(error);
+      if (failure !== null) onChange({ status: 'error', failure, previous: peekToday(scope) });
+    });
+  }
+
+  const onValue = (value: TodayResponse) => onChange({ status: 'ready', value });
+  const stop = subscribeToday(scope, {
+    onValue,
+    onClear: (notice) => {
+      if (notice.isSilent) return;
+      onChange({ status: 'loading', previous: notice.previous ?? null });
+      request();
+    },
   });
-  void deliverToday(input.scope, input.onChange);
-  return stop;
+  const current = peekToday(scope);
+  if (current === null) request();
+  else onValue(current);
+  return () => {
+    isActive = false;
+    stop();
+  };
 }
 
 export function readTodayPage({ query, scope }: { readonly query: string; readonly scope: TodayScope }): Promise<TodayPageResponse> {
@@ -259,32 +278,4 @@ function readVolatile<T>(input: {
   readonly load: (signal: AbortSignal) => Promise<T>;
 }): Promise<T> {
   return joinFlight({ ...input, isRetained: false, currentGeneration: () => generationOf(input.family) });
-}
-
-function refillToday(input: {
-  readonly scope: TodayScope;
-  readonly notice: ClearNotice;
-  readonly onChange: (view: ReadView<TodayResponse>) => void;
-}): void {
-  if (input.notice.isSilent) return;
-  const previous = input.notice.previous === undefined ? peekToday(input.scope) : input.notice.previous;
-  input.onChange({ status: 'loading', previous });
-  void deliverToday(input.scope, input.onChange);
-}
-
-function deliverToday(scope: TodayScope, onChange: (view: ReadView<TodayResponse>) => void): void {
-  void readToday({ scope }).then(
-    (value) => onChange({ status: 'ready', value }),
-    (error: unknown) => report({ error, previous: peekToday(scope), onChange }),
-  );
-}
-
-function report<T>(input: {
-  readonly error: unknown;
-  readonly previous: T | null;
-  readonly onChange: (view: ReadView<T>) => void;
-}): void {
-  const failure = readFailureOf(input.error);
-  if (failure === null) return;
-  input.onChange({ status: 'error', failure, previous: input.previous });
 }

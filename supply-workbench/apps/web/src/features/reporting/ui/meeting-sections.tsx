@@ -14,10 +14,6 @@ const WAITING_LABEL: Record<MeetingWaitingOn, string> = {
   none: '无待处理履约',
 };
 
-export const meetingStoreLabels = {
-  dafuyan: '达肤妍', yiling: '译龄', unassigned: '未分店铺',
-} satisfies Record<ManagementMeetingSnapshot['store'], string>;
-
 export function MeetingSections({ meeting, print = false }: {
   readonly meeting: ManagementMeetingSnapshot;
   readonly print?: boolean;
