@@ -58,7 +58,6 @@ function paletteOf(color: ReadColor) {
   const focusRing = primaryHover;
   return {
     brand, text, primaryHover, focusRing,
-    dwellColor: { '0-3': brand[400], '4-7': brand[600], '8-14': primaryHover, '15+': brand[800] },
     border: color('border'),
     controlBorder: color('control-border'),
     bg: { page: color('background-page'), surface: color('background-surface'), muted: color('background-muted') },

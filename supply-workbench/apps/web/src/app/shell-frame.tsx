@@ -156,8 +156,6 @@ export function ShellTop(input: {
   );
 }
 
-export const searchButtonLabel = searchLabel;
-
 function CollapseButton({ name, hitPx, isCollapsed, onToggle }: {
   readonly name: '收起侧栏' | '展开侧栏';
   readonly hitPx: 40;

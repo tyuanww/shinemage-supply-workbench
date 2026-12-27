@@ -82,9 +82,9 @@ describe('今日看板', () => {
     expect(board.body.groups[0]?.counts[0]).toEqual({ label: '未发逾期', count: 2 });
   });
 
-  it('清单和大批优先都按服务端当前页顺序展示，键盘按同一顺序移动', () => {
+  it('清单用服务端全量原因计数，列表和键盘保留当前页排序', () => {
     const reasonCounts: TodayPaging['reasonCounts'] = {
-      overdue: 0, demand_before_confirmed: 0, due_today: 0, missing_date: 0, shipped_not_received: 0, note_missing: 0,
+      overdue: 21, demand_before_confirmed: 0, due_today: 0, missing_date: 8, shipped_not_received: 0, note_missing: 0,
       upcoming: 0, unshipped: 0, fulfillment_review: 0, follow_up_due: 0, follow_up_scheduled: 0,
       exception_open: 0, review_pending: 0, import_pending: 0, unassigned: 0,
     };
@@ -93,6 +93,10 @@ describe('今日看板', () => {
       page: { reasonCounts, sort: { kind: 'urgency' } },
     });
     expect(board.group).toBe('priority');
+    expect(board.chips).toEqual([
+      { code: 'overdue', label: '未发逾期', count: 21, isSelected: false },
+      { code: 'missing_date', label: '缺确认日期', count: 8, isSelected: false },
+    ]);
     expect(memberIds(board)).toEqual([['a', 'b', 'c']]);
     expect(flatIds(board)).toEqual(['a', 'b', 'c']);
     const bulk = todayBoard({

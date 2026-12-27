@@ -20,6 +20,7 @@ const auth = `${here}packages/auth/`;
 const testkit = `${here}packages/testkit/`;
 const memoryBox = `${testkit}src/memory/box\\.ts$`;
 const apps = `${here}apps/`;
+const appEntries = `${apps}(web/src/app/main\\.tsx|(?:web|server)/src/index\\.ts)$`;
 const adapters = [persistence, importers, renderers, auth];
 const adapterNames = ['persistence', 'importers', 'report-renderers', 'auth'];
 
@@ -151,6 +152,13 @@ const forbidden: IForbiddenRuleType[] = [
     severity: 'error',
     from: {},
     to: { circular: true },
+  },
+  {
+    name: 'r12-app-reachable',
+    severity: 'error',
+    comment: '应用模块必须能从启动入口或包入口到达，保留类型依赖与按需加载的页面',
+    from: { path: appEntries },
+    to: { path: `${apps}(web|server)/src/`, pathNot: [appEntries, '\\.d\\.ts$'], reachable: false },
   },
 ];
 

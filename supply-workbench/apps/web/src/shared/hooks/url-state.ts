@@ -7,10 +7,6 @@ export function parseUrlState(search: string): UrlState {
   return state;
 }
 
-export function useUrlStatePatch(search: string, replace: (next: string) => void) {
-  return (patch: Record<string, string | null>) => replace(writeUrlState(search, patch));
-}
-
 export function writeUrlState(search: string, patch: Record<string, string | null>): string {
   const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
   for (const [key, value] of Object.entries(patch)) {

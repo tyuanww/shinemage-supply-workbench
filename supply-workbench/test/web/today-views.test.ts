@@ -5,7 +5,7 @@ import { sessionRows } from '../../apps/web/src/pages/today/use-today-plan.js';
 import { ActionBoard } from '../../apps/web/src/pages/today/ActionBoard.js';
 import { ScheduleView } from '../../apps/web/src/pages/today/ScheduleView.js';
 import { TodayScreen, type TodayScreenProps } from '../../apps/web/src/pages/today/TodayBoard.js';
-import type { BoardRow, PlanLoad, PlanRow, TodayBoard, TodayInsight } from '../../apps/web/src/features/today/index.js';
+import type { BoardRow, PlanLoad, PlanRow, TodayBoard } from '../../apps/web/src/features/today/index.js';
 
 const requireWeb = createRequire(new URL('../../apps/web/package.json', import.meta.url));
 const root = new URL('../../', import.meta.url);
@@ -121,17 +121,6 @@ describe('今日视图模型', () => {
     expect(ids(sessionRows({ board: boardWith(['todo-1'], 'schedule'), plan }))).toEqual(['task:work-1']);
   });
 
-  it('KPI 只有行动洞察一个函数', async () => {
-    const mod: object = await import('../../apps/web/src/features/today/index.js');
-    if (!('todayPageKpi' in mod) || !isKpi(mod.todayPageKpi)) throw new Error('缺少 todayPageKpi');
-    expect(mod.todayPageKpi({ total: 4, urgent: 1, overdue: 2, missingDate: 3 })).toEqual([
-      { key: 'total', label: '今日待办', value: 4 },
-      { key: 'urgent', label: '高优先', value: 1 },
-      { key: 'overdue', label: '未发逾期', value: 2 },
-      { key: 'missing', label: '缺确认日期', value: 3 },
-    ]);
-  });
-
   it('任务抽屉在行动板和排期上都开着', () => {
     const action = openDrawers(drawerProps({ group: 'waiting', drawerId: 'task:work-1' }));
     const schedule = openDrawers(drawerProps({ group: 'schedule', drawerId: 'task:work-1' }));
@@ -146,24 +135,17 @@ describe('今日视图模型', () => {
     expect(schedule.line).toBe(true);
   });
 
-  it('行动板和排期视图各自一个文件，壳不再计算第二套 KPI', async () => {
+  it('行动板和排期独立渲染，共用外层抽屉', async () => {
     const action = await readPage('ActionBoard.tsx');
     const schedule = await readPage('ScheduleView.tsx');
     const shell = await readPage('TodayBoard.tsx');
-    expect(action).not.toContain('todayPageKpi');
-    expect(action).not.toContain('planInsight');
     expect(action).not.toContain('PlanLoad');
     expect(action).not.toContain('ScheduleView');
     expect(schedule).not.toContain('TaskDrawer');
     expect(schedule).not.toContain('TodayDrawer');
-    expect(schedule).not.toContain('todayPageKpi');
-    expect(schedule).not.toContain('todayInsights');
-    expect(schedule).not.toContain('planInsight');
     expect(schedule).not.toContain('ActionBoard');
     expect(shell).toContain('TaskDrawer');
     expect(shell).toContain('TodayDrawer');
-    expect(shell).not.toContain('planInsight');
-    expect(shell).not.toContain('todayPageKpi');
     expect(shell).not.toContain('今日排期指标');
   });
 });
@@ -240,10 +222,6 @@ function isElement(value: unknown): value is { readonly type: unknown; readonly 
 
 function ids(rows: readonly { readonly id: string }[]): string[] {
   return rows.map((row) => row.id);
-}
-
-function isKpi(value: unknown): value is (insight: TodayInsight) => readonly { readonly key: string; readonly label: string; readonly value: number; readonly hint?: string }[] {
-  return typeof value === 'function';
 }
 
 async function readPage(name: string): Promise<string> {

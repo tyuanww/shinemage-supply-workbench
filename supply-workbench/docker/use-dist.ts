@@ -1,10 +1,10 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-await walk('packages');
-await walk('apps');
-await rewriteCompiled('packages');
-await rewriteCompiled('apps');
+for (const dir of ['packages', 'apps/server']) {
+  await walk(dir);
+  await rewriteCompiled(dir);
+}
 
 async function walk(dir: string): Promise<void> {
   const entries = await readdir(dir, { withFileTypes: true });

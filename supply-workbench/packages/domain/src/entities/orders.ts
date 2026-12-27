@@ -37,10 +37,6 @@ function presenceInput(input: ImportPresenceCarrier): { readonly value: unknown;
   };
 }
 
-export function withLatestImportPresence<T extends ImportPresenceCarrier>(line: T, presence: LatestImportPresence): T & { readonly latestImportPresence: LatestImportPresence; readonly missingInLatestImport: boolean } {
-  return { ...line, ...projectLatestImportPresence({ ...line, latestImportPresence: presence }) };
-}
-
 export function importPresenceMatches(line: ImportPresenceCarrier, presence: LatestImportPresence): boolean {
   const projected = projectLatestImportPresence({ ...line, latestImportPresence: presence });
   return line.latestImportPresence === projected.latestImportPresence && line.missingInLatestImport === projected.missingInLatestImport;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { localDate } from '../../packages/domain/src/index.js';
 import {
-  canSetStatus, drawerStatusOptions, eventText, isPlanGroupMode, isWorkItemStatus, planBoard, planInsight,
+  canSetStatus, drawerStatusOptions, eventText, isPlanGroupMode, isWorkItemStatus, planBoard,
   plannedRangeText, readGroup, shortDate, taskIdOf, taskParam, taskTags, withGroup,
   workItemStatusLabel, workItemStatusTone,
   eventHistoryParts, eventPartyText, type DailyPlan, type WorkItem, type WorkItemEvent, type WorkItemStatus,
@@ -224,11 +224,9 @@ describe('今日排期看板', () => {
     expect(board.groups.map((group) => group.name)).toEqual(['样例供应商35', '未指定供应商']);
   });
 
-  it('今日没有排期时返回空态文案，指标不造假', () => {
+  it('今日没有排期时返回空态文案', () => {
     const board = planBoard({ view: dailyPlan([]), group: 'schedule' });
     expect(board).toEqual({ kind: 'empty', text: '今天没有到期的排期任务。' });
-    expect(planInsight(dailyPlan([]))).toEqual({ total: 0, urgent: 0, overdue: 0, unassigned: 0 });
-    expect(planInsight(dailyPlan([DUE, OVERDUE, UNASSIGNED]))).toEqual({ total: 3, urgent: 1, overdue: 1, unassigned: 1 });
   });
 });
 

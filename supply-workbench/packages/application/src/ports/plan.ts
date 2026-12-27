@@ -1,5 +1,4 @@
 import type { ProcurementScheduleDates, ProcurementScheduleQuery } from './procurement-schedule.js';
-import type { DeliveryBatch } from '../../../domain/src/entities/orders.js';
 import type { DependencyKind, WorkItem, WorkItemDependency, WorkItemEvent, WorkItemSubjectType } from '../../../domain/src/entities/work-items.js';
 import type { EntityId } from '../../../domain/src/values/ids.js';
 import type { UnitOfWork, UnitOfWorkStores } from './unit-of-work.js';
@@ -61,8 +60,3 @@ export interface PlanQueries {
   listItems(query: WorkItemListQuery): Promise<WorkItemListResult>;
   getItem(query: { readonly workItemId: string; readonly eventLimit: number }): Promise<WorkItemDetailView>;
 }
-
-export type GenerationBatchSource = {
-  readonly batch: DeliveryBatch;
-  readonly ownerUserId: EntityId | null;
-};

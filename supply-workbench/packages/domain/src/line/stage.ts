@@ -20,10 +20,6 @@ const OPEN_STAGE = {
   partially_received: 'partially_received',
 } as const satisfies Partial<Record<BatchStatus, LineStage>>;
 
-export function deriveLineStage(line: Pick<OrderLine, 'cancelledAt' | 'createdAt'>, batches: readonly DeliveryBatch[]): LineStage {
-  return projectLine(line, batches).stage;
-}
-
 export function projectLine(line: Pick<OrderLine, 'cancelledAt' | 'createdAt'>, batches: readonly DeliveryBatch[]): LineProjection {
   if (line.cancelledAt !== null) return emptyDue('cancelled', line.cancelledAt);
   const live = batches.filter((batch) => batch.status !== 'cancelled');

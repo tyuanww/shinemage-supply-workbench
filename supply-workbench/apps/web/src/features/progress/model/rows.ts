@@ -1,5 +1,4 @@
 import { isStoreDeliveryStage, lineStageText, STUCK_BUCKET_MAX_DAYS, todoReasonText } from '@sw/domain';
-import { formatTableDate } from '../../../shared/ui/format.js';
 import type { ProgressMaterialRisk } from './material-risks.js';
 
 export type ProgressSupplier = {
@@ -38,25 +37,6 @@ export type ProgressArrival =
   | { readonly kind: 'dated'; readonly dateText: string }
   | { readonly kind: 'overdue'; readonly dateText: string };
 
-export type ArrivalPaint =
-  | { readonly kind: 'status'; readonly status: 'overdue' | 'confirmed' }
-  | { readonly kind: 'missing'; readonly reason: 'not_provided' };
-
-export function arrivalPaint(kind: ProgressArrival['kind']): ArrivalPaint {
-  switch (kind) {
-    case 'overdue':
-      return { kind: 'status', status: 'overdue' };
-    case 'missing':
-      return { kind: 'missing', reason: 'not_provided' };
-    case 'dated':
-      return { kind: 'status', status: 'confirmed' };
-    default: {
-      const unchecked: never = kind;
-      return unchecked;
-    }
-  }
-}
-
 export type ProgressRow = {
   readonly lineId: string;
   readonly title: string;
@@ -71,11 +51,6 @@ export type ProgressRow = {
   readonly supplierLabel: string;
   readonly arrival: ProgressArrival;
 };
-
-export function arrivalTableDate(input: { readonly arrival: ProgressArrival; readonly now: Date }): string {
-  if (input.arrival.kind === 'missing') return BLANK;
-  return formatTableDate({ iso: input.arrival.dateText, now: input.now });
-}
 
 export function progressRows({ lines, nudges }: { readonly lines: readonly ProgressLine[]; readonly nudges: readonly ProgressNudge[] }): ProgressRow[] {
   const byLine = nudgesByLine(nudges);

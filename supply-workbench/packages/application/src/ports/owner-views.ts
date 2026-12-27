@@ -1,4 +1,4 @@
-import type { OwnerAssignmentSource, OwnerAssignmentStatus } from '@sw/domain';
+import type { OwnerAssignmentSource } from '@sw/domain';
 
 export type OwnerCoverage = {
   /** 订单行总数（可按采购员范围过滤）。 */
@@ -14,15 +14,6 @@ export type OwnerCoverage = {
 export type OwnerCoverageQuery = {
   /** 不传就是全量；采购员看自己的范围。 */
   readonly buyerUserId?: string | undefined;
-};
-
-export type OwnerAssignmentView = {
-  readonly lineId: string;
-  readonly status: OwnerAssignmentStatus;
-  readonly source: OwnerAssignmentSource;
-  readonly owner: { readonly id: string; readonly name: string } | null;
-  readonly ownerNameRaw: string | null;
-  readonly effectiveAt: string;
 };
 
 export type PendingOwnerView = {
