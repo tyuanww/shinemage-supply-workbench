@@ -9,7 +9,7 @@ export { materialLinkCoverage, sharedParts } from './materials.js';
 export type { BomUse, Coverage, PartLink, SharedPart } from './materials.js';
 export { countOpenPurchaseLines, purchaseDistribution } from './purchases.js';
 export type { PurchaseLine } from './purchases.js';
-export { spuGroupName, spuKey, UNFILED_FILING_NAME } from './spu.js';
+export { spuKey, UNFILED_FILING_NAME } from './spu.js';
 export { linkedFactoryStockCodes, resolveFactoryStock } from './stock.js';
 export type { FactoryStock, StockRow } from './stock.js';
 export { PRODUCT_VERSION_SOURCES } from './version.js';

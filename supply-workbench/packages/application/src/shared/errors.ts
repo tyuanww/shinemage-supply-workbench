@@ -62,21 +62,9 @@ export class UndoNotOwnerError extends AppError {
   }
 }
 
-export class FieldOwnedByImportError extends AppError {
-  constructor(field: string) {
-    super({ code: 'FIELD_OWNED_BY_IMPORT', message: '想改的字段归导入所有', details: { field } });
-  }
-}
-
 export class DateChangeReasonRequiredError extends AppError {
   constructor() {
     super({ code: 'DATE_CHANGE_REASON_REQUIRED', message: '修改已有确认到货日没写原因' });
-  }
-}
-
-export class BatchHasRecordsError extends AppError {
-  constructor() {
-    super({ code: 'BATCH_HAS_RECORDS', message: '批次已有记录，不能删除' });
   }
 }
 
@@ -92,12 +80,6 @@ export class ImportFactoryRequiredError extends AppError {
   }
 }
 
-export class ImportNotParsedError extends AppError {
-  constructor() {
-    super({ code: 'IMPORT_NOT_PARSED', message: '批次不是待确认状态' });
-  }
-}
-
 export class ImportHasConflictsError extends AppError {
   constructor(count: number) {
     super({ code: 'IMPORT_HAS_CONFLICTS', message: '还有未处理的冲突行', details: { count } });
@@ -107,12 +89,6 @@ export class ImportHasConflictsError extends AppError {
 export class RateLimitedError extends AppError {
   constructor() {
     super({ code: 'RATE_LIMITED', message: '登录尝试过多，请稍后再试' });
-  }
-}
-
-export class ForbiddenPairConfirmRequiredError extends AppError {
-  constructor() {
-    super({ code: 'FORBIDDEN_PAIR_CONFIRM_REQUIRED', message: '这两个名字属于禁止合并组合，需要二次确认' });
   }
 }
 
@@ -144,11 +120,5 @@ export class WorkbookUnreadableError extends ValidationFailedError {
 export class UnauthenticatedError extends AppError {
   constructor() {
     super({ code: 'UNAUTHENTICATED', message: '没登录或会话过期' });
-  }
-}
-
-export class InternalError extends AppError {
-  constructor(message = '内部错误') {
-    super({ code: 'INTERNAL', message });
   }
 }

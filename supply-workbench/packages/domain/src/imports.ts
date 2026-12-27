@@ -4,24 +4,6 @@ import { isLocalDate, type LocalDate } from './values/local-date.js';
 export const FIRST_ROUND_EXCEL_TEMPLATES = ['po-master-v1', 'factory-progress-v1', 'batch-confirmed-arrival-v1'] as const satisfies readonly TemplateId[];
 export type FirstRoundExcelTemplate = (typeof FIRST_ROUND_EXCEL_TEMPLATES)[number];
 
-export const FACTORY_SOURCE_POLICIES = {
-  shipment: 'snapshot',
-  in_transit: 'snapshot',
-  stock: 'snapshot',
-  schedule: 'snapshot',
-  demand: 'snapshot',
-  packaging_combo: 'snapshot',
-  customer_supplied: 'snapshot',
-} as const;
-export type FactorySourcePolicy = (typeof FACTORY_SOURCE_POLICIES)[keyof typeof FACTORY_SOURCE_POLICIES];
-
-export type FactorySnapshotSource = {
-  readonly sourceKey: string;
-  readonly fingerprint: string;
-  readonly effectiveAt: string;
-  readonly supersededAt: string | null;
-};
-
 export type ImportCoverageAttestation = {
   readonly attestationId: string;
   readonly template: string;
@@ -123,18 +105,8 @@ export const IMPORT_TRANSITIONS = {
 } as const satisfies Record<ImportStatus, Partial<Record<ImportCommand, ImportStatus>>>;
 
 export function canTransitionImport(status: ImportStatus, command: ImportCommand): boolean {
-  return nextStatus(status, command) !== undefined;
-}
-
-export function transitionImport(status: ImportStatus, command: ImportCommand): ImportStatus {
-  const next = nextStatus(status, command);
-  if (next === undefined) throw new Error(`导入批次 ${status} 不能执行 ${command}`);
-  return next;
-}
-
-function nextStatus(status: ImportStatus, command: ImportCommand): ImportStatus | undefined {
   const transitions: Partial<Record<ImportCommand, ImportStatus>> = IMPORT_TRANSITIONS[status];
-  return transitions[command];
+  return transitions[command] !== undefined;
 }
 
 export const UNLINKED_PROCUREMENT = 'unlinked';

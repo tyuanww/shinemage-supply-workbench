@@ -306,7 +306,6 @@ export type AdoptFactoryShipmentInput = { readonly rowId: EntityId; readonly bat
 export type GenerateBatchesInput = { readonly rowIds: readonly EntityId[] };
 export type CreateLineFromInTransitInput = { readonly rowId: EntityId; readonly buyerUserId?: EntityId };
 
-export type IdResult = { readonly id: string };
 export type UpdatedCount = { readonly updated: number };
 export type CreatedCount = { readonly created: number };
 export type HintBatchResult = { readonly created: number; readonly skipped: readonly { readonly lineId: string; readonly reason: string }[] };

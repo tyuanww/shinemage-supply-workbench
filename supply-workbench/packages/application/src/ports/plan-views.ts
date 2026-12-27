@@ -232,10 +232,6 @@ export type AddWorkItemDependencyInput = {
   readonly toItemId: EntityId;
 };
 
-export type RemoveWorkItemDependencyInput = {
-  readonly dependencyId: EntityId;
-};
-
 export type GenerateWorkItemsInput = {
   readonly batchIds?: readonly EntityId[];
   readonly orderLineIds?: readonly EntityId[];
