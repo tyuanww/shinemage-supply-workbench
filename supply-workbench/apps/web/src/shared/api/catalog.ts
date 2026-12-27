@@ -12,6 +12,7 @@ import {
   ProjectProgressSchema,
   ScheduleViewSchema,
   SupplierDashboardSchema,
+  TodayBadgeSchema,
   TodayChaseResponseSchema,
   TodayPageResponseSchema,
   TodayResponseSchema,
@@ -41,6 +42,10 @@ export function fetchMe(signal: AbortSignal): Promise<MeResponse> {
 
 export function fetchToday(path: string, signal: AbortSignal): Promise<TodayResponse> {
   return fetchOwned({ path, schema: TodayResponseSchema, signal });
+}
+
+export function fetchTodayBadge(signal: AbortSignal) {
+  return fetchOwned({ path: '/api/v1/today/badge', schema: TodayBadgeSchema, signal });
 }
 
 export function fetchTodayPage(query: string, signal?: AbortSignal) {

@@ -1,0 +1,64 @@
+import { expect, it } from 'vitest';
+import { TodayResponseSchema } from '@sw/contracts';
+import { loginAs } from './helpers/server.js';
+import { fixture } from './helpers/today-inboxes.js';
+
+const path = '/api/v1/today/badge';
+
+it('今日角标要求登录和今日读取权限，范围与筛选由服务端决定', async () => {
+  const { app, exec, buyer, close } = await fixture();
+  try {
+    const anonymous = await app.inject({ url: path });
+    expect(anonymous.statusCode).toBe(401);
+    expect(anonymous.json()).toMatchObject({ error: { code: 'UNAUTHENTICATED' } });
+
+    await exec("insert into users (id, created_at, updated_at, name, roles, active) values ('badge-user-none', now(), now(), '无角色', '{}', true)");
+    const login = await app.inject({ method: 'POST', url: '/api/v1/auth/dev/login', payload: { userId: 'badge-user-none', accessCode: 'dev-code' } });
+    expect(login.statusCode).toBe(200);
+    const cookie = login.cookies[0];
+    if (cookie === undefined) throw new Error('登录没有返回会话');
+    const forbidden = await app.inject({ url: path, cookies: { [cookie.name]: cookie.value } });
+    expect(forbidden.statusCode).toBe(403);
+    expect(forbidden.json()).toMatchObject({ error: { code: 'FORBIDDEN' } });
+
+    for (const query of ['scope=all', 'reasons=overdue']) {
+      const rejected = await app.inject({ url: `${path}?${query}`, headers: { cookie: buyer } });
+      expect(rejected.statusCode).toBe(400);
+      expect(rejected.json()).toMatchObject({ error: { code: 'VALIDATION_FAILED' } });
+    }
+  } finally {
+    await close();
+  }
+});
+
+it('今日角标只返回实际范围和未筛选紧急数，沿用今日事项的规则与可见性', async () => {
+  const { app, exec, get, close } = await fixture();
+  try {
+    await exec("update follow_ups set reminder = '{\"nextAt\":\"2099-01-10T03:00:00.000Z\"}' where id = 'follow-inbox-4'");
+    const roles = [
+      ['buyer', 'mine'], ['reviewer', 'mine'], ['manager', 'all'], ['lead', 'all'], ['admin', 'all'],
+    ] as const;
+    for (const [role, scope] of roles) {
+      const cookie = await loginAs(app, role);
+      const legacy = TodayResponseSchema.parse(await get(`/api/v1/today?scope=${scope}`, cookie));
+      const urgent = legacy.items.filter(({ severity }) => severity >= 2);
+      expect(legacy.truncated).toBe(false);
+      expect(await get(path, cookie), role).toEqual({ scope, urgent: urgent.length });
+      if (role === 'buyer') {
+        expect(urgent).toEqual(expect.arrayContaining([
+          expect.objectContaining({ id: 'batch:inbox-1', severity: 3 }),
+          expect.objectContaining({ id: 'batch:inbox-4', severity: 2, reasons: ['follow_up_due', 'unshipped'] }),
+          expect.objectContaining({ id: 'exception:inbox-own', severity: 2 }),
+        ]));
+        expect(urgent.some(({ id }) => id === 'batch:inbox-13')).toBe(true);
+        expect(legacy.items).toContainEqual(expect.objectContaining({ id: 'batch:inbox-5', severity: 1 }));
+        expect(legacy.items.some(({ id }) => id === 'batch:inbox-6')).toBe(false);
+        const global = TodayResponseSchema.parse(await get('/api/v1/today?scope=all', cookie));
+        expect(global.items).toContainEqual(expect.objectContaining({ id: 'batch:inbox-6', severity: 2 }));
+        expect(global.items.find(({ id }) => id === 'batch:inbox-6')?.batch?.nextFollowUpAt).toBeUndefined();
+      }
+    }
+  } finally {
+    await close();
+  }
+});

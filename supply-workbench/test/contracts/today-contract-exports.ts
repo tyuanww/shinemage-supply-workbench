@@ -17,6 +17,8 @@ export const todayContractExportNames = [
   'TodoItemViewSchema',
   'TodoReason',
   'TodoReasonSchema',
+  'TodayBadge',
+  'TodayBadgeSchema',
   'TodayChaseQuery',
   'TodayChaseQuerySchema',
   'TodayChaseResponseSchema',

@@ -77,6 +77,10 @@ if (arms.length === 1) {
       assert.equal(api.filter((path) => path === '/api/v1/me').length, 1, `${name}: expected a single session check`);
       assert.equal(api.filter((path) => path === '/api/v1/meta/freshness').length, login ? 0 : 1,
         `${name}: unexpected freshness request count`);
+      assert.equal(api.filter((path) => path === '/api/v1/today/badge').length, login ? 0 : 1,
+        `${name}: unexpected today badge request count`);
+      assert.equal(api.filter((path) => path === '/api/v1/today').length, sample.scenario === 'buyer-default' ? 1 : 0,
+        `${name}: unexpected today list request count`);
     }
     assert.ok(sample.jsDecodedBytes <= bytes, `${name}: ${sample.jsDecodedBytes} JS bytes exceed ${bytes}`);
     assert.ok(sample.jsTransferBytes <= transfer, `${name}: ${sample.jsTransferBytes} JS transfer bytes exceed ${transfer}`);

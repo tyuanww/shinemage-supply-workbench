@@ -1,5 +1,6 @@
 import { can, roleLabel, type Role } from '@sw/domain';
 import { SETTINGS_PATH, type NavPath, type NavRoute, type PageGate } from '../../../shared/page-manifest.js';
+import type { TodayBadgeSnapshot } from '../../../shared/api/today-badge-slot.js';
 
 type KnownQueue = {
   readonly kind: 'known';
@@ -11,12 +12,6 @@ type KnownQueue = {
 
 export type LoadedQueueFacts = (KnownQueue | { readonly kind: 'unknown' }) & { readonly factoryPending?: number };
 export type QueueFacts = LoadedQueueFacts | { readonly kind: 'pending' };
-
-export type TodayFacts =
-  | { readonly kind: 'pending' }
-  | { readonly kind: 'failed' }
-  | { readonly kind: 'truncated' }
-  | { readonly kind: 'complete'; readonly severities: readonly (1 | 2 | 3)[] };
 
 export type BadgeMark =
   | { readonly kind: 'pending' }
@@ -56,7 +51,7 @@ const NO_BADGE: BadgeMark = { kind: 'none' };
 export function shellView(input: {
   readonly user: Person;
   readonly queue: QueueFacts;
-  readonly today: TodayFacts;
+  readonly today: TodayBadgeSnapshot;
   readonly procurementDate: string | null;
   readonly navRoutes: readonly NavRoute[];
 }): ShellView {
@@ -65,10 +60,6 @@ export function shellView(input: {
     procurementDate: input.procurementDate,
     account: accountOf(input.user),
   };
-}
-
-export function todayScope(input: { readonly roles: readonly Role[] }): 'mine' | 'all' {
-  return hasOversight(input.roles) ? 'all' : 'mine';
 }
 
 export type RouteAccess = 'open' | 'forbidden';
@@ -119,19 +110,19 @@ function reviewMark(input: {
   return NO_BADGE;
 }
 
-function todayMark(today: TodayFacts): BadgeMark {
-  if (today.kind === 'pending') return { kind: 'pending' };
-  if (today.kind === 'failed' || today.kind === 'truncated') return { kind: 'missing' };
-  const urgent = today.severities.filter((severity) => severity >= 2).length;
-  if (urgent > 0) return { kind: 'count', value: urgent };
-  return NO_BADGE;
+function todayMark(today: TodayBadgeSnapshot): Pick<NavRow, 'badge' | 'todayBadge'> {
+  if (today.kind === 'pending') return { badge: { kind: 'pending' } };
+  if (today.kind === 'failed' || today.value.urgent === null) return { badge: { kind: 'missing' } };
+  const { scope, urgent } = today.value;
+  if (urgent === 0) return { badge: NO_BADGE };
+  const label = scope === 'all' ? '全范围需关注' : '本人需关注';
+  return { badge: { kind: 'count', value: urgent }, todayBadge: { label, description: `${label} ${urgent} 项` } };
 }
-
 
 function navRows(input: {
   readonly roles: readonly Role[];
   readonly queue: QueueFacts;
-  readonly today: TodayFacts;
+  readonly today: TodayBadgeSnapshot;
   readonly navRoutes: readonly NavRoute[];
 }): NavRow[] {
   return input.navRoutes.filter((entry) => allows({ gate: entry.gate, roles: input.roles })).map((entry) => navRow({
@@ -146,22 +137,14 @@ function navRow(input: {
   readonly entry: NavRoute;
   readonly roles: readonly Role[];
   readonly queue: QueueFacts;
-  readonly today: TodayFacts;
+  readonly today: TodayBadgeSnapshot;
 }): NavRow {
   const { to, matchPaths, label } = input.entry;
   const destinations = input.entry.destinations?.filter((destination) => allows({ gate: destination.gate ?? input.entry.gate, roles: input.roles }));
-  const badge = badgeOf(input) ?? NO_BADGE;
-  const todayBadge = to === '/today' && badge.kind === 'count' ? todayBadgeText(todayScope(input), badge.value) : undefined;
   return {
-    to, label, matchPaths, badge,
-    ...(todayBadge === undefined ? {} : { todayBadge }),
+    to, label, matchPaths, ...badgeOf(input),
     ...(destinations === undefined || destinations.length < 2 ? {} : { destinations }),
   };
-}
-
-function todayBadgeText(scope: ReturnType<typeof todayScope>, count: number) {
-  const label = scope === 'all' ? '全范围需关注' : '本人需关注';
-  return { label, description: `${label} ${count} 项` };
 }
 
 function allows(input: { readonly gate: PageGate; readonly roles: readonly Role[] }): boolean {
@@ -177,11 +160,11 @@ function badgeOf(input: {
   readonly entry: NavRoute;
   readonly roles: readonly Role[];
   readonly queue: QueueFacts;
-  readonly today: TodayFacts;
-}): BadgeMark | undefined {
+  readonly today: TodayBadgeSnapshot;
+}): Pick<NavRow, 'badge' | 'todayBadge'> {
   if (input.entry.to === '/today') return todayMark(input.today);
-  if (input.entry.to === '/imports') return reviewMark({ roles: input.roles, queue: input.queue });
-  return undefined;
+  if (input.entry.to === '/imports') return { badge: reviewMark(input) };
+  return { badge: NO_BADGE };
 }
 
 function accountOf(user: Person): ShellView['account'] {

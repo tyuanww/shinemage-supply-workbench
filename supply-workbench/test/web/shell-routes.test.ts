@@ -7,6 +7,7 @@ import { act, calls, click, element, fulfill, installFetch, installMatchMedia, m
 import { antdApp } from './today-workspace-fixture.js';
 
 const freshness = '/api/v1/meta/freshness';
+const badge = '/api/v1/today/badge';
 const current = 'nav[aria-label="当前位置"] [aria-current="page"]';
 
 beforeEach(() => {
@@ -26,12 +27,15 @@ it.each(['/', '/login'])('已登录采购员从 %s 进入今日，随后切换�
     await waitFor(() => currentPath() === '/today');
     expect(freshnessReads()).toHaveLength(1);
     await refreshDate('2026-11-28');
+    expect(calls.filter(({ url }) => url === badge)).toHaveLength(1);
+    await act(async () => { fulfill({ urlPart: badge, status: 200, body: { scope: 'mine', urgent: 0 } }); });
 
     const followUp = document.querySelector('a[href="/lines"]');
     if (!(followUp instanceof HTMLAnchorElement)) throw new Error('没有跟进中心入口');
     click(followUp);
     await waitFor(() => currentPath() === '/lines');
     expect(freshnessReads()).toHaveLength(1);
+    expect(calls.filter(({ url }) => url === badge)).toHaveLength(0);
     await refreshDate('2026-11-29');
   } finally {
     await act(() => { root.unmount(); });
@@ -50,7 +54,21 @@ it('首页等待审核队列，待审事项优先于管理层首页，到达后�
     });
     await waitFor(() => currentPath() === '/master');
     expect(freshnessReads()).toHaveLength(1);
-    expect(calls.filter(({ url }) => url === '/api/v1/today?scope=all')).toHaveLength(1);
+    expect(calls.filter(({ url }) => url.startsWith('/api/v1/today')).map(({ url }) => url)).toEqual([badge]);
+    await act(async () => { fulfill({ urlPart: badge, status: 200, body: { scope: 'mine', urgent: 4 } }); });
+    await waitFor(() => document.querySelector('.shell-nav-note')?.textContent === '本人需关注');
+    expect(document.querySelector('.shell-nav-badge')?.textContent).toBe('4');
+  } finally {
+    await act(() => { root.unmount(); });
+  }
+});
+
+it('无今日权限的账号打开壳层时不会请求角标', async () => {
+  const root = open('/lines', []);
+  try {
+    await waitFor(() => currentPath() === '/lines');
+    expect(calls.some(({ url }) => url.startsWith('/api/v1/today'))).toBe(false);
+    expect(document.querySelector('.shell-nav-note')).toBeNull();
   } finally {
     await act(() => { root.unmount(); });
   }

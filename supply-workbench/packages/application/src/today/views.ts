@@ -109,6 +109,10 @@ export type TodayQuery = Omit<TodayFilter, 'sort'> & {
   readonly scope: 'mine' | 'all';
   readonly includePending?: boolean;
 };
+export type TodayBadge = {
+  readonly scope: TodayQuery['scope'];
+  readonly urgent: number | null;
+};
 export type TodayPageQuery = TodayQuery & TodayInboxQuery & {
   readonly page: { readonly number: number; readonly size: number };
   readonly calendarFollowUps?: true;

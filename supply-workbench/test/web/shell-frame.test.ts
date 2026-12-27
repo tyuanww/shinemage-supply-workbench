@@ -98,15 +98,15 @@ describe('壳标记', () => {
   });
 
   it.each([
-    { roles: ['buyer'] satisfies Role[], count: 7, shown: '7', range: '本人' },
-    { roles: ['admin'] satisfies Role[], count: 12, shown: '12', range: '全范围' },
-    { roles: ['buyer', 'lead'] satisfies Role[], count: 123, shown: '123', range: '全范围' },
-    { roles: ['manager'] satisfies Role[], count: 1000, shown: '999+', range: '全范围' },
-  ])('采购履约展开时显示 $shown，收起时仍保留 $range 计数说明', ({ roles, count, shown, range }) => {
+    { roles: ['admin'] satisfies Role[], scope: 'mine' as const, count: 7, shown: '7', range: '本人' },
+    { roles: ['buyer'] satisfies Role[], scope: 'all' as const, count: 12, shown: '12', range: '全范围' },
+    { roles: ['buyer', 'lead'] satisfies Role[], scope: 'all' as const, count: 123, shown: '123', range: '全范围' },
+    { roles: ['manager'] satisfies Role[], scope: 'all' as const, count: 1000, shown: '999+', range: '全范围' },
+  ])('采购履约展开时显示 $shown，收起时仍保留 $range 计数说明', ({ roles, scope, count, shown, range }) => {
     const nav = shellView({
       user: { name: '测试用户', roles },
       queue: { kind: 'unknown' },
-      today: { kind: 'complete', severities: Array.from({ length: count }, () => 2) },
+      today: { kind: 'ready', value: { scope, urgent: count } },
       procurementDate: null,
       navRoutes: NAV_ROUTES,
     }).nav;

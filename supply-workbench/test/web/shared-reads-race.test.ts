@@ -1,6 +1,6 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { apiPostEmpty, apiSend } from '../../apps/web/src/shared/api/client.js';
-import { emptyReads, listenToday, read } from '../../apps/web/src/shared/api/reads.js';
+import { emptyReads, read, subscribeTodayBadge, todayBadgeSnapshot } from '../../apps/web/src/shared/api/reads.js';
 import { loadToday } from '../../apps/web/src/pages/today/today-load.js';
 import { pagedToday } from './today-page-fixture.js';
 
@@ -42,35 +42,81 @@ it('别名通过后今日要重读', async () => {
   }
 });
 
-it('更早的在途今日不能盖住写入后的新正文', async () => {
+it('写入后取消在途角标，旧响应晚到也不能盖住新角标', async () => {
   emptyReads();
-  const pending: { resolve: (response: Response) => void }[] = [];
+  const badgeUrl = '/api/v1/today/badge';
+  const pending: { signal: AbortSignal | null | undefined; resolve: (response: Response) => void }[] = [];
   const previous = globalThis.fetch;
-  globalThis.fetch = (input) => {
-    const url = requestUrl(input);
-    if (url.startsWith('/api/v1/today')) return new Promise((resolve) => { pending.push({ resolve }); });
+  globalThis.fetch = (input, options) => {
+    if (requestUrl(input) === badgeUrl) return new Promise((resolve) => { pending.push({ signal: options?.signal, resolve }); });
     return Promise.resolve(json({ ok: true }));
   };
-  const views: string[] = [];
+  const user = 'buyer-1';
+  const onChange = vi.fn();
+  const stop = subscribeTodayBadge(user, onChange);
   try {
-    listenToday({
-      scope: 'mine',
-      onChange: (view) => {
-        views.push(view.status === 'ready' ? `ready:${view.value.counts.overdue}` : view.status);
-      },
-    });
     await apiSend({ path: '/api/v1/follow-ups', method: 'POST', body: {}, schema: okSchema });
-    const fresh = pending[1];
-    const stale = pending[0];
-    if (fresh === undefined || stale === undefined) throw new Error('两次今日飞行没有都发出');
-    fresh.resolve(json(agedToday(0)));
+    const [stale, fresh] = pending;
+    if (fresh === undefined || stale === undefined) throw new Error('缺少更新前后的角标请求');
+    expect(stale.signal?.aborted).toBe(true);
+    fresh.resolve(json({ scope: 'mine', urgent: 0 }));
     await flush();
-    stale.resolve(json(agedToday(4)));
+    stale.resolve(json({ scope: 'mine', urgent: 4 }));
     await flush();
-    const cached = await read({ name: 'today', scope: 'mine' });
-    expect(views).toEqual(['loading', 'ready:0']);
-    expect(cached.counts.overdue).toBe(0);
+    expect(todayBadgeSnapshot(user)).toEqual({ kind: 'ready', value: { scope: 'mine', urgent: 0 } });
+    expect(onChange).toHaveBeenCalledTimes(1);
   } finally {
+    stop();
+    globalThis.fetch = previous;
+    emptyReads();
+  }
+});
+
+it('退出清空角标并取消刷新，换账号重新取数', async () => {
+  emptyReads();
+  const badgeUrl = '/api/v1/today/badge';
+  const logoutUrl = '/api/v1/auth/logout';
+  const previous = globalThis.fetch;
+  const seen: string[] = [];
+  const pending: { signal: AbortSignal | null | undefined; resolve: (response: Response) => void }[] = [];
+  globalThis.fetch = (input, options) => {
+    const url = requestUrl(input);
+    seen.push(url);
+    if (url === badgeUrl) return new Promise((resolve) => { pending.push({ signal: options?.signal, resolve }); });
+    if (url === logoutUrl) return Promise.resolve(new Response(null, { status: 204 }));
+    return Promise.resolve(json({ ok: true }));
+  };
+  const first = 'buyer-1';
+  const second = 'manager-2';
+  const firstChange = vi.fn();
+  const secondChange = vi.fn();
+  const stop = subscribeTodayBadge(first, firstChange);
+  let stopSecond: (() => void) | undefined;
+  try {
+    pending[0]?.resolve(json({ scope: 'mine', urgent: 8 }));
+    await flush();
+    expect(todayBadgeSnapshot(first)).toEqual({ kind: 'ready', value: { scope: 'mine', urgent: 8 } });
+    expect(todayBadgeSnapshot(second)).toEqual({ kind: 'pending' });
+
+    await apiSend({ path: '/api/v1/follow-ups', method: 'POST', body: {}, schema: okSchema });
+    await apiPostEmpty({ path: logoutUrl });
+    expect(pending[1]?.signal?.aborted).toBe(true);
+    expect(todayBadgeSnapshot(first)).toEqual({ kind: 'pending' });
+    pending[1]?.resolve(json({ scope: 'mine', urgent: 12 }));
+    await flush();
+    expect(seen).toEqual([badgeUrl, '/api/v1/follow-ups', badgeUrl, logoutUrl]);
+    expect(todayBadgeSnapshot(first)).toEqual({ kind: 'pending' });
+
+    stopSecond = subscribeTodayBadge(second, secondChange);
+    pending[2]?.resolve(json({ scope: 'all', urgent: 1 }));
+    await flush();
+    expect(seen.at(-1)).toBe(badgeUrl);
+    expect(todayBadgeSnapshot(second)).toEqual({ kind: 'ready', value: { scope: 'all', urgent: 1 } });
+    expect(firstChange).toHaveBeenCalledTimes(2);
+    expect(secondChange).toHaveBeenCalledTimes(1);
+  } finally {
+    stop();
+    stopSecond?.();
     globalThis.fetch = previous;
     emptyReads();
   }

@@ -4,6 +4,40 @@ import { loginAs } from './helpers/server.js';
 import { FixedClock } from '../../../packages/testkit/src/index.js';
 import { open, TODAY } from './helpers/today.js';
 
+it('今日角标在 500 条时统计紧急数，在第 501 条待办出现时返回空值', async () => {
+  const { app, exec, close } = await open();
+  try {
+    await exec(chaseFixture);
+    const cookie = await loginAs(app, 'buyer');
+    await exec(`
+      update delivery_batches set date_buyer_confirmed = '2099-03-01', first_confirmed_date = '2099-03-01' where id = 'hz09-batch-501';
+      update delivery_batches set status = 'closed', closed_at = now() where id in ('hz09-batch-500', 'hz09-batch-504');
+    `);
+    const get = async (url: string) => {
+      const response = await app.inject({ url, headers: { cookie } });
+      expect(response.statusCode, response.body).toBe(200);
+      return response.json();
+    };
+    const badge = '/api/v1/today/badge';
+    const old = '/api/v1/today?scope=mine';
+    expect(await get(badge)).toEqual({ scope: 'mine', urgent: 499 });
+    const complete = TodayResponseSchema.parse(await get(old));
+    expect(complete.truncated).toBe(false);
+    expect(complete.items).toHaveLength(500);
+    expect(complete.items).toContainEqual(expect.objectContaining({ id: 'batch:hz09-batch-501', severity: 1 }));
+
+    await exec("update delivery_batches set status = 'confirmed', closed_at = null where id = 'hz09-batch-504'");
+    expect(await get(badge)).toEqual({ scope: 'mine', urgent: null });
+    const legacy = TodayResponseSchema.parse(await get(old));
+    expect(legacy.truncated).toBe(true);
+    expect(legacy.items).toHaveLength(500);
+    const paged = TodayPageResponseSchema.parse(await get(`${old}&page=1&pageSize=1`));
+    expect(paged.paging).toMatchObject({ total: 501, urgent: 499 });
+  } finally {
+    await close();
+  }
+});
+
 it('行动板按原因分出完整的 50 行各页，催单使用同一筛选及实际归属', async () => {
   const { app, exec, close } = await open();
   try {
