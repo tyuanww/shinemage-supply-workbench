@@ -98,7 +98,9 @@ async function loadSession(): Promise<BootState> {
   } catch (error) {
     const failure = readFailureOf(error);
     if (failure === null) throw error;
-    if (failure.kind === 'api' && failure.code === 'UNAUTHENTICATED') return { kind: 'signed-out' };
+    if (failure.kind === 'api' && (failure.code === 'UNAUTHENTICATED' || failure.code === 'FORBIDDEN')) {
+      return { kind: 'signed-out' };
+    }
     return { kind: 'failed', message: failureText(failure) };
   }
 }

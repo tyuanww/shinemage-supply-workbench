@@ -16,6 +16,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
   page.setDefaultTimeout(12_000);
   await checkDeepLink(page, accessCode);
+  await checkSessionDenied(page);
   await checkSessionRecovery(page, 'network');
   await checkSessionRecovery(page, 'server');
   await checkRiskEntry(page);
@@ -65,6 +66,15 @@ async function checkDeepLink(page: Page, code: string) {
 async function resourcesOf(page: Page) {
   const names = await page.evaluate(() => window.performance.getEntriesByType('resource').map(({ name }) => name));
   return names.map((name) => new URL(name));
+}
+
+async function checkSessionDenied(page: Page) {
+  await page.route('**/api/v1/me', (route) => route.fulfill({
+    status: 403, json: { error: { code: 'FORBIDDEN', message: '当前角色不能读取这个资源', details: null } },
+  }), { times: 1 });
+  await page.goto(new URL('/today', origin).href);
+  await page.getByLabel('用户', { exact: true }).waitFor();
+  assert.equal(page.url(), new URL('/login', origin).href);
 }
 
 async function checkSessionRecovery(page: Page, failure: 'network' | 'server') {
