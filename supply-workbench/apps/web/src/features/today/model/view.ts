@@ -24,16 +24,6 @@ export function todayViewOf(group: GroupMode): TodayView {
   return 'action';
 }
 
-export function todayViewFromKey(value: string): TodayView {
-  if (value === 'schedule') return 'schedule';
-  return 'action';
-}
-
-export function groupForView(view: TodayView): GroupMode {
-  if (view === 'schedule') return 'schedule';
-  return 'kanban';
-}
-
 /** 以前保存的个人工作台链接可以携带预约日期、抽屉或列表焦点。 */
 export function legacyPersonalPath(search: string, today: string): string {
   const params = new URLSearchParams(search);

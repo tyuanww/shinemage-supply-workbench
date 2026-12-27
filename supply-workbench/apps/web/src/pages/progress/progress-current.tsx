@@ -4,8 +4,6 @@ import type { ProcurementStore } from '@sw/contracts';
 import { useFollowUpSearch } from '../../features/follow-up/index.js';
 import { PROGRESS_STAYS, progressDrillKey, progressInsights, readProgressDrill, withProgressDrill, type ProgressDrill, type ProgressStay } from '../../features/progress/index.js';
 import { loadProgress, type ProgressData } from './progress-load.js';
-export { noteBatches, pagesFor } from './progress-load.js';
-export { ArrivalTag } from './progress-columns.js';
 import { matchingOa, StoreGapSummary } from './store-order.js';
 import { progressPagination, resetProgressPagination, withProgressPagination } from './store-query.js';
 import { useDeliveryReturnFocus } from './delivery-detail-link.js';

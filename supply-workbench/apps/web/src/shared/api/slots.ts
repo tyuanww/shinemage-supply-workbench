@@ -7,11 +7,6 @@ type RetainedSlot = 'me' | TodaySlot;
 
 export type ClearNotice = { readonly isSilent: boolean; readonly previous?: TodayResponse | null };
 
-type MeListener = {
-  onValue: (value: MeResponse) => void;
-  onClear: (notice: ClearNotice) => void;
-};
-
 type TodayListener = {
   onValue: (value: TodayResponse) => void;
   onClear: (notice: ClearNotice) => void;
@@ -24,7 +19,6 @@ const todayGeneration: Record<TodaySlot, number> = { mine: 0, all: 0, 'mine-pend
 const timers = new Map<RetainedSlot, ReturnType<typeof setTimeout>>();
 
 export { RETAIN_MS };
-const meListeners = new Set<MeListener>();
 const todayListeners: Record<TodaySlot, Set<TodayListener>> = { mine: new Set(), all: new Set(), 'mine-pending': new Set(), 'all-pending': new Set() };
 
 let me: MeResponse | null = null;
@@ -53,7 +47,6 @@ export function sessionId(): string | null {
 export function storeMe(value: MeResponse): void {
   me = value;
   arm('me');
-  for (const listener of meListeners) listener.onValue(value);
 }
 
 export function storeToday(slot: TodaySlot, value: TodayResponse): void {
@@ -68,17 +61,14 @@ export function clearFamily(family: ReadFamily, notice: ClearNotice): void {
       disarm(slot);
       bumpToday(slot);
     }
-  } else {
-    if (family === 'me') disarm(family);
-    generation[family] += 1;
+    clearToday(notice);
+    return;
   }
-  if (family === 'me') clearMe(notice);
-  if (family === 'today') clearToday(notice);
-}
-
-export function subscribeMe(listener: MeListener): () => void {
-  meListeners.add(listener);
-  return () => { meListeners.delete(listener); };
+  if (family === 'me') {
+    disarm(family);
+    me = null;
+  }
+  generation[family] += 1;
 }
 
 export function subscribeToday(scope: TodayScope, listener: TodayListener): () => void {
@@ -94,7 +84,6 @@ export function emptySlots(): void {
   generation.plan += 1;
   me = null;
   today.clear();
-  meListeners.clear();
   for (const slot of TODAY_SLOTS) {
     disarm(slot);
     bumpToday(slot);
@@ -128,11 +117,6 @@ function expire(slot: RetainedSlot): void {
 
 function bumpToday(slot: TodaySlot): void {
   todayGeneration[slot] += 1;
-}
-
-function clearMe(notice: ClearNotice): void {
-  me = null;
-  for (const listener of meListeners) listener.onClear(notice);
 }
 
 function clearToday(notice: ClearNotice): void {

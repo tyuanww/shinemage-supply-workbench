@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  arrivalPaint,
   progressRows,
   type ProgressLine,
   type ProgressNudge,
@@ -177,12 +176,5 @@ describe('采购进度行', () => {
     const row = shown({ line: { ...base, nameRaw: null, poRaw: null } });
     expect(row.title).toBe('未命名');
     expect(row.po).toBe('—');
-  });
-
-  it('逾期仍是逾期未到，有日期和没日期不是同一种状态', () => {
-    expect(arrivalPaint('overdue')).toEqual({ kind: 'status', status: 'overdue' });
-    expect(arrivalPaint('missing')).toEqual({ kind: 'missing', reason: 'not_provided' });
-    expect(arrivalPaint('dated')).toEqual({ kind: 'status', status: 'confirmed' });
-    expect(arrivalPaint('missing')).not.toEqual(arrivalPaint('dated'));
   });
 });

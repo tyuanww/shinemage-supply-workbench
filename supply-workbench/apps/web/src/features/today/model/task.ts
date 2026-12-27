@@ -87,10 +87,6 @@ export function isUrgent(item: WorkItem): boolean {
   return item.priority === 'high' || item.priority === 'urgent';
 }
 
-export function isUnassigned(item: WorkItem): boolean {
-  return item.ownerUserId === null;
-}
-
 export function taskParam(id: string): string {
   return `${TASK_PARAM_PREFIX}${id}`;
 }
@@ -125,10 +121,6 @@ export function factoryText(item: WorkItem): string {
 
 export function taskMeta(item: WorkItem, today: string): string {
   return [item.orderLine?.poRaw, item.orderLine?.nameRaw, plannedRangeText(item, today)].filter(Boolean).join(' · ');
-}
-
-export function taskWhenText(item: WorkItem, today: string): string {
-  return `${plannedRangeText(item, today)} · ${workItemStatusLabel(item.status)}`;
 }
 
 export function overdueText(item: Pick<WorkItem, 'overdueDays'>): string | null {
@@ -167,10 +159,6 @@ export function drawerStatusOptions(): readonly WorkItemStatus[] {
 
 export function canSetStatus(from: WorkItemStatus, to: WorkItemStatus): boolean {
   return STATUS_TRANSITIONS[from].some((next) => next === to);
-}
-
-export function canCancel(status: WorkItemStatus): boolean {
-  return canSetStatus(status, 'cancelled');
 }
 
 export function statusValueText(value: unknown): string {

@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { App, Button } from 'antd';
+import { UNDO_WINDOW_SECONDS } from '@sw/domain';
 import { useCanWrite } from '../../shared/actor.js';
 import type { Undo } from '../../features/today/index.js';
 
 const UNDO_KEY = 'today-undo';
-const UNDO_SECONDS = 10;
 
 export function useUndoMessage(input: { readonly undo: Undo | null; readonly onRestore: () => void }): void {
   const { message } = App.useApp();
@@ -19,7 +19,7 @@ export function useUndoMessage(input: { readonly undo: Undo | null; readonly onR
     message.open({
       key: UNDO_KEY,
       type: 'info',
-      duration: UNDO_SECONDS,
+      duration: UNDO_WINDOW_SECONDS,
       content: (
         <span>
           {input.undo.label}

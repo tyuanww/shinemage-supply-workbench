@@ -1,4 +1,4 @@
-export { arrivalPaint, arrivalTableDate, progressRows, NOTE_READ_ERROR } from './model/rows.js';
+export { progressRows, NOTE_READ_ERROR } from './model/rows.js';
 export { progressInsights } from './model/insights.js';
 export { progressMaterialRisks, risksForLine, type ProgressMaterialRisk } from './model/material-risks.js';
 export { matchesProgressDrill, progressDrillKey, progressDrillLabel, PROGRESS_STAYS, readProgressDrill, withProgressDrill, type ProgressDrill } from './model/drill.js';

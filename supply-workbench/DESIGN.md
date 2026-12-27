@@ -379,7 +379,7 @@ pagination={{
 
 ## 11. 内部页面组件与验收
 
-以下规则用于现有内部页面。组件走 `ConfigProvider` 的项目主题。页面复用 `WorkspaceBreadcrumb`、`WorkbenchPage`、`SectionGroup`、`MetricStrip`、`StatusTag` 和 `SourceTag`。当信息可以按行对照时使用 `Table`，单个对象的字段用 `Descriptions`。多段图表和业务时间轴沿用专用绘制。卡片跟随共享表面，表单、表格与抽屉沿用现有交互组件。[页面主题](apps/web/src/theme/antd.ts) · [页面布局](apps/web/src/shared/ui/page.tsx) · [业务状态组件](apps/web/src/shared/ui/widgets.tsx)
+以下规则用于现有内部页面。组件走 `ConfigProvider` 的项目主题。页面复用 `WorkspaceBreadcrumb`、`WorkbenchPage`、`SectionGroup`、`MetricStrip`、`StatusTag` 和 `MissingValue`。当信息可以按行对照时使用 `Table`，单个对象的字段用 `Descriptions`。多段图表和业务时间轴沿用专用绘制。卡片跟随共享表面，表单、表格与抽屉沿用现有交互组件。[页面主题](apps/web/src/theme/antd.ts) · [页面布局](apps/web/src/shared/ui/page.tsx) · [业务状态组件](apps/web/src/shared/ui/widgets.tsx)
 
 | 入口 | 元素与用户需求 | 组件与验收 |
 | --- | --- | --- |

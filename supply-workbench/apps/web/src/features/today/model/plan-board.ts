@@ -1,5 +1,5 @@
 import type { DailyPlan, WorkItem } from './task.js';
-import { isUnassigned, isUrgent, overdueText, taskMeta, taskParam, taskTags, type TaskTag } from './task.js';
+import { isUrgent, overdueText, taskMeta, taskParam, taskTags, type TaskTag } from './task.js';
 
 export type PlanGroupMode = 'schedule' | 'owner' | 'supplier';
 
@@ -32,13 +32,6 @@ export type PlanBoard =
   | { readonly kind: 'groups'; readonly groups: readonly PlanBoardGroup[]; readonly rows: readonly PlanRow[] }
   | { readonly kind: 'empty'; readonly text: string };
 
-export type PlanInsight = {
-  readonly total: number;
-  readonly urgent: number;
-  readonly overdue: number;
-  readonly unassigned: number;
-};
-
 export type PlanLoad =
   | { readonly kind: 'idle' }
   | { readonly kind: 'loading' }
@@ -53,15 +46,6 @@ const PRIORITY_RANK: Readonly<Record<WorkItem['priority'], number>> = { low: 0, 
 
 export function isPlanGroupMode(group: string | null): group is PlanGroupMode {
   return group === 'schedule' || group === 'owner' || group === 'supplier';
-}
-
-export function planInsight(view: DailyPlan): PlanInsight {
-  return {
-    total: view.total,
-    urgent: view.items.filter(isUrgent).length,
-    overdue: view.overdueCount,
-    unassigned: view.items.filter(isUnassigned).length,
-  };
 }
 
 export function planBoard(input: { readonly view: DailyPlan; readonly group: PlanGroupMode }): PlanBoard {

@@ -3,7 +3,7 @@ import { cssPalette, resolvedPalette, type ColorPalette } from './palette.js';
 export { resolvedPalette } from './palette.js';
 
 export const {
-  brand, primaryHover, focusRing, dwellColor, text, border, controlBorder, bg, navigationColor, onBrand, statusColor,
+  brand, primaryHover, focusRing, text, border, controlBorder, bg, navigationColor, onBrand, statusColor,
 } = cssPalette;
 
 export const fontFamily =
@@ -26,7 +26,6 @@ export const navCollapsed = 56;
 export const topBar = 52;
 export const drawerWidth = 480;
 export const drawerWide = 720;
-export const rowCompact = 36;
 export const rowComfort = 44;
 
 export type ContrastKind = 'text' | 'border';

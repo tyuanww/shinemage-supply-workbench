@@ -12,8 +12,6 @@ import { progressStoreOf } from './store-query.js';
 import { DirectorScheduleList } from '../director-home/DirectorScheduleList.js';
 import { homeScopeOf } from '../director-home/home-location.js';
 
-export { ArrivalTag, noteBatches, pagesFor } from './progress-current.js';
-
 export function ProgressPage({ view: selectedView }: { readonly view?: ProgressView }): ReactNode {
   const [params] = useSearchParams();
   const { pathname, hash, state } = useLocation();

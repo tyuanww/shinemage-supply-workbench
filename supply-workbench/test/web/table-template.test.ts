@@ -3,14 +3,12 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { arrivalTableDate } from '../../apps/web/src/features/progress/index.js';
 import { LineBulkBar } from '../../apps/web/src/pages/lines/list/actions.js';
 import { ActorRoles } from '../../apps/web/src/shared/actor.js';
-import { noteBatches, pagesFor } from '../../apps/web/src/pages/progress/ProgressPage.js';
+import { noteBatches, pagesFor } from '../../apps/web/src/pages/progress/progress-load.js';
 import { PAGE_SIZE_OPTIONS, TABLE_LOADING_DELAY_MS, tableLoading, tablePagination } from '../../apps/web/src/shared/ui/pagination.js';
 
 const WEB_ROOT = fileURLToPath(new URL('../../apps/web', import.meta.url));
-const NOW = new Date('2026-11-03T00:00:00+08:00');
 
 describe('表格分页', () => {
   it('默认 50 行，分页在右下，有共 N 行和 20/50/100', () => {
@@ -58,14 +56,6 @@ describe('进度说明分批读取', () => {
     expect(batches.every((batch) => batch.length <= 200)).toBe(true);
     expect(batches.flat()).toEqual(ids);
     expect(noteBatches([])).toEqual([]);
-  });
-});
-
-describe('到货日期列', () => {
-  it('同年写 MM-DD，跨年写完整日期，缺失留破折号', () => {
-    expect(arrivalTableDate({ arrival: { kind: 'dated', dateText: '2026-10-01' }, now: NOW })).toBe('10-01');
-    expect(arrivalTableDate({ arrival: { kind: 'overdue', dateText: '2025-12-31' }, now: NOW })).toBe('2025-12-31');
-    expect(arrivalTableDate({ arrival: { kind: 'missing', dateText: '—' }, now: NOW })).toBe('—');
   });
 });
 
