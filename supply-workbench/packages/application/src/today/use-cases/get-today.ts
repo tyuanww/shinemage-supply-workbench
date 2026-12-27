@@ -47,7 +47,7 @@ export function makeGetToday(deps: GetTodayDeps): GetToday {
 type Projected = TodayRead['projected'][number];
 type ComparableTodo = Projected & { readonly remaining: { readonly unshippedQty: number } };
 
-function countUrgent(items: readonly Projected[]): number {
+function countUrgent(items: readonly Pick<Projected, 'severity'>[]): number {
   return items.reduce((count, item) => count + (item.severity >= HIGH_PRIORITY ? 1 : 0), 0);
 }
 

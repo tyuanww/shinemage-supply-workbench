@@ -16,10 +16,9 @@ import { FixedClock } from '../../packages/testkit/src/index.js';
 import { catalogScope } from '../../packages/persistence/src/queries/today/catalog-scope.js';
 import { actor, commitWith, preview, previewRow } from '../../test/persistence/bulk-import-fixture.js';
 
-const { buyer, accessCode, ownOrders, badgeLimitOrders } = todayFixture;
+const { buyer, accessCode, ownOrders, badgeLimitOrders, largeOrders } = todayFixture;
 const otherBuyer = '0199f0a0-0000-7000-8000-000000000003';
 const mediumOrders = 5000;
-const largeOrders = 50000;
 const clock = new FixedClock('2099-01-10T04:00:00.000Z');
 const isHttpBenchmark = process.argv[2] === 'today-http';
 assert.equal(process.argv.length, isHttpBenchmark ? 3 : 2, 'Use pnpm verify:scale or pnpm bench:today');
@@ -78,18 +77,19 @@ async function checkToday() {
     assert.ok(cookie);
     const read = (url: string) => request(app, { url, cookie });
     await orders(buyer, { first: 1, last: badgeLimitOrders });
-    await checkBadge(read, { measure, orders: badgeLimitOrders, clustered: false });
+    await checkBadge(read, { measure, label: 'today-badge-500' });
     await orders(buyer, { first: badgeLimitOrders + 1, last: ownOrders });
     const expected = await readTodayResponses(read);
     const inbox = await read(inboxUrl);
     const large = await checkGrowth(() => load({ read, expected, pool }));
-    await checkBadge(read, { measure, orders: ownOrders, clustered: true });
+    await checkBadge(read, { measure, label: 'today-badge-1000' });
     await checkInbox(read, { measure, expected: inbox });
     const history = await checkHistory(read);
     const clusteredPersonal = await read(urls[1]);
     await interleaveBuyers();
     const mixed = await measureHistory(read, 'today-interleaved');
     checkTodayCosts({ large, history, mixed });
+    await checkBadge(read, { measure, label: 'today-badge-interleaved' });
     await interleaveBuyers();
     await checkUnassigned(read, clusteredPersonal);
     await checkUnassignedMovements(read, { pool, measure, otherBuyer, largeOrders });
@@ -100,11 +100,7 @@ async function checkToday() {
 
 type Sample = Awaited<ReturnType<typeof measure>>;
 
-function checkTodayCosts({ large, history, mixed }: {
-  readonly large: Sample;
-  readonly history: Sample;
-  readonly mixed: Sample;
-}) {
+function checkTodayCosts({ large, history, mixed }: Readonly<Record<'large' | 'history' | 'mixed', Sample>>) {
   for (const sample of [large, history, mixed]) {
     assert.ok(sample.calls <= 11 * requests, sample.label + ': too many SQL calls per request');
     assert.equal(sample.follow_up_seq_rows, 0, sample.label + ': sequential scan of follow-up history');
@@ -186,6 +182,7 @@ async function checkUnassigned(read: (url: string) => Promise<string>, expected:
     assert.equal(lines.filter((line) => line.buyerUserId === null).length, largeOrders);
   });
   await checkInbox(read, { measure, unassigned: largeOrders });
+  await checkBadge(read, { measure, label: 'today-badge-unassigned' });
   assert.ok(mine.order_line_index_entries <= ownOrders, 'too many order line index entries after unassignment');
 }
 

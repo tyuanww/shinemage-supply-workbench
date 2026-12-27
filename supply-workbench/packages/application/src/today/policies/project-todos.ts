@@ -1,6 +1,6 @@
 import { can, compareDates, compareUnshipped, diffDays, localDate, type BatchFulfillment, type LocalDate, type Settings } from '@sw/domain';
 import type { Actor } from '../../shared/actor.js';
-import type { TodoItem, TodoInput } from '../views.js';
+import type { TodoBatchFacts, TodoItem, TodoInput } from '../views.js';
 import { TODO_RULES, MID_SEVERITY, type TodoContext, type TodoRule, type WaitingOn } from './rules.js';
 
 export type ProjectedTodo = Omit<TodoItem, 'reasons'> & {
@@ -19,28 +19,54 @@ export function projectTodos({ input, today, now, settings, rules = TODO_RULES }
 }): ProjectedTodo[] {
   const ctx = { today, now: Date.parse(now), settings };
   const batches = input.batches.flatMap((batch) => projectBatch({ batch, ctx, rules }));
-  const exceptions = input.exceptions.map(projectException);
-  const review = projectReview(input.reviewCounts);
-  const imports = input.uncommittedImports.flatMap((item) => projectImport(item, today));
-  return [...batches, ...exceptions, ...review, ...imports].sort(byUrgency);
+  return [...batches, ...projectNonBatchTodos(input, today)].sort(byUrgency);
 }
 
-export function filterTodosForUser({ todos, actor, scope }: { readonly todos: readonly ProjectedTodo[]; readonly actor: Actor; readonly scope: 'mine' | 'all' }): ProjectedTodo[] {
+type TodoVisibility = Pick<ProjectedTodo, 'subject' | 'ownerUserId'>;
+type TodoPriority = TodoVisibility & Pick<ProjectedTodo, 'severity'>;
+
+export function projectBadgeTodos({ input, today, now, settings }: {
+  readonly input: TodoInput<TodoBatchFacts>;
+  readonly today: LocalDate;
+  readonly now: string;
+  readonly settings: Settings;
+}): TodoPriority[] {
+  const ctx = { today, now: Date.parse(now), settings };
+  const batches = input.batches.flatMap<TodoPriority>((batch) => {
+    const match = matchBatch({ batch, ctx, rules: TODO_RULES });
+    return match === null ? [] : [{ subject: 'batch', ownerUserId: batch.ownerUserId, severity: match.severity }];
+  });
+  return [...batches, ...projectNonBatchTodos(input, today)];
+}
+
+function projectNonBatchTodos(input: Omit<TodoInput, 'batches'>, today: LocalDate): ProjectedTodo[] {
+  return [
+    ...input.exceptions.map(projectException),
+    ...projectReview(input.reviewCounts),
+    ...input.uncommittedImports.flatMap((item) => projectImport(item, today)),
+  ];
+}
+
+export function filterTodosForUser<Todo extends TodoVisibility>({ todos, actor, scope }: {
+  readonly todos: readonly Todo[];
+  readonly actor: Actor;
+  readonly scope: 'mine' | 'all';
+}): Todo[] {
   return todos.filter((todo) => visible({ todo, actor, scope }));
 }
 
 export function projectBatch({ batch, ctx, rules }: { readonly batch: TodoInput['batches'][number]; readonly ctx: TodoContext; readonly rules: readonly TodoRule[] }): ProjectedTodo[] {
-  const matched = rules.filter((rule) => rule.reason !== 'unassigned' && rule.applies(batch, ctx));
-  if (matched.length === 0) return [];
+  const match = matchBatch({ batch, ctx, rules });
+  if (match === null) return [];
+  const { matched, lead, severity } = match;
   const reasons = matched.map((rule) => rule.reason);
   if (batch.ownerUserId === null) reasons.push('unassigned');
-  const lead = matched.reduce((current, rule) => (rule.severity(batch, ctx) > current.severity(batch, ctx) ? rule : current));
   const reminder = matched.find((rule) => isFollowUpReason(rule.reason));
   return [{
     id: `batch:${batch.id}`,
     subject: 'batch',
     reasons,
-    severity: lead.severity(batch, ctx),
+    severity,
     ownerUserId: batch.ownerUserId,
     waitingOn: lead.waitingOn(batch),
     ...(reasons.includes('unshipped') ? { remaining: batch.fulfillment } : {}),
@@ -51,6 +77,13 @@ export function projectBatch({ batch, ctx, rules }: { readonly batch: TodoInput[
     overdueDays: batch.overdueDays,
     refs: { orderLineId: batch.orderLineId, batchId: batch.id },
   }];
+}
+
+function matchBatch({ batch, ctx, rules }: { readonly batch: TodoBatchFacts; readonly ctx: TodoContext; readonly rules: readonly TodoRule[] }) {
+  const matched = rules.filter((rule) => rule.reason !== 'unassigned' && rule.applies(batch, ctx));
+  if (matched.length === 0) return null;
+  const lead = matched.reduce((current, rule) => (rule.severity(batch, ctx) > current.severity(batch, ctx) ? rule : current));
+  return { matched, lead, severity: lead.severity(batch, ctx) };
 }
 
 function isFollowUpReason(code: string): boolean {
@@ -103,7 +136,7 @@ function projectImport(item: TodoInput['uncommittedImports'][number], today: Loc
   }];
 }
 
-function visible({ todo, actor, scope }: { readonly todo: ProjectedTodo; readonly actor: Actor; readonly scope: 'mine' | 'all' }): boolean {
+function visible({ todo, actor, scope }: { readonly todo: TodoVisibility; readonly actor: Actor; readonly scope: 'mine' | 'all' }): boolean {
   if (todo.subject === 'review' && !can(actor, 'master.review')) return false;
   if (scope === 'all') return true;
   return todo.ownerUserId === actor.id || todo.ownerUserId === null;

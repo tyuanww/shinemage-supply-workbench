@@ -6,8 +6,9 @@ import { authorize } from '../../shared/authorize.js';
 import { firstBatchReadiness, isOpenForFirstBatch } from '../../shared/first-batch.js';
 import type { GetTodayDeps } from '../boundary.js';
 import { filterTodosForUser, projectTodos } from '../policies/index.js';
+import { projectBadgeTodos, type ProjectedTodo } from '../policies/project-todos.js';
 import { arrivalMemos } from '../policies/arrival-memos.js';
-import type { PendingBatchRow, PendingBatchSource, TodayCatalog, TodayPageQuery, TodayQuery, TodoBatchSource, TodoBatchView, TodoInput, TodoLineView } from '../views.js';
+import type { PendingBatchRow, PendingBatchSource, TodayCatalog, TodayPageQuery, TodayQuery, TodoBatchFacts, TodoBatchSource, TodoBatchView, TodoInput, TodoLineView } from '../views.js';
 
 export type TodayRead = {
   readonly asOf: LocalDate;
@@ -16,7 +17,7 @@ export type TodayRead = {
   readonly catalog: TodayCatalog;
   readonly sources: readonly TodoBatchSource[];
   readonly pending: readonly PendingBatchRow[] | undefined;
-  readonly projected: ReturnType<typeof filterTodosForUser>;
+  readonly projected: ProjectedTodo[];
   readonly actor: Actor;
   readonly scope: TodayQuery['scope'];
   readonly loadFollowUps: TodaySnapshot['loadFollowUps'];
@@ -67,14 +68,15 @@ export async function withToday<T>(
   });
 }
 
-export async function readBadgeProjection({ deps, actor }: Pick<TodayRequest, 'deps' | 'actor'>): Promise<Pick<TodayRead, 'scope' | 'projected'>> {
+export async function readBadgeProjection({ deps, actor }: Pick<TodayRequest, 'deps' | 'actor'>) {
   const context = await readContext(deps, actor);
-  const scope = can(actor, 'dashboard.read') ? 'all' : 'mine';
+  const scope: TodayQuery['scope'] = can(actor, 'dashboard.read') ? 'all' : 'mine';
   const input = await deps.today.loadBadgeInput({
     today: context.asOf, scope: { kind: scope, actorId: actor.id, includeReview: can(actor, 'master.review') },
   });
   const batches = visibleReminders(input.batches, { actor, scope });
-  return { scope, projected: projectVisible({ ...context, actor, scope, input: { ...input, batches } }) };
+  const todos = projectBadgeTodos({ today: context.asOf, now: context.now, settings: context.settings, input: { ...input, batches } });
+  return { scope, projected: filterTodosForUser({ todos, actor, scope }) };
 }
 
 async function readContext(deps: GetTodayDeps, actor: Actor) {
@@ -89,7 +91,11 @@ Pick<TodayRead, 'asOf' | 'now' | 'settings' | 'actor' | 'scope'> & { readonly in
   return filterTodosForUser({ todos: projectTodos({ input, today: asOf, now, settings }), actor, scope });
 }
 
-function visibleReminders(batches: readonly TodoBatchSource[], { actor, scope }: Pick<TodayRead, 'actor' | 'scope'>): readonly TodoBatchSource[] {
+type ReminderAccess = Pick<TodayRead, 'actor' | 'scope'>;
+
+function visibleReminders(batches: readonly TodoBatchSource[], access: ReminderAccess): readonly TodoBatchSource[];
+function visibleReminders(batches: readonly TodoBatchFacts[], access: ReminderAccess): readonly TodoBatchFacts[];
+function visibleReminders(batches: readonly TodoBatchFacts[], { actor, scope }: ReminderAccess): readonly TodoBatchFacts[] {
   if (scope === 'all') return batches;
   return batches.map((batch) => {
     if (batch.nextFollowUpAt === undefined || batch.ownerUserId === actor.id) return batch;

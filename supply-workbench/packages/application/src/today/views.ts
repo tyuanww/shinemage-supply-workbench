@@ -173,14 +173,14 @@ export type TodayChaseRow = Pick<TodoItem, 'id' | 'dueDate' | 'overdueDays' | 'r
 };
 
 /** 02 第 8 节交给 projectTodos 的输入。展示摘要不在这里。 */
-export type TodoInput = {
-  readonly batches: readonly TodoBatchSource[];
+export type TodoInput<Batch extends TodoBatchFacts = TodoBatchSource> = {
+  readonly batches: readonly Batch[];
   readonly exceptions: readonly Pick<TodoExceptionSource, 'id' | 'orderLineId' | 'batchId' | 'openedBy'>[];
   readonly reviewCounts: { readonly aliases: number; readonly codes: number; readonly links: number; readonly multiName: number };
   readonly uncommittedImports: readonly { readonly id: string; readonly createdBy: string; readonly createdAt: string }[];
 };
 
-export type TodoBatchSource = {
+export type TodoBatchFacts = {
   readonly id: string;
   readonly orderLineId: string;
   readonly isLineCancelled: boolean;
@@ -190,8 +190,6 @@ export type TodoBatchSource = {
   readonly dateBuyerConfirmed: LocalDate | null;
   readonly dateFactoryRequired: LocalDate | null;
   readonly dateSupplierPromised: LocalDate | null;
-  readonly receiverPartyId: string;
-  readonly supplierPartyId: string | null;
   readonly overdueDays: number | null;
   readonly noteStatus: NoteStatus;
   readonly lastShippedOn: LocalDate | null;
@@ -199,6 +197,11 @@ export type TodoBatchSource = {
   readonly earliestHintDate: LocalDate | null;
   readonly nextFollowUpAt?: string;
   readonly fulfillment: BatchFulfillment;
+};
+
+export type TodoBatchSource = TodoBatchFacts & {
+  readonly receiverPartyId: string;
+  readonly supplierPartyId: string | null;
 };
 
 export type TodoExceptionSource = {
