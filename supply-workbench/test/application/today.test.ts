@@ -183,12 +183,38 @@ it('缺少今日读取权限的调用方在读取设置和快照前被拒绝', a
   const get = makeGetToday({ timeZone, today: model, settings: memory.stores.settings, clock: new FixedClock('2026-10-12T00:00:00.000Z') });
   const forbidden = { code: 'FORBIDDEN', details: { action: 'today.read' } };
   await expect(get({ scope: 'all' }, actor)).rejects.toMatchObject(forbidden);
+  await expect(get.badge(actor)).rejects.toMatchObject(forbidden);
   await expect(get.page({ scope: 'mine', inbox: 'today', page: { number: 1, size: 10 }, sort: { kind: 'urgency' } }, actor)).rejects.toMatchObject(forbidden);
   await expect(get.personal({ scope: 'all', page: 1, pageSize: 10 }, actor)).rejects.toMatchObject(forbidden);
   await expect(get.chase({ sort: { kind: 'urgency' } }, actor)).rejects.toMatchObject(forbidden);
   await expect(get.chase({ sort: { kind: 'urgency' }, inbox: 'scheduled' }, actor)).rejects.toMatchObject(forbidden);
   expect(settings).not.toHaveBeenCalled();
   expect(snapshot).not.toHaveBeenCalled();
+});
+
+it('多角色账号按看板读取权限决定是否计入其他采购的紧急待办', async () => {
+  const get = makeGetToday({
+    timeZone,
+    clock: new FixedClock('2026-10-12T00:00:00.000Z'),
+    settings: createMemory().stores.settings,
+    today: readModel({ catalog: catalog({ sources: [source({ ownerUserId: 'buyer-2' })] }) }),
+  });
+  const id = entityId('buyer-1');
+  await expect(get.badge(aUser({ id, roles: ['reviewer', 'buyer'] }))).resolves.toEqual({ scope: 'mine', urgent: 0 });
+  await expect(get.badge(aUser({ id, roles: ['buyer', 'manager'] }))).resolves.toEqual({ scope: 'all', urgent: 1 });
+});
+
+it('今日角标在跟进历史读取失败时仍能按待办计数', async () => {
+  const error = new Error('合成跟进历史读取失败');
+  const get = makeGetToday({
+    timeZone,
+    clock: new FixedClock('2026-10-12T00:00:00.000Z'),
+    settings: createMemory().stores.settings,
+    today: readModel({ loadFollowUps: () => Promise.reject(error) }),
+  });
+  const buyer = aUser({ id: entityId('buyer-1'), roles: ['buyer'] });
+  await expect(get.badge(buyer)).resolves.toEqual({ scope: 'mine', urgent: 2 });
+  await expect(get({ scope: 'mine' }, buyer)).rejects.toThrow(error);
 });
 
 it('按原因及单位筛选后，列表、原因和提醒各自保留对应范围的计数', async () => {

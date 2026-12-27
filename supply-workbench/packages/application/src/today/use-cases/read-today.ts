@@ -9,7 +9,7 @@ import { filterTodosForUser, projectTodos } from '../policies/index.js';
 import { arrivalMemos } from '../policies/arrival-memos.js';
 import type { PendingBatchRow, PendingBatchSource, TodayCatalog, TodayPageQuery, TodayQuery, TodoBatchSource, TodoBatchView, TodoLineView } from '../views.js';
 
-export type TodayRead = {
+type TodayProjection = {
   readonly asOf: LocalDate;
   readonly now: string;
   readonly settings: Settings;
@@ -17,12 +17,15 @@ export type TodayRead = {
   readonly sources: readonly TodoBatchSource[];
   readonly pending: readonly PendingBatchRow[] | undefined;
   readonly projected: ReturnType<typeof filterTodosForUser>;
-  readonly lines: ReadonlyMap<string, TodoLineView>;
-  readonly batches: ReadonlyMap<string, TodoBatchView>;
-  readonly names: ReadonlyMap<string, string>;
   readonly actor: Actor;
   readonly scope: TodayQuery['scope'];
   readonly loadFollowUps: TodaySnapshot['loadFollowUps'];
+};
+
+export type TodayRead = TodayProjection & {
+  readonly lines: ReadonlyMap<string, TodoLineView>;
+  readonly batches: ReadonlyMap<string, TodoBatchView>;
+  readonly names: ReadonlyMap<string, string>;
 };
 
 type ReadQuery = TodayQuery & Pick<TodayPageQuery, 'inbox' | 'focusId'>;
@@ -40,12 +43,28 @@ function catalogAccess(actor: Actor, { input, isPersonal }: { readonly input: Re
   return { ...shared, kind, buyerScope: 'mine' };
 }
 
-export async function withToday<T>({ deps, input, actor, mode }: {
+type TodayRequest = {
   readonly deps: GetTodayDeps;
   readonly input: ReadQuery;
   readonly actor: Actor;
   readonly mode?: 'personal';
-}, read: (view: TodayRead) => T | Promise<T>): Promise<T> {
+};
+
+export function withToday<T>(request: TodayRequest, read: (view: TodayRead) => T | Promise<T>): Promise<T> {
+  return withTodayProjection(request, (projection) => {
+    const { catalog } = projection;
+    return read({
+      ...projection,
+      lines: indexById(catalog.lines),
+      batches: indexById(catalog.batches),
+      names: new Map(catalog.parties.map((party) => [party.id, party.displayName])),
+    });
+  });
+}
+
+export async function withTodayProjection<T>(
+  { deps, input, actor, mode }: TodayRequest, read: (projection: TodayProjection) => T | Promise<T>,
+): Promise<T> {
   authorize(actor, 'today.read');
   const access = catalogAccess(actor, { input, isPersonal: mode === 'personal' });
   const now = deps.clock.now();
@@ -60,11 +79,8 @@ export async function withToday<T>({ deps, input, actor, mode }: {
       todos: projectTodos({ input: { batches: sources, exceptions, reviewCounts, uncommittedImports }, today: asOf, now, settings }),
       actor, scope,
     });
-    const lines = indexById(catalog.lines);
-    const batches = indexById(catalog.batches);
-    const names = new Map(catalog.parties.map((party) => [party.id, party.displayName]));
     const pending = candidates === undefined ? undefined : pendingBatch({ candidates, actor, scope: access.buyerScope, warehouseId: settings.ownWarehousePartyId });
-    return read({ asOf, now, settings, catalog, sources, pending, projected, lines, batches, names, actor, scope, loadFollowUps });
+    return read({ asOf, now, settings, catalog, sources, pending, projected, actor, scope, loadFollowUps });
   });
 }
 

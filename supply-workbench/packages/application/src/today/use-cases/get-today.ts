@@ -1,10 +1,10 @@
-import type { TodoReason } from '@sw/domain';
+import { can, type TodoReason } from '@sw/domain';
 import type { Actor } from '../../shared/actor.js';
 import { authorize } from '../../shared/authorize.js';
 import type { GetToday, GetTodayDeps } from '../boundary.js';
 import { actionDay, calendarOf, inboxFocus, isScheduled, isUnscheduledUnshipped, projectInboxes } from '../policies/inboxes.js';
 import type { PersonalTodayQuery, PersonalTodayResponse, TodayChaseQuery, TodayChaseRow, TodayFactory, TodayInbox, TodayPageQuery, TodayPageResponse, TodayPaging, TodayQuery, TodayResponse, TodoBatchView, TodoLineView } from '../views.js';
-import { withToday, readArrivals, type TodayRead } from './read-today.js';
+import { withToday, withTodayProjection, readArrivals, type TodayRead } from './read-today.js';
 import { isKnownReason, itemViews, knownReasons, lookup } from './today-items.js';
 
 const ITEM_LIMIT = 500;
@@ -17,6 +17,11 @@ export function makeGetToday(deps: GetTodayDeps): GetToday {
     return responseOf({ read, shown, counts: countsOf(matched), truncated: shown.length < matched.length });
   });
   return Object.assign(get, {
+    badge: (actor: Actor) => withTodayProjection({
+      deps, input: { scope: can(actor, 'dashboard.read') ? 'all' : 'mine' }, actor,
+    }, ({ scope, projected }) => ({
+      scope, urgent: projected.length > ITEM_LIMIT ? null : countUrgent(projected),
+    })),
     page: (input: TodayPageQuery, actor: Actor) => withToday({
       deps, input, actor,
     }, (read) => pageOf({ read, input, timeZone: deps.timeZone })),
@@ -42,6 +47,10 @@ export function makeGetToday(deps: GetTodayDeps): GetToday {
 
 type Projected = TodayRead['projected'][number];
 type ComparableTodo = Projected & { readonly remaining: { readonly unshippedQty: number } };
+
+function countUrgent(items: readonly Projected[]): number {
+  return items.reduce((count, item) => count + (item.severity >= HIGH_PRIORITY ? 1 : 0), 0);
+}
 
 function readInboxes({ read, inbox, work, memos = readArrivals(read) }: {
   readonly read: TodayRead;
@@ -107,7 +116,7 @@ async function pageOf({ read, input, timeZone }: { readonly read: TodayRead; rea
       includePending: showsPending(input, calendar === undefined || calendar.date === read.asOf) }),
     paging: {
       page, pageSize: size, total: matched.length,
-      urgent: matched.filter((item) => item.severity >= HIGH_PRIORITY).length,
+      urgent: countUrgent(matched),
       reasonCounts,
       followUpCounts,
       units: comparisonUnits(candidates),

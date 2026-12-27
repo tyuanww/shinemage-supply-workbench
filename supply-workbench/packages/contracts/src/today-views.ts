@@ -1,4 +1,4 @@
-import type { PersonalTodayQuery, PersonalTodayResponse, PersonalTodayScope, SearchHit, SearchResult, TodayChaseQuery, TodayChaseRow, TodayFactory, TodayInbox, TodayPageQuery, TodayPageResponse, TodayPaging, TodayQuery, TodayResponse, TodaySort, TodoItem, TodoItemView } from '@sw/application';
+import type { PersonalTodayQuery, PersonalTodayResponse, PersonalTodayScope, SearchHit, SearchResult, TodayBadge, TodayChaseQuery, TodayChaseRow, TodayFactory, TodayInbox, TodayPageQuery, TodayPageResponse, TodayPaging, TodayQuery, TodayResponse, TodaySort, TodoItem, TodoItemView } from '@sw/application';
 import { z } from 'zod';
 import { BatchStatusSchema, LaneSchema, NoteStatusSchema, PoFormatSchema, TodoReasonSchema, WaitingOnKindSchema } from './enums.js';
 import { nullable, optional, strictObject } from './shape.js';
@@ -168,6 +168,10 @@ const todayQuery = strictObject({
 });
 
 export const TodayQuerySchema: z.ZodType<TodayQuery> = todayQuery;
+export const TodayBadgeSchema: z.ZodType<TodayBadge> = strictObject({
+  scope: todayQuery.shape.scope,
+  urgent: nullable(z.int().nonnegative()),
+});
 export const TodayWorkFilterSchema = z.enum(['factory_chase', 'internal_note', 'all_unshipped']);
 export type TodayWorkFilter = z.infer<typeof TodayWorkFilterSchema>;
 export const TodayPageQuerySchema: z.ZodType<TodayPageQuery> = todayQuery.extend({
@@ -224,6 +228,6 @@ export const SearchResultSchema: z.ZodType<SearchResult> = strictObject({
   lines: z.array(lineHit), products: z.array(productHit), parties: z.array(partyHit),
 });
 
-export type { PersonalTodayQuery, PersonalTodayResponse, PersonalTodayScope, SearchHit, SearchResult, TodayChaseQuery, TodayChaseRow, TodayFactory, TodayInbox, TodayPageQuery, TodayPageResponse, TodayPaging, TodayQuery, TodayResponse, TodaySort, TodoItem, TodoItemView };
+export type { PersonalTodayQuery, PersonalTodayResponse, PersonalTodayScope, SearchHit, SearchResult, TodayBadge, TodayChaseQuery, TodayChaseRow, TodayFactory, TodayInbox, TodayPageQuery, TodayPageResponse, TodayPaging, TodayQuery, TodayResponse, TodaySort, TodoItem, TodoItemView };
 
 export { DeliveryRiskPageSchema, DeliveryRiskQuerySchema, DeliveryRiskReasonSchema, type DeliveryRiskBatch, type DeliveryRiskPage, type DeliveryRiskReason } from './delivery-risk.js';
