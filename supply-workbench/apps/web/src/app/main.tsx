@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { App as AntApp, Button, ConfigProvider, Result } from 'antd';
@@ -25,9 +25,13 @@ async function boot(mount: Element): Promise<void> {
     const mocks = await import('../mocks/browser.js');
     await mocks.startMocks();
   }
-  createRoot(mount).render(
-    <ColorModeProvider><AppRoot /></ColorModeProvider>,
-  );
+  const session = loadSession();
+  const app = createRoot(mount);
+  function render(state: BootState) {
+    app.render(<ColorModeProvider><AppRoot state={state} /></ColorModeProvider>);
+  }
+  render({ kind: 'loading' });
+  render(await session);
 }
 
 function provideStaticMediaQueries(): void {
@@ -48,12 +52,8 @@ type BootState =
   | { readonly kind: 'route-import-failed' }
   | { readonly kind: 'failed'; readonly message: string };
 
-function AppRoot() {
+function AppRoot({ state }: { readonly state: BootState }) {
   const { mode } = useColorMode();
-  const [state, setState] = useState<BootState>({ kind: 'loading' });
-  useEffect(() => {
-    void loadSession().then((next) => setState(next));
-  }, []);
   return (
     <StrictMode>
       <ConfigProvider theme={antdThemes[mode]} locale={zhCN} button={{ autoInsertSpace: false }}>
