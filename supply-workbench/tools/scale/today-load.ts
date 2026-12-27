@@ -26,11 +26,14 @@ export async function readTodayResponses(read: Read) {
 }
 
 const { ownOrders, badgeLimitOrders, largeOrders } = todayFixture;
+const overflowItems = 2 * badgeLimitOrders + 1;
 const badgeLoads = {
   'today-badge-500': { urgent: 2 * badgeLimitOrders, rows: 2 * badgeLimitOrders, blocks: undefined, isIndexed: false },
   'today-badge-1000': { urgent: null, rows: 2 * ownOrders, blocks: 2 * ownOrders, isIndexed: true },
   'today-badge-interleaved': { urgent: null, rows: 3 * ownOrders, blocks: 10 * ownOrders, isIndexed: true },
-  'today-badge-unassigned': { urgent: null, rows: 3 * ownOrders + largeOrders, blocks: largeOrders, isIndexed: false },
+  'today-badge-unassigned': { urgent: null, rows: 3 * ownOrders + overflowItems, blocks: 20_000, isIndexed: false },
+  'today-badge-missing-notes': { urgent: null, rows: 3 * ownOrders + 2 * overflowItems, blocks: largeOrders, isIndexed: false },
+  'today-badge-received': { urgent: null, rows: 3 * ownOrders + 1, blocks: largeOrders, isIndexed: false },
 };
 
 export async function checkBadge(read: Read, { measure, label }: {
@@ -44,6 +47,7 @@ export async function checkBadge(read: Read, { measure, label }: {
   });
   assert.ok(sample.calls <= 10, label + ': too many SQL calls');
   assert.ok(sample.rows <= rows + 10, label + ': too many rows returned');
+  assert.ok(sample.temp_blocks <= 512, label + ': too many temporary blocks written');
   if (isIndexed) assert.equal(sample.seq_rows, 0, label + ': sequential scan for badge');
   if (blocks !== undefined) assert.ok(sample.shared_blocks <= blocks, label + ': too many shared block accesses');
 }
@@ -176,12 +180,14 @@ async function checkSettledBatches(read: Read, { pool, measure, largeOrders }: M
   assert.equal(received.rowCount, movements);
   await pool.query('vacuum analyze delivery_batches');
   await checkInbox(read, { measure, unassigned: largeOrders, label: 'inbox-missing-notes', movementRows: 2 * movements });
+  await checkBadge(read, { measure, label: 'today-badge-missing-notes' });
   const notes = await pool.query(`
     insert into delivery_notes (id, created_at, updated_at, batch_id, status, returned_on, created_by)
     select id, now(), now(), batch_id, 'returned', '2099-01-03', created_by from receipts`);
   assert.equal(notes.rowCount, movements);
   await pool.query('vacuum analyze delivery_notes');
   await checkInbox(read, { measure, unassigned: 1, label: 'inbox-received', movementRows: 2 * movements });
+  await checkBadge(read, { measure, label: 'today-badge-received' });
 }
 
 async function checkSplitBatches(read: Read, { pool, measure, largeOrders }: MovementLoad) {

@@ -68,11 +68,14 @@ export async function withToday<T>(
   });
 }
 
-export async function readBadgeProjection({ deps, actor }: Pick<TodayRequest, 'deps' | 'actor'>) {
+export async function readBadgeProjection({ deps, actor, knownUnassignedItemLimit }: Pick<TodayRequest, 'deps' | 'actor'> & {
+  readonly knownUnassignedItemLimit: number;
+}) {
   const context = await readContext(deps, actor);
   const scope: TodayQuery['scope'] = can(actor, 'dashboard.read') ? 'all' : 'mine';
   const input = await deps.today.loadBadgeInput({
-    today: context.asOf, scope: { kind: scope, actorId: actor.id, includeReview: can(actor, 'master.review') },
+    today: context.asOf, knownUnassignedItemLimit,
+    scope: { kind: scope, actorId: actor.id, includeReview: can(actor, 'master.review') },
   });
   const batches = visibleReminders(input.batches, { actor, scope });
   const todos = projectBadgeTodos({ today: context.asOf, now: context.now, settings: context.settings, input: { ...input, batches } });

@@ -5,7 +5,7 @@ import type { AppDatabase } from '../../client.js';
 import { importBatches } from '../../schema/archive.js';
 import { deliveryBatches, exceptions, orderLines, purchaseOrders } from '../../schema/orders.js';
 import { parties } from '../../schema/platform.js';
-import { unassignedProbe, unassignedSummary, type UnassignedScope } from './unassigned.js';
+import { unassignedBadgeIds, unassignedProbe, unassignedSummary, type UnassignedScope } from './unassigned.js';
 
 function mineOrUnassigned(actorId: string) {
   return sql`(${orderLines.buyerUserId} = ${actorId} or ${orderLines.buyerUserId} is null)`;
@@ -109,25 +109,29 @@ function parsedBy(actorId: string) {
   return and(eq(importBatches.createdBy, actorId), eq(importBatches.status, 'parsed'));
 }
 
-export function parsedImports(db: AppDatabase, actorId: string) {
-  return db.select({ id: importBatches.id, createdAt: importBatches.createdAt }).from(importBatches).where(parsedBy(actorId));
+export async function importsAndUnassigned(db: AppDatabase, { actorId, shouldProbe }: {
+  readonly actorId: string;
+  readonly shouldProbe: boolean;
+}) {
+  const imports: ImportRow[] = [];
+  const probe = shouldProbe ? unassignedProbe() : sql``;
+  const { rows } = await db.execute<ImportRow | ({ id: null } & UnassignedScope)>(sql`
+    select ${importBatches.id}, ${importBatches.createdAt} as "createdAt", null::text[] as ids, false as dense from ${importBatches}
+    where ${parsedBy(actorId)}
+    ${probe}
+  `);
+  let unassigned: UnassignedScope | undefined;
+  for (const row of rows) {
+    if (row.id === null) unassigned = row;
+    else imports.push({ id: row.id, createdAt: row.createdAt });
+  }
+  return { imports, unassigned };
 }
 
 async function catalogContext(db: AppDatabase, scope: TodayCatalogScope) {
-  const imports: ImportRow[] = [];
-  if (scope.kind === 'personal') return { imports, summary: undefined };
-  const probe = needsUnassignedCounts(scope) ? unassignedProbe() : sql``;
-  const { rows } = await db.execute<ImportRow | ({ id: null } & UnassignedScope)>(sql`
-    select ${importBatches.id}, ${importBatches.createdAt} as "createdAt", null::text[] as ids, false as dense from ${importBatches}
-    where ${parsedBy(scope.actorId)}
-    ${probe}
-  `);
-  let summary: LineSelection['summary'];
-  for (const row of rows) {
-    if (row.id === null) summary = unassignedSummary(db, { actorId: scope.actorId, scope: row });
-    else imports.push({ id: row.id, createdAt: row.createdAt });
-  }
-  return { imports, summary };
+  if (scope.kind === 'personal') return { imports: [], summary: undefined };
+  const { imports, unassigned } = await importsAndUnassigned(db, { actorId: scope.actorId, shouldProbe: needsUnassignedCounts(scope) });
+  return { imports, summary: unassigned === undefined ? undefined : unassignedSummary(db, { actorId: scope.actorId, scope: unassigned }) };
 }
 
 type LineSelection = {
@@ -222,6 +226,25 @@ async function badgeBounds(db: AppDatabase, scope: TodayBadgeScope) {
   return bounds;
 }
 
+const badgeFields = {
+  head: batchProjectionFields,
+  ownerUserId: orderLines.buyerUserId,
+  isLineCancelled: sql<boolean>`${orderLines.cancelledAt} is not null`,
+};
+const joinByLine = eq(orderLines.id, deliveryBatches.orderLineId);
+
+export function sampledBadgeBatchRows(db: AppDatabase, { actorId, unassigned, limit }: {
+  readonly actorId: string;
+  readonly unassigned: UnassignedScope;
+  readonly limit: number;
+}) {
+  const { ids, context } = unassignedBadgeIds(db, { scope: unassigned, actorId, limit });
+  const owned = db.select(badgeFields).from(deliveryBatches).innerJoin(orderLines, joinByLine)
+    .where(eq(orderLines.buyerUserId, actorId));
+  return db.with(...context).select(badgeFields).from(deliveryBatches).innerJoin(orderLines, joinByLine)
+    .where(sql`${deliveryBatches.id} in ${ids}`).unionAll(owned);
+}
+
 export async function badgeBatchRows(db: AppDatabase, scope: TodayBadgeScope) {
   const bounds = scope.kind === 'mine' ? await badgeBounds(db, scope) : undefined;
   if (scope.kind === 'mine' && bounds === undefined) return [];
@@ -230,23 +253,17 @@ export async function badgeBatchRows(db: AppDatabase, scope: TodayBadgeScope) {
   const lines = scope.kind === 'all' ? orderLines : db.select({
     id: orderLines.id, buyerUserId: orderLines.buyerUserId, cancelledAt: orderLines.cancelledAt,
   }).from(orderLines).where(mineOrUnassigned(scope.actorId)).offset(offset).as(getTableName(orderLines));
-  const fields = {
-    head: batchProjectionFields,
-    ownerUserId: orderLines.buyerUserId,
-    isLineCancelled: sql<boolean>`${orderLines.cancelledAt} is not null`,
-  };
-  const joinByLine = eq(orderLines.id, deliveryBatches.orderLineId);
   if (!lineRange && bounds?.isSparse) {
     // 保留关联条件，让键交错时也可以按订单行索引定位批次。
     const batches = db.select(batchProjectionFields).from(deliveryBatches)
       .where(joinByLine).offset(offset).as(getTableName(deliveryBatches));
-    return db.select(fields).from(lines).innerJoinLateral(batches, sql`true`).execute({ offset: 0 });
+    return db.select(badgeFields).from(lines).innerJoinLateral(batches, sql`true`).execute({ offset: 0 });
   }
   // 独占区间用 OFFSET 0 保留筛选边界，避免逐行点查。
   const batches = !lineRange ? deliveryBatches : db.select(batchProjectionFields).from(deliveryBatches)
     .where(sql`${deliveryBatches.orderLineId} between ${lineRange[0]} and ${lineRange[1]}`)
     .offset(offset).as(getTableName(deliveryBatches));
-  return db.select(fields).from(batches)
+  return db.select(badgeFields).from(batches)
     .innerJoin(lines, joinByLine)
     .execute({ offset: 0 });
 }

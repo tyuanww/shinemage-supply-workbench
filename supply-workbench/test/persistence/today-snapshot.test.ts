@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { composeToday } from '../../apps/server/src/composition/today.js';
 import { entityId } from '../../packages/domain/src/index.js';
-import { createDb, migrate, type AppDatabase, type AppHandle } from '../../packages/persistence/src/index.js';
+import { createDb, migrate, seed, type AppDatabase, type AppHandle } from '../../packages/persistence/src/index.js';
 import { aUser, FixedClock } from '../../packages/testkit/src/index.js';
 import { commitAfterFirstSelect } from './read-interleave.js';
 
@@ -93,8 +93,9 @@ it('未分派计数和明细对超出业务日范围的日期都报错', async (
   try {
     await migrate(handle.exec);
     const key = randomUUID();
+    await handle.exec(Array.from({ length: 501 }, (_, i) => fixture('valid-' + i)).join(';'));
     await handle.exec(fixture(key));
-    await handle.exec(`update order_lines set buyer_user_id = null where id = '${key}'`);
+    await handle.exec('update order_lines set buyer_user_id = null; analyze order_lines; analyze delivery_batches');
     const { getToday } = todayApi(handle.db);
     const expectInvalidDate = async () => {
       for (const inbox of ['unassigned', 'today'] as const) {
@@ -105,8 +106,10 @@ it('未分派计数和明细对超出业务日范围的日期都报错', async (
     };
     await handle.exec(`update delivery_batches set first_confirmed_date = 'infinity' where id = '${key}'`);
     await expectInvalidDate();
+    await handle.exec(`update delivery_batches set date_buyer_confirmed = 'infinity' where id = '${key}'`);
+    await expect(getToday.badge(aUser())).rejects.toThrow('不是合法业务日');
     await handle.exec(`
-      update delivery_batches set first_confirmed_date = null where id = '${key}';
+      update delivery_batches set first_confirmed_date = null, date_buyer_confirmed = '2099-01-01' where id = '${key}';
       insert into shipments (id, created_at, updated_at, batch_id, qty, shipped_on, source, created_by)
       values ('${key}', now(), now(), '${key}', 10, '10000-01-01', 'manual', '${key}');
     `);
@@ -148,6 +151,50 @@ it('归属和凭据统计过期时，跨过探测上限仍按实际归属与核�
     expect(await count()).toBe(256);
     await handle.exec("update order_lines set buyer_user_id = 'other' where id = 'legacy-1'");
     expect(await count()).toBe(255);
+  } finally {
+    await handle.close();
+  }
+});
+
+it('大批未分派订单收齐后仍核对部分发货与缺单，改派后同步移出个人角标', async () => {
+  const handle = await createDb({ driver: 'pglite' });
+  try {
+    await migrate(handle.exec);
+    await seed(handle.exec);
+    await handle.exec(Array.from({ length: 510 }, (_, i) => fixture('bulk-' + i)).join(';'));
+    await handle.exec(`
+      update order_lines set buyer_user_id = null;
+      update settings set delivery_note_alert_days = 2 where id = 'default';
+      update delivery_batches set status = 'received';
+      insert into shipments (id, created_at, updated_at, batch_id, qty, shipped_on, fulfillment, source, created_by)
+      select id, now(), now(), id, 10, '2099-01-02',
+        '{"kind":"verified","unit":"件","reviewReason":null,"evidence":"发货单"}', 'manual', 'buyer' from delivery_batches;
+      insert into receipts (id, created_at, updated_at, batch_id, qty, received_on, category, source, created_by, fulfillment)
+      select id, now(), now(), id, 10, '2099-01-03', 'normal', 'manual', 'buyer',
+        '{"kind":"received","unit":"件","reviewReason":null,"evidence":"收货单","disposition":"normal"}' from delivery_batches;
+      insert into delivery_notes (id, created_at, updated_at, batch_id, status, returned_on, created_by)
+      select id, now(), now(), id, 'returned', '2099-01-03', 'buyer' from delivery_batches;
+    `);
+    const { getToday } = todayApi(handle.db);
+    const actor = aUser();
+    const check = async (urgent: number) => {
+      const list = await getToday({ scope: 'mine' }, actor);
+      expect(list.truncated).toBe(false);
+      expect(list.items.filter((item) => item.severity >= 2)).toHaveLength(urgent);
+      expect(await getToday.badge(actor)).toEqual({ scope: 'mine', urgent });
+    };
+    await check(0);
+    await handle.exec('analyze order_lines; analyze delivery_batches; analyze shipments; analyze receipts; analyze delivery_notes');
+    await check(0);
+    await handle.exec(`
+      update delivery_notes set voided_at = now() where batch_id = 'bulk-509';
+      update delivery_batches set status = 'shipped' where id = 'bulk-508';
+      update shipments set qty = 4 where batch_id = 'bulk-508';
+      update receipts set qty = 4 where batch_id = 'bulk-508';
+    `);
+    await check(2);
+    await handle.exec("update order_lines set buyer_user_id = 'other' where id = 'bulk-509'");
+    await check(1);
   } finally {
     await handle.close();
   }

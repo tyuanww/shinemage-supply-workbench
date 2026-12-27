@@ -34,7 +34,11 @@ export interface TodaySnapshot {
 }
 
 export interface TodayReadModel {
-  loadBadgeInput(input: { readonly today: LocalDate; readonly scope: TodayBadgeScope }): Promise<TodoInput<TodoBatchFacts>>;
+  loadBadgeInput(input: {
+    readonly today: LocalDate;
+    readonly scope: TodayBadgeScope;
+    readonly knownUnassignedItemLimit: number;
+  }): Promise<TodoInput<TodoBatchFacts>>;
   withSnapshot<T>(input: {
     readonly today: LocalDate;
     readonly scope: TodayCatalogScope;

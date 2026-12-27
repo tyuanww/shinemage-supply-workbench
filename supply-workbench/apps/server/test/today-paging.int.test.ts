@@ -4,10 +4,17 @@ import { loginAs } from './helpers/server.js';
 import { FixedClock } from '../../../packages/testkit/src/index.js';
 import { open, TODAY } from './helpers/today.js';
 
-it('今日角标在 500 条时统计紧急数，在第 501 条待办出现时返回空值', async () => {
+it.each(['本人', '未分派'])('%s的今日角标按批次计数，第 501 条待办出现时返回空值', async (owner) => {
   const { app, exec, close } = await open();
   try {
     await exec(chaseFixture);
+    if (owner === '未分派') {
+      await exec(`
+        update order_lines set buyer_user_id = null where id <> 'hz09-line-502';
+        update delivery_batches set order_line_id = 'hz09-line-501', seq = 2 where id = 'hz09-batch-504';
+        analyze order_lines; analyze delivery_batches;
+      `);
+    }
     const cookie = await loginAs(app, 'buyer');
     await exec(`
       update delivery_batches set date_buyer_confirmed = '2099-03-01', first_confirmed_date = '2099-03-01' where id = 'hz09-batch-501';
