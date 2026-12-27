@@ -55,12 +55,19 @@ export function lineView(patch: Partial<TodoLineView> = {}): TodoLineView {
 }
 
 export function readModel(patch: Partial<TodaySnapshot> = {}): TodayReadModel {
+  const snapshot: TodaySnapshot = {
+    catalog: catalog(), candidates: undefined,
+    reviewCounts: { aliases: 1, codes: 0, links: 0, multiName: 0 }, uncommittedImports: [],
+    loadFollowUps: async () => new Map(),
+    ...patch,
+  };
   return {
-    withSnapshot: async (_input, read) => read({
-      catalog: catalog(), candidates: undefined,
-      reviewCounts: { aliases: 1, codes: 0, links: 0, multiName: 0 }, uncommittedImports: [],
-      loadFollowUps: async () => new Map(),
-      ...patch,
+    withSnapshot: async (_input, read) => read(snapshot),
+    loadBadgeInput: async () => ({
+      batches: snapshot.catalog.sources,
+      exceptions: snapshot.catalog.exceptions,
+      reviewCounts: snapshot.reviewCounts,
+      uncommittedImports: snapshot.uncommittedImports,
     }),
   };
 }

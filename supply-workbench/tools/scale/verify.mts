@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { benchmarkTodayHttp } from './today-http.js';
-import { checkInbox, checkUnassignedMovements, inboxUrl, load, readTodayResponses, requests, todayFixture, urls } from './today-load.js';
+import { checkBadge, checkInbox, checkUnassignedMovements, inboxUrl, load, readTodayResponses, requests, todayFixture, urls } from './today-load.js';
 import { measurePostgres } from './metrics.js';
 import { composeToday } from '../../apps/server/src/composition/today.js';
 import { buildHttpApp, type HttpApp } from '../../apps/server/src/http/app.js';
@@ -16,7 +16,7 @@ import { FixedClock } from '../../packages/testkit/src/index.js';
 import { catalogScope } from '../../packages/persistence/src/queries/today/catalog-scope.js';
 import { actor, commitWith, preview, previewRow } from '../../test/persistence/bulk-import-fixture.js';
 
-const { buyer, accessCode, ownOrders } = todayFixture;
+const { buyer, accessCode, ownOrders, badgeLimitOrders } = todayFixture;
 const otherBuyer = '0199f0a0-0000-7000-8000-000000000003';
 const mediumOrders = 5000;
 const largeOrders = 50000;
@@ -76,11 +76,14 @@ async function checkToday() {
     const raw = login.headers['set-cookie'];
     const cookie = (Array.isArray(raw) ? raw[0] : raw)?.split(';')[0];
     assert.ok(cookie);
-    await orders(buyer, { first: 1, last: ownOrders });
     const read = (url: string) => request(app, { url, cookie });
+    await orders(buyer, { first: 1, last: badgeLimitOrders });
+    await checkBadge(read, { measure, orders: badgeLimitOrders, clustered: false });
+    await orders(buyer, { first: badgeLimitOrders + 1, last: ownOrders });
     const expected = await readTodayResponses(read);
     const inbox = await read(inboxUrl);
     const large = await checkGrowth(() => load({ read, expected, pool }));
+    await checkBadge(read, { measure, orders: ownOrders, clustered: true });
     await checkInbox(read, { measure, expected: inbox });
     const history = await checkHistory(read);
     const clusteredPersonal = await read(urls[1]);

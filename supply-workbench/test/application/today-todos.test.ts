@@ -135,7 +135,7 @@ it('确认日在提前期内算即将到期，当天和更远不算', () => {
 });
 
 it('开放异常产生待办，没有异常就不产生', () => {
-  const withException = projectTodos({ input: input([], { exceptions: [{ id: 'e1', orderLineId: 'line-1', batchId: null, type: 'quality', note: '破损', openedBy: 'buyer-1' }] }), today, now, settings: settings() });
+  const withException = projectTodos({ input: input([], { exceptions: [{ id: 'e1', orderLineId: 'line-1', batchId: null, openedBy: 'buyer-1' }] }), today, now, settings: settings() });
   expect(withException.map((item) => item.reasons)).toEqual([['exception_open']]);
   expect(projectTodos({ input: input([]), today, now, settings: settings() })).toEqual([]);
 });

@@ -180,6 +180,7 @@ it('缺少今日读取权限的调用方在读取设置和快照前被拒绝', a
   const settings = vi.spyOn(memory.stores.settings, 'get');
   const model = readModel();
   const snapshot = vi.spyOn(model, 'withSnapshot');
+  const badgeInput = vi.spyOn(model, 'loadBadgeInput');
   const get = makeGetToday({ timeZone, today: model, settings: memory.stores.settings, clock: new FixedClock('2026-10-12T00:00:00.000Z') });
   const forbidden = { code: 'FORBIDDEN', details: { action: 'today.read' } };
   await expect(get({ scope: 'all' }, actor)).rejects.toMatchObject(forbidden);
@@ -190,6 +191,7 @@ it('缺少今日读取权限的调用方在读取设置和快照前被拒绝', a
   await expect(get.chase({ sort: { kind: 'urgency' }, inbox: 'scheduled' }, actor)).rejects.toMatchObject(forbidden);
   expect(settings).not.toHaveBeenCalled();
   expect(snapshot).not.toHaveBeenCalled();
+  expect(badgeInput).not.toHaveBeenCalled();
 });
 
 it('多角色账号按看板读取权限决定是否计入其他采购的紧急待办', async () => {
@@ -211,6 +213,19 @@ it('今日角标在跟进历史读取失败时仍能按待办计数', async () =
     clock: new FixedClock('2026-10-12T00:00:00.000Z'),
     settings: createMemory().stores.settings,
     today: readModel({ loadFollowUps: () => Promise.reject(error) }),
+  });
+  const buyer = aUser({ id: entityId('buyer-1'), roles: ['buyer'] });
+  await expect(get.badge(buyer)).resolves.toEqual({ scope: 'mine', urgent: 2 });
+  await expect(get({ scope: 'mine' }, buyer)).rejects.toThrow(error);
+});
+
+it('今日角标在完整目录读取失败时仍能按待办计数', async () => {
+  const error = new Error('合成完整目录读取失败');
+  const model = readModel();
+  vi.spyOn(model, 'withSnapshot').mockRejectedValue(error);
+  const get = makeGetToday({
+    timeZone, today: model, settings: createMemory().stores.settings,
+    clock: new FixedClock('2026-10-12T00:00:00.000Z'),
   });
   const buyer = aUser({ id: entityId('buyer-1'), roles: ['buyer'] });
   await expect(get.badge(buyer)).resolves.toEqual({ scope: 'mine', urgent: 2 });

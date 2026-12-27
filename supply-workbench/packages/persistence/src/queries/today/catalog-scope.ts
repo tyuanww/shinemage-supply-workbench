@@ -1,6 +1,6 @@
 import { and, eq, getTableName, sql, type GetColumnData, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
-import type { TodayCatalogScope } from '../../../../application/src/ports/today-read-model.js';
+import type { TodayBadgeScope, TodayCatalogScope } from '../../../../application/src/ports/today-read-model.js';
 import type { AppDatabase } from '../../client.js';
 import { importBatches } from '../../schema/archive.js';
 import { deliveryBatches, exceptions, orderLines, purchaseOrders } from '../../schema/orders.js';
@@ -53,25 +53,33 @@ function byScopedId(column: AnyPgColumn, { values, bounds }: {
   return sql`${column} between ${lower} and ${upper} and ${column} in (select unnest(${sql.param(ids)}::text[]))`;
 }
 
+const exceptionRefs = {
+  id: exceptions.id, orderLineId: exceptions.orderLineId, batchId: exceptions.batchId, openedBy: exceptions.openedBy,
+};
+
+function openFor(scope: Pick<TodayCatalogScope, 'kind' | 'actorId'>) {
+  return and(eq(exceptions.status, 'open'), scope.kind === 'all' ? undefined : eq(exceptions.openedBy, scope.actorId));
+}
+
+export function badgeExceptions(db: AppDatabase, scope: TodayBadgeScope) {
+  return db.select(exceptionRefs).from(exceptions).where(openFor(scope));
+}
+
 async function exceptionRows(db: AppDatabase, { scope, scoped }: {
   readonly scope: TodayCatalogScope;
   readonly scoped: Awaited<ReturnType<typeof scopedLineRows>>;
 }) {
   if (scope.kind === 'personal') return [];
-  const open = eq(exceptions.status, 'open');
-  const openedBy = scope.kind === 'all' ? undefined : eq(exceptions.openedBy, scope.actorId);
-  const query = db.select({
-    id: exceptions.id, orderLineId: exceptions.orderLineId, batchId: exceptions.batchId,
-    type: exceptions.type, note: exceptions.note, openedBy: exceptions.openedBy,
-  }).from(exceptions);
-  if (scope.kind !== 'inbox') return query.where(and(open, openedBy));
+  const open = openFor(scope);
+  const query = db.select({ ...exceptionRefs, type: exceptions.type, note: exceptions.note }).from(exceptions);
+  if (scope.kind !== 'inbox') return query.where(open);
   if (scoped.lineRange === undefined) {
     return query.leftJoin(orderLines, eq(exceptions.orderLineId, orderLines.id))
-      .where(and(open, openedBy, mineOrUnassigned(scope.actorId)));
+      .where(and(open, mineOrUnassigned(scope.actorId)));
   }
   const visible = byId(exceptions.orderLineId, scoped.lines.map((line) => line.id));
   const unassignedOrMissing = sql`(select ${orderLines.buyerUserId} from ${orderLines} where ${orderLines.id} = ${exceptions.orderLineId}) is null`;
-  return query.where(and(open, openedBy, sql`(${visible} or ${unassignedOrMissing})`));
+  return query.where(and(open, sql`(${visible} or ${unassignedOrMissing})`));
 }
 
 const lineFields = {
@@ -80,7 +88,7 @@ const lineFields = {
   barcodeRaw: orderLines.barcodeRaw, cancelledAt: orderLines.cancelledAt,
 };
 
-function hasExcludedLines(scope: TodayCatalogScope, shouldIncludeUnassigned: boolean) {
+function hasExcludedLines(scope: LineSelection['scope'], shouldIncludeUnassigned: boolean) {
   const buyer = orderLines.buyerUserId;
   const upper = !shouldIncludeUnassigned
     ? sql`(select ${buyer} is distinct from ${scope.actorId} from ${orderLines} order by ${buyer} desc nulls first limit 1)`
@@ -92,11 +100,19 @@ function hasExcludedLines(scope: TodayCatalogScope, shouldIncludeUnassigned: boo
     : sql<boolean | null>`case when bool_or(${buyer} is null) over () then null else ${excluded} end`;
 }
 
-function needsUnassignedCounts(scope: TodayCatalogScope) {
+function needsUnassignedCounts(scope: LineSelection['scope']) {
   return scope.kind === 'inbox' && scope.unassigned === 'counts';
 }
 
-type ImportRow = Pick<typeof importBatches.$inferSelect, 'id' | 'createdAt'>;
+export type ImportRow = Pick<typeof importBatches.$inferSelect, 'id' | 'createdAt'>;
+
+function parsedBy(actorId: string) {
+  return and(eq(importBatches.createdBy, actorId), eq(importBatches.status, 'parsed'));
+}
+
+export function parsedImports(db: AppDatabase, actorId: string) {
+  return db.select({ id: importBatches.id, createdAt: importBatches.createdAt }).from(importBatches).where(parsedBy(actorId));
+}
 
 async function catalogContext(db: AppDatabase, scope: TodayCatalogScope) {
   const imports: ImportRow[] = [];
@@ -104,7 +120,7 @@ async function catalogContext(db: AppDatabase, scope: TodayCatalogScope) {
   const probe = needsUnassignedCounts(scope) ? unassignedProbe() : sql``;
   const { rows } = await db.execute<ImportRow | ({ id: null } & UnassignedScope)>(sql`
     select ${importBatches.id}, ${importBatches.createdAt} as "createdAt", null::text[] as ids, false as dense from ${importBatches}
-    where ${importBatches.createdBy} = ${scope.actorId} and ${importBatches.status} = 'parsed'
+    where ${parsedBy(scope.actorId)}
     ${probe}
   `);
   let summary: LineSelection['summary'];
@@ -116,7 +132,7 @@ async function catalogContext(db: AppDatabase, scope: TodayCatalogScope) {
 }
 
 type LineSelection = {
-  readonly scope: TodayCatalogScope;
+  readonly scope: TodayCatalogScope | TodayBadgeScope;
   readonly summary: ReturnType<typeof unassignedSummary> | undefined;
 };
 
@@ -174,12 +190,48 @@ function boundedRows<T>(rows: readonly { line: T | null; lineRange: IdBounds | n
   };
 }
 
-const batchFields = {
-  id: deliveryBatches.id, orderLineId: deliveryBatches.orderLineId, seq: deliveryBatches.seq,
+const batchProjectionFields = {
+  id: deliveryBatches.id, orderLineId: deliveryBatches.orderLineId,
   status: deliveryBatches.status, plannedQty: deliveryBatches.plannedQty, plannedUnit: deliveryBatches.plannedUnit,
-  receiverPartyId: deliveryBatches.receiverPartyId, dateBuyerConfirmed: deliveryBatches.dateBuyerConfirmed, firstConfirmedDate: deliveryBatches.firstConfirmedDate,
+  receiverPartyId: deliveryBatches.receiverPartyId, dateBuyerConfirmed: deliveryBatches.dateBuyerConfirmed,
   dateFactoryRequired: deliveryBatches.dateFactoryRequired, dateSupplierPromised: deliveryBatches.dateSupplierPromised,
 };
+
+const batchFields = { ...batchProjectionFields, seq: deliveryBatches.seq, firstConfirmedDate: deliveryBatches.firstConfirmedDate };
+
+export type BatchProjectionHead = { [Key in keyof typeof batchProjectionFields]: GetColumnData<typeof batchProjectionFields[Key]> };
+
+async function badgeBounds(db: AppDatabase, scope: TodayBadgeScope) {
+  const { fields: { lineRange, orderRange }, scoped } = lineSelection(db, { scope, summary: undefined });
+  const [bounds] = await db.select({ lineRange, orderRange }).from(scoped).where(sql`${scoped.lineKeys} is not null`);
+  return bounds;
+}
+
+export async function badgeBatchRows(db: AppDatabase, scope: TodayBadgeScope) {
+  const bounds = scope.kind === 'mine' ? await badgeBounds(db, scope) : undefined;
+  if (scope.kind === 'mine' && bounds === undefined) return [];
+  const { lineRange, orderRange } = bounds ?? {};
+  // OFFSET 0 保留独占区间的筛选边界，避免 PostgreSQL 按订单逐行点查。
+  const offset = sql.placeholder('offset');
+  const lines = scope.kind === 'all' ? orderLines : db.select({
+    id: orderLines.id, purchaseOrderId: orderLines.purchaseOrderId, buyerUserId: orderLines.buyerUserId, cancelledAt: orderLines.cancelledAt,
+  }).from(orderLines).where(mineOrUnassigned(scope.actorId)).offset(offset).as(getTableName(orderLines));
+  const batches = !lineRange ? deliveryBatches : db.select(batchProjectionFields).from(deliveryBatches)
+    .where(sql`${deliveryBatches.orderLineId} between ${lineRange[0]} and ${lineRange[1]}`)
+    .offset(offset).as(getTableName(deliveryBatches));
+  const orders = !orderRange ? purchaseOrders : db.select({ id: purchaseOrders.id, supplierPartyId: purchaseOrders.supplierPartyId }).from(purchaseOrders)
+    .where(sql`${purchaseOrders.id} between ${orderRange[0]} and ${orderRange[1]}`)
+    .offset(offset).as(getTableName(purchaseOrders));
+  return db.select({
+    head: batchProjectionFields,
+    ownerUserId: orderLines.buyerUserId,
+    isLineCancelled: sql<boolean>`${orderLines.cancelledAt} is not null`,
+    supplierPartyId: purchaseOrders.supplierPartyId,
+  }).from(batches)
+    .innerJoin(lines, eq(orderLines.id, deliveryBatches.orderLineId))
+    .leftJoin(orders, eq(purchaseOrders.id, orderLines.purchaseOrderId))
+    .execute({ offset: 0 });
+}
 
 const orderFields = {
   id: purchaseOrders.id, poRaw: purchaseOrders.poRaw, poFormat: purchaseOrders.poFormat,

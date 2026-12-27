@@ -1,7 +1,7 @@
 import { and, desc, eq, isNotNull, notExists, sql } from 'drizzle-orm';
 import { BATCH_STATUSES, LANES, LINE_STAGES, PO_FORMATS, businessDay, compareDates, localDate, overdueDays, tracksBatchFulfillment, type LocalDate } from '@sw/domain';
 import type { PendingBatchSource, TodayCatalog, TodoBatchSource, TodoBatchView, TodoLineView } from '../../../../application/src/today/views.js';
-import type { TodayCatalogScope, TodayFollowUps, TodayReadModel } from '../../../../application/src/ports/today-read-model.js';
+import type { TodayBadgeScope, TodayCatalogScope, TodayFollowUps, TodayReadModel } from '../../../../application/src/ports/today-read-model.js';
 import type { AppDatabase } from '../../client.js';
 import { numberOrNull } from '../../mappers/number.js';
 import { reportedOrderStatus } from '../../mappers/reported-order-status.js';
@@ -10,11 +10,17 @@ import { parties, partyAliases, itemCodes, codeLinks } from '../../schema/platfo
 import { deliveryBatches, followUps, orderLines, orderLineSnapshots, purchaseOrders } from '../../schema/orders.js';
 import { batchNoteStatus } from '../batch-delivery.js';
 import { readSnapshot } from '../read-snapshot.js';
-import { byId, catalogScope, type CatalogRows } from './catalog-scope.js';
+import { badgeBatchRows, badgeExceptions, byId, catalogScope, parsedImports, type BatchProjectionHead, type CatalogRows, type ImportRow } from './catalog-scope.js';
 import { deliveries, deliveryFacts } from './deliveries.js';
 
 export function todayQueries({ db, timeZone }: { readonly db: AppDatabase; readonly timeZone: string }): TodayReadModel {
   return {
+    loadBadgeInput: ({ scope, today }) => readSnapshot(db, async (tx) => ({
+      batches: await loadBadgeBatches(tx, { scope, today }),
+      exceptions: await badgeExceptions(tx, scope),
+      reviewCounts: await loadReviewCounts(tx, scope.includeReview),
+      uncommittedImports: importSources(await parsedImports(tx, scope.actorId), { actorId: scope.actorId, timeZone }),
+    })),
     withSnapshot: (input, read) => readSnapshot(db, async (tx) => {
       const { scope } = input;
       const rows = await catalogScope(tx, scope);
@@ -22,14 +28,31 @@ export function todayQueries({ db, timeZone }: { readonly db: AppDatabase; reado
       return read({
         catalog,
         candidates: scope.includePending ? await loadPendingBatch(tx, { scope, rows }) : undefined,
-        reviewCounts: scope.includeReview ? await loadReviewCounts(tx) : { aliases: 0, codes: 0, links: 0, multiName: 0 },
-        uncommittedImports: rows.imports.map(({ id, createdAt }) => ({
-          id, createdBy: scope.actorId, createdAt: `${businessDay(instant(createdAt), timeZone)}T12:00:00.000Z`,
-        })),
+        reviewCounts: await loadReviewCounts(tx, scope.includeReview),
+        uncommittedImports: importSources(rows.imports, { actorId: scope.actorId, timeZone }),
         loadFollowUps: (batchIds) => latestFollowUps(tx, batchIds),
       });
     }),
   };
+}
+
+async function loadBadgeBatches(db: AppDatabase, { today, scope }: { readonly today: LocalDate; readonly scope: TodayBadgeScope }): Promise<TodoBatchSource[]> {
+  const rows = await badgeBatchRows(db, scope);
+  if (rows.length === 0) return [];
+  const isAll = scope.kind === 'all';
+  const batchIds = isAll ? undefined : rows.map(({ head }) => head.id);
+  const reminderIds = isAll ? undefined : rows.filter((row) => row.ownerUserId === scope.actorId).map(({ head }) => head.id);
+  const child = await deliveries(db, { batchIds, reminderIds });
+  return rows.flatMap(({ head, ...line }) => {
+    const source = batchSource(batchFacts(head, child), { ...line, today, nextFollowUpAt: child.reminders.get(head.id) });
+    return source === null ? [] : [source];
+  });
+}
+
+function importSources(rows: readonly ImportRow[], { actorId, timeZone }: { readonly actorId: string; readonly timeZone: string }) {
+  return rows.map(({ id, createdAt }) => ({
+    id, createdBy: actorId, createdAt: `${businessDay(instant(createdAt), timeZone)}T12:00:00.000Z`,
+  }));
 }
 
 async function loadCatalog(db: AppDatabase, { today, scope, rows }: {
@@ -49,8 +72,14 @@ async function loadCatalog(db: AppDatabase, { today, scope, rows }: {
   for (const head of heads) {
     const batch = batchFacts(head, child);
     const view = batchView(batch);
-    const source = batchSource(batch, { view, lineOf, orderOf, today, nextFollowUpAt: child.reminders.get(head.id) });
-    if (source !== null) sources.push(source);
+    const line = lineOf.get(head.orderLineId);
+    if (line !== undefined) {
+      const source = batchSource(batch, {
+        isLineCancelled: line.cancelledAt !== null, ownerUserId: line.buyerUserId,
+        supplierPartyId: orderOf.get(line.purchaseOrderId)?.supplierPartyId ?? null, today, nextFollowUpAt: child.reminders.get(head.id),
+      });
+      if (source !== null) sources.push(source);
+    }
     if (view !== null) batches.push(view);
   }
   return {
@@ -141,29 +170,30 @@ function lineView(input: {
   }];
 }
 
-function batchFacts(head: CatalogRows['heads'][number], child: Awaited<ReturnType<typeof deliveries>>) {
+function batchFacts<Head extends BatchProjectionHead>(head: Head, child: Awaited<ReturnType<typeof deliveries>>) {
+  const status = known(BATCH_STATUSES, head.status);
   return {
     head,
     ...deliveryFacts(head, child),
     noteStatus: batchNoteStatus(child.notes.get(head.id) ?? []),
+    summary: status === null ? null : {
+      status,
+      plannedQty: Number(head.plannedQty),
+      dateBuyerConfirmed: dayOrNull(head.dateBuyerConfirmed),
+      dateFactoryRequired: dayOrNull(head.dateFactoryRequired),
+      dateSupplierPromised: dayOrNull(head.dateSupplierPromised),
+    },
   };
 }
 
-type BatchFacts = ReturnType<typeof batchFacts>;
-
-function batchView(input: BatchFacts): TodoBatchView | null {
-  const status = known(BATCH_STATUSES, input.head.status);
-  if (status === null) return null;
+function batchView(input: ReturnType<typeof batchFacts<CatalogRows['heads'][number]>>): TodoBatchView | null {
+  if (input.summary === null) return null;
   return {
+    ...input.summary,
     id: input.head.id,
     seq: input.head.seq,
-    plannedQty: Number(input.head.plannedQty),
-    status,
     noteStatus: input.noteStatus,
-    dateBuyerConfirmed: dayOrNull(input.head.dateBuyerConfirmed),
     firstConfirmedDate: dayOrNull(input.head.firstConfirmedDate),
-    dateFactoryRequired: dayOrNull(input.head.dateFactoryRequired),
-    dateSupplierPromised: dayOrNull(input.head.dateSupplierPromised),
     shippedQty: input.shippedQty,
     receivedQty: input.receivedQty,
     lastShippedOn: input.lastShippedOn,
@@ -176,32 +206,26 @@ function known<T extends string>(values: readonly T[], value: string): T | null 
   return null;
 }
 
-function batchSource(batch: BatchFacts, input: {
-  readonly view: TodoBatchView | null;
-  readonly lineOf: ReadonlyMap<string, CatalogRows['lines'][number]>;
-  readonly orderOf: ReadonlyMap<string, CatalogRows['orders'][number]>;
+function batchSource(batch: ReturnType<typeof batchFacts>, input: {
+  readonly isLineCancelled: boolean;
+  readonly ownerUserId: string | null;
+  readonly supplierPartyId: string | null;
   readonly today: LocalDate;
   readonly nextFollowUpAt: string | undefined;
 }): TodoBatchSource | null {
-  const line = input.lineOf.get(batch.head.orderLineId);
-  if (line === undefined) return null;
-  const { view } = input;
-  if (view === null) throw new Error(`未知批次状态 ${batch.head.status}`);
-  const { status, plannedQty, dateBuyerConfirmed, dateFactoryRequired, dateSupplierPromised } = view;
+  const { summary } = batch;
+  if (summary === null) throw new Error(`未知批次状态 ${batch.head.status}`);
+  const { status, dateFactoryRequired, dateSupplierPromised } = summary;
   if (!tracksBatchFulfillment(status)) return null;
   return {
+    ...summary,
     id: batch.head.id,
     orderLineId: batch.head.orderLineId,
-    isLineCancelled: line.cancelledAt !== null,
-    ownerUserId: line.buyerUserId,
-    status,
-    plannedQty,
-    dateBuyerConfirmed,
-    dateFactoryRequired,
-    dateSupplierPromised,
+    isLineCancelled: input.isLineCancelled,
+    ownerUserId: input.ownerUserId,
     receiverPartyId: batch.head.receiverPartyId,
-    supplierPartyId: input.orderOf.get(line.purchaseOrderId)?.supplierPartyId ?? null,
-    overdueDays: overdueDays(view, input.today),
+    supplierPartyId: input.supplierPartyId,
+    overdueDays: overdueDays(summary, input.today),
     noteStatus: batch.noteStatus,
     lastShippedOn: batch.lastShippedOn,
     lastReceivedOn: batch.lastReceivedOn,
@@ -221,7 +245,8 @@ function dayOrNull(value: string | null): LocalDate | null {
   return value === null ? null : localDate(value);
 }
 
-async function loadReviewCounts(db: AppDatabase) {
+async function loadReviewCounts(db: AppDatabase, shouldInclude: boolean) {
+  if (!shouldInclude) return { aliases: 0, codes: 0, links: 0, multiName: 0 };
   const aliases = await db.$count(partyAliases, eq(partyAliases.status, 'pending'));
   const codes = await db.$count(itemCodes, eq(itemCodes.status, 'pending'));
   const links = await db.$count(codeLinks, eq(codeLinks.status, 'pending'));
