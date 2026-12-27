@@ -5,7 +5,7 @@ export type TodayScope = 'mine' | 'all';
 type TodaySlot = TodayScope | `${TodayScope}-pending`;
 type RetainedSlot = 'me' | TodaySlot;
 
-export type ClearNotice = { readonly isSilent: boolean; readonly previous?: TodayResponse | null };
+type ClearNotice = { readonly isSilent: boolean; readonly previous?: TodayResponse | null };
 
 type TodayListener = {
   onValue: (value: TodayResponse) => void;

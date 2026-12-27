@@ -9,7 +9,7 @@ import { antdThemes, themePatchCss } from '../theme/antd.js';
 import { ColorModeProvider, useColorMode } from '../theme/color-mode.js';
 import { SessionMetaSchema, type MeResponse } from '@sw/contracts';
 import { ApiError, apiGet } from '../shared/api/client.js';
-import { failureText, read, readFailureOf, ReadError } from '../shared/api/reads.js';
+import { failureText, read, readFailureOf } from '../shared/api/reads.js';
 import { RouteImportFailure, RouteLoading } from './route-content.js';
 import { SignedOutRoutes } from './signed-out-routes.js';
 import { fontFamily } from '../theme/tokens.js';
@@ -96,10 +96,9 @@ async function loadSession(): Promise<BootState> {
     if (routes === null) return { kind: 'route-import-failed' };
     return { kind: 'signed-in', session, View: routes.AppRoutes };
   } catch (error) {
-    if (error instanceof ReadError && error.failure.kind === 'api') return { kind: 'signed-out' };
-    if (error instanceof ApiError) return { kind: 'signed-out' };
     const failure = readFailureOf(error);
     if (failure === null) throw error;
+    if (failure.kind === 'api' && failure.code === 'UNAUTHENTICATED') return { kind: 'signed-out' };
     return { kind: 'failed', message: failureText(failure) };
   }
 }

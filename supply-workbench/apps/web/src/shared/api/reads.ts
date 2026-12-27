@@ -33,7 +33,7 @@ import {
   type TodayScope,
 } from './slots.js';
 
-export { failureText, readFailureOf, ReadError, type ReadFailure } from './failure.js';
+export { failureText, readFailureOf, type ReadFailure } from './failure.js';
 export { emptyReads };
 
 export type ReadRequest =
