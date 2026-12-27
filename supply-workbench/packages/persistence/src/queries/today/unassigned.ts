@@ -103,7 +103,11 @@ function batchNotes(db: AppDatabase, scope: MovementScope) {
     .groupBy(deliveryNotes.batchId).as('notes');
 }
 
-function unassignedBatches(db: AppDatabase, { actorId, scope }: { readonly actorId: string; readonly scope: MovementScope }) {
+function unassignedBatches(db: AppDatabase, { actorId, scope, identity }: {
+  readonly actorId: string;
+  readonly scope: MovementScope;
+  readonly identity: 'line' | 'batch';
+}) {
   const batch = deliveryBatches;
   const issues = db.selectDistinct({ line: exceptions.orderLineId }).from(exceptions)
     .where(and(eq(exceptions.status, 'open'), eq(exceptions.openedBy, actorId))).as('issues');
@@ -126,7 +130,7 @@ function unassignedBatches(db: AppDatabase, { actorId, scope }: { readonly actor
       when ${notes.batchId} is null then 1 end
     end end`;
   return db.select({
-    id: orderLines.id,
+    id: identity === 'batch' ? batch.id : orderLines.id,
     item: item.as('item'),
   }).from(orderLines).innerJoin(batch, eq(orderLines.id, batch.orderLineId))
     .leftJoin(issues, eq(orderLines.id, issues.line))
@@ -136,14 +140,31 @@ function unassignedBatches(db: AppDatabase, { actorId, scope }: { readonly actor
     .where(selectedLines(scope));
 }
 
-export function unassignedSummary(db: AppDatabase, { actorId, scope }: { readonly actorId: string; readonly scope: UnassignedScope }) {
+type UnassignedSelection = { readonly actorId: string; readonly scope: UnassignedScope };
+
+function classifyUnassigned(db: AppDatabase, { actorId, scope, identity }: UnassignedSelection & { readonly identity: 'line' | 'batch' }) {
   const legacy = scope.dense ? legacyOnly(db) : null;
-  const batches = unassignedBatches(db, { actorId, scope: { ids: scope.ids, legacy } });
+  const batches = unassignedBatches(db, { actorId, scope: { ids: scope.ids, legacy }, identity });
+  return { batches, context: legacy === null ? [] : [legacy] };
+}
+
+export function unassignedBadgeIds(db: AppDatabase, selection: UnassignedSelection & { readonly limit: number }) {
+  const { batches, context } = classifyUnassigned(db, { ...selection, identity: 'batch' });
+  const items = db.$with('unassigned_badge_items').as(batches);
+  const ids = sql`(
+    select ${items.id} from ${items} where ${items.item} is null
+    union all (select ${items.id} from ${items} where ${items.item} = 1 limit ${selection.limit})
+  )`;
+  return { ids, context: [...context, items] };
+}
+
+export function unassignedSummary(db: AppDatabase, selection: UnassignedSelection) {
+  const { batches, context } = classifyUnassigned(db, { ...selection, identity: 'line' });
   const lines = db.select({
     id: sql<string>`id`.as('line_id'),
     count: sql`case when bool_and(item is not null) then sum(item) end`.as('line_count'),
   }).from(sql`(${batches} offset 0) as items`).groupBy(sql`id`).as('unassigned_lines');
-  return db.$with('unassigned').as(db.with(...(legacy === null ? [] : [legacy])).select({
+  return db.$with('unassigned').as(db.with(...context).select({
     count: sql<number>`coalesce(sum(${lines.count}), 0)`.mapWith(Number).as('unassigned_count'),
     detailLineIds: sql<string[] | null>`array_agg(${lines.id}) filter (where ${lines.count} is null)`.as('detail_ids'),
   }).from(lines));

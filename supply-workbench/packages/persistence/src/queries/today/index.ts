@@ -10,17 +10,23 @@ import { parties, partyAliases, itemCodes, codeLinks } from '../../schema/platfo
 import { deliveryBatches, followUps, orderLines, orderLineSnapshots, purchaseOrders } from '../../schema/orders.js';
 import { batchNoteStatus } from '../batch-delivery.js';
 import { readSnapshot } from '../read-snapshot.js';
-import { badgeBatchRows, badgeExceptions, byId, catalogScope, parsedImports, type BatchProjectionHead, type CatalogRows, type ImportRow } from './catalog-scope.js';
+import { badgeBatchRows, badgeExceptions, byId, catalogScope, importsAndUnassigned, sampledBadgeBatchRows, type BatchProjectionHead, type CatalogRows, type ImportRow } from './catalog-scope.js';
 import { deliveries, deliveryFacts } from './deliveries.js';
 
 export function todayQueries({ db, timeZone }: { readonly db: AppDatabase; readonly timeZone: string }): TodayReadModel {
   return {
-    loadBadgeInput: ({ scope, today }) => readSnapshot(db, async (tx) => ({
-      batches: await loadBadgeBatches(tx, { scope, today }),
-      exceptions: await badgeExceptions(tx, scope),
-      reviewCounts: await loadReviewCounts(tx, scope.includeReview),
-      uncommittedImports: importSources(await parsedImports(tx, scope.actorId), { actorId: scope.actorId, timeZone }),
-    })),
+    loadBadgeInput: ({ scope, today, knownUnassignedItemLimit }) => readSnapshot(db, async (tx) => {
+      const { imports, unassigned } = await importsAndUnassigned(tx, { actorId: scope.actorId, shouldProbe: scope.kind === 'mine' });
+      const rows = unassigned?.dense
+        ? await sampledBadgeBatchRows(tx, { actorId: scope.actorId, unassigned, limit: knownUnassignedItemLimit })
+        : await badgeBatchRows(tx, scope);
+      return {
+        batches: await loadBadgeBatches(tx, { scope, today, rows }),
+        exceptions: await badgeExceptions(tx, scope),
+        reviewCounts: await loadReviewCounts(tx, scope.includeReview),
+        uncommittedImports: importSources(imports, { actorId: scope.actorId, timeZone }),
+      };
+    }),
     withSnapshot: (input, read) => readSnapshot(db, async (tx) => {
       const { scope } = input;
       const rows = await catalogScope(tx, scope);
@@ -36,8 +42,11 @@ export function todayQueries({ db, timeZone }: { readonly db: AppDatabase; reado
   };
 }
 
-async function loadBadgeBatches(db: AppDatabase, { today, scope }: { readonly today: LocalDate; readonly scope: TodayBadgeScope }): Promise<TodoBatchFacts[]> {
-  const rows = await badgeBatchRows(db, scope);
+async function loadBadgeBatches(db: AppDatabase, { today, scope, rows }: {
+  readonly today: LocalDate;
+  readonly scope: TodayBadgeScope;
+  readonly rows: Awaited<ReturnType<typeof badgeBatchRows>>;
+}): Promise<TodoBatchFacts[]> {
   if (rows.length === 0) return [];
   const isAll = scope.kind === 'all';
   const batchIds = isAll ? undefined : rows.map(({ head }) => head.id);

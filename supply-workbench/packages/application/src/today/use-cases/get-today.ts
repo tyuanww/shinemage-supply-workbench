@@ -18,7 +18,7 @@ export function makeGetToday(deps: GetTodayDeps): GetToday {
   });
   return Object.assign(get, {
     badge: async (actor: Actor) => {
-      const { scope, projected } = await readBadgeProjection({ deps, actor });
+      const { scope, projected } = await readBadgeProjection({ deps, actor, knownUnassignedItemLimit: ITEM_LIMIT + 1 });
       return { scope, urgent: projected.length > ITEM_LIMIT ? null : countUrgent(projected) };
     },
     page: (input: TodayPageQuery, actor: Actor) => withToday({
