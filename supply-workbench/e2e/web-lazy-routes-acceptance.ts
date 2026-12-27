@@ -149,14 +149,14 @@ async function checkPendingNavigation(page: Page) {
 async function checkRouteRecovery(page: Page) {
   const target = new URL('/products?view=table&q=演示净润#catalog', origin).href;
   const chunk = '**/assets/ProductPages-*.js';
-  let failed = 0;
+  const failedChunks = new Set<string>();
   let release: () => void = () => {};
   const pause = new Promise<void>((resolve) => { release = resolve; });
   await page.route(chunk, async (route) => {
-    failed++;
+    failedChunks.add(route.request().url());
     await pause;
     await route.abort('failed');
-  }, { times: 1 });
+  });
   try {
     await page.goto(target, { waitUntil: 'commit' });
     await page.getByRole('navigation', { name: '主导航' }).waitFor();
@@ -167,7 +167,8 @@ async function checkRouteRecovery(page: Page) {
   }
   const alert = page.getByRole('alert').filter({ hasText: '页面没有加载完成' });
   await alert.waitFor();
-  assert.equal(failed, 1);
+  assert.equal(failedChunks.size, 1);
+  await page.unroute(chunk);
   assert.equal(page.url(), target);
   const reload = alert.getByRole('button', { name: '重新加载', exact: true });
   await reload.press('Enter');
