@@ -1,7 +1,8 @@
 import type { BatchView, DateChangeView, DeliveryNoteView, ReceiptView, ShipmentView } from '@sw/application';
 import { batchFulfillment, countsInRecordedQuantity, daysInStage, type FulfillmentEvidence, noteStatus, overdueDays, qtyVariance, type LocalDate } from '@sw/domain';
 import type { AppDatabase } from '../../client.js';
-import { deliveryBatchRepository } from '../../repositories/delivery-batches.js';
+import { deliveryBatchRepository, recordsForBatches } from '../../repositories/delivery-batches.js';
+import type { ListWorld } from './line-row.js';
 import { sumPresent } from './guards.js';
 
 type Loaded = Awaited<ReturnType<ReturnType<typeof deliveryBatchRepository>['getWithRecords']>>;
@@ -13,10 +14,10 @@ export async function batchView(read: Read, batchId: string): Promise<BatchView>
   return viewOf({ loaded: await deliveryBatchRepository(read.db).getWithRecords(batchId), clock: read.clock, timeZone: read.timeZone });
 }
 
-export async function batchViews(read: Read, lineId: string): Promise<BatchView[]> {
-  const heads = await deliveryBatchRepository(read.db).listByOrderLine(lineId);
-  const views = await Promise.all(heads.map((head) => batchView(read, head.id)));
-  return views.sort((left, right) => left.seq - right.seq);
+export async function batchViews(read: Read, world: Pick<ListWorld, 'batches' | 'receipts'>): Promise<BatchView[]> {
+  const batches = await recordsForBatches(read.db, world);
+  return batches.map((loaded) => viewOf({ loaded, clock: read.clock, timeZone: read.timeZone }))
+    .sort((left, right) => left.seq - right.seq);
 }
 
 function viewOf({ loaded, clock, timeZone }: { readonly loaded: Loaded; readonly clock: Clock; readonly timeZone: string }): BatchView {

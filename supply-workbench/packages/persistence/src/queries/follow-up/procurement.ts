@@ -11,18 +11,16 @@ import { procurementFinishedLines, procurementObservations } from '../../schema/
 export async function procurementDetail(db: AppDatabase, { line, store }: { readonly line: typeof orderLines.$inferSelect; readonly store: ScopedStore | undefined }): Promise<ProcurementLineDetail | undefined> {
   const isComponent = line.origin === 'import_procurement_component';
   if (!isComponent && line.lane !== 'finished') return undefined;
-  const [related, ownSources] = await Promise.all([
-    db.select({ id: orderLines.id, nameRaw: orderLines.nameRaw, itemCodeRaw: orderLines.itemCodeRaw, barcodeRaw: orderLines.barcodeRaw, poRaw: purchaseOrders.poRaw })
-      .from(procurementFinishedLines)
-      .innerJoin(orderLines, eq(orderLines.id, isComponent ? procurementFinishedLines.finishedLineId : procurementFinishedLines.materialLineId))
-      .innerJoin(purchaseOrders, eq(purchaseOrders.id, orderLines.purchaseOrderId))
-      .where(and(
-        eq(isComponent ? procurementFinishedLines.materialLineId : procurementFinishedLines.finishedLineId, line.id),
-        store === undefined ? undefined : scopedEdgeExists({ store, edgeCondition: sql`finished_id = ${procurementFinishedLines.finishedLineId} and material_line_id = ${procurementFinishedLines.materialLineId}` }),
-      ))
-      .orderBy(asc(purchaseOrders.poRaw), asc(orderLines.id)),
-    isComponent ? sources(db, { id: line.id, store }) : [],
-  ]);
+  const related = await db.select({ id: orderLines.id, nameRaw: orderLines.nameRaw, itemCodeRaw: orderLines.itemCodeRaw, barcodeRaw: orderLines.barcodeRaw, poRaw: purchaseOrders.poRaw })
+    .from(procurementFinishedLines)
+    .innerJoin(orderLines, eq(orderLines.id, isComponent ? procurementFinishedLines.finishedLineId : procurementFinishedLines.materialLineId))
+    .innerJoin(purchaseOrders, eq(purchaseOrders.id, orderLines.purchaseOrderId))
+    .where(and(
+      eq(isComponent ? procurementFinishedLines.materialLineId : procurementFinishedLines.finishedLineId, line.id),
+      store === undefined ? undefined : scopedEdgeExists({ store, edgeCondition: sql`finished_id = ${procurementFinishedLines.finishedLineId} and material_line_id = ${procurementFinishedLines.materialLineId}` }),
+    ))
+    .orderBy(asc(purchaseOrders.poRaw), asc(orderLines.id));
+  const ownSources = isComponent ? await sources(db, { id: line.id, store }) : [];
   if (!isComponent && related.length === 0) return undefined;
   return {
     relatedLines: related.map(({ id, nameRaw, itemCodeRaw, barcodeRaw, poRaw }) => ({ id, nameRaw, codeRaw: itemCodeRaw ?? barcodeRaw, poRaw })),

@@ -1,3 +1,4 @@
+import { byBatch } from '../../mappers/by-batch.js';
 import { and, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import type { LinesQuery } from '@sw/application';
 import { batchFulfillment, normalizeText } from '@sw/domain';
@@ -56,14 +57,4 @@ async function openInTransitLines(db: AppDatabase, candidates: readonly string[]
     if (facts.inTransitQty !== null && facts.inTransitQty > 0) lineIds.add(batch.orderLineId);
   }
   return [...lineIds];
-}
-
-function byBatch<T extends { readonly batchId: string }>(rows: readonly T[]): ReadonlyMap<string, readonly T[]> {
-  const groups = new Map<string, T[]>();
-  for (const row of rows) {
-    const group = groups.get(row.batchId);
-    if (group === undefined) groups.set(row.batchId, [row]);
-    else group.push(row);
-  }
-  return groups;
 }

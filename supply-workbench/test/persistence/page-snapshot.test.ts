@@ -129,7 +129,7 @@ it.skipIf(!url)('读取订单详情期间删除要货批次，本次仍返回原
     await writer.exec(orderWithBatch.replaceAll('KEY', key));
     const lines = followUpQueries({ db: reader.db, clock, timeZone });
     const deleted = commitAfterFirstSelect(reader.db, {
-      table: 'delivery_batches',
+      table: 'order_lines',
       write: () => writer.exec(`delete from delivery_batches where id = '${key}'`),
     });
     const first = await lines.getDetail(key);

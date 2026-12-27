@@ -1,3 +1,4 @@
+import { byBatch } from '../../mappers/by-batch.js';
 import { BATCH_STATUSES, addDays, countsInRecordedQuantity, isOpenBatch, localDate, type LocalDate } from '@sw/domain';
 import { and, between, eq, exists, inArray, isNull, lt, ne, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -87,16 +88,6 @@ async function deliveryFactories(db: AppDatabase, lineIds: readonly string[]) {
   const names = new Map((await db.select({ id: parties.id, name: parties.displayName }).from(parties).where(inArray(parties.id, ids)))
     .map((factory) => [factory.id, factory.name]));
   return new Map(links.flatMap(({ orderLineId, factoryPartyId }) => factoryPartyId === null ? [] : [[orderLineId, { id: factoryPartyId, name: names.get(factoryPartyId) ?? null }]]));
-}
-
-function byBatch<T extends { readonly batchId: string }>(rows: readonly T[]): ReadonlyMap<string, readonly T[]> {
-  const grouped = new Map<string, T[]>();
-  for (const row of rows) {
-    const bucket = grouped.get(row.batchId);
-    if (bucket === undefined) grouped.set(row.batchId, [row]);
-    else bucket.push(row);
-  }
-  return grouped;
 }
 
 function party(id: string | null, name: string | null) {

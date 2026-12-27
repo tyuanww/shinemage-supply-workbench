@@ -17,6 +17,7 @@ import { deliveryBatchId, entityId, entityIdOrNull, orderLineId } from '../mappe
 import type { BatchWithRecords, DeliveryBatchRepository } from '../../../application/src/ports/delivery-batch-repository.js';
 import type { AppDatabase } from '../client.js';
 import { numberOrNull, numberToDb } from '../mappers/number.js';
+import { byBatch } from '../mappers/by-batch.js';
 import { instant, instantOrNull } from '../mappers/time.js';
 import { batchDateChanges, deliveryBatches, deliveryNotes, receipts, shipments } from '../schema/orders.js';
 
@@ -73,6 +74,28 @@ async function recordsOf(db: AppDatabase, batch: DeliveryBatch): Promise<BatchWi
     deliveryNote: noted[0] === undefined ? null : toNote(noted[0]),
     dateChanges: changed.map(toChange),
   };
+}
+
+export async function recordsForBatches(db: AppDatabase, input: {
+  readonly batches: readonly (typeof deliveryBatches.$inferSelect)[];
+  readonly receipts: readonly (typeof receipts.$inferSelect)[];
+}): Promise<BatchWithRecords[]> {
+  if (input.batches.length === 0) return [];
+  const ids = input.batches.map((batch) => batch.id);
+  const sent = byBatch(await db.select().from(shipments).where(inArray(shipments.batchId, ids)));
+  const noted = byBatch(await db.select().from(deliveryNotes).where(inArray(deliveryNotes.batchId, ids)));
+  const changed = byBatch(await db.select().from(batchDateChanges).where(inArray(batchDateChanges.batchId, ids)));
+  const received = byBatch(input.receipts);
+  return input.batches.map((row) => {
+    const note = noted.get(row.id)?.[0];
+    return {
+      batch: toBatch(row),
+      shipments: (sent.get(row.id) ?? []).map(toShipment),
+      receipts: (received.get(row.id) ?? []).map(toReceipt),
+      deliveryNote: note === undefined ? null : toNote(note),
+      dateChanges: (changed.get(row.id) ?? []).map(toChange),
+    };
+  });
 }
 
 async function saveRecords(db: AppDatabase, records: BatchWithRecords): Promise<void> {
