@@ -90,18 +90,11 @@ function useShellRequests(input: {
 }): void {
   const { name, roles, refreshReviewQueue, setToday } = input;
   useEffect(() => {
-    let isCurrent = true;
     void refreshReviewQueue();
-    const stopToday = listenToday({
+    return listenToday({
       scope: todayScope({ roles }),
-      onChange: (view) => {
-        if (isCurrent) setToday(factsOf(view));
-      },
+      onChange: (view) => setToday(factsOf(view)),
     });
-    return () => {
-      isCurrent = false;
-      stopToday();
-    };
   }, [name, roles, refreshReviewQueue, setToday]);
 }
 

@@ -68,7 +68,7 @@ it('更早的在途今日不能盖住写入后的新正文', async () => {
     stale.resolve(json(agedToday(4)));
     await flush();
     const cached = await read({ name: 'today', scope: 'mine' });
-    expect(views.at(-1)).toBe('ready:0');
+    expect(views).toEqual(['loading', 'ready:0']);
     expect(cached.counts.overdue).toBe(0);
   } finally {
     globalThis.fetch = previous;
